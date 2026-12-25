@@ -41,6 +41,8 @@ type POItem struct {
 	Plant, Storage                       string
 	Received, Open                       string
 	Completed                            bool
+	ByHand                               bool          // delivery completed by hand (lane scrpur)
+	Set                                  *POItemAction // the indicator's button; nil when not offered
 }
 
 // POReceipt is one item of a goods movement against the order: the
@@ -73,6 +75,7 @@ type POAction struct{ Verb, Action, CSRF, ETag, Key string }
 // its supplier invoices.
 type POLinks struct {
 	Edit, Match, Document, Changes, NewChange, Receive, Return, Invoices, Receipts string
+	Clearings                                                                      string // a closed order's GR/IR clearings (lane scrpur)
 }
 
 // POSection is a page of one of an order's lists: whether it is shown
@@ -212,7 +215,7 @@ func poLinks(l POLinks) templ.Component {
 		path  string
 	}{{i18n.POFormEdit, "edit", l.Edit}, {i18n.POMatchTitle, "scales", l.Match}, {i18n.POReceive, "box", l.Receive}, {i18n.POReturn, "", l.Return},
 		{i18n.POInvoicesTitle, "receipt", l.Invoices}, {i18n.POChangeNav, "history", l.Changes}, {i18n.POEditNew, "", l.NewChange},
-		{i18n.PODocument, "arrow-download", l.Document}} {
+		{i18n.PODocument, "arrow-download", l.Document}, {i18n.POClearingsTitle, "", l.Clearings}} {
 		if b.path != "" {
 			out = append(out, ds.Button{Label: ds.M(b.label), Icon: b.icon, Href: b.path})
 		}
@@ -266,12 +269,12 @@ func poItems(items []POItem, total Money) ds.LineItems {
 	t := ds.Table{
 		Caption: ds.M(i18n.POItemsTitle),
 		Columns: columns([]i18n.Key{i18n.POItem, i18n.PODescription, i18n.POQuantity, i18n.POPrice, i18n.POPer, i18n.LineTaxCode, i18n.PODeliveryDate,
-			i18n.POItemPlant}, i18n.POQuantity, i18n.POPrice, i18n.POPer),
+			i18n.POItemPlant, i18n.PODelivery}, i18n.POQuantity, i18n.POPrice, i18n.POPer),
 		Density: "compact",
 	}
 	for _, it := range items {
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(it.No), ds.Data(it.Description), ds.Money(it.Quantity, it.Unit),
-			money(it.Price), number(it.Per), codeOrNone(it.TaxCode), until(it.Delivery), codeRow(placed(it))}})
+			money(it.Price), number(it.Per), codeOrNone(it.TaxCode), until(it.Delivery), codeRow(placed(it)), poDelivery(it)}})
 	}
 	return ds.LineItems{Table: t, Totals: []ds.Total{{Label: ds.M(i18n.POTotal), Value: money(total), Grand: true}}}
 }

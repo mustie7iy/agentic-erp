@@ -4,6 +4,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
+
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 )
 
 // The round trips of lane scrpur's Purchasing forms (PO 2026-12-22: a
@@ -128,4 +132,71 @@ func TestRoundTripsOfAwardWithdrawals(t *testing.T) {
 		read: held, want: "published contract=false withdrawn=The supplier cannot deliver by the need date its contract cancelled",
 		done: "The award is withdrawn.", shown: []string{"Awards withdrawn", "The supplier cannot deliver by the need date", "Delivers to Hamburg in two weeks"},
 		list: "/purchasing/rfqs?status=published", listed: []string{number}})
+}
+
+// TestRoundTripsOfOrderItemsAndClearings: a released order's item set
+// delivery completed by hand (a button: nothing a person can type
+// wrong), read back from the order; and, the order closed with 4 EA
+// received and none invoiced, its GR/IR clearing proposed (refused first
+// for a posting date that is no date), read back as the API lists it,
+// pending its approval, every amount the API's.
+func TestRoundTripsOfOrderItemsAndClearings(t *testing.T) {
+	endToEnd(t)
+	f := fixture.NewWith(t, nil, fixture.GRIRAccounts, "tenancy.org.read", "partner.supplier.read", "procurement.order.create", "procurement.order.release",
+		"procurement.order.read", "procurement.receipt.post", "procurement.receipt.read", "procurement.gr_ir.clear")
+	f.Controller(t)
+	order := func() string {
+		o, tag := f.Must(201, "POST", "/v1/purchase-orders", fmt.Sprintf(`{"legal_entity_id": %q, "supplier_id": %q, "currency": "EUR",
+			"order_date": "2026-03-01", "items": [{"description": "Paper", "quantity": {"value": "10", "unit": "EA"},
+			"unit_price": {"amount": "12.00", "currency": "EUR"}, "account_id": %q, "tax_code": "V1"}]}`, f.DE, f.Supplier, f.Account(t, "2000", "520000")), "")
+		id := o["id"].(string)
+		f.Must(200, "POST", "/v1/purchase-orders/"+id+":release", "", tag)
+		f.Must(201, "POST", "/v1/goods-receipts", fmt.Sprintf(`{"legal_entity_id": %q, "document_date": "2026-03-05", "posting_date": "2026-03-05",
+			"items": [{"purchase_order_id": %q, "po_item_no": 1, "quantity": {"value": "4", "unit": "EA"}}]}`, f.DE, id), "")
+		return id
+	}
+	released, closed := order(), order()
+	_, tag := f.Must(200, "GET", "/v1/purchase-orders/"+closed, "", "")
+	f.Must(200, "POST", "/v1/purchase-orders/"+closed+":close", "", tag)
+	s := stackFor(t, f.Tenant, f.Approver)
+	v := visiting(t, s)
+
+	item := func(t *testing.T) string {
+		t.Helper()
+		_, body := apiRead(t, s, s.ten.Human, "/v1/purchase-orders/"+released)
+		items, _ := body["items"].([]any) // the order has one item
+		if len(items) != 1 {
+			return fmt.Sprint("items=", len(items))
+		}
+		m, _ := items[0].(map[string]any) // an item is an object
+		q, _ := m["open_quantity"].(map[string]any)
+		return fmt.Sprintf("%v v%v by hand=%v completed=%v open=%v", body["status"], body["version"], m["delivery_completed_by_hand"], m["delivery_completed"], q["value"])
+	}
+	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/items/{item}/delivery-completed", page: ordersPath + "/" + released, form: "po-delivery-1",
+		read: item, want: "released v3 by hand=true completed=true open=0", done: "The item is set delivery completed",
+		shown: []string{"Completed by hand", "Take off"},
+		list:  ordersPath, listed: []string{documentNumber(t, s, s.ten.Human, "/v1/purchase-orders/"+released)}})
+
+	clearings := ordersPath + "/" + closed + "/gr-ir-clearings"
+	linked := false
+	walkNodes(v.get(ordersPath+"/"+closed).doc, func(n *html.Node) { linked = linked || attrValue(n, "href") == clearings })
+	if !linked {
+		t.Fatalf("the closed order's page: got no link to %s, want its clearings linked", clearings)
+	}
+	held := func(t *testing.T) string {
+		t.Helper()
+		var out []string
+		for _, c := range apiItems(t, s, s.ten.Human, "/v1/purchase-orders/"+closed+"/gr-ir-clearings") {
+			total, _ := c["total"].(map[string]any) // a clearing has its total
+			items, _ := c["items"].([]any)          // and the positions it clears
+			out = append(out, fmt.Sprintf("%v on %v: %v, %d item(s), total %v %v", c["status"], c["posting_date"], c["reason"], len(items), total["amount"], total["currency"]))
+		}
+		return strings.Join(out, "; ")
+	}
+	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/gr-ir-clearings", page: clearings, form: "po-clearing",
+		wrong: map[string]string{"comment": "Delivered short; the supplier will not invoice", "posting_date": "next week"}, field: "posting_date",
+		right: map[string]string{"posting_date": "2026-03-20"},
+		read:  held, want: "pending on 2026-03-20: Delivered short; the supplier will not invoice, 1 item(s), total -48.00 EUR",
+		done: "The clearing is proposed and waits for its approval.", shown: []string{"Delivered short; the supplier will not invoice", "(48.00)", "590000"},
+		list: clearings})
 }

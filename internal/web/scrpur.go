@@ -15,7 +15,7 @@ import (
 // calls it.
 func (s *Server) scrpurRoutes(route func(string, http.HandlerFunc)) {
 	for _, routes := range []func(func(string, http.HandlerFunc)){
-		s.contractMoreRoutes, s.contractEditRoutes, s.rfqWithdrawRoutes,
+		s.contractMoreRoutes, s.contractEditRoutes, s.rfqWithdrawRoutes, s.poMoreRoutes,
 	} {
 		routes(route)
 	}
@@ -25,7 +25,7 @@ func (s *Server) scrpurRoutes(route func(string, http.HandlerFunc)) {
 // operations.go's Screens takes them in.
 var scrpurScreens = func() map[string][]Operation {
 	screens := map[string][]Operation{}
-	for _, more := range []map[string][]Operation{contractMoreScreens, contractEditScreens, rfqWithdrawScreens} {
+	for _, more := range []map[string][]Operation{contractMoreScreens, contractEditScreens, rfqWithdrawScreens, poMoreScreens} {
 		maps.Copy(screens, more)
 	}
 	return screens

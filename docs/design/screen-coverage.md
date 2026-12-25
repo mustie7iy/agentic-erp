@@ -40,7 +40,7 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 66 | 50 | 0 | 0 | 5 | 11 |
+| procurement | 66 | 53 | 0 | 0 | 2 | 11 |
 | receivables | 43 | 43 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 768 | 20 | 5 | 11 | 48 |
+| **All** | 852 | 771 | 20 | 5 | 8 | 48 |
 
 ## agents
 
@@ -492,11 +492,11 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 874 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 877 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 175 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 176 more |
 | `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 28 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -814,7 +814,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listDownPaymentRequests` | List down payment requests | `GET /down-payment-requests`, `GET /invoices/{id}/down-payments`, `POST /invoices/{id}/down-payments`, and 4 more |
+| `listDownPaymentRequests` | List down payment requests | `GET /down-payment-requests`, `GET /invoices/{id}/down-payments`, `POST /invoices/{id}/down-payments`, and 5 more |
 | `createDownPaymentRequest` | Request a down payment | `POST /down-payment-requests/new` |
 | `getDownPaymentRequest` | Get a down payment request | `GET /down-payment-requests/{id}`, `POST /down-payment-requests/{id}/cancel` |
 | `cancelDownPaymentRequest` | Cancel a down payment request | `POST /down-payment-requests/{id}/cancel` |
@@ -914,7 +914,7 @@ An operation without a screen is in one of four categories:
 
 ## procurement
 
-### With a screen (50)
+### With a screen (53)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -931,22 +931,25 @@ An operation without a screen is in one of four categories:
 | `releaseContract` | Release a contract | `POST /purchasing/contracts/{id}/release` |
 | `renewContract` | Renew a contract | `POST /purchasing/contracts/{id}/renew` |
 | `terminateContract` | Terminate a contract | `POST /purchasing/contracts/{id}/terminate` |
-| `listGoodsReceipts` | List goods receipts | `GET /invoices/{id}/order`, `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, and 4 more |
+| `listGoodsReceipts` | List goods receipts | `GET /invoices/{id}/order`, `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, and 5 more |
 | `postGoodsReceipt` | Post a goods receipt | `POST /purchasing/receipts/new`, `POST /purchasing/receipts/return` |
 | `getGoodsReceipt` | Get a goods receipt | `GET /purchasing/receipts/{id}`, `POST /purchasing/receipts/{id}/reverse` |
 | `reverseGoodsReceipt` | Reverse a goods receipt | `POST /purchasing/receipts/{id}/reverse` |
 | `getGrIrClearing` | Get a GR/IR clearing | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 | `listPurchaseOrders` | List purchase orders | `POST /down-payment-requests/new`, `GET /purchasing/orders` |
 | `createPurchaseOrder` | Create a purchase order | `POST /purchasing/orders/new` |
-| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 25 more |
+| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 28 more |
 | `updatePurchaseOrder` | Update a draft purchase order | `POST /purchasing/orders/{id}/edit` |
-| `listPurchaseOrderChanges` | List the changes of a purchase order | `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, `GET /purchasing/orders/{id}/changes`, and 2 more |
+| `listPurchaseOrderChanges` | List the changes of a purchase order | `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, `GET /purchasing/orders/{id}/changes`, and 3 more |
 | `createPurchaseOrderChange` | Draft a change of a released purchase order | `POST /purchasing/orders/{id}/changes/new` |
 | `getPurchaseOrderChange` | Get a change of a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 6 more |
 | `updatePurchaseOrderChange` | Change a drafted order change | `POST /purchasing/orders/{id}/changes/{change}/edit` |
 | `cancelPurchaseOrderChange` | Cancel a drafted order change | `POST /purchasing/orders/{id}/changes/{change}/cancel` |
 | `submitPurchaseOrderChange` | Submit a drafted order change | `POST /purchasing/orders/{id}/changes/{change}/submit` |
 | `getPurchaseOrderDocument` | Get the purchase order document for the supplier | `GET /purchasing/orders/{id}/document` |
+| `listGrIrClearings` | List the GR/IR clearings of a purchase order | `GET /purchasing/orders/{id}/gr-ir-clearings`, `POST /purchasing/orders/{id}/gr-ir-clearings` |
+| `createGrIrClearing` | Propose clearing the residual GR/IR positions of a closed purchase order | `POST /purchasing/orders/{id}/gr-ir-clearings` |
+| `setPurchaseOrderItemDeliveryCompleted` | Set or take off a purchase order item's delivery-completed indicator by hand | `POST /purchasing/orders/{id}/items/{item}/delivery-completed` |
 | `cancelPurchaseOrder` | Cancel a purchase order | `POST /purchasing/orders/{id}/cancel` |
 | `closePurchaseOrder` | Close a purchase order | `POST /purchasing/orders/{id}/close` |
 | `releasePurchaseOrder` | Release a purchase order | `POST /purchasing/orders/{id}/release` |
@@ -969,7 +972,7 @@ An operation without a screen is in one of four categories:
 | `withdrawRfqAward` | Withdraw the award of a request for quotation | `POST /purchasing/rfqs/{id}/withdraw-award` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
 
-### Without a screen (16)
+### Without a screen (13)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -979,9 +982,6 @@ An operation without a screen is in one of four categories:
 | `addCatalogItemPrice` | Add a price to a catalog item from a day | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
 | `retireCatalogItem` | Retire a catalog item | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
 | `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `listGrIrClearings` | List the GR/IR clearings of a purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `createGrIrClearing` | Propose clearing the residual GR/IR positions of a closed purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `setPurchaseOrderItemDeliveryCompleted` | Set or take off a purchase order item's delivery-completed indicator by hand | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
 | `listStockTransportOrders` | List stock transport orders | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
 | `createStockTransportOrder` | Order stock from one plant to another of the company | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |

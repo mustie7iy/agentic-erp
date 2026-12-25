@@ -28,6 +28,28 @@ func scrpurComponents() map[string]templ.Component {
 	awarded.Withdrawn = []RfqWithdrawn{{Supplier: "BP1 Tyrell", To: Label{Key: i18n.RfqAwardToContract}, Document: "5100000009",
 		AwardReason: "Cheapest", Reason: "Cannot deliver after all", At: day}, {Supplier: "BP2 Cabot", To: Label{Raw: "lease"}, Reason: "Entered twice", At: day}}
 	out["Rfq award to withdraw"] = Rfq(signedIn(), awarded)
+	po := POPage{Header: POHeader{Number: "4500000001", Status: Label{Key: i18n.POStatusReleased}, Currency: "EUR"}, Items: []POItem{
+		{No: 1, Per: 1, Description: "Paper", Quantity: "10", Unit: "EA", Set: &POItemAction{Action: PurchaseOrderItemDeliveryPath("1", 1), CSRF: "c", ETag: `"3"`, Key: "k", Complete: true}},
+		{No: 2, Per: 1, Description: "Toner", Quantity: "5", Unit: "KG", Completed: true},
+		{No: 3, Per: 1, Description: "Ink", Quantity: "5", Unit: "KG", Completed: true, ByHand: true,
+			Set: &POItemAction{Action: PurchaseOrderItemDeliveryPath("1", 3), CSRF: "c", ETag: `"3"`, Key: "k"}},
+		{No: 4, Per: 1, Description: "Pens", Quantity: "5", Unit: "EA"}}}
+	po.Links.Clearings = PurchaseOrderClearingsPath("1")
+	out["PurchaseOrder item indicators"] = PODocument(signedIn(), po)
+	r := refusal()
+	cp := POClearingsPage{Order: PurchaseOrderPath("1"), Number: "4500000001", Status: Label{Key: i18n.POStatusClosed}, More: "/next", Done: i18n.POClearingDone,
+		Form: &POClearingForm{Action: PurchaseOrderClearingsPath("1"), CSRF: "c", Key: "k", Reason: "Short", Date: "soon", Items: "x",
+			ReasonError: i18n.RfqReasonNeeded, DateError: i18n.POClearingItemsInvalid, ItemsError: i18n.POClearingItemsInvalid},
+		Rows: []POClearingRow{
+			{Created: day, Posting: day, Status: Label{Key: i18n.POClearingPending}, Reason: "Delivered short", Total: Money{Amount: "-58.00", Currency: "EUR"},
+				Approval: "/approvals/9", Items: []POClearingItem{{No: 1, Quantity: "-4", Unit: "EA", Amount: Money{Amount: "-48.00", Currency: "EUR"}, Account: "590000 Price differences"}}},
+			{Created: day, Posting: day, Status: Label{Key: i18n.POClearingPosted}, Entry: "5000000007", Comment: "Agreed"},
+			{Created: day, Posting: day, Status: Label{Key: i18n.POClearingRejected}}, {Created: day, Posting: day, Status: Label{Key: i18n.POClearingCancelled}}}}
+	out["POClearings"] = POClearings(signedIn(), cp)
+	cp.Rows, cp.Form, cp.Done, cp.Refusal, cp.More = nil, nil, "", &r, ""
+	out["POClearings none refused"] = POClearings(signedIn(), cp)
+	cp.Unread, cp.Refusal = &r, nil
+	out["POClearings unread"] = POClearings(signedIn(), cp)
 	return out
 }
 
@@ -73,6 +95,12 @@ func TestScrpurViews(t *testing.T) {
 		"edit": {c["NewContract edit"], []string{`action="/purchasing/contracts/c1/edit"`, `name="if_match"`, "Save the draft",
 			"5100000002", "BP1 Acme Supplies", `name="valid_to"`, `name="item_key"`}, []string{`name="supplier"`, `name="kind"`, `name="legal_entity_id"`}},
 		"edit barred": {c["NewContract edit barred"], []string{"Change the draft contract"}, []string{"<form"}},
+		"indicators": {c["PurchaseOrder item indicators"], []string{`action="/purchasing/orders/1/items/1/delivery-completed"`, "Set completed", "Delivered completely",
+			"Completed by hand", "Take off", `name="delivery_completed"`, `value="false"`, `href="/purchasing/orders/1/gr-ir-clearings"`}, nil},
+		"clearings": {c["POClearings"], []string{`action="/purchasing/orders/1/gr-ir-clearings"`, "Pending approval", "(48.00)", "590000 Price differences",
+			"5000000007", "Agreed", "Rejected", "Withdrawn", `href="/approvals/9"`, `href="/next"`, "Propose the clearing", "Give the reason."}, []string{`name="if_match"`}},
+		"no clearings":     {c["POClearings none refused"], []string{"No clearing was proposed for this order."}, []string{"<form"}},
+		"clearings unread": {c["POClearings unread"], []string{"GR/IR clearings"}, []string{"No clearing was proposed"}},
 		"withdraw": {c["Rfq award to withdraw"], []string{`action="/purchasing/rfqs/1/withdraw-award"`, "Withdraw the award", "Give the reason.",
 			"Awards withdrawn", "5100000009", "Cannot deliver after all", "lease"}, nil},
 	} {
