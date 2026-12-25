@@ -1112,7 +1112,8 @@ which records what the check compares, the exposure and the lock).
 - `internal/sales/credit.go`: the ports `Credit` (the check, answered by
   the credit context through the composition root, since credit is a
   leaf) and `Rates` (`ledger.Rates`); the valuation of an order (net plus
-  output tax on the order's date, in the company's currency);
+  output tax on the order's date, its pricing date from T77g, ADR-0066
+  As built T77g, in the company's currency);
   `Endpoints.OpenOrders`, the context's published read of a customer's
   confirmed orders not yet billed, for the credit exposure;
   `ReleaseCreditBlock`. `orders.go` checks at confirmation,
@@ -4215,7 +4216,8 @@ tax beside its net value, from the pricing procedure's tax condition
   checked (its pricing date, V275, else its date; fix below), rounded as
   the company's tax settings say, which is how receivables calculates an
   invoice's (ADR-0063 §4); that day stands in for the invoice date as
-  the order's date does for the credit check, and the invoice calculates
+  the order's date did for the credit check (its pricing date since
+  T77g, ADR-0066 As built T77g), and the invoice calculates
   its tax again at its own date; (2) kept on the quotation as calculated
   when it was made and at each revision (a revision of the validity alone
   included), not calculated on each read: the quotation shows what the

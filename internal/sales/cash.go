@@ -60,10 +60,13 @@ type cashOrder struct {
 
 // CashOrders is the sales context's published read for the liquidity
 // forecast (ADR-0051 §4, As built T53l1): the company's confirmed orders
-// with a part not yet posted as a customer invoice, each valued as the
-// customer's credit exposure values it (OpenOrders: the open net values
-// plus their output tax on the order's date, in the order's currency,
-// never converted). An order blocked for credit takes no delivery and is
+// with a part not yet posted as a customer invoice, each valued by the
+// valuation the customer's credit exposure uses (OpenOrders): the open
+// net values plus their output tax, in the order's currency, never
+// converted. The tax is the order date's here; the exposure takes it on
+// the order's pricing date from T77g (ADR-0066 As built T77g), which the
+// product owner's decision gave the credit check alone, so a repriced
+// order may count with another tax in the two. An order blocked for credit takes no delivery and is
 // left out, as the exposure leaves it out; once released it counts. A
 // line whose tax code is no longer an output code of the company on the
 // order's date adds no tax rather than refuse the forecast, as a purchase
@@ -109,7 +112,7 @@ func readCashOrders(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID) ([]ca
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (cashOrder, error) {
 		var o cashOrder
 		err := r.Scan(&o.ID, &o.Number, &o.Customer, &o.OrderDate, &o.DeliveryDate, &o.Currency, &o.PaymentTermCode, &o.open.Lines)
-		o.open.Number, o.open.Date, o.open.Currency = o.Number, o.OrderDate, o.Currency
+		o.open.Number, o.open.Date, o.open.TaxDate, o.open.Currency = o.Number, o.OrderDate, o.OrderDate, o.Currency
 		return o, errs.Wrapf(err, "scan a sales order's open part")
 	})
 	if err != nil {

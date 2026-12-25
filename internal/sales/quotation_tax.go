@@ -38,7 +38,7 @@ func (e *Endpoints) quotationTax(ctx context.Context, le tenancy.Entity, number 
 	for i, it := range items {
 		lines[i] = openLine{ItemNo: it.ItemNo, Net: it.Net, TaxCode: it.TaxCode}
 	}
-	gross, err := v.gross(ctx, openOrder{Number: number, Date: date, Currency: currency, Lines: lines, Kind: "quotation"})
+	gross, err := v.gross(ctx, openOrder{Number: number, Date: date, TaxDate: date, Currency: currency, Lines: lines, Kind: "quotation"})
 	if errors.Is(err, money.ErrOverflow) {
 		return 0, errTooLarge()
 	}

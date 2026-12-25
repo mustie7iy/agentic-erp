@@ -43048,8 +43048,8 @@ type CreditExposure struct {
 	OpenOrderCount int32 `json:"open_order_count"`
 	// The value of the customer's confirmed sales orders not yet billed: of each order that is not blocked
 	// for credit, the part not yet posted as a customer invoice, net plus the output tax on the order's
-	// date, in the company's currency (an order in another currency at the average rate valid on its
-	// date).
+	// pricing date (`pricing_date`, else its date), in the company's currency (an order in another
+	// currency at the average rate valid on its date).
 	OpenOrders Money `json:"open_orders"`
 	// The exposure: `open_items` and `open_orders` together; negative when the customer's credits exceed
 	// what it owes and has ordered.
@@ -146521,7 +146521,8 @@ type SalesOrder struct {
 	// The day the order was created: the company's date in its time zone.
 	OrderDate time.Time `json:"order_date"`
 	// The day the order's items are priced on (V275): its `order_date` until a change with `reprice`
-	// prices them again on the company's date then; every later change prices its items on it.
+	// prices them again on the company's date then; every later change prices its items on it, and the
+	// order's value for the customer's credit takes its output tax on it (T77g).
 	PricingDate OptDate `json:"pricing_date"`
 	// The number the order had in SAP (VBAK-VBELN, without its leading zeros) when a migration run took it
 	// over as an open order (V258): it was created confirmed, for what SAP had open of its items, at the

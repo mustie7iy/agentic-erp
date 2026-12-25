@@ -299,9 +299,11 @@ The check that blocked nothing now blocks a sales order
   order's date over the items that carry a tax code, rounded as the
   company's tax settings say: the calculation receivables makes for an
   invoice (ADR-0063 §4), with the order's date standing in for the
-  invoice date billing will have. Gross is net plus tax exactly
+  invoice date billing will have (from T77g the day is the order's
+  pricing date, which is its date until a repricing moves it; As built
+  T77g below). Gross is net plus tax exactly
   (`money.Sum`). A tax code that is no longer an output tax code of the
-  company on the order's date refuses the valuation (422
+  company on that day refuses the valuation (422
   `sales.unknown_tax_code`, naming the order and the item) rather than
   being read as no tax.
 - **In the company's currency.** An order in another currency is
@@ -893,3 +895,115 @@ room.
   as step 202 does, Ruth releasing Northwind's orders still blocked from
   earlier steps (`release_left_blocks`), so the check finds nothing to
   lift.
+
+### As built T77g: an order's tax for the credit check is valued on its pricing date (po:2026-12-25; no migration)
+
+**UNSIGNED: to be confirmed by the tax adviser.** This is a valuation
+rule for the customer's credit, decided by the product owner; it is no
+statement of tax law and cites no regulation.
+
+- **The decision** (product owner, 2026-12-25): "for the credit check,
+  value a sales order's tax on the pricing date, as its prices, tax
+  codes and the quotation already are. Build it unsigned, for the tax
+  adviser to confirm."
+- **Before.** The output tax in an order's value was the one its items'
+  tax codes gave on the order's date (`sales_order.order_date`), in
+  every valuation: `linesOf` for the checks and `openOrders` for the
+  exposure (`internal/sales/credit.go`). An order never repriced was and
+  is valued the same: its pricing date is its date. Only an order a
+  repricing (V275) gave a later pricing date differed: its items were
+  priced, and their tax codes checked, on the pricing date, and its tax
+  valued on the order's date.
+- **The rule.** The tax is the calculator's (`internal/tax`) over the
+  items that carry a tax code at the rates of the order's pricing date
+  (`pricedOn`: `pricing_date`, else `order_date`), rounded as before.
+  It holds wherever the order is valued for credit, since all of them
+  value it through `valuation.gross` from `openOrder.TaxDate`: the
+  confirmation (`creditCheck`), a change's increase (`increaseCheck`),
+  the check of a blocked order again at a change or after a payment
+  (`blockedCheck`, V063 and V064), the check at an outbound delivery's
+  creation (`deliveryCheck`), the value a block records, the amounts of
+  SalesOrderCreditBlocked, and the customer's exposure
+  (`sales.Endpoints.OpenOrders`, behind `GET /v1/credit-exposure` and
+  every check's exposure). The same order therefore has the same value
+  whatever day it is checked on. Nothing is stored and nothing migrated:
+  the value is calculated at each check, as before. An order repriced
+  before T77g is valued on its stored pricing date from now on. A
+  repricing checks the tax codes of the items it prices again only, so
+  such an order could hold an item with an entered price, or a billed
+  one, whose code has no rate on that day; its valuation, and with it
+  its payer's exposure and checks, would then be refused (422
+  `sales.unknown_tax_code`, naming the order and the item) until the
+  code has a rate on that day in the company's configuration. Repricing
+  (V275) merged days before T77g, in a product not yet in use, so no
+  such order is expected; from T77g a repricing of a confirmed order
+  that would make one is refused.
+- **A repricing values the order again.** A change with `reprice` that
+  moves a confirmed order's pricing date moves the day its tax is valued
+  on, so `valued` treats it as a change of the order's value though its
+  net value may stay: an order not blocked is checked on the increase of
+  what is open of it with its tax, the order as it was on its former
+  pricing date against the order as the change leaves it on the new one
+  (no increase: no check, and no credit check in the change's audit
+  record). `increaseCheck` takes the increase from the open parts
+  (`openPart`) from T77g, for every change: the day moves for a billed
+  item too, whose value is the customer's open item and not the
+  order's, so the whole order's difference would no longer be what the
+  exposure moves by (review round 1); the value a block records stays
+  the whole order's. A change that does not move the day and raises the
+  net value without raising what is open in the company's currency
+  still records its check with an amount of zero or less and no limit asked, as
+  before T77g. An order
+  blocked for credit is checked again whole, lifted within the limit. A
+  tax code of an item that is no output tax code of the company with a
+  rate on the new day refuses the repricing of a confirmed order (422
+  `sales.unknown_tax_code`, naming the order, the item and the pricing
+  date) rather than leave an order the exposure cannot value; a draft is
+  not valued until its confirmation, which refuses the same way.
+- **Unchanged.** No posting, billing document, invoice or tax return:
+  billing calculates its tax on its own tax date (V294). The rate into
+  the company's currency of an order in another stays the order date's
+  (T77b above, decided by default; the decision names the tax). The
+  liquidity forecast's open orders (`CashOrders`, ADR-0051 As built
+  T53l1) keep their tax on the order's date: the decision names the
+  credit check, and that read has a performance budget of its own;
+  whether it should follow is listed for the product owner. A
+  quotation's tax was on its pricing date already (ADR-0067 As built
+  V244).
+- **Contract.** No operation, field or problem code is new; the
+  descriptions of `getCreditExposure`, `CreditExposure.open_orders`,
+  `confirmSalesOrder`, `changeSalesOrder`, `SalesOrder.pricing_date` and
+  SalesOrderCreditBlocked's `gross_amount` name the pricing date;
+  `checked_amount` and `changeSalesOrder` say a change checks the
+  increase of what is open of the order; `getLiquidityForecast` says its
+  tax stays the order date's. The
+  refusal's detail reads "on the order's pricing date" (a quotation's:
+  "on the quotation's pricing date").
+- **Decided by default:** (1) the exchange rate stays on the order's
+  date; (2) a repricing that moves the day and no net value is checked
+  for credit as above, rather than left for the next check to find; (3)
+  the liquidity forecast is left as it is; (4) no walkthrough step: the
+  story's orders are made and repriced on the day of the run, so an
+  order's date and its pricing date are one day there, and showing the
+  difference would need a tax rate that changes on the day of the run,
+  which no pack holds; the evidence is in the tests.
+- **Tests.** `internal/sales/credit_pricing_test.go`:
+  `TestCreditValueOnThePricingDate` (a tax code at 19%, 16% and 25% over
+  three periods, rates of the test's own: the confirmation ten days
+  after the order's date, the exposure, a repricing, a later change on a
+  day with another rate, a repricing that moves no price and blocks the
+  order, the block's recorded value, a payment's check on a later day)
+  and `TestRepricingRevaluesCredit` (a value that falls takes no check,
+  nor does a net value that rises under a lower rate; the delivery check
+  of the repriced order; a released order kept or blocked again; a
+  blocked order that now fits is lifted; a code without a rate on the new
+  day refuses the repricing), `TestRepricingABilledOrder` (the increase
+  is the open part's, both ways), `TestRepricedOrderRateDate` (the
+  exchange rate stays the order date's) and
+  `TestRepricingAnOrderNotValuedBefore` (a code without a rate on the
+  former day refuses the repricing). The database error paths are
+  those of the existing failure tests, which fail each statement of a
+  change in turn: the step adds no statement of a new kind.
+- **For the tax adviser:** is the pricing date an acceptable day to
+  estimate an open order's output tax on for credit control, given that
+  the invoice calculates its tax on its own tax date?
