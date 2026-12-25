@@ -191,6 +191,10 @@ func components() map[string]templ.Component {
 	for name, c := range scr141Components() {
 		out[name] = c
 	}
+	// Lane scrpur's: Purchasing's remaining operations and the expense pages.
+	for name, c := range scrpurComponents() {
+		out[name] = c
+	}
 	// Lane scrpay's: e-invoices, payables and payments screens.
 	for name, c := range scrpayComponents() {
 		out[name] = c

@@ -24,14 +24,26 @@ func NewContract(s Shell, f ContractForm) templ.Component {
 	return Screen(s, contractFormPage(f))
 }
 
-// contractFormPage fills the page for the state the form is in.
+// contractFormPage fills the page for the state the form is in: a new
+// contract's, or with Edit a draft's change, whose kind, company,
+// supplier and currency are facts beside the form.
 func contractFormPage(f ContractForm) templ.Component {
 	header := ds.PageHeader{
 		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ContractTitle), Href: ContractsPath}, {Label: ds.M(i18n.ContractNewTitle)}},
 		Title:      ds.M(i18n.ContractNewTitle), Sub: ds.M(i18n.ContractNewLead),
 	}
+	if e := f.Edit; e != nil {
+		header = ds.PageHeader{Title: ds.M(i18n.ContractEditTitle), Sub: ds.M(i18n.ContractEditLead), Code: e.Number,
+			Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ContractTitle), Href: ContractsPath}, {Label: ds.M(i18n.ContractDocTitle), Href: e.Back},
+				{Label: ds.M(i18n.ContractEditTitle)}}}
+	}
 	if f.Barred {
 		return barredPage(header, i18n.ContractBarredTitle, i18n.ContractBarred)
+	}
+	if e := f.Edit; e != nil {
+		header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.ContractKind), Value: labelMsg(e.Kind)},
+			{Label: ds.M(i18n.InvoiceCompany), Value: party(e.Company)}, {Label: ds.M(i18n.ContractSupplier), Value: party(e.Supplier)},
+			{Label: ds.M(i18n.EntryCurrency), Value: ds.Code(e.Currency)}}}
 	}
 	return ds.FormPage{Header: header, Notice: journalNotice("", "", f.Refusal), Form: contractForm(f)}
 }
@@ -56,7 +68,15 @@ func contractForm(f ContractForm) ds.Form {
 		fd.Value, fd.Attrs = f.Values[fd.Name], typed(list)
 		return msgError(fd, f.Errors[fd.Name])
 	}
-	fields := []ds.Field{
+	validity := []ds.Field{
+		field(ds.Field{Kind: ds.DateField, ID: "contract-valid-from", Name: FieldValidFrom, Label: ds.M(i18n.ContractValidFrom),
+			Required: true}, ""),
+		field(ds.Field{Kind: ds.DateField, ID: "contract-valid-to", Name: FieldValidTo, Label: ds.M(i18n.ContractValidTo),
+			Required: true}, ""),
+		field(ds.Field{Kind: ds.AmountField, ID: "contract-target", Name: FieldTargetValue, Label: ds.M(i18n.ContractTarget), Help: ds.M(i18n.ContractTargetHint),
+			Required: true}, ""),
+	}
+	fields := append([]ds.Field{
 		{Kind: ds.SelectField, ID: "contract-kind", Name: FieldContractKind, Label: ds.M(i18n.ContractKind), Help: ds.M(i18n.ContractKindHint),
 			Options: labelOptions("", f.Kinds)[1:]},
 		msgError(ds.Field{Kind: ds.SelectField, ID: "contract-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Options: options(f.Companies)},
@@ -65,23 +85,29 @@ func contractForm(f ContractForm) ds.Form {
 			Required: true}, contractSuppliers),
 		field(ds.Field{ID: "contract-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: ds.M(i18n.ContractCurrencyHint), Code: true,
 			Required: true}, ""),
-		field(ds.Field{Kind: ds.DateField, ID: "contract-valid-from", Name: FieldValidFrom, Label: ds.M(i18n.ContractValidFrom),
-			Required: true}, ""),
-		field(ds.Field{Kind: ds.DateField, ID: "contract-valid-to", Name: FieldValidTo, Label: ds.M(i18n.ContractValidTo),
-			Required: true}, ""),
-		field(ds.Field{Kind: ds.AmountField, ID: "contract-target", Name: FieldTargetValue, Label: ds.M(i18n.ContractTarget), Help: ds.M(i18n.ContractTargetHint),
-			Required: true}, ""),
+	}, validity...)
+	form := ds.Form{ID: "contract-form", Action: NewContractPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}}
+	send := i18n.ContractCreateButton
+	if e := f.Edit; e != nil {
+		// A draft's change: the validity, the target in the draft's
+		// currency and the items, at the draft's version.
+		validity[2].Unit = e.Currency
+		fields, send = validity, i18n.ContractEditButton
+		form.Action, form.Hidden = e.Action, sentHidden(e.ETag, f.Key)
 	}
-	actions := []templ.Component{ds.Button{Label: ds.M(i18n.ContractCreateButton), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
+	actions := []templ.Component{ds.Button{Label: ds.M(send), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "contract-send-button"}}}
 	if f.CanAdd {
 		actions = append(actions, addLineButton("contract-add-button"))
 	}
-	return ds.Form{ID: "contract-form", Action: NewContractPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
-		Sections: []ds.Section{{Title: ds.M(i18n.ContractHeaderTitle), Fields: fields}},
-		Body: ds.Group(ds.Suggestions{ID: contractSuppliers, Options: options(f.Suppliers)}, ds.Suggestions{ID: contractAccounts, Options: options(f.Accounts)},
-			contractLines(f)),
-		Actions: ds.Group(actions...)}
+	if e := f.Edit; e != nil {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.ContractBack), Href: e.Back})
+	}
+	form.Sections = []ds.Section{{Title: ds.M(i18n.ContractHeaderTitle), Fields: fields}}
+	form.Body = ds.Group(ds.Suggestions{ID: contractSuppliers, Options: options(f.Suppliers)}, ds.Suggestions{ID: contractAccounts, Options: options(f.Accounts)},
+		contractLines(f))
+	form.Actions = ds.Group(actions...)
+	return form
 }
 
 // contractItemLabels are the labels of an item's columns in the form, by

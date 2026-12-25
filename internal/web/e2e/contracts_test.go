@@ -64,7 +64,7 @@ func checkContractPages(t *testing.T, s contracts, langs []lang) {
 	src := axe(t)
 	signIn(t, browserCtx, s.stack)
 	paths := []string{"/purchasing/contracts?legal_entity_id=" + s.f.DE.String(), contractPage(s.agreement), contractPage(s.draft), "/purchasing/contracts/new",
-		contractPage(s.agreement) + "/lines/2"}
+		contractPage(s.agreement) + "/lines/2", contractPage(s.draft) + "/edit"}
 	for _, l := range langs {
 		for _, width := range []int64{1280, 390} {
 			for _, path := range paths {

@@ -80,7 +80,9 @@ var (
 		"deleted": i18n.ContractLineDeleted}
 	contractDone = map[string]i18n.Key{"created": i18n.ContractDoneCreated, "released": i18n.ContractDoneReleased,
 		"terminated": i18n.ContractDoneTerminated, "called_off": i18n.ContractDoneCalledOff,
-		"line_changed": i18n.ContractDoneLineChanged, "line_deleted": i18n.ContractDoneLineDeleted}
+		"line_changed": i18n.ContractDoneLineChanged, "line_deleted": i18n.ContractDoneLineDeleted,
+		"cancelled": i18n.ContractDoneCancelled, "renewed": i18n.ContractDoneRenewed, "line_entered": i18n.ContractDoneLineEntered,
+		"changed": i18n.ContractDoneChanged}
 )
 
 // The kinds of contract (ADR-0070) and the status of a schedule line

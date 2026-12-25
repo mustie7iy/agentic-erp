@@ -489,5 +489,8 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, writeDownScreens)
 	maps.Copy(screens, creditLossScreens)
 	maps.Copy(screens, massChangeScreens)
+	// And Purchasing's remaining operations and the employees' expense
+	// pages (lane scrpur, scrpur.go).
+	maps.Copy(screens, scrpurScreens)
 	return screens
 }()

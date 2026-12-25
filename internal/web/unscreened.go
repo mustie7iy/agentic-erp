@@ -66,7 +66,6 @@ const (
 	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
 	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
 	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
-	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
 	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
 	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 )
@@ -155,11 +154,7 @@ var unscreened = map[string]noScreen{
 	"addCatalogItemPrice":                   {catUndecided, uCatalogManage, ""},
 	"retireCatalogItem":                     {catUndecided, uCatalogManage, ""},
 	"mapCatalogItemMaterials":               {catUndecided, uCatalogManage, ""},
-	"updateContract":                        {catLater, rPurchasingLater, lPurchasing},
-	"createScheduleLine":                    {catLater, rPurchasingLater, lPurchasing},
 	"setPurchaseOrderItemDeliveryCompleted": {catLater, rPurchasingLater, lPurchasing},
-	"cancelContract":                        {catUndecided, uContract, ""},
-	"renewContract":                         {catLater, rPurchasingLater, lPurchasing},
 	"createGrIrClearing":                    {catLater, rPurchasingLater, lPurchasing},
 	"listGrIrClearings":                     {catLater, rPurchasingLater, lPurchasing},
 	"postIntercompanyGoodsIssue":            {catUndecided, uIntercompany, ""},
