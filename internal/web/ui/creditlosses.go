@@ -99,8 +99,24 @@ type CreditLossMatrixForm struct {
 	Buckets         []ReceivableBucket
 	Rows            []LossRateRow
 	Refusal         *Refusal
-	Proposed        bool // the rates are the proposal's, filled in
+	Proposal        *MatrixProposal // the rates the proposal filled in; nil when none was
 	Cancel          string
+}
+
+// MatrixProposal is what a proposal (getCreditLossRateProposal, read by
+// the form itself) filled in: its cohort date, and the buckets it had no
+// rate for, each keeping the matrix's rate (or left empty on a new
+// matrix).
+type MatrixProposal struct {
+	Cohort  string
+	Missing []MissingRate
+}
+
+// MissingRate is a bucket of a row (a group's, Code set, or the
+// customers' in no group) the proposal had no rate for.
+type MissingRate struct {
+	Code, Name string
+	Bucket     ReceivableBucket
 }
 
 // LossProposalRow is a bucket of a row of the proposal: a group's (Code

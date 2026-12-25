@@ -36,8 +36,11 @@ var (
 	opCreditLossRuns   = []Operation{opMe, opCompanies, {ID: "listCreditLossRuns", HiddenBy: permReadReceivables}}
 	opCreditLossPage   = []Operation{opMe, {ID: "getCreditLossRun", HiddenBy: permReadReceivables},
 		{ID: "getCreditLossRunReport", HiddenBy: permReadReceivables}, {ID: "listCreditLossRunCustomers", HiddenBy: permReadReceivables}, opNames}
-	opMatrixPage = []Operation{opMe, opCompanies, opCreditLossMatrix}
-	opMatrixEdit = []Operation{opMe, opCreditLossMatrix}
+	opMatrixPage   = []Operation{opMe, opCompanies, opCreditLossMatrix}
+	opRateProposal = Operation{ID: "getCreditLossRateProposal", HiddenBy: permReadReceivables}
+	// The forms read the proposal themselves when their address asks for
+	// it: the rates are never taken from the address.
+	opMatrixEdit = []Operation{opMe, opCreditLossMatrix, opRateProposal}
 )
 
 // creditLossRoutes routes the screens; routes.go's laterScreenRoutes
@@ -67,11 +70,11 @@ var creditLossScreens = map[string][]Operation{
 	"POST /credit-losses/{id}/reverse": append([]Operation{{ID: "reverseCreditLossRun", HiddenBy: permECLWrite, HumanOnly: true}},
 		opCreditLossPage...),
 	"GET /credit-loss-matrix":       opMatrixPage,
-	"GET /credit-loss-matrix/new":   {opMe},
+	"GET /credit-loss-matrix/new":   {opMe, opRateProposal},
 	"POST /credit-loss-matrix/new":  {{ID: "createCreditLossMatrix", HiddenBy: permECLWrite, HumanOnly: true}, opMe},
 	"GET /credit-loss-matrix/edit":  opMatrixEdit,
-	"POST /credit-loss-matrix/edit": append([]Operation{{ID: "updateCreditLossMatrix", HiddenBy: permECLWrite, HumanOnly: true}}, opMatrixEdit...),
-	"GET /credit-loss-proposal":     {opMe, opCompanies, {ID: "getCreditLossRateProposal", HiddenBy: permReadReceivables}},
+	"POST /credit-loss-matrix/edit": {{ID: "updateCreditLossMatrix", HiddenBy: permECLWrite, HumanOnly: true}, opMe, opCreditLossMatrix},
+	"GET /credit-loss-proposal":     {opMe, opCompanies, opRateProposal},
 }
 
 // The run statuses the catalog names and the notices of what was just

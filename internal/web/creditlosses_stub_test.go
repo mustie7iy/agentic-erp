@@ -1,9 +1,11 @@
 package web
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -192,8 +194,9 @@ func TestCreditLossRunsStubbed(t *testing.T) {
 // until one is chosen, its rates per bucket and its group's customer; its
 // form holds them, sends the days, the rates and the group with its
 // customer at the matrix's ETag; a number of rates that no longer fits
-// the days typed draws the rates again; the proposal leads to the form
-// holding its rates, a bucket without one keeping the matrix's.
+// the days typed draws the rates again; the proposal leads to the form,
+// which reads the proposal itself and holds its rates, a bucket without
+// one keeping the matrix's and named so.
 func TestCreditLossMatrixStubbed(t *testing.T) {
 	cs, b, token := newCreditLossStub(t, creditLossPerms...)
 	company := cs.company.String()
@@ -229,12 +232,21 @@ func TestCreditLossMatrixStubbed(t *testing.T) {
 			use = attrOf(a, "href")
 		}
 	}
-	if !strings.HasPrefix(use, ui.EditECLMatrix+"?") || !strings.Contains(use, "rate=0.000&rate=1.500&rate=25.000") {
-		t.Errorf("the proposal's use: got %q, want the form holding its rates, the matrix's where it has none", use)
+	wantUse := ui.EditECLMatrix + "?" + url.Values{ui.FieldCompany: {company}, ui.FieldCohortDate: {"2026-12-01"},
+		ui.FieldObservedUntil: {"2026-12-01"}}.Encode()
+	if use != wantUse {
+		t.Errorf("the proposal's use: got %q, want %q: the proposal's question, no rate", use, wantUse)
 	}
 	prefilled := b.get(use).page(t)
-	holds(t, "the proposal's rates", prefilled.mainText(), "The rates the write-offs propose are filled in")
-	holds(t, "the proposal's rates", prefilled.raw, `value="25.000"`)
+	holds(t, "the proposal's rates", prefilled.mainText(), "The rates the write-offs propose for the cohort date 2026-12-01 are filled in",
+		"which keep the matrix's current rate: Customers in no group: 1 to 30 days; Group PUBLIC, Public bodies: Not yet due;")
+	pform := prefilled.form(ui.EditECLMatrix)
+	if got := strings.Join(valuesOf(pform, "rate"), " "); got != "0.000 1.500 25.000" {
+		t.Errorf("the proposal's rates: got %q, want the proposal's 0.000 and 25.000, the matrix's 1.500 where it has none", got)
+	}
+	if got := strings.Join(valuesOf(pform, "rate.PUBLIC"), " "); got != "0.100 0.500 1.000" {
+		t.Errorf("the group's rates: got %q, want the matrix's, the proposal having none", got)
+	}
 
 	newForm := b.get(ui.NewECLMatrix + "?legal_entity_id=" + company).page(t).form(ui.NewECLMatrix)
 	r = b.do(http.MethodPost, ui.NewECLMatrix, url.Values{"csrf_token": {token}, "idempotency_key": {field(newForm, "idempotency_key")},
@@ -295,7 +307,6 @@ func TestCreditLossesRefused(t *testing.T) {
 			says: "Choose a company to see its matrix"},
 		"new: me down":   {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.NewECLMatrix, status: 503},
 		"new: barred":    {perms: reader, method: "GET", path: ui.NewECLMatrix, status: 403, says: "You cannot change the provision matrix"},
-		"new: proposed":  {method: "GET", path: ui.NewECLMatrix + "?aging_days=30&rate=1&rate=2&rate=3", status: 200, says: "are filled in"},
 		"edit: me down":  {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.EditECLMatrix, status: 503},
 		"edit: barred":   {perms: reader, method: "GET", path: ui.EditECLMatrix, status: 403, says: "You cannot change the provision matrix"},
 		"edit: no id":    {method: "GET", path: ui.EditECLMatrix + "?legal_entity_id=x", status: 404},
@@ -398,12 +409,123 @@ func TestCreditLossNothingToDecide(t *testing.T) {
 }
 
 // TestCreditLossProposalWithoutMatrix: the proposal of a company without
-// a matrix leads to the form that sets one up, holding its rates.
+// a matrix leads to the form that sets one up, which reads the proposal
+// and holds its rates and days, a bucket without one left to be typed.
 func TestCreditLossProposalWithoutMatrix(t *testing.T) {
+	cs, b, _ := newCreditLossStub(t, creditLossPerms...)
+	company := cs.company.String()
+	cs.st.routes["GET /v1/credit-loss-rate-proposal"] = answer(200, `{"legal_entity_id":"`+company+`","company_code":"2000","company_name":"A",`+
+		`"currency":"EUR","cohort_date":"2025-12-31","observed_until":"2026-12-31","aging_days":[45],"rows":[{"customer_count":1,"buckets":[`+
+		`{"bucket":"not_due","item_count":1,"open_amount":{"amount":"1.00","currency":"EUR"},"written_off_amount":{"amount":"0.00","currency":"EUR"},"proposed_rate_percent":"0.500"},`+
+		`{"bucket":"overdue","days_from":1,"days_to":45,"item_count":0,"open_amount":{"amount":"0.00","currency":"EUR"},"written_off_amount":{"amount":"0.00","currency":"EUR"}},`+
+		`{"bucket":"overdue","days_from":46,"item_count":1,"open_amount":{"amount":"4.00","currency":"EUR"},"written_off_amount":{"amount":"1.00","currency":"EUR"},"proposed_rate_percent":"25.000"}]}]}`)
+	proposal := b.get(ui.ECLProposalPath + "?legal_entity_id=" + company + "&cohort_date=2025-12-31").page(t)
+	use := ""
+	for _, a := range proposal.all("a", "") {
+		if attrOf(a, "id") == "proposal-use" {
+			use = attrOf(a, "href")
+		}
+	}
+	want := ui.NewECLMatrix + "?" + url.Values{ui.FieldCompany: {company}, ui.FieldCohortDate: {"2025-12-31"},
+		ui.FieldObservedUntil: {"2026-12-31"}}.Encode()
+	if use != want {
+		t.Fatalf("the proposal's use: got %q, want %q", use, want)
+	}
+	page := b.get(use).page(t)
+	holds(t, "the set-up form", page.mainText(), "for the cohort date 2025-12-31 are filled in",
+		"which are left for you to fill in: Customers in no group: 1 to 45 days.")
+	form := page.form(ui.NewECLMatrix)
+	if got := field(form, ui.FieldAgingDays); got != "45" {
+		t.Errorf("the set-up form's days: got %q, want the proposal's 45", got)
+	}
+	if got := strings.Join(valuesOf(form, "rate"), " "); got != "0.500  25.000" {
+		t.Errorf("the set-up form's rates: got %q, want the proposal's, the bucket without one empty", got)
+	}
+}
+
+// TestCreditLossMatrixFormIgnoresAddressRates: rates and days in the
+// form's address are never shown, as the proposal's or otherwise; the
+// form shows the matrix's, or the proposal the API answers.
+func TestCreditLossMatrixFormIgnoresAddressRates(t *testing.T) {
 	t.Parallel()
-	got := proposalUse(gen.CreditLossRateProposal{AgingDays: []int32{30}, Rows: []gen.CreditLossProposalRow{{Buckets: []gen.CreditLossProposalBucket{
-		{ProposedRatePercent: gen.NewOptString("0.500")}}}}}, me{permissions: map[string]bool{permECLWrite: true}})
-	if !strings.HasPrefix(got, ui.NewECLMatrix+"?") || !strings.Contains(got, "rate=0.500") {
-		t.Errorf("got %q, want the set-up form holding the proposed rate", got)
+	company := uuid.NewString()
+	forged := "&aging_days=45&rate=0&rate=0&rate=0&rate.PUBLIC=0&rate.PUBLIC=0&rate.PUBLIC=0"
+	cases := map[string]struct{ path, action, rates, notice string }{
+		"edit, no proposal asked": {ui.EditECLMatrix + "?legal_entity_id=" + company + forged, ui.EditECLMatrix, "0.300 1.500 6.000", ""},
+		"edit, proposal asked": {ui.EditECLMatrix + "?legal_entity_id=" + company + "&cohort_date=2025-12-31" + forged, ui.EditECLMatrix,
+			"0.000 1.500 25.000", "are filled in"},
+		"new, no proposal asked": {ui.NewECLMatrix + "?legal_entity_id=" + company + forged, ui.NewECLMatrix, "    ", ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cs, b, _ := newCreditLossStub(t, creditLossPerms...)
+			page := b.get(strings.ReplaceAll(c.path, company, cs.company.String())).page(t)
+			form := page.form(c.action)
+			if got := strings.Join(valuesOf(form, "rate"), " "); got != c.rates {
+				t.Errorf("the rates: got %q, want %q", got, c.rates)
+			}
+			if got := field(form, ui.FieldAgingDays); got == "45" {
+				t.Errorf("the days: got the address's %q, want the matrix's or the proposal's", got)
+			}
+			if got := strings.Contains(page.raw, `id="matrix-proposed"`); got != (c.notice != "") {
+				t.Errorf("the notice shown: got %v, want %v", got, c.notice != "")
+			}
+		})
+	}
+}
+
+// TestCreditLossMatrixFormProposalFailsClosed: a proposal the person may
+// not read, refused, unavailable, asked wrongly or of another matrix
+// leaves the form as it is, without the notice.
+func TestCreditLossMatrixFormProposalFailsClosed(t *testing.T) {
+	t.Parallel()
+	other := func(version int32, days string) string {
+		return `{"legal_entity_id":"%s","company_code":"2000","company_name":"A","currency":"EUR","cohort_date":"2025-12-31",` +
+			`"observed_until":"2026-12-31","aging_days":[` + days + `],"matrix_version":` + strconv.Itoa(int(version)) +
+			`,"rows":[{"customer_count":1,"buckets":[]}]}`
+	}
+	cases := map[string]struct {
+		perms           []string
+		proposal        http.HandlerFunc
+		query, otherFor string
+	}{
+		"not permitted":  {perms: []string{permECLWrite}, query: "&cohort_date=2025-12-31"},
+		"forbidden":      {proposal: answer(403, problemJSON(403, "identity.permission_missing")), query: "&cohort_date=2025-12-31"},
+		"unavailable":    {proposal: answer(503, problemJSON(503, "platform.unavailable")), query: "&cohort_date=2025-12-31"},
+		"cohort no date": {query: "&cohort_date=x"},
+		"until no date":  {query: "&cohort_date=2025-12-31&observed_until=x"},
+		"other version":  {otherFor: other(3, "30"), query: "&cohort_date=2025-12-31"},
+		"other days":     {otherFor: other(2, "60"), query: "&cohort_date=2025-12-31"},
+		"other company":  {otherFor: other(2, "30"), query: "&cohort_date=2025-12-31"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if c.perms == nil {
+				c.perms = creditLossPerms
+			}
+			cs, b, _ := newCreditLossStub(t, c.perms...)
+			company := cs.company.String()
+			if c.otherFor != "" {
+				id := company
+				if name == "other company" {
+					id = uuid.NewString()
+				}
+				c.proposal = answer(200, fmt.Sprintf(c.otherFor, id))
+			}
+			if c.proposal != nil {
+				cs.st.routes["GET /v1/credit-loss-rate-proposal"] = c.proposal
+			}
+			r := b.get(ui.EditECLMatrix + "?legal_entity_id=" + company + c.query)
+			status(t, name, r, http.StatusOK)
+			page := r.page(t)
+			if got := strings.Join(valuesOf(page.form(ui.EditECLMatrix), "rate"), " "); got != "0.300 1.500 6.000" {
+				t.Errorf("the rates: got %q, want the matrix's", got)
+			}
+			if strings.Contains(page.raw, `id="matrix-proposed"`) {
+				t.Error("the notice: got it shown, want none without the proposal")
+			}
+		})
 	}
 }

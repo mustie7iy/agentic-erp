@@ -1,7 +1,10 @@
 package ui
 
 import (
+	"context"
+	"io"
 	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
 
@@ -204,13 +207,40 @@ func creditLossMatrixFormPage(f CreditLossMatrixForm) templ.Component {
 	form := ds.Form{ID: "matrix-form", Action: action, CSRF: f.CSRF, Hidden: hidden, Sections: sections,
 		Actions: formActions(i18n.ECLMatrixSave, "matrix-save", i18n.ECLMatrixBack, f.Cancel)}
 	var notices []templ.Component
-	if f.Proposed {
-		notices = append(notices, ds.Message{Tone: ds.Info, ID: "matrix-proposed", Body: ds.M(i18n.ECLProposedFrom)})
+	if f.Proposal != nil {
+		notices = append(notices, ds.Message{Tone: ds.Info, ID: "matrix-proposed", Body: proposalNotice(*f.Proposal, f.Update)})
 	}
 	if f.Refusal != nil {
 		notices = append(notices, RefusalMessage(*f.Refusal))
 	}
 	return ds.FormPage{Header: header, Notice: noticeGroup(notices), Form: form}
+}
+
+// proposalNotice says the cohort date whose proposal filled the rates
+// and, when it had none for some buckets, which ones kept the matrix's
+// rate (or, on a new matrix, are left to be typed).
+func proposalNotice(p MatrixProposal, update bool) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		if err := ds.M(i18n.ECLProposedFrom, p.Cohort).Render(ctx, w); err != nil || len(p.Missing) == 0 {
+			return err
+		}
+		if _, err := io.WriteString(w, " "); err != nil {
+			return err
+		}
+		names := make([]string, 0, len(p.Missing))
+		for _, m := range p.Missing {
+			row := ds.M(i18n.ECLNoGroup)
+			if m.Code != "" {
+				row = ds.M(i18n.ECLGroupRates, m.Code, m.Name)
+			}
+			names = append(names, row.String(ctx)+": "+receivableBucketLabel(m.Bucket).String(ctx))
+		}
+		kept := i18n.ECLProposedKept
+		if !update {
+			kept = i18n.ECLProposedEmpty
+		}
+		return ds.M(kept, strings.Join(names, "; ")).Render(ctx, w)
+	})
 }
 
 // lossRateSection is a row's rates, a field per bucket named for the row,

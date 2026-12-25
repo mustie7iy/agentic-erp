@@ -1002,7 +1002,7 @@ An operation without a screen is in one of four categories:
 | `createCreditLossMatrix` | Set up a company's provision matrix for expected credit losses | `POST /credit-loss-matrix/new` |
 | `getCreditLossMatrix` | Get a company's provision matrix for expected credit losses | `GET /credit-loss-matrix`, `GET /credit-loss-matrix/edit`, `POST /credit-loss-matrix/edit` |
 | `updateCreditLossMatrix` | Change a company's provision matrix for expected credit losses | `POST /credit-loss-matrix/edit` |
-| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | `GET /credit-loss-proposal` |
+| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | `GET /credit-loss-matrix/edit`, `GET /credit-loss-matrix/new`, `GET /credit-loss-proposal` |
 | `listCreditLossRuns` | List expected credit loss runs | `GET /credit-losses`, `POST /credit-losses/new` |
 | `createCreditLossRun` | Compute the allowance for expected credit losses on a key date | `POST /credit-losses/new` |
 | `getCreditLossRun` | Get an expected credit loss run | `GET /credit-losses/{id}`, `POST /credit-losses/{id}/post`, `POST /credit-losses/{id}/reverse` |

@@ -12592,6 +12592,8 @@ const (
 	ECLMatrixBarredTitle  Key = "creditloss.matrix_barred_title"
 	ECLMatrixBarred       Key = "creditloss.matrix_barred"
 	ECLProposedFrom       Key = "creditloss.proposed_from"
+	ECLProposedKept       Key = "creditloss.proposed_kept"
+	ECLProposedEmpty      Key = "creditloss.proposed_empty"
 	ECLProposalTitle      Key = "creditloss.proposal_title"
 	ECLProposalLead       Key = "creditloss.proposal_lead"
 	ECLCohortDate         Key = "creditloss.cohort_date"

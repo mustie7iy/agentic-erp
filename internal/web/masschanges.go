@@ -279,7 +279,7 @@ func (s *Server) massMaterials(w http.ResponseWriter, r *http.Request, p *person
 	return ids, true
 }
 
-// unanswered is a call the API did not answer as asked.
+// unansweredCall is a call the API did not answer as asked.
 type unansweredCall struct {
 	res any
 	err error

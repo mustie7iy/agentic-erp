@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,7 +120,7 @@ type matrixTyped struct {
 	company, days, key, tag string
 	rows                    []ui.LossRateRow
 	daysErr                 i18n.Key
-	proposed                bool
+	proposal                *ui.MatrixProposal
 	matrix                  *gen.CreditLossMatrix
 }
 
@@ -133,7 +134,7 @@ func (t matrixTyped) form(p *person, refused *ui.Refusal) ui.CreditLossMatrixFor
 		}
 	}
 	f := ui.CreditLossMatrixForm{Update: t.matrix != nil, CSRF: p.CSRF, Key: keptOrNew(t.key), ETag: t.tag, Company: t.company, AgingDays: t.days,
-		AgingDaysError: t.daysErr, Buckets: lossBuckets(days), Rows: t.rows, Refusal: refused, Proposed: t.proposed,
+		AgingDaysError: t.daysErr, Buckets: lossBuckets(days), Rows: t.rows, Refusal: refused, Proposal: t.proposal,
 		Cancel: ui.CreditLossMatrixFor(url.Values{ui.FieldCompany: {t.company}})}
 	if t.matrix != nil {
 		f.Code = t.matrix.CompanyCode
@@ -164,16 +165,62 @@ func joinDays(days []int32) string {
 	return strings.Join(out, ", ")
 }
 
-// prefilled are the form's rows with the rates the address carries (the
-// proposal's), row by row; proposed is true when it carried any.
-func prefilled(q url.Values, rows []ui.LossRateRow) (out []ui.LossRateRow, proposed bool) {
-	for _, row := range rows {
-		if rates, ok := q[ui.LossRateField(row.Code)]; ok {
-			row.Rates, proposed = rates, true
-		}
-		out = append(out, row)
+// proposalFill reads the proposal the address asks for (its company,
+// cohort date and observed-until; never a rate or a day, which the API's
+// answer gives) as the person, and fills the form's rows with it: each
+// bucket the proposed rate, else the rate the form already holds (the
+// matrix's, or none on a new one), named in the notice. Fail closed: the
+// form stays as it is, without the notice, when no proposal is asked
+// for, the person may not read it, the read does not answer with one, or
+// the proposal is of another matrix (version) than the form's.
+func (s *Server) proposalFill(r *http.Request, m me, t *matrixTyped, version gen.OptInt32) {
+	q := r.URL.Query()
+	cohort, err := time.Parse(time.DateOnly, q.Get(ui.FieldCohortDate))
+	company, cerr := uuid.Parse(t.company)
+	observed, oerr := dateParam(q.Get(ui.FieldObservedUntil))
+	if err != nil || cerr != nil || oerr != "" || !m.may(permReadReceivables) {
+		return
 	}
-	return out, proposed
+	res, err := s.API.GetCreditLossRateProposal(r.Context(), gen.GetCreditLossRateProposalParams{LegalEntityID: company, CohortDate: cohort,
+		ObservedUntil: observed})
+	got, ok := res.(*gen.CreditLossRateProposal)
+	// A refused or failed read is not an error of the form: it is drawn
+	// as it is, without the proposal (err is nil whenever got is set).
+	if err != nil || !ok || got.LegalEntityID != company || got.MatrixVersion != version || len(got.Rows) == 0 {
+		return
+	}
+	if t.matrix != nil && !slices.Equal(got.AgingDays, t.matrix.AgingDays) {
+		return
+	}
+	t.days = joinDays(got.AgingDays)
+	t.proposal = &ui.MatrixProposal{Cohort: got.CohortDate.Format(time.DateOnly)}
+	byCode := map[string]gen.CreditLossProposalRow{}
+	for _, row := range got.Rows {
+		byCode[row.GroupCode.Or("")] = row
+	}
+	buckets := lossBuckets(got.AgingDays)
+	for i := range t.rows {
+		t.rows[i].Rates, t.proposal.Missing = fillRates(t.rows[i], byCode[t.rows[i].Code], buckets, t.proposal.Missing)
+	}
+}
+
+// fillRates are the row's rates with the proposal's row: a bucket's
+// proposed rate, else the rate the row holds ("" on a new matrix), that
+// bucket then added to missing.
+func fillRates(row ui.LossRateRow, proposed gen.CreditLossProposalRow, buckets []ui.ReceivableBucket,
+	missing []ui.MissingRate) ([]string, []ui.MissingRate) {
+	rates := make([]string, len(buckets))
+	for j := range buckets {
+		if j < len(proposed.Buckets) && proposed.Buckets[j].ProposedRatePercent.Set {
+			rates[j] = proposed.Buckets[j].ProposedRatePercent.Value
+			continue
+		}
+		if j < len(row.Rates) {
+			rates[j] = row.Rates[j]
+		}
+		missing = append(missing, ui.MissingRate{Code: row.Code, Name: row.Name, Bucket: buckets[j]})
+	}
+	return rates, missing
 }
 
 // newCreditLossMatrix is the form that sets up a company's matrix: the
@@ -183,12 +230,8 @@ func (s *Server) newCreditLossMatrix(w http.ResponseWriter, r *http.Request, p *
 	if !ok || s.barredMatrix(w, r, p, m, false) {
 		return
 	}
-	q := r.URL.Query()
-	t := matrixTyped{company: q.Get(ui.FieldCompany), days: joinDays(defaultAgingDays)}
-	if d := q.Get(ui.FieldAgingDays); d != "" {
-		t.days = d
-	}
-	t.rows, t.proposed = prefilled(q, []ui.LossRateRow{{}})
+	t := matrixTyped{company: r.URL.Query().Get(ui.FieldCompany), days: joinDays(defaultAgingDays), rows: []ui.LossRateRow{{}}}
+	s.proposalFill(r, m, &t, gen.OptInt32{})
 	s.render(w, r, http.StatusOK, ui.CreditLossMatrixEdit(s.page(i18n.ECLMatrixNew, ui.ECLRunsPath, p, m), t.form(p, nil)))
 }
 
@@ -210,16 +253,12 @@ func (s *Server) editCreditLossMatrix(w http.ResponseWriter, r *http.Request, p 
 	if !ok || s.barredMatrix(w, r, p, m, true) {
 		return
 	}
-	q := r.URL.Query()
-	mx, tag, ok := s.readMatrix(w, r, p, m, q.Get(ui.FieldCompany))
+	mx, tag, ok := s.readMatrix(w, r, p, m, r.URL.Query().Get(ui.FieldCompany))
 	if !ok {
 		return
 	}
-	t := matrixTyped{company: mx.LegalEntityID.String(), days: joinDays(mx.AgingDays), tag: tag, matrix: &mx}
-	if d := q.Get(ui.FieldAgingDays); d != "" {
-		t.days = d
-	}
-	t.rows, t.proposed = prefilled(q, matrixRows(mx))
+	t := matrixTyped{company: mx.LegalEntityID.String(), days: joinDays(mx.AgingDays), tag: tag, matrix: &mx, rows: matrixRows(mx)}
+	s.proposalFill(r, m, &t, gen.NewOptInt32(mx.Version))
 	s.render(w, r, http.StatusOK, ui.CreditLossMatrixEdit(s.page(i18n.ECLMatrixEdit, ui.ECLRunsPath, p, m), t.form(p, nil)))
 }
 
@@ -262,21 +301,11 @@ func typedMatrix(f url.Values, t *matrixTyped) (days []int32, ok bool) {
 		case !valid:
 		case len(t.rows[i].Rates) != len(days)+2:
 			t.daysErr, ok = i18n.ECLAgingDaysChanged, false
-		case slicesContainsEmpty(t.rows[i].Rates):
+		case slices.Contains(t.rows[i].Rates, ""):
 			t.rows[i].Error, ok = i18n.ECLRatesNeeded, false
 		}
 	}
 	return days, ok
-}
-
-// slicesContainsEmpty is true when a rate was left empty.
-func slicesContainsEmpty(rates []string) bool {
-	for _, r := range rates {
-		if r == "" {
-			return true
-		}
-	}
-	return false
 }
 
 // createCreditLossMatrix sets up the company's matrix: done, its page
@@ -439,20 +468,17 @@ func proposalRows(got gen.CreditLossRateProposal) []ui.LossProposalRow {
 	return out
 }
 
-// proposalUse is the matrix's form holding the proposed rates (a bucket
-// without one keeps the matrix's rate), for a person who may write it:
-// the change of the company's matrix, or the set-up of its first.
+// proposalUse is the way to the matrix's form filled with the proposal,
+// for a person who may write it: the change of the company's matrix, or
+// the set-up of its first. The address names only the proposal's
+// question; the form reads the proposal itself, so no rate a link
+// carries is ever presented as the proposal's.
 func proposalUse(got gen.CreditLossRateProposal, m me) string {
 	if !m.may(permECLWrite) || len(got.Rows) == 0 {
 		return ""
 	}
-	q := url.Values{ui.FieldCompany: {got.LegalEntityID.String()}, ui.FieldAgingDays: {joinDays(got.AgingDays)}}
-	for _, row := range got.Rows {
-		field := ui.LossRateField(row.GroupCode.Or(""))
-		for _, b := range row.Buckets {
-			q.Add(field, b.ProposedRatePercent.Or(b.CurrentRatePercent.Or("")))
-		}
-	}
+	q := url.Values{ui.FieldCompany: {got.LegalEntityID.String()}, ui.FieldCohortDate: {got.CohortDate.Format(time.DateOnly)},
+		ui.FieldObservedUntil: {got.ObservedUntil.Format(time.DateOnly)}}
 	if got.MatrixVersion.Set {
 		return ui.EditECLMatrix + "?" + q.Encode()
 	}
