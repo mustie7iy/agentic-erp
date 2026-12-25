@@ -143,7 +143,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // matrix and its runs), and memoreq's of 000669 and 000668 (a credit
 // memo request cancelled), 000671 and 000670 (one without a billing
 // document) and 000673 and 000672 (its kind), and payer's of 000683 and
-// 000682 (a billing document's bill-to party and payer) revert
+// 000682 (a billing document's bill-to party and payer), and finexp's of
+// 000686 (an expense line paid in another currency) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -305,6 +306,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000673_credit_memo_request_debit_validate", "000672_credit_memo_request_debit"}, "sales", "credit_memo_request", "kind", ""},
 		{[]string{"000683_billing_parties_validate", "000682_billing_parties"}, "sales", "billing_document", "payer_id", ""},
 		{[]string{"000683_billing_parties_validate", "000682_billing_parties"}, "receivables", "customer_invoice", "sold_to_id", ""},
+		{[]string{"000686_expense_line_paid_currency"}, "payables", "expense_report_line", "paid_currency", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

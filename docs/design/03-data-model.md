@@ -3024,7 +3024,13 @@ report was entered, the gross amount (above zero), the input tax code and
 the tax the gross holds by the code's rates at the expense's date, the
 line's own tax date (product owner 2026-11-13; below the gross, none
 without a code, `expense_report_line_tax`), an optional cost center and
-text. Posting debits each line's net and the tax its code
+text. A line paid in another currency than the company's (V115, ADR-0074
+As built V115; migration 000686) also keeps what was paid there
+(`paid_amount`, above zero, in `paid_currency`) and the rate its gross was
+converted at when the report was entered (`exchange_rate`,
+`numeric(28,12)`, above zero: the average rate valid on the expense's
+date), all three or none (`expense_report_line_paid`); the gross and the
+tax stay in the report's currency, the company's. Posting debits each line's net and the tax its code
 does not let the company recover on its account and cost center, the
 recovered tax on the codes' accounts, each tax item dated by its line's
 date (`ledger.tax_item.tax_date`), and credits the employee's

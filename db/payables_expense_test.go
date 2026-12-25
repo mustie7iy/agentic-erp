@@ -48,12 +48,20 @@ func (s expenseScene) decided(status string) stmt {
 	return step(`UPDATE payables.expense_report SET status = $2, version = version + 1 WHERE id = $1`, s.report, status)
 }
 
+// paid is a TRAVEL line of the gross amount, paid as paidAmount of the
+// currency at the rate (nil: not named).
+func (s expenseScene) paid(no, amount int, paidAmount, currency, rate any) stmt {
+	return step(`INSERT INTO payables.expense_report_line (tenant_id, expense_report_id, line_no, expense_date, expense_type, account_id,
+		amount, paid_amount, paid_currency, exchange_rate) VALUES ($1, $2, $3, '2026-03-18', 'TRAVEL', gen_random_uuid(), $4, $5, $6, $7::numeric)`,
+		s.tenant, s.report, no, amount, paidAmount, currency, rate)
+}
+
 func (s expenseScene) line(no int, expenseType string, amount int, code any, tax int, text any) stmt {
 	return step(expenseLineSQL, s.tenant, s.report, no, expenseType, amount, code, tax, text)
 }
 
-// TestExpenseReportRules (T87a, migrations 000329 and 000648 to 000651;
-// ADR-0074): a report is numbered once per company, entered by an
+// TestExpenseReportRules (T87a, migrations 000329, 000648 to 000651 and
+// 000686; ADR-0074): a report is numbered once per company, entered by an
 // accountant, or submitted marked as its employee's own (V111a) naming
 // its approval request, or approved at once (V111b); a submitted one is
 // approved, rejected or withdrawn once, and an entered or approved one
@@ -62,7 +70,10 @@ func (s expenseScene) line(no int, expenseType string, amount int, code any, tax
 // report it is nor its request; it is never deleted. Its lines have
 // a number from 1 to 999, a type code, a gross above zero and the
 // tax it holds below the gross, none without a code; they are never
-// changed or deleted. Texts are not blank and at most 200 characters.
+// changed or deleted. A line paid in another currency (V115) names what
+// was paid there, above zero, a currency the platform knows and a rate
+// above zero, all three or none. Texts are not blank and at most 200
+// characters.
 func TestExpenseReportRules(t *testing.T) {
 	need(t)
 	owner := step(`SET LOCAL ROLE erp_owner`)
@@ -198,6 +209,33 @@ func TestExpenseReportRules(t *testing.T) {
 		{"tax of the whole gross", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), s.line(1, "TRAVEL", 100, "V1", 100, nil))
 		}, "expense_report_line_tax"},
+		{"a line paid in another currency, with its amount there and its rate", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, 10000, "USD", "0.92"))
+		}, ""},
+		{"paid in a currency without the amount paid", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, nil, "USD", "0.92"))
+		}, "expense_report_line_paid"},
+		{"paid in a currency without its rate", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, 10000, "USD", nil))
+		}, "expense_report_line_paid"},
+		{"an amount paid without its currency", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, 10000, nil, nil))
+		}, "expense_report_line_paid"},
+		{"a rate without the currency paid in", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, nil, nil, "0.92"))
+		}, "expense_report_line_paid"},
+		{"nothing paid in the other currency", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, 0, "USD", "0.92"))
+		}, "expense_report_line_paid"},
+		{"a rate of zero", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, 10000, "USD", "0"))
+		}, "expense_report_line_paid"},
+		{"paid in a currency the platform does not know", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, 10000, "XQQ", "0.92"))
+		}, "expense_report_line_paid_currency_fkey"},
+		{"what was paid changed afterwards", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.paid(1, 9200, 10000, "USD", "0.92"), step(`UPDATE payables.expense_report_line SET exchange_rate = 1`))
+		}, "permission denied"},
 		{"negative tax", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), s.line(1, "TRAVEL", 100, "V1", -1, nil))
 		}, "expense_report_line_tax"},
@@ -381,6 +419,17 @@ func TestExpenseApprovalDownRefused(t *testing.T) {
 			downRefused(t, down, tenant, rows, refused)
 		})
 	}
+}
+
+// TestExpensePaidCurrencyDownRefused (V115, migration 000686): the down
+// refuses, rather than strips, a line paid in another currency, reading
+// every tenant's rows (06 §6.4: a down migration loses no data).
+func TestExpensePaidCurrencyDownRefused(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000686_expense_line_paid_currency").Down
+	tenant := id()
+	s := expenseScene{tenant: tenant, actor: id(), company: id(), employee: id(), report: id()}
+	downRefused(t, down, tenant, []stmt{s.entered(), s.paid(1, 9200, 10000, "USD", "0.92")}, "expense report lines paid in another currency exist")
 }
 
 // TestExpenseApprovePermission (V111b, migration 000650): approving an

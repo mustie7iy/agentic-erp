@@ -3954,8 +3954,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V115 expenses paid in another currency: a line of an expense report, entered by an accountant or submitted by the employee, names its amount in the currency it was paid in; it is converted into the company's currency at the average rate valid on its expense date when the report is entered and keeps what was paid and the rate (paid_amount, exchange_rate); the report, its approval, its posting and the employee's open item stay in the company's currency; its tax is taken out of what was paid and converted at the tax settings' rate type on the expense date (unsigned); a currency without a rate is refused naming the line (422 ledger.no_exchange_rate)",
+        "r": "V115 · db/migrations/000686 · payables.expense_report_line paid_amount, paid_currency, exchange_rate · expense_report_line_paid · ExpenseReportLine.paid_amount, exchange_rate · internal/payables/expense_currency.go · TestExpensePaidInAnotherCurrency · TestExpensePaidInAnotherCurrencyRefused · TestExpenseForeignTaxAtTheTaxSettingsRateType · TestExpenseReportRules · TestExpensePaidCurrencyDownRefused · walkthrough step_expense_foreign_currency (step 220) · ADR-0074 As built V115",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0074",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: expense posting variants: receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, expenses in another currency, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: expense posting variants: receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T87a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []

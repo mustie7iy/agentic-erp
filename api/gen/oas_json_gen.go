@@ -154374,6 +154374,18 @@ func (s *ExpenseReportLine) encodeFields(e *jx.Encoder) {
 		s.Amount.Encode(e)
 	}
 	{
+		if s.PaidAmount.Set {
+			e.FieldStart("paid_amount")
+			s.PaidAmount.Encode(e)
+		}
+	}
+	{
+		if s.ExchangeRate.Set {
+			e.FieldStart("exchange_rate")
+			s.ExchangeRate.Encode(e)
+		}
+	}
+	{
 		if s.TaxCode.Set {
 			e.FieldStart("tax_code")
 			s.TaxCode.Encode(e)
@@ -154413,7 +154425,7 @@ func (s *ExpenseReportLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfExpenseReportLine = [15]string{
+var jsonFieldsNameOfExpenseReportLine = [17]string{
 	0:  "line_no",
 	1:  "expense_date",
 	2:  "expense_type",
@@ -154422,13 +154434,15 @@ var jsonFieldsNameOfExpenseReportLine = [15]string{
 	5:  "account_number",
 	6:  "account_name",
 	7:  "amount",
-	8:  "tax_code",
-	9:  "tax_amount",
-	10: "net_amount",
-	11: "cost_center_id",
-	12: "cost_center_code",
-	13: "cost_center_name",
-	14: "description",
+	8:  "paid_amount",
+	9:  "exchange_rate",
+	10: "tax_code",
+	11: "tax_amount",
+	12: "net_amount",
+	13: "cost_center_id",
+	14: "cost_center_code",
+	15: "cost_center_name",
+	16: "description",
 }
 
 // Decode decodes ExpenseReportLine from json.
@@ -154436,7 +154450,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ExpenseReportLine to nil")
 	}
-	var requiredBitSet [2]uint8
+	var requiredBitSet [3]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -154532,6 +154546,26 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"amount\"")
 			}
+		case "paid_amount":
+			if err := func() error {
+				s.PaidAmount.Reset()
+				if err := s.PaidAmount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"paid_amount\"")
+			}
+		case "exchange_rate":
+			if err := func() error {
+				s.ExchangeRate.Reset()
+				if err := s.ExchangeRate.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"exchange_rate\"")
+			}
 		case "tax_code":
 			if err := func() error {
 				s.TaxCode.Reset()
@@ -154543,7 +154577,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_code\"")
 			}
 		case "tax_amount":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				if err := s.TaxAmount.Decode(d); err != nil {
 					return err
@@ -154553,7 +154587,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_amount\"")
 			}
 		case "net_amount":
-			requiredBitSet[1] |= 1 << 2
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -154611,9 +154645,10 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [2]uint8{
+	for i, mask := range [3]uint8{
 		0b11110111,
-		0b00000110,
+		0b00011000,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

@@ -63839,12 +63839,26 @@ type ExpenseReportLine struct {
 	AccountNumber string `json:"account_number"`
 	// The account's name, as it is now.
 	AccountName string `json:"account_name"`
-	// The gross amount, tax included.
+	// The gross amount, tax included, in the company's currency: what the line posts and the employee is
+	// owed for it. For a line paid in another currency it is `paid_amount` converted at `exchange_rate`
+	// when the report was entered, rounded once, half away from zero; it is not converted again.
 	Amount Money `json:"amount"`
+	// What was spent, tax included, in the currency it was paid in; present only on a line paid in another
+	// currency than the company's.
+	PaidAmount OptMoney `json:"paid_amount"`
+	// The rate `paid_amount` was converted at: units of the company's currency per unit of the currency
+	// paid in, a decimal of up to 12 decimals: the average exchange rate valid on the line's
+	// `expense_date` when the report was entered (`GET /v1/exchange-rates`; the reciprocal, rounded, when
+	// only the reverse pair is recorded, the amount then being converted at the exact reciprocal). Present
+	// only with `paid_amount`.
+	ExchangeRate OptDecimal `json:"exchange_rate"`
 	// The input tax code; absent when the line holds no tax.
 	TaxCode OptString `json:"tax_code"`
 	// The tax the gross holds by the code's rates on the line's `expense_date`, as calculated when the
-	// report was entered; 0 without a code.
+	// report was entered, in the company's currency; 0 without a code. On a line paid in another currency
+	// it is the tax `paid_amount` holds, converted at the rate type the company's tax settings name
+	// (`companies[].tax_settings.rate_type`; the average: at `exchange_rate`) on the line's
+	// `expense_date`.
 	TaxAmount Money `json:"tax_amount"`
 	// `amount` less `tax_amount`.
 	NetAmount Money `json:"net_amount"`
@@ -63896,6 +63910,16 @@ func (s *ExpenseReportLine) GetAccountName() string {
 // GetAmount returns the value of Amount.
 func (s *ExpenseReportLine) GetAmount() Money {
 	return s.Amount
+}
+
+// GetPaidAmount returns the value of PaidAmount.
+func (s *ExpenseReportLine) GetPaidAmount() OptMoney {
+	return s.PaidAmount
+}
+
+// GetExchangeRate returns the value of ExchangeRate.
+func (s *ExpenseReportLine) GetExchangeRate() OptDecimal {
+	return s.ExchangeRate
 }
 
 // GetTaxCode returns the value of TaxCode.
@@ -63973,6 +63997,16 @@ func (s *ExpenseReportLine) SetAmount(val Money) {
 	s.Amount = val
 }
 
+// SetPaidAmount sets the value of PaidAmount.
+func (s *ExpenseReportLine) SetPaidAmount(val OptMoney) {
+	s.PaidAmount = val
+}
+
+// SetExchangeRate sets the value of ExchangeRate.
+func (s *ExpenseReportLine) SetExchangeRate(val OptDecimal) {
+	s.ExchangeRate = val
+}
+
 // SetTaxCode sets the value of TaxCode.
 func (s *ExpenseReportLine) SetTaxCode(val OptString) {
 	s.TaxCode = val
@@ -64016,7 +64050,9 @@ type ExpenseReportLineCreate struct {
 	// An expense type of the company (`companies[].expense_types[].code`), whose expense account the line
 	// posts to.
 	ExpenseType string `json:"expense_type"`
-	// The gross amount spent, tax included, more than zero, in the company's currency.
+	// The gross amount spent, tax included, more than zero, in the currency it was paid in: the company's,
+	// or another the platform knows, which is converted into the company's at the average exchange rate
+	// valid on `expense_date` when the report is entered (the line's `paid_amount` and `exchange_rate`).
 	Amount Money `json:"amount"`
 	// An input tax code of the company on the line's `expense_date`; its tax is taken out of the gross.
 	// Absent: the line holds no tax.

@@ -2790,12 +2790,20 @@ type Handler interface {
 	// configuration (`companies[].expense_types[]`; 422 `payables.unknown_expense_type` naming
 	// `lines[i].expense_type`), whose expense account it posts to and which must be postable in the
 	// company (422 `payables.account_not_postable` naming `lines[i].expense_type`); a gross amount, more
-	// than zero, in the company's currency (422 `payables.currency_mismatch` naming
-	// `lines[i].amount.currency`, `payables.invalid_amount` naming `lines[i].amount.amount`); optionally
-	// an input tax code of the company on the line's date (422 `payables.unknown_tax_code` naming
-	// `lines[i].tax_code`), whose tax is taken out of the gross as the code's rates on that date give it:
-	// a line's tax is dated by its expense, not by the report; and optionally a cost center, checked as
-	// the posting will check it, a line without one taking its account's default (the ledger's 422 naming
+	// than zero (422 `payables.invalid_amount` naming `lines[i].amount.amount`), in the company's currency
+	// or in another currency the platform knows (422 `payables.unknown_currency` naming
+	// `lines[i].amount.currency`): an expense paid in another currency is converted into the company's at
+	// the average exchange rate valid on its `expense_date` (422 `ledger.no_exchange_rate` naming
+	// `lines[i].amount.currency` without one; `payables.invalid_amount` when it converts to nothing) and
+	// the line keeps what was paid and the rate (`paid_amount`, `exchange_rate`), the report, its totals,
+	// its approval and its posting staying in the company's currency; optionally an input tax code of the
+	// company on the line's date (422 `payables.unknown_tax_code` naming `lines[i].tax_code`), whose tax
+	// is taken out of the gross as the code's rates on that date give it: a line's tax is dated by its
+	// expense, not by the report (on a line paid in another currency the tax is taken out of what was paid
+	// and converted as a supplier invoice's tax is, at the rate type of the company's tax settings on that
+	// date; 422 `ledger.no_exchange_rate` without a rate of that type, `payables.invalid_amount` when the
+	// converted tax is not below the converted gross); and optionally a cost center, checked as the
+	// posting will check it, a line without one taking its account's default (the ledger's 422 naming
 	// `lines[i].cost_center_id`). The report is created `entered`, dated the company's date today in its
 	// time zone (`report_date`: its document date and its payment term's baseline), with a document number
 	// from the company's `expense_report` number range of that date's fiscal year (422
@@ -10627,21 +10635,26 @@ type Handler interface {
 	// read under a row lock and moves to `posted` once (409 `payables.invalid_status` otherwise). Each
 	// line debits its expense account with its net amount, and with the tax its code does not let the
 	// company recover, on its cost center; the input tax goes to its codes' accounts, one line per code,
-	// component and expense date, as a supplier invoice's does; the employee's reconciliation account is
-	// credited with the report's gross amount, naming the employee. The entry has the document type `KR`,
-	// the report's number as its reference, the report date as its document and tax date and
-	// `source_context` `payables`; each line's tax items carry the line's date as their tax date, the
-	// period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`),
-	// which a payment run pays as a supplier's, kept with the employee's payment term in the company
-	// counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the
-	// request's, else today, the company's date in its time zone; it must be in an open period (409
-	// `ledger.period_not_open`). An employee no longer usable in the company is refused (422
+	// component and expense date (and, on a date, per currency its lines were paid in), as a supplier
+	// invoice's does; the employee's reconciliation account is credited with the report's gross amount,
+	// naming the employee. The entry is in the company's currency: a line paid in another currency posts
+	// the amount it was converted to when the report was entered (`lines[].amount`, `exchange_rate`),
+	// which is not converted again, so the employee is owed what the report showed when it was approved.
+	// The entry has the document type `KR`, the report's number as its reference, the report date as its
+	// document and tax date and `source_context` `payables`; each line's tax items carry the line's date
+	// as their tax date, the period they are reported in. Its credit line is the employee's open item
+	// (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's payment
+	// term in the company counted from the report date (`payment_term_code`, `net_due_date`). The posting
+	// date is the request's, else today, the company's date in its time zone; it must be in an open period
+	// (409 `ledger.period_not_open`). An employee no longer usable in the company is refused (422
 	// `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line
 	// whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the
-	// report then entered again. The entry is not reversed through the ledger (409
-	// `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published
-	// as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report.
-	// Human-only (`x-agent: false`).
+	// report then entered again (so is a line paid in another currency whose tax now converts to another
+	// amount, a rate of the tax settings' rate type on its date recorded since; 422
+	// `ledger.no_exchange_rate` when none of that type is valid on it). The entry is not reversed through
+	// the ledger (409 `ledger.entry_owned_elsewhere`), nor through the report in the first version.
+	// Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the
+	// posted report. Human-only (`x-agent: false`).
 	//
 	// POST /v1/expense-reports/{id}:post
 	PostExpenseReport(ctx context.Context, req OptExpenseReportPost, params PostExpenseReportParams) (PostExpenseReportRes, error)
@@ -13268,18 +13281,21 @@ type Handler interface {
 	// probed): the report's employee is always that one, never another. The employee must be usable in the
 	// company (422 `payables.supplier_not_usable`), and the lines are checked as `createExpenseReport`
 	// checks them: the date not after the company's date today, an expense type of the company whose
-	// account is postable there, a gross amount above zero in the company's currency, an optional input
-	// tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost
-	// center. The report is marked `submitted_by_employee`, dated the company's date today in its time
-	// zone and numbered from the company's `expense_report` range, as an entered one, and goes to its
-	// approval (ADR-0074 As built V111b): it is routed by its gross amount in the company's currency
-	// through the company's `expense_approval_tiers` (none: the `controller` role approves every report).
-	// Where the tier names steps, the report is created `submitted` with an approval request (object type
-	// `expense_report`, `workflow_request_id`; approval permission `payables.expense.approve`, never the
-	// employee's own: the requester cannot decide it), whose approval makes it `approved`, whose rejection
-	// makes it `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it
-	// `withdrawn`; where the tier names none, it is created `approved`. An approved report is then posted
-	// once (`postExpenseReport`). A policy naming a role that is not an active role is 422
+	// account is postable there, a gross amount above zero in the company's currency or in another the
+	// platform knows, converted into the company's at the average exchange rate valid on the line's date
+	// (422 `ledger.no_exchange_rate` naming `lines[i].amount.currency` without one; the line's
+	// `paid_amount` and `exchange_rate`), an optional input tax code of the company on the line's date
+	// whose tax is taken out of the gross, and an optional cost center. The report is marked
+	// `submitted_by_employee`, dated the company's date today in its time zone and numbered from the
+	// company's `expense_report` range, as an entered one, and goes to its approval (ADR-0074 As built
+	// V111b): it is routed by its gross amount in the company's currency through the company's
+	// `expense_approval_tiers` (none: the `controller` role approves every report). Where the tier names
+	// steps, the report is created `submitted` with an approval request (object type `expense_report`,
+	// `workflow_request_id`; approval permission `payables.expense.approve`, never the employee's own: the
+	// requester cannot decide it), whose approval makes it `approved`, whose rejection makes it
+	// `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it `withdrawn`;
+	// where the tier names none, it is created `approved`. An approved report is then posted once
+	// (`postExpenseReport`). A policy naming a role that is not an active role is 422
 	// `workflow.unknown_role`. Whoever approves a report must be able to act in its company: to another
 	// approver the decision answers 404, as every read of the report does. Nothing is posted here.
 	// Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the

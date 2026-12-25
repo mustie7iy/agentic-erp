@@ -49479,6 +49479,42 @@ func (s *ExpenseReportLine) Validate() error {
 		})
 	}
 	if err := func() error {
+		if value, ok := s.PaidAmount.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "paid_amount",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.ExchangeRate.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "exchange_rate",
+			Error: err,
+		})
+	}
+	if err := func() error {
 		if err := s.TaxAmount.Validate(); err != nil {
 			return err
 		}
