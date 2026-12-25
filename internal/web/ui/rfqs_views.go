@@ -186,7 +186,29 @@ func rfqActions(rp RfqPage) []templ.Component {
 	if rp.Cancel != nil {
 		out = append(out, ds.Card{Body: rfqReasonForm("rfq-cancel", *rp.Cancel, i18n.RfqCancelTitle, i18n.RfqCancelHint, i18n.RfqCancelSubmit, ds.DangerKind)})
 	}
-	return out
+	return append(out, rfqWithdrawals(rp)...)
+}
+
+// rfqWithdrawals are an awarded request's withdrawal of its award, which
+// cancels what the award created (the danger kind, confirmed by its
+// reason), and the awards withdrawn before with their reasons, which are
+// what a person typed: data.
+func rfqWithdrawals(rp RfqPage) []templ.Component {
+	var out []templ.Component
+	if rp.Withdraw != nil {
+		out = append(out, ds.Card{Body: rfqReasonForm("rfq-withdraw", *rp.Withdraw, i18n.RfqWithdrawTitle, i18n.RfqWithdrawHint, i18n.RfqWithdrawSubmit,
+			ds.DangerKind)})
+	}
+	if len(rp.Withdrawn) == 0 {
+		return out
+	}
+	t := ds.Table{Caption: ds.M(i18n.RfqWithdrawnTitle), Density: "compact", Columns: columns([]i18n.Key{i18n.RfqWithdrawnAt, i18n.RfqWithdrawnSupplier,
+		i18n.RfqAwardTo, i18n.RfqWithdrawnDocument, i18n.RfqWithdrawnAwardReason, i18n.RfqWithdrawnReason})}
+	for _, w := range rp.Withdrawn {
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Date(w.At.UTC()), party(w.Supplier), labelMsg(w.To), codeOrNone(w.Document),
+			ds.Excerpt(w.AwardReason), ds.Excerpt(w.Reason)}})
+	}
+	return append(out, ds.Card{Title: ds.M(i18n.RfqWithdrawnTitle), Body: t})
 }
 
 // rfqReasonForm is a decision that needs its reason: a real form posting

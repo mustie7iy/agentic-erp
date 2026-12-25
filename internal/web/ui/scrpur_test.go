@@ -22,6 +22,12 @@ func scrpurComponents() map[string]templ.Component {
 		Kind: Label{Key: i18n.ContractKindContract}, Company: "Acme GmbH", Supplier: "BP1 Acme Supplies", Currency: "EUR"}
 	out["NewContract edit"] = NewContract(signedIn(), edit)
 	out["NewContract edit barred"] = NewContract(signedIn(), ContractForm{Barred: true, Edit: &ContractDraft{Back: ContractPath("c1")}})
+	awarded := rfqPage(false)
+	awarded.Status, awarded.Publish, awarded.Cancel = Label{Key: i18n.RfqStatusAwarded}, nil, nil
+	awarded.Withdraw = &RfqAction{Action: RfqActionPath("1", RfqWithdraw), CSRF: "c", ETag: `"3"`, Key: "k", ReasonError: i18n.RfqReasonNeeded}
+	awarded.Withdrawn = []RfqWithdrawn{{Supplier: "BP1 Tyrell", To: Label{Key: i18n.RfqAwardToContract}, Document: "5100000009",
+		AwardReason: "Cheapest", Reason: "Cannot deliver after all", At: day}, {Supplier: "BP2 Cabot", To: Label{Raw: "lease"}, Reason: "Entered twice", At: day}}
+	out["Rfq award to withdraw"] = Rfq(signedIn(), awarded)
 	return out
 }
 
@@ -67,6 +73,8 @@ func TestScrpurViews(t *testing.T) {
 		"edit": {c["NewContract edit"], []string{`action="/purchasing/contracts/c1/edit"`, `name="if_match"`, "Save the draft",
 			"5100000002", "BP1 Acme Supplies", `name="valid_to"`, `name="item_key"`}, []string{`name="supplier"`, `name="kind"`, `name="legal_entity_id"`}},
 		"edit barred": {c["NewContract edit barred"], []string{"Change the draft contract"}, []string{"<form"}},
+		"withdraw": {c["Rfq award to withdraw"], []string{`action="/purchasing/rfqs/1/withdraw-award"`, "Withdraw the award", "Give the reason.",
+			"Awards withdrawn", "5100000009", "Cannot deliver after all", "lease"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var b strings.Builder

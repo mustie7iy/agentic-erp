@@ -305,6 +305,7 @@ var formLedger = map[string]evidence{
 	"POST /purchasing/rfqs/{id}/close":                            {accepted: "TestRoundTripsOfRfqs", refused: "TestRoundTripsOfRfqs", trip: true},
 	"POST /purchasing/rfqs/{id}/publish":                          {accepted: "TestRoundTripsOfRfqs", trip: true},
 	"POST /purchasing/rfqs/{id}/quotations/new":                   {accepted: "TestRoundTripsOfRfqs", refused: "TestRoundTripsOfRfqs", trip: true},
+	"POST /purchasing/rfqs/{id}/withdraw-award":                   {accepted: "TestRoundTripsOfAwardWithdrawals", refused: "TestRoundTripsOfAwardWithdrawals", trip: true},
 	"POST /quotations/new":                                        {accepted: "TestRoundTripsOfQuotations", refused: "TestRoundTripsOfQuotations", trip: true},
 	"POST /quotations/{id}/accept":                                {accepted: "TestRoundTripsOfQuotations", trip: true},
 	"POST /quotations/{id}/decline":                               {accepted: "TestRoundTripsOfQuotations", trip: true},

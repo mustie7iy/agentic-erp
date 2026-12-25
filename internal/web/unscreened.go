@@ -158,7 +158,6 @@ var unscreened = map[string]noScreen{
 	"createGrIrClearing":                    {catLater, rPurchasingLater, lPurchasing},
 	"listGrIrClearings":                     {catLater, rPurchasingLater, lPurchasing},
 	"postIntercompanyGoodsIssue":            {catUndecided, uIntercompany, ""},
-	"withdrawRfqAward":                      {catLater, rPurchasingLater, lPurchasing},
 	"listStockTransportOrders":              {catUndecided, uSTO, ""},
 	"createStockTransportOrder":             {catUndecided, uSTO, ""},
 	"getStockTransportOrder":                {catUndecided, uSTO, ""},

@@ -94,3 +94,38 @@ func TestRoundTripsOfContractChanges(t *testing.T) {
 		t.Errorf("the agreement once renewed: got %s, want its renewal named and no renewal offered", mainText(r))
 	}
 }
+
+// TestRoundTripsOfAwardWithdrawals: a request awarded to a draft
+// contract has its award withdrawn (refused first without its reason):
+// the request is published again, the contract cancelled, and the award
+// kept among those withdrawn with the reason.
+func TestRoundTripsOfAwardWithdrawals(t *testing.T) {
+	endToEnd(t)
+	from, to := daysFromNow(1), daysFromNow(365)
+	s := newRfqsWith(t, func(s *rfqs) {
+		_, tag := s.f.Must(200, "GET", "/v1/rfqs/"+s.published, "", "")
+		s.f.Must(200, "POST", "/v1/rfqs/"+s.published+":award", fmt.Sprintf(`{"quotation_id": %q, "award_to": "contract", "valid_from": %q, "valid_to": %q,
+			"reason": "Delivers to Hamburg in two weeks"}`, s.dearer, from, to), tag)
+	})
+	v := visiting(t, s.stack)
+	number := documentNumber(t, s.stack, s.ten.Human, "/v1/rfqs/"+s.published)
+	_, awarded := apiRead(t, s.stack, s.ten.Human, "/v1/rfqs/"+s.published)
+	contract, _ := awarded["contract_id"].(string) // the award made one
+	held := func(t *testing.T) string {
+		t.Helper()
+		_, body := apiRead(t, s.stack, s.ten.Human, "/v1/rfqs/"+s.published)
+		var reasons []string
+		past, _ := body["withdrawn_awards"].([]any) // a request holds its withdrawn awards, none at first
+		for _, w := range past {
+			m, _ := w.(map[string]any) // a withdrawn award is an object
+			reasons = append(reasons, fmt.Sprint(m["reason"]))
+		}
+		_, c := apiRead(t, s.stack, s.ten.Human, "/v1/contracts/"+contract)
+		return fmt.Sprintf("%v contract=%v withdrawn=%s its contract %v", body["status"], body["contract_id"] != nil, strings.Join(reasons, ","), c["status"])
+	}
+	roundTrip(t, v, trip{route: "POST /purchasing/rfqs/{id}/withdraw-award", page: s.page(), form: "rfq-withdraw",
+		wrong: map[string]string{"comment": ""}, field: "comment", right: map[string]string{"comment": "The supplier cannot deliver by the need date"},
+		read: held, want: "published contract=false withdrawn=The supplier cannot deliver by the need date its contract cancelled",
+		done: "The award is withdrawn.", shown: []string{"Awards withdrawn", "The supplier cannot deliver by the need date", "Delivers to Hamburg in two weeks"},
+		list: "/purchasing/rfqs?status=published", listed: []string{number}})
+}

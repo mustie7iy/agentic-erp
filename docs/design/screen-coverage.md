@@ -40,7 +40,7 @@ An operation without a screen is in one of four categories:
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 66 | 49 | 0 | 0 | 6 | 11 |
+| procurement | 66 | 50 | 0 | 0 | 5 | 11 |
 | receivables | 43 | 43 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 767 | 20 | 5 | 12 | 48 |
+| **All** | 852 | 768 | 20 | 5 | 11 | 48 |
 
 ## agents
 
@@ -492,7 +492,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 873 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 874 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -914,7 +914,7 @@ An operation without a screen is in one of four categories:
 
 ## procurement
 
-### With a screen (49)
+### With a screen (50)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -958,17 +958,18 @@ An operation without a screen is in one of four categories:
 | `submitRequisition` | Submit a requisition | `POST /purchasing/requisitions/{id}/submit` |
 | `listRfqs` | List requests for quotation | `GET /purchasing/rfqs` |
 | `createRfq` | Create a request for quotation | `POST /purchasing/rfqs/new` |
-| `getRfq` | Get a request for quotation | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/award`, `POST /purchasing/rfqs/{id}/cancel`, and 5 more |
+| `getRfq` | Get a request for quotation | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/award`, `POST /purchasing/rfqs/{id}/cancel`, and 6 more |
 | `getRfqComparison` | Compare an RFQ's quotations | `POST /purchasing/rfqs/{id}/award`, `GET /purchasing/rfqs/{id}/comparison` |
-| `listSupplierQuotations` | List an RFQ's supplier quotations | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/cancel`, `POST /purchasing/rfqs/{id}/close`, and 1 more |
+| `listSupplierQuotations` | List an RFQ's supplier quotations | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/cancel`, `POST /purchasing/rfqs/{id}/close`, and 2 more |
 | `createSupplierQuotation` | Record a supplier's quotation | `POST /purchasing/rfqs/{id}/quotations/new` |
 | `awardRfq` | Award a request for quotation | `POST /purchasing/rfqs/{id}/award` |
 | `cancelRfq` | Cancel a request for quotation | `POST /purchasing/rfqs/{id}/cancel` |
 | `closeRfq` | Close a request for quotation without an award | `POST /purchasing/rfqs/{id}/close` |
 | `publishRfq` | Publish a request for quotation | `POST /purchasing/rfqs/{id}/publish` |
+| `withdrawRfqAward` | Withdraw the award of a request for quotation | `POST /purchasing/rfqs/{id}/withdraw-award` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
 
-### Without a screen (17)
+### Without a screen (16)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -982,7 +983,6 @@ An operation without a screen is in one of four categories:
 | `createGrIrClearing` | Propose clearing the residual GR/IR positions of a closed purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `setPurchaseOrderItemDeliveryCompleted` | Set or take off a purchase order item's delivery-completed indicator by hand | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
-| `withdrawRfqAward` | Withdraw the award of a request for quotation | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
 | `listStockTransportOrders` | List stock transport orders | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
 | `createStockTransportOrder` | Order stock from one plant to another of the company | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
 | `getStockTransportOrder` | Get a stock transport order | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |

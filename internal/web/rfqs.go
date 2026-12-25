@@ -94,7 +94,8 @@ var (
 	rfqTabs       = []string{"", "draft", "published", "awarded", "closed", "cancelled", "order_cancelled"}
 	rfqQuoteState = map[string]i18n.Key{"recorded": i18n.RfqQuoteRecorded, "awarded": i18n.RfqQuoteAwarded, "not_awarded": i18n.RfqQuoteNotAwarded}
 	rfqDone       = map[string]i18n.Key{"created": i18n.RfqDoneCreated, "quoted": i18n.RfqDoneQuoted, "awarded": i18n.RfqDoneAwarded,
-		ui.RfqPublish: i18n.RfqDonePublished, ui.RfqClose: i18n.RfqDoneClosed, ui.RfqCancel: i18n.RfqDoneCancelled}
+		ui.RfqPublish: i18n.RfqDonePublished, ui.RfqClose: i18n.RfqDoneClosed, ui.RfqCancel: i18n.RfqDoneCancelled,
+		ui.RfqWithdraw: i18n.RfqDoneWithdrawn}
 )
 
 // rfqPath is a request's page.
