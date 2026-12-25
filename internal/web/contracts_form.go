@@ -67,6 +67,9 @@ type contractTyped struct {
 	items    []contractItem
 	itemsErr i18n.Key
 	chart    *chart
+	// ifMatch is the version a change's form was read at, as posted; ""
+	// for a new contract and for a change's form opened fresh.
+	ifMatch string
 }
 
 // newContract is the form, fresh: a contract in the company its address

@@ -288,6 +288,21 @@ func TestContractEditStubbed(t *testing.T) {
 	c.st.routes[route] = answer(503, problemJSON(503, "platform.unavailable"))
 	status(t, "unavailable", b.do(http.MethodPost, path, form(chairs)), http.StatusServiceUnavailable)
 
+	// The form shown again keeps the version it was read at, not the
+	// draft's now ("3"): another person's change since stays refused.
+	older := url.Values{"if_match": {`"2"`}}
+	c.st.routes[route] = answer(412, problemJSON(412, "request.precondition_failed"))
+	for name, again := range map[string]response{
+		"an item added":   b.do(http.MethodPost, path, form(chairs, older, url.Values{"op": {"add"}})),
+		"a field wrong":   b.do(http.MethodPost, path, form(chairs, older, url.Values{"valid_to": {"later"}})),
+		"a stale version": b.do(http.MethodPost, path, form(chairs, older)),
+	} {
+		if got := formValues(again.page(t).form(path)).Get("if_match"); got != `"2"` {
+			t.Errorf("%s, shown again: got If-Match %q, want the version the form was read at, %q", name, got, `"2"`)
+		}
+	}
+	c.st.routes[route] = answer(503, problemJSON(503, "platform.unavailable"))
+
 	for name, tc := range map[string]struct {
 		path   string
 		status int

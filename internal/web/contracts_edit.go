@@ -90,8 +90,8 @@ func (s *Server) readDraft(w http.ResponseWriter, r *http.Request, p *person, m 
 
 // showContractEdit reads the draft and renders its change's form with
 // status: the draft's own values, or what was typed (t) with what is
-// wrong with it, the version read (ifMatch, the draft's own when ""),
-// and the API's refusal. A person who may not manage contracts gets no
+// wrong with it, at the version its form was read at (t.ifMatch; the
+// draft's own for the form opened fresh), and the API's refusal. A person who may not manage contracts gets no
 // form and nothing is read.
 func (s *Server) showContractEdit(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, t *contractTyped, key string,
 	refused *ui.Refusal) {
@@ -111,6 +111,12 @@ func (s *Server) showContractEdit(w http.ResponseWriter, r *http.Request, p *per
 		loc, _ := i18n.From(ctx) // every request has its locale (localized)
 		fresh := draftTyped(c, ch, loc)
 		t = &fresh
+	}
+	if t.ifMatch != "" {
+		// What was typed is shown again at the version its form was read
+		// at, never the draft's version now: a change made by another
+		// person since is refused (412), not overwritten unseen.
+		tag = t.ifMatch
 	}
 	edit.Number, edit.ETag, edit.Kind, edit.Currency = c.DocumentNumber, tag, labelOf(contractKinds, c.Kind), c.Currency
 	edit.Company = s.companies(ctx, m)[c.LegalEntityID]
@@ -140,6 +146,7 @@ func (s *Server) contractChange(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	t := contractRead(r.PostForm)
+	t.ifMatch = ifMatch
 	if r.PostForm.Get(ui.FieldOp) == ui.OpAdd {
 		if len(t.items) < maxContractItems {
 			t.items = append(t.items, contractItem{})
