@@ -43,10 +43,11 @@ type lot struct {
 }
 
 // dated is a demand or a receipt of a material in its base unit due on
-// a day.
+// a day, from its source (the zero Source for none named).
 type dated struct {
 	day      time.Time
 	quantity *big.Rat
+	src      Source
 }
 
 // onDay is the lots of the quantities, each needed by the day.

@@ -114,9 +114,18 @@ func (e *Endpoints) demand(ctx context.Context, w *work) (orders, transports []D
 		return nil, nil, fmt.Errorf("mrp: stock transport orders from plant %s: %w", w.plant.Code, err)
 	}
 	for _, o := range stos {
-		transports = append(transports, Due{Open: o, Day: w.day})
+		transports = append(transports, Due{Open: o, Day: w.day, Source: Source{Kind: FromTransports}})
 	}
-	return append(orders, intercompany...), transports, nil
+	return append(from(orders, FromSalesOrders), from(intercompany, FromIntercompany)...), transports, nil
+}
+
+// from names the kind of demand the quantities are (V462: the
+// requirement a rescheduling proposal names), in place.
+func from(demand []Due, kind string) []Due {
+	for i := range demand {
+		demand[i].Source = Source{Kind: kind}
+	}
+	return demand
 }
 
 // shortage is what brings the available quantity (stock plus receipts
@@ -170,7 +179,9 @@ func (e *Endpoints) net(ctx context.Context, tx pgx.Tx, w *work) error {
 // (PeriodLotDate); a line whose demand a receipt due later leaves
 // uncovered reports the receipts due late (ReceiptsLate); a material with
 // a planned delivery time at the plant dates its lots back by it
-// (dateBack).
+// (dateBack); and the line proposes rescheduling the receipts due after
+// or, beyond the plan's tolerance, before the day they are needed
+// (reschedule).
 func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 	m := w.materials[pl.MaterialID]
 	rop, demand, stock, receipts := money.ParseRat(pl.ReorderPoint), orZero(c.demand[m.ID]), orZero(c.stock[m.ID]), orZero(c.receipts[m.ID])
@@ -215,6 +226,7 @@ func sized(pl Plan, w *work, c counts) (Line, []lot, error) {
 	if p, ok := m.Plant(w.run.PlantID); ok { // always: prepare plans only materials extended to the plant
 		l.dateBack(lots, p.PlannedDeliveryDays, w.day)
 	}
+	l.PushOutToleranceDays, l.Rescheduling = pl.PushOutDays, reschedule(stock, rop, events, pl.PushOutDays)
 	return l, lots, nil
 }
 
@@ -251,7 +263,8 @@ func (e *Endpoints) propose(ctx context.Context, tx pgx.Tx, w *work, pl Plan, l 
 	return p, nil
 }
 
-// writeRun writes a run's lines and proposals.
+// writeRun writes a run's lines, with their lots and rescheduling
+// proposals, and its proposals.
 func writeRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w work) error {
 	n := len(w.lines)
 	mats, units, rops, demands, stocks, receipts, shorts := make([]uuid.UUID, n), make([]string, n), make([]string, n), make([]string, n),
@@ -260,7 +273,9 @@ func writeRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w work) error 
 		make([]*string, n), make([]*string, n)
 	deliveries, orderBy, proposedLate, planQuantities, planDemands := make([]*int32, n), make([]*time.Time, n), make([]*string, n), make([]*string, n),
 		make([]*string, n)
+	tolerances := make([]*int32, n)
 	for i, l := range w.lines {
+		tolerances[i] = l.PushOutToleranceDays
 		mats[i], units[i], rops[i], demands[i], stocks[i], receipts[i], shorts[i] = l.MaterialID, l.Unit, l.ReorderPoint, l.Demand, l.Stock, l.Receipts, l.Shortage
 		reqs[i], numbers[i], procs[i], proposed[i], lots[i], late[i], dated[i] = l.RequisitionID, l.RequisitionNumber, l.LotSize, l.Proposed, l.Lots,
 			l.ReceiptsLate, l.PeriodLotDate
@@ -269,17 +284,20 @@ func writeRun(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w work) error 
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO mrp.run_line (tenant_id, run_id, material_id, uom_code, reorder_point, demand, stock, receipts, shortage,
 			requisition_id, requisition_number, lot_size, proposed, lots, receipts_late, period_lot_date, planned_delivery_days, order_by, proposed_late,
-			plan_quantity, plan_demand)
+			plan_quantity, plan_demand, push_out_tolerance_days)
 		SELECT $1, $2, m, u, r::numeric, d::numeric, s::numeric, x::numeric, sh::numeric, q, qn, ls, pr::numeric, lt, rl::numeric, pd, pdd, ob, pl::numeric,
-			pq::numeric, pdm::numeric
+			pq::numeric, pdm::numeric, tol
 		FROM unnest($3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::text[], $9::text[], $10::uuid[], $11::text[], $12::text[],
-			$13::text[], $14::int[], $15::text[], $16::text[], $17::int[], $18::date[], $19::text[], $20::text[], $21::text[])
-			AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt, rl, pd, pdd, ob, pl, pq, pdm)`, p.TenantID, w.run.ID, mats, units, rops,
+			$13::text[], $14::int[], $15::text[], $16::text[], $17::int[], $18::date[], $19::text[], $20::text[], $21::text[], $22::int[])
+			AS t(m, u, r, d, s, x, sh, q, qn, ls, pr, lt, rl, pd, pdd, ob, pl, pq, pdm, tol)`, p.TenantID, w.run.ID, mats, units, rops,
 		demands, stocks, receipts, shorts, reqs, numbers, procs, proposed, lots, late, dated, deliveries, orderBy, proposedLate, planQuantities,
-		planDemands); err != nil {
+		planDemands, tolerances); err != nil {
 		return fmt.Errorf("mrp: lines of planning run %s: %w", w.run.ID, err)
 	}
 	if err := writeSchedules(ctx, tx, p, w); err != nil {
+		return err
+	}
+	if err := writeRescheduling(ctx, tx, p, w); err != nil {
 		return err
 	}
 	for _, x := range w.proposed {

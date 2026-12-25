@@ -95219,6 +95219,9 @@ type MaterialPlan struct {
 	// The material's replenishment lead time at the plant in calendar days, which sales orders'
 	// availability checks confirm on (S2j2). Absent: none.
 	ReplenishmentLeadTimeDays OptInt32 `json:"replenishment_lead_time_days"`
+	// The calendar days an open receipt may be due before the day it is needed without a planning run
+	// proposing to push it out (V462). Absent: none.
+	PushOutToleranceDays OptInt32 `json:"push_out_tolerance_days"`
 }
 
 // GetID returns the value of ID.
@@ -95351,6 +95354,11 @@ func (s *MaterialPlan) GetReplenishmentLeadTimeDays() OptInt32 {
 	return s.ReplenishmentLeadTimeDays
 }
 
+// GetPushOutToleranceDays returns the value of PushOutToleranceDays.
+func (s *MaterialPlan) GetPushOutToleranceDays() OptInt32 {
+	return s.PushOutToleranceDays
+}
+
 // SetID sets the value of ID.
 func (s *MaterialPlan) SetID(val uuid.UUID) {
 	s.ID = val
@@ -95481,6 +95489,11 @@ func (s *MaterialPlan) SetReplenishmentLeadTimeDays(val OptInt32) {
 	s.ReplenishmentLeadTimeDays = val
 }
 
+// SetPushOutToleranceDays sets the value of PushOutToleranceDays.
+func (s *MaterialPlan) SetPushOutToleranceDays(val OptInt32) {
+	s.PushOutToleranceDays = val
+}
+
 // A material's planning data at a plant to create.
 // Ref: #/components/schemas/MaterialPlanCreate
 type MaterialPlanCreate struct {
@@ -95538,6 +95551,12 @@ type MaterialPlanCreate struct {
 	// where the order's company confirms on a later date than asked for (S2j3), one asked for sooner, the
 	// rest on the day it ends. Absent: none, and the check counts the stock alone.
 	ReplenishmentLeadTimeDays OptInt32 `json:"replenishment_lead_time_days"`
+	// How many calendar days an open receipt of the material may be due before the day the plant needs it
+	// without a planning run proposing to push it out (V462; SAP's tolerance value for postponing, from
+	// memory). Absent: none, and a run proposes pushing out every receipt due before the day it is needed
+	// (`MrpRunLine.rescheduling`). A receipt due after the day it is needed is proposed brought forward
+	// whatever this is.
+	PushOutToleranceDays OptInt32 `json:"push_out_tolerance_days"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -95605,6 +95624,11 @@ func (s *MaterialPlanCreate) GetReplenishmentLeadTimeDays() OptInt32 {
 	return s.ReplenishmentLeadTimeDays
 }
 
+// GetPushOutToleranceDays returns the value of PushOutToleranceDays.
+func (s *MaterialPlanCreate) GetPushOutToleranceDays() OptInt32 {
+	return s.PushOutToleranceDays
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlanCreate) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -95668,6 +95692,11 @@ func (s *MaterialPlanCreate) SetPeriodLotDate(val OptString) {
 // SetReplenishmentLeadTimeDays sets the value of ReplenishmentLeadTimeDays.
 func (s *MaterialPlanCreate) SetReplenishmentLeadTimeDays(val OptInt32) {
 	s.ReplenishmentLeadTimeDays = val
+}
+
+// SetPushOutToleranceDays sets the value of PushOutToleranceDays.
+func (s *MaterialPlanCreate) SetPushOutToleranceDays(val OptInt32) {
+	s.PushOutToleranceDays = val
 }
 
 // MaterialPlanHeaders wraps MaterialPlan with response headers.
@@ -95780,6 +95809,9 @@ type MaterialPlanUpdate struct {
 	// The replenishment lead time in calendar days; `null` removes it, so the availability check counts
 	// the stock alone.
 	ReplenishmentLeadTimeDays OptNilInt32 `json:"replenishment_lead_time_days"`
+	// The calendar days a receipt may be due before it is needed without a run proposing to push it out;
+	// `null` removes it, so the next run proposes for every receipt due early.
+	PushOutToleranceDays OptNilInt32 `json:"push_out_tolerance_days"`
 }
 
 // GetMrpType returns the value of MrpType.
@@ -95837,6 +95869,11 @@ func (s *MaterialPlanUpdate) GetReplenishmentLeadTimeDays() OptNilInt32 {
 	return s.ReplenishmentLeadTimeDays
 }
 
+// GetPushOutToleranceDays returns the value of PushOutToleranceDays.
+func (s *MaterialPlanUpdate) GetPushOutToleranceDays() OptNilInt32 {
+	return s.PushOutToleranceDays
+}
+
 // SetMrpType sets the value of MrpType.
 func (s *MaterialPlanUpdate) SetMrpType(val OptString) {
 	s.MrpType = val
@@ -95890,6 +95927,11 @@ func (s *MaterialPlanUpdate) SetPeriodLotDate(val OptString) {
 // SetReplenishmentLeadTimeDays sets the value of ReplenishmentLeadTimeDays.
 func (s *MaterialPlanUpdate) SetReplenishmentLeadTimeDays(val OptNilInt32) {
 	s.ReplenishmentLeadTimeDays = val
+}
+
+// SetPushOutToleranceDays sets the value of PushOutToleranceDays.
+func (s *MaterialPlanUpdate) SetPushOutToleranceDays(val OptNilInt32) {
+	s.PushOutToleranceDays = val
 }
 
 // A plant a material is extended to (SAP MARC), with its storage locations (MARD).
@@ -102639,6 +102681,18 @@ type MrpRunLine struct {
 	// proposed them regardless, needed by their day, for a buyer to expedite. Absent when every lot can
 	// arrive in time, and without a planned delivery time.
 	ProposedLate OptQuantity `json:"proposed_late"`
+	// The planning data's tolerance the run proposed pushing receipts out by
+	// (`MaterialPlan.push_out_tolerance_days`). Absent when the plan had none, and on a line of a run
+	// before rescheduling proposals.
+	PushOutToleranceDays OptInt32 `json:"push_out_tolerance_days"`
+	// The run's rescheduling proposals for the material's open receipts that carry a date (V462; ADR-0084
+	// As built V462), in the order the run counts the receipts (by the day each is due, an overdue one on
+	// the run's day; purchase order items by document number and item, then requisitions): a receipt due
+	// after the day the plant needs it, to bring forward to that day, and one due before it by more than
+	// `push_out_tolerance_days`, to push out to it. They inform a buyer and change no document: the run
+	// proposed for an uncovered need regardless (`shortage`), and the next run proposes again from the
+	// documents as they are then. Absent when the run proposes none, and on a line of a run before.
+	Rescheduling []MrpRunReschedule `json:"rescheduling"`
 }
 
 // GetMaterialID returns the value of MaterialID.
@@ -102751,6 +102805,16 @@ func (s *MrpRunLine) GetProposedLate() OptQuantity {
 	return s.ProposedLate
 }
 
+// GetPushOutToleranceDays returns the value of PushOutToleranceDays.
+func (s *MrpRunLine) GetPushOutToleranceDays() OptInt32 {
+	return s.PushOutToleranceDays
+}
+
+// GetRescheduling returns the value of Rescheduling.
+func (s *MrpRunLine) GetRescheduling() []MrpRunReschedule {
+	return s.Rescheduling
+}
+
 // SetMaterialID sets the value of MaterialID.
 func (s *MrpRunLine) SetMaterialID(val uuid.UUID) {
 	s.MaterialID = val
@@ -102859,6 +102923,16 @@ func (s *MrpRunLine) SetOrderBy(val OptDate) {
 // SetProposedLate sets the value of ProposedLate.
 func (s *MrpRunLine) SetProposedLate(val OptQuantity) {
 	s.ProposedLate = val
+}
+
+// SetPushOutToleranceDays sets the value of PushOutToleranceDays.
+func (s *MrpRunLine) SetPushOutToleranceDays(val OptInt32) {
+	s.PushOutToleranceDays = val
+}
+
+// SetRescheduling sets the value of Rescheduling.
+func (s *MrpRunLine) SetRescheduling(val []MrpRunReschedule) {
+	s.Rescheduling = val
 }
 
 // A lot a run proposed by period: an item of the requisition proposed.
@@ -102987,6 +103061,136 @@ func (s *MrpRunReplaced) SetMaterialID(val uuid.UUID) {
 // SetMaterialNumber sets the value of MaterialNumber.
 func (s *MrpRunReplaced) SetMaterialNumber(val string) {
 	s.MaterialNumber = val
+}
+
+// A planning run's proposal to move an open receipt of a material to the day the plant needs it
+// (V462). It informs only: no document is changed.
+// Ref: #/components/schemas/MrpRunReschedule
+type MrpRunReschedule struct {
+	// `bring_forward`: the receipt is due after the first day the stock and the receipts before it do not
+	// cover the demand, and `proposed_date` is that day (one for a buyer to chase). `push_out`: the
+	// receipt is due more than the tolerance before the first day the stock and the receipts before it no
+	// longer hold the plant at its reorder point, and `proposed_date` is that day. Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
+	Action string `json:"action"`
+	// The document the receipt is of: `purchase_order`, an item of a purchase order not closed or
+	// cancelled (`GET /v1/purchase-orders/{document_id}`), or `requisition`, a requisition a run proposed
+	// and a person took over, not yet ordered (`GET /v1/requisitions/{document_id}`). Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
+	ReceiptKind string `json:"receipt_kind"`
+	// The purchase order or requisition.
+	DocumentID uuid.UUID `json:"document_id"`
+	// Its document number.
+	DocumentNumber string `json:"document_number"`
+	// The purchase order's item. Absent for a requisition, which has one day for all its items: the
+	// proposal is for the requisition.
+	ItemNo OptInt32 `json:"item_no"`
+	// What the receipt still brings of the material, in its base unit, rounded down to six decimals: the
+	// item's open quantity, or the requisition's items of the material together.
+	Quantity Quantity `json:"quantity"`
+	// The day the receipt is due now: a purchase order item's delivery date, else its order's date; a
+	// requisition's `needed_by`. A day before the run's day is overdue, and counted on the run's day.
+	PresentDate time.Time `json:"present_date"`
+	// The day the run proposes: the day of the requirement that sets it, never before the run's day.
+	ProposedDate time.Time `json:"proposed_date"`
+	// The requirement due on `proposed_date` that sets it, the one at which the stock and the receipts
+	// before this one run out: demand of confirmed `sales_order`s, of an `intercompany_order` or a
+	// `stock_transport_order` the plant supplies, or of the S&OP plan the run read (`sop_plan`); `stock`
+	// when the plant's stock is below nothing on the run's day before any demand. The run reads demand by
+	// material and day, so the proposal names the requirement's kind and day, not one document. Open
+	// enumeration: clients must accept and preserve values not listed here; values may be added within
+	// /v1.
+	RequirementKind string `json:"requirement_kind"`
+}
+
+// GetAction returns the value of Action.
+func (s *MrpRunReschedule) GetAction() string {
+	return s.Action
+}
+
+// GetReceiptKind returns the value of ReceiptKind.
+func (s *MrpRunReschedule) GetReceiptKind() string {
+	return s.ReceiptKind
+}
+
+// GetDocumentID returns the value of DocumentID.
+func (s *MrpRunReschedule) GetDocumentID() uuid.UUID {
+	return s.DocumentID
+}
+
+// GetDocumentNumber returns the value of DocumentNumber.
+func (s *MrpRunReschedule) GetDocumentNumber() string {
+	return s.DocumentNumber
+}
+
+// GetItemNo returns the value of ItemNo.
+func (s *MrpRunReschedule) GetItemNo() OptInt32 {
+	return s.ItemNo
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *MrpRunReschedule) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// GetPresentDate returns the value of PresentDate.
+func (s *MrpRunReschedule) GetPresentDate() time.Time {
+	return s.PresentDate
+}
+
+// GetProposedDate returns the value of ProposedDate.
+func (s *MrpRunReschedule) GetProposedDate() time.Time {
+	return s.ProposedDate
+}
+
+// GetRequirementKind returns the value of RequirementKind.
+func (s *MrpRunReschedule) GetRequirementKind() string {
+	return s.RequirementKind
+}
+
+// SetAction sets the value of Action.
+func (s *MrpRunReschedule) SetAction(val string) {
+	s.Action = val
+}
+
+// SetReceiptKind sets the value of ReceiptKind.
+func (s *MrpRunReschedule) SetReceiptKind(val string) {
+	s.ReceiptKind = val
+}
+
+// SetDocumentID sets the value of DocumentID.
+func (s *MrpRunReschedule) SetDocumentID(val uuid.UUID) {
+	s.DocumentID = val
+}
+
+// SetDocumentNumber sets the value of DocumentNumber.
+func (s *MrpRunReschedule) SetDocumentNumber(val string) {
+	s.DocumentNumber = val
+}
+
+// SetItemNo sets the value of ItemNo.
+func (s *MrpRunReschedule) SetItemNo(val OptInt32) {
+	s.ItemNo = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *MrpRunReschedule) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
+// SetPresentDate sets the value of PresentDate.
+func (s *MrpRunReschedule) SetPresentDate(val time.Time) {
+	s.PresentDate = val
+}
+
+// SetProposedDate sets the value of ProposedDate.
+func (s *MrpRunReschedule) SetProposedDate(val time.Time) {
+	s.ProposedDate = val
+}
+
+// SetRequirementKind sets the value of RequirementKind.
+func (s *MrpRunReschedule) SetRequirementKind(val string) {
+	s.RequirementKind = val
 }
 
 // The planning run to start: one plant.

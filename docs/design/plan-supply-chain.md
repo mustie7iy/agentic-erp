@@ -2510,8 +2510,9 @@ earlier.
   before.
 - **Later:** a stock transport order's delivery date (its receipt and
   its demand at the supplying plant count on the run's day), rescheduling
-  proposals (bring forward or postpone an order, cancel one not needed),
-  a planning time fence.
+  proposals (bring forward or postpone an order: built as V462, ADR-0084
+  As built V462; cancel one not needed stays later), a planning time
+  fence.
 
 ### S2k5 A period lot's date at the period's start (MRP variants, the next item)
 

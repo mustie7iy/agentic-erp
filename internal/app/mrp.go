@@ -68,7 +68,11 @@ func onOrder(o procurement.OnOrder) mrp.Open {
 
 func (mrpSupply) Receipts(ctx context.Context, plant uuid.UUID, ms []uuid.UUID) ([]mrp.Due, error) {
 	rs, err := procurement.Orders{}.OpenReceipts(ctx, plant, ms)
-	return opens(rs, dueOnOrder), err
+	return opens(rs, func(r procurement.OpenReceipt) mrp.Due {
+		d := due(r.MaterialID, r.Unit, r.Quantity, r.Due)
+		d.Source = mrp.Source{Kind: mrp.PurchaseOrder, ID: r.OrderID, Number: r.OrderNumber, ItemNo: r.ItemNo}
+		return d
+	}), err
 }
 
 func (mrpSupply) Requisitions(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]mrp.Requisition, error) {

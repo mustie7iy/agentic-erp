@@ -144,11 +144,40 @@ type Proposed struct {
 }
 
 // Due is an Open quantity due on a day: what sales orders or
-// intercompany orders due then demand, or purchase orders due then bring.
+// intercompany orders due then demand, or purchase orders due then bring,
+// a receipt that carries a date of its own naming its document (Source;
+// the zero Source for demand and for a receipt without one).
 type Due struct {
 	Open
-	Day time.Time
+	Day    time.Time
+	Source Source
 }
+
+// Source names where a dated quantity comes from (V462, reschedule.go):
+// a receipt's document, a purchase order with its item (PurchaseOrder)
+// or a requisition a person took over (TakenRequisition), which a run may
+// propose to reschedule; a demand's kind alone (the Demand kinds), which
+// such a proposal names as the requirement that sets it.
+type Source struct {
+	Kind   string
+	ID     uuid.UUID
+	Number string
+	ItemNo int32 // a purchase order's item; zero for a requisition
+}
+
+// The kinds of a Source: the receipts a run may propose to reschedule,
+// and the demand that sets a proposal's day (FromStock: the stock on the
+// run's day, below nothing before any demand).
+const (
+	PurchaseOrder    = "purchase_order"
+	TakenRequisition = "requisition"
+
+	FromSalesOrders  = "sales_order"
+	FromIntercompany = "intercompany_order"
+	FromTransports   = "stock_transport_order"
+	FromSopPlan      = "sop_plan"
+	FromStock        = "stock"
+)
 
 // Supply is what a run reads of the plant through the other contexts'
 // published APIs, in the run's transaction: the demand by the day it is
@@ -157,7 +186,8 @@ type Due struct {
 // orders (TransportsDue) the plant supplies (procurement), the stock and
 // prices (inventory), the open receipts of purchase orders by the day
 // each is due (Receipts) and, undated, of stock transport orders
-// (TransportsOnOrder) (procurement), and the
+// (TransportsOnOrder) (procurement), each purchase order item naming
+// its order (Due.Source, V462), and the
 // requisitions it proposed, which it proposes and withdraws through
 // procurement. An S&OP review (S2n) reads besides the plant's goods
 // issues of the days (inventory), its demand by the day it is due and

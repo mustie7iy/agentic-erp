@@ -22593,7 +22593,7 @@ step_replenish_accepted() {
 # by the first, and its line names the plan's day.
 step_mrp() {
   heading "Step 152 — Material requirements planning: a run of the Toronto plant proposes a purchase requisition for the H30 hinge's shortage below its reorder point; a rerun replaces its own proposal; a proposal a person took over and a person's own requisition are left alone; a gasket planned differently at two plants shows each plant's planning on its read; a stock transport order is the supplying plant's demand and the receiving plant's receipt, one cancelled neither; a washer planned in fixed lots is proposed in whole lots; a nut planned in weekly lots with orders due in two weeks gets a lot for each week, and a purchase order due after both covers neither; dated at their weeks' start, the lots are needed by each week's Monday; given a planned delivery time of 8 days, the proposal is to be ordered today, its first lot too late for its Monday and its second by 8 days before its own"
-  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late starts second_by
+  local hinge sales own own_version run first second montreal store gasket plant mistake washer nut nutplan week fortnight due order late chase starts second_by
   [ -n "$PLANT" ] && [ -n "$MAIN_STORE" ] || fail "step 122's plant and storage locations are not there"
   accounts
   sales=$(account 4000)
@@ -22817,6 +22817,7 @@ step_mrp() {
     createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\",
       \"items\": [{\"material_id\": \"$nut\", \"description\": \"Nut N10\", \"plant_id\": \"$montreal\", \"storage_location_id\": \"$store\", \"quantity\": {\"value\": \"50\", \"unit\": \"EA\"},
       \"unit_price\": {\"amount\": \"0.05\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\", \"delivery_date\": \"$late\"}]}"
+  chase=$(field '"\(.document_number) \(.items[0].item_no)"')
   say "Ben runs Montreal again: the order's 50 would cover both weeks' 45, but it comes after them, so it covers neither;"
   say "the run proposes the two lots again, each by its order's day, and the line reports the 50 as due late, an order"
   say "Ben could bring forward (counting it from today, the run would propose nothing):"
@@ -22825,6 +22826,12 @@ step_mrp() {
     "$(field '.lines[] | select(.material_id == "'"$nut"'") | "\(.demand.value) \(.receipts.value) \(.shortage.value) \(.proposed.value) \(.receipts_late.value // "none")"')" "45 50 45 50 50"
   expect "the nut's lots again" "$(field '[.lines[] | select(.material_id == "'"$nut"'") | .lot_schedule[] | "\(.quantity.value)@\(.needed_by)"] | join(" ")')" \
     "30@$week 20@$fortnight"
+  say "Rescheduling proposals (V462): the run also tells Ben which order to chase and to when. It names the order and"
+  say "its item, the day it is due now and the day Montreal first needs it, the first week's sales order; it changes nothing:"
+  say "  $(field '.lines[] | select(.material_id == "'"$nut"'") | .rescheduling[] | "\(.action): \(.receipt_kind) \(.document_number) item \(.item_no), \(.quantity.value) \(.quantity.unit) due \(.present_date), proposed \(.proposed_date) for a \(.requirement_kind)"')"
+  expect "the nut's rescheduling proposals" \
+    "$(field '[.lines[] | select(.material_id == "'"$nut"'") | .rescheduling[] | "\(.action) \(.receipt_kind) \(.document_number) \(.item_no) \(.quantity.value) \(.present_date)>\(.proposed_date) \(.requirement_kind)"] | join("; ")')" \
+    "bring_forward purchase_order $chase 50 $late>$week sales_order"
   as mira
   say "A period lot's date (S2k5): Mira dates the nut's weekly lots at their weeks' start (SAP's scheduling of a period"
   say "lot size, from memory), so each week's lot is there on its Monday:"

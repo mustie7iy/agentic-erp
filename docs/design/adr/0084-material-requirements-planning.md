@@ -606,7 +606,8 @@ reorder point, **from memory**, for the SAP specialist):
   `MrpRunLine.receipts_late`) is what of its receipts is due after the
   first day the demand is not covered, which a buyer could bring forward
   to it; absent when none is. Nothing else is proposed for it: no
-  rescheduling proposal, no change to the order (Later). Since the run
+  rescheduling proposal (built since as V462, below), no change to the
+  order. Since the run
   replaces its own open proposals every time, a buyer who brings the
   order forward sees the next run propose less or nothing.
 - **The S&OP review** (S2n) reads the same receipts and still counts its
@@ -1101,3 +1102,114 @@ plans it.
   procurement type BESKZ, safety stock EISBE, GR processing time WEBAZ;
   field names from memory, for the specialist), and loading MARC's MRP
   view from SAP into the plans.
+
+### V462 rescheduling proposals (2026-12-25; approved list, product owner 2026-12-02 and 2026-12-20)
+
+The approved item "Rescheduling proposals for receipts due late or
+early" (the tracker's "rescheduling proposals" of "later: MRP
+variants"). Since dated receipts a line reports the quantity of its
+receipts due late (`receipts_late`); a buyer still had to find which
+order that is and to when it should move. Decided by default (SAP MD04's
+exception messages to bring a process forward (10) and to postpone it
+(15), its tolerance values for both in the plant's and MRP group's
+rescheduling settings, and reorder point planning raising no such
+message for a material planned by reorder point alone, all **from
+memory**, for the SAP specialist):
+
+- **Which receipts**: the open receipts the run already counts that carry
+  a date of their own: a purchase order item (its delivery date, else its
+  order's date) and a requisition a run proposed and a person took over,
+  by its `needed_by`. A requisition has one day for all its items, so its
+  items of the material are one receipt and the proposal is for the
+  requisition. A stock transport order and a taken-over requisition
+  without `needed_by` carry no date (both count on the run's day): there
+  is nothing to move, so they are counted and never proposed for. The
+  run's own new proposals are dated by the run and are not rescheduled.
+- **The day a receipt is needed** (`internal/mrp/reschedule.go`,
+  `needs`): the run walks the material's timeline (dated receipts,
+  above) with the receipts held back and takes them one after the other,
+  in the order of the days they are due (procurement's read gives a
+  day's items by document number and item), each on the day the stock and
+  the receipts taken before it fall below a floor. That day and the kind
+  of the demand due on it are the requirement that sets the proposal.
+- **Two floors, on purpose**: a receipt is proposed **brought forward**
+  when it is due after the day the stock and the earlier receipts fall
+  below nothing (a demand would go unserved), and **pushed out** when it
+  is due more than the tolerance before the day they fall below the
+  reorder point. So a buyer is told to chase an order only for demand
+  that is not covered, the case `receipts_late` reports (a line with a
+  proposal to bring forward always reports receipts due late), and is
+  told to push one out only as far as the reorder point allows: a
+  proposal never has the plant run below the level it replenishes to,
+  and an order placed because the plant is below its reorder point on
+  the run's day is needed that day and is left alone. The reorder point
+  comparison of the shortage itself is unchanged (it still counts every
+  open receipt whenever due), so following a proposal never makes the
+  next run propose more.
+- **The tolerance is planning data**: `MaterialPlan.push_out_tolerance_days`
+  (1 to 999 calendar days, as the lead time is bounded; absent by
+  default), kept with the plan's other parameters (§4) and changed by a
+  planner at the plan's version, audited with them. **Absent means
+  none**: every receipt due before the day it is needed is proposed
+  pushed out, which is SAP's behaviour with no tolerance value set (from
+  memory); a number would have been invented. A receipt due late is
+  proposed whatever the tolerance: the brief and SAP's separate value for
+  bringing forward allow one there too, left out until a buyer asks
+  (Later). Days are calendar days, as the run counts every day (no
+  factory calendar, Later). The line keeps the days it proposed by
+  (`MrpRunLine.push_out_tolerance_days`), as it keeps the planned
+  delivery time it dated by.
+- **A receipt nothing needs gets no proposal**: SAP's message to cancel a
+  process (20, from memory) is not built; cancelling an order is a
+  buyer's decision the approved item does not ask the run to propose
+  (Later). An overdue receipt counts on the run's day, so it is never
+  proposed brought forward (it is late already), and is proposed pushed
+  out when its requirement is later, with the day it was due as
+  `present_date`.
+- **The requirement is named by kind and day, not by document**: the run
+  reads demand by material, unit and day (sales' and procurement's
+  published reads, §2), so the proposal gives `proposed_date` (the
+  requirement's day, never before the run's day) and `requirement_kind`
+  (`sales_order`, `intercompany_order`, `stock_transport_order`,
+  `sop_plan`; `stock` when the stock is below nothing on the run's day
+  before any demand). Naming the one sales order would need the reads to
+  give demand per document: Later.
+- **Proposals inform only**: nothing changes a purchase order or a
+  requisition; the run still proposes a requisition for an uncovered
+  need (`shortage`), as dated receipts decided, and the next run reads
+  the documents as they are then. They are the run's record:
+  `mrp.run_line_reschedule` (migration 000686), insert-only, read with
+  the run's line in its statement (`MrpRunLine.rescheduling`,
+  `MrpRunReschedule`: action, kind of document, its id, number and item,
+  what it still brings in the base unit rounded down to six decimals,
+  the present and the proposed day, the requirement's kind). No new
+  operation, permission, event or agent tool: who reads a run reads its
+  proposals (`mrp.plan.read`), and the replenishment agent reads the
+  line's new fields as any other, unchanged (its suite's cases have no
+  open receipt, so the version stays).
+- **Procurement's read** `Orders.OpenReceipts` now gives the open items
+  one by one with their order's id and number (it summed them by
+  material, unit and day); the run and the S&OP review add them up as
+  before. It locks nothing, as before.
+- **Locks and writes**: nothing new is locked. The line's rows are
+  written in the run's transaction after its lines.
+- **Rolling upgrade** (expand only): nullable columns and a table the
+  release before neither writes nor reads; its worker proposes none. The
+  down refuses while a plan or a line has a tolerance or a proposal
+  exists (`TestMRPReschedulingDownRefused`).
+- Tests: `TestReschedule` by hand (late, on time, early with and without
+  a tolerance, the reorder point's floor, overdue, a requisition's items
+  together, undated receipts, rounding), `TestPlanningRunRescheduling`
+  and `TestPlanningRunPushOut` through the API (an order and a
+  taken-over requisition brought forward and neither changed, an undated
+  requisition, the earlier run read again, the tolerance created,
+  changed, removed and audited), `TestPushOutToleranceChecks`,
+  `TestReschedulingDatabaseFailures`, `TestMRPRescheduling`,
+  `TestMRPReschedulingAsOwner` (db). Walkthrough `step_mrp` (step 152):
+  the draft order of 50 N10 nuts due after both weekly requirements is
+  proposed brought forward to the first week's day, named with its item.
+- Left in the tracker's "later: MRP variants": a proposal to cancel a
+  receipt nothing needs, a tolerance for bringing forward, the
+  requirement's document, rescheduling a stock transport order (with its
+  delivery date), beside the items left before.
+
