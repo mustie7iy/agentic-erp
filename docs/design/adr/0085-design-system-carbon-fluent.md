@@ -2143,10 +2143,41 @@ updates `recent_screen.paths`):
   version moves for those.
 - **Audited** as the other changes are, `identity.workspace_preference.update`
   with `changed_fields: ["recent_removed"]` (the fields, not the paths),
-  also when the path was not there: the call is the person's act.
+  also when the path was not there: the call is the person's act. The
+  record's object is the person's preferences as a whole
+  (`identity.workspace_preference`, the principal's id), not the table
+  written, at the version the preferences have (0 before a first change).
 - **It returns.** `recordScreenVisit` puts a removed screen back at the
   front when the person opens it again; nothing remembers a removal.
   The time of the last visit is not changed by a removal.
 - Defaults listed for the product owner to overrule: the field's name;
   no "remove all" (the API takes up to five paths at once, the screen
   offers one at a time); a removed screen is not kept out of the list.
+
+Screen part (screens-only):
+
+- **The button.** In the side bar's "Opened last" block each screen has
+  a small button with the design system's dismiss glyph (16px in a 24px
+  target), at the row's end, named after the screen ("Remove Dunning
+  runs from opened last"; `aria-label` and `title`, en and fr-CA). It is
+  drawn when the row is pointed at or the button has the keyboard's
+  focus, and always where nothing can hover (`@media (hover: none)`);
+  hidden it stays in the tab order, after its screen's link. Logical
+  properties place it, so it mirrors right to left; its colours are the
+  side bar's own (`--shell-text-secondary`, `--shell-hover`), so the
+  three side bars and both themes hold.
+- **One form.** The block is one `<form>` (`POST
+  /preferences/recent/remove`, routed in `prefRoutes`) with the CSRF
+  token and the page's screen to come back to; each button sends its
+  screen (`screen`). The handler takes only a screen of the person's own
+  navigation (else 400, as the pin's), reads the preferences for their
+  version and sends `recent_removed` with that one path; a stale version
+  is dropped as the pin's is, a failed call shown as the pin's is. No
+  confirmation: opening the screen puts it back. With the last screen
+  gone the heading goes too (no block is drawn for an empty list).
+- Defaults listed for the product owner to overrule: the page's own
+  screen has no button (the page the removal comes back to is a visit
+  of it, which would put it back at once; it is removed from any other
+  page); the rail (the folded side bar) shows no button, for want of
+  room; the removal comes back to the page's screen, as the pin and the
+  colour do (from a document's page, to its list); no "remove all".

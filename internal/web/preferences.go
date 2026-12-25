@@ -20,7 +20,9 @@ import (
 // own calls and markup stay its own: the fragment records the visit of
 // the page's screen, and draws the pinned and recent screens from the
 // person's own navigation only, the header's pin and the account menu's
-// colours, whose forms come back to the page's screen.
+// colours, whose forms come back to the page's screen, as does the
+// button that removes a screen from those opened last (lane recentrm,
+// product owner 2026-12-25; ADR-0085 As built recentrm).
 
 // The preferences' operations: the visit the fragment records (a read
 // for a page of no screen) and the change the forms send.
@@ -37,14 +39,16 @@ func (s *Server) prefRoutes(route func(string, http.HandlerFunc)) {
 	route("POST "+ui.QuickPath, s.signedIn(s.csrf(s.quick)))
 	route("POST "+ui.PinPath, s.signedIn(s.csrf(s.pinScreen)))
 	route("POST "+ui.SidebarPath, s.signedIn(s.csrf(s.chooseSidebar)))
+	route("POST "+ui.RecentRemovePath, s.signedIn(s.csrf(s.removeRecent)))
 }
 
 // prefScreens are the routes' operations, by pattern; operations.go's
 // Screens takes them in.
 var prefScreens = map[string][]Operation{
-	"POST " + ui.QuickPath:   {opPrefsVisit, opMe, opPrefsRead},
-	"POST " + ui.PinPath:     {opPrefsChange, opMe, opPrefsRead},
-	"POST " + ui.SidebarPath: {opPrefsChange, opMe, opPrefsRead},
+	"POST " + ui.QuickPath:        {opPrefsVisit, opMe, opPrefsRead},
+	"POST " + ui.PinPath:          {opPrefsChange, opMe, opPrefsRead},
+	"POST " + ui.SidebarPath:      {opPrefsChange, opMe, opPrefsRead},
+	"POST " + ui.RecentRemovePath: {opPrefsChange, opMe, opPrefsRead},
 }
 
 // quick answers a page's placeholder with the fragment of the person's
@@ -163,6 +167,34 @@ func (s *Server) chooseSidebar(w http.ResponseWriter, r *http.Request, p *person
 		return
 	}
 	s.changePrefs(w, r, p, tag, gen.WorkspacePreferencesUpdate{Sidebar: gen.NewOptString(colour)}, back)
+}
+
+// removeRecent takes the screen the form's button names, one of the
+// person's navigation (the only ones the side bar lists), out of the
+// screens they opened last, at the version just read, and goes back to
+// the page's screen (the home page when the form names none). Nothing
+// is asked first: opening the screen again puts it back. A screen that
+// is no longer among them is removed all the same, which changes
+// nothing (the API's removal is idempotent).
+func (s *Server) removeRecent(w http.ResponseWriter, r *http.Request, p *person) {
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	path, ok := screenOf(m, r.PostFormValue(ds.RecentField))
+	if !ok {
+		s.notAScreen(w, r)
+		return
+	}
+	back, known := screenOf(m, r.PostFormValue(ds.ReturnField))
+	if !known {
+		back = "/"
+	}
+	_, tag, ok := s.currentPrefs(w, r, p)
+	if !ok {
+		return
+	}
+	s.changePrefs(w, r, p, tag, gen.WorkspacePreferencesUpdate{RecentRemoved: []gen.ScreenPath{gen.ScreenPath(path)}}, back)
 }
 
 // currentPrefs reads the person's preferences and their ETag for a

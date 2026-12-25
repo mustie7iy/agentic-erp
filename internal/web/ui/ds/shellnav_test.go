@@ -145,6 +145,21 @@ func TestShellPreferences(t *testing.T) {
 			t.Errorf("no preferences yet: %s in the fragment: got %v, want %v", what, !want, want)
 		}
 	}
+	removing := html(t, ctx, Shell{Nav: prunedTable, CSRF: "tok", Recent: []NavRow{prunedTable[1], prunedTable[4]},
+		Prefs: &PrefForms{SidebarAction: "/colour", RecentAction: "/remove", Path: "/leases"}}.Preferences())
+	for _, want := range []string{`<p>Opened last</p><form action="/remove" class="erp-sidenav-recent" method="post"><input name="csrf_token" type="hidden" value="tok">`,
+		`<input name="return" type="hidden" value="/leases"> <div><a href="/fixed-assets">`, `</button></div><div><a href="/leases">`, `<span>Leases</span></a></div></form>`,
+		`<button aria-label="Remove Fixed assets from opened last" class="erp-sidenav-remove" id="erp-recent-remove-0" name="screen" title="Remove Fixed assets from opened last" type="submit" value="/fixed-assets">`} {
+		if !strings.Contains(removing, want) {
+			t.Errorf("screens opened last: want %s in %s", want, removing)
+		}
+	}
+	if n := strings.Count(removing, `class="erp-sidenav-remove"`); n != 1 {
+		t.Errorf("screens opened last: got %d remove buttons, want one, none for the page's own screen", n)
+	}
+	if strings.Contains(got, "erp-sidenav-remove") {
+		t.Errorf("no removal offered: got %s, want the screens opened last as plain links", got)
+	}
 	if none := html(t, ctx, Shell{Nav: prunedTable, CSRF: "tok"}.Preferences()); strings.Contains(none, "<form") {
 		t.Errorf("no forms: got %s, want none", none)
 	}

@@ -3,6 +3,7 @@ package ds
 import (
 	"context"
 	"slices"
+	"strconv"
 
 	"github.com/a-h/templ"
 
@@ -118,6 +119,7 @@ type PrefForms struct {
 	PinAction     string // where the pin's form posts; "": the page's screen cannot be pinned
 	Pinned        bool   // the page's screen is pinned: the switch unpins it
 	SidebarAction string // where the colour's form posts
+	RecentAction  string // where a screen opened last is removed from them; "": none is offered
 	Path          string // the page's screen, which each form comes back to
 }
 
@@ -169,12 +171,27 @@ func pressed(on bool) string {
 }
 
 // PinField is the pin form's field: "1" pins the page's screen, "0"
-// unpins it; SidebarField the colour's; ReturnField the page's screen.
+// unpins it; SidebarField the colour's; RecentField the screen to remove
+// from those opened last; ReturnField the page's screen.
 const (
 	PinField     = "pin"
 	SidebarField = "sidebar"
+	RecentField  = "screen"
 	ReturnField  = "return"
 )
+
+// removable is whether the screens opened last are drawn with their
+// remove buttons: the fragment of a person whose preferences were read.
+func (s Shell) removable() bool { return s.Prefs != nil && s.Prefs.RecentAction != "" }
+
+// removeAttrs are the button that removes the i-th screen opened last
+// from them (lane recentrm, product owner 2026-12-25): the form's
+// button of that screen, named after it, since it holds an icon alone.
+func removeAttrs(ctx context.Context, i int, r NavRow) templ.Attributes {
+	name := i18n.T(ctx, i18n.NavRecentRemove, i18n.T(ctx, r.Label))
+	return templ.Attributes{"class": "erp-sidenav-remove", "id": "erp-recent-remove-" + strconv.Itoa(i), "type": "submit", "name": RecentField, "value": r.Path,
+		"aria-label": name, "title": name}
+}
 
 // colourAttrs are a colour's button: pressed for the side bar's own.
 func colourAttrs(colour, current string) templ.Attributes {

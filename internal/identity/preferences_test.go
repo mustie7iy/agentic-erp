@@ -37,6 +37,14 @@ func TestMyPreferences(t *testing.T) {
 	if tag != `"0"` {
 		t.Errorf("no screen opened yet: ETag %s, want \"0\"", tag)
 	}
+	// With a screen opened and nothing else changed yet, the removal is
+	// at version 0 and leaves it there: no row of the settings is made.
+	me.Must(http.StatusOK, "POST", "/v1/me/recent-screens", `{"path": "/z"}`, "")
+	got, tag = me.Must(http.StatusOK, "PATCH", "/v1/me/preferences", `{"recent_removed": ["/z"]}`, `"0"`)
+	wantPrefs(t, "the one screen opened removed", got, "[]", "[]", "indigo", 0)
+	if tag != `"0"` {
+		t.Errorf("the one screen opened removed: ETag %s, want \"0\"", tag)
+	}
 
 	got, tag = me.Must(http.StatusOK, "PATCH", "/v1/me/preferences", `{"pinned": ["/leases", "/journal"], "sidebar": "graphite"}`, `"0"`)
 	wantPrefs(t, "first change", got, "[/leases /journal]", "[]", "graphite", 1)
@@ -65,8 +73,8 @@ func TestMyPreferences(t *testing.T) {
 	if tag != `"2"` {
 		t.Errorf("visits: ETag %s, want the version unmoved", tag)
 	}
-	if n := preferenceAudits(t, ten, "identity.workspace_preference.update"); n != 3 {
-		t.Errorf("audit: got %d entries, want the two changes and the removal before them alone", n)
+	if n := preferenceAudits(t, ten, "identity.workspace_preference.update"); n != 4 {
+		t.Errorf("audit: got %d entries, want the two changes and the two removals before them alone", n)
 	}
 
 	recentRemoved(t, me, ten)
@@ -81,7 +89,7 @@ func TestMyPreferences(t *testing.T) {
 
 // recentRemoved removes recent screens of me, whose preferences are at
 // version 2 with /journal pinned, graphite, and /b /f /e /d /c opened
-// last, audited three times so far.
+// last, audited four times so far.
 func recentRemoved(t *testing.T, me apitest.Client, ten pgtest.Tenant) {
 	t.Helper()
 	got, tag := me.Must(http.StatusOK, "PATCH", "/v1/me/preferences", `{"recent_removed": ["/f", "/c", "/never-opened"]}`, `"2"`)
@@ -93,7 +101,7 @@ func recentRemoved(t *testing.T, me apitest.Client, ten pgtest.Tenant) {
 	wantPrefs(t, "removed again", got, "[/journal]", "[/b /e /d]", "graphite", 2)
 	got, _ = me.Must(http.StatusOK, "PATCH", "/v1/me/preferences", `{"recent_removed": []}`, `"2"`)
 	wantPrefs(t, "none named", got, "[/journal]", "[/b /e /d]", "graphite", 2)
-	if n := preferenceAudits(t, ten, "identity.workspace_preference.update"); n != 6 {
+	if n := preferenceAudits(t, ten, "identity.workspace_preference.update"); n != 7 {
 		t.Errorf("audit: got %d entries, want three more for the three removals", n)
 	}
 	var fields string
