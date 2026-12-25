@@ -2114,3 +2114,39 @@ walkthrough step 206):
   page of a screen; it only moves the person's own recent screens among
   those they may open. Listed for the product owner to overrule. The three routes are
   round-tripped in the browser suite's form ledger (TestRoundTripsOfPreferences).
+
+## As built (recentrm, removing a screen opened last, 2026-12-25)
+
+The product owner, 25 Dec 2026: "in the opened last on the side bar,
+there must be an option to remove/delete X or Bin icon to remove the
+noise from the list". Stored part (a slice of its own: contract,
+identity, walkthrough step 206 extended; no migration, `erp_app` already
+updates `recent_screen.paths`):
+
+- **No new operation.** `updateMyPreferences` takes `recent_removed`, at
+  most five screen paths: the screens named leave the caller's recent
+  screens, the others keep their order. It is the caller's own row alone
+  (the principal of the request, row-level security), under
+  `identity.self.read`, refused to agents as the operation is.
+- **Named removals, not the list replaced.** `pinned` is replaced as a
+  whole because it has a version; the recent screens have none (a visit
+  moves no version), so a list sent whole would undo a visit another tab
+  recorded meanwhile. The field therefore names what to remove and the
+  removal is one statement on the row. It can only shorten the list: no
+  call puts a path among the recent screens but a visit.
+- **Idempotent.** A path that is not among them, or a person who has
+  opened no screen, is no error and changes nothing.
+- **Version.** If-Match is required and checked as for every change of
+  the preferences, but the version is the pins' and the colour's: a
+  patch of `recent_removed` alone moves none and creates no
+  `workspace_preference` row; with `pinned` or `sidebar` beside it the
+  version moves for those.
+- **Audited** as the other changes are, `identity.workspace_preference.update`
+  with `changed_fields: ["recent_removed"]` (the fields, not the paths),
+  also when the path was not there: the call is the person's act.
+- **It returns.** `recordScreenVisit` puts a removed screen back at the
+  front when the person opens it again; nothing remembers a removal.
+  The time of the last visit is not changed by a removal.
+- Defaults listed for the product owner to overrule: the field's name;
+  no "remove all" (the API takes up to five paths at once, the screen
+  offers one at a time); a removed screen is not kept out of the list.

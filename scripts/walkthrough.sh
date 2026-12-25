@@ -28461,10 +28461,11 @@ step_expense_submission() {
 # step_workspace_preferences is a person's own workspace preferences
 # (lane shellnav, ADR-0085 As built shellnav): the side bar's pinned
 # screens and colour, changed at the version read and audited, and the
-# screens opened last, which a visit moves without a version; another
-# person's are their own.
+# screens opened last, which a visit moves without a version and from
+# which she removes one (lane recentrm, product owner 2026-12-25), back
+# when she opens it again; another person's are their own.
 step_workspace_preferences() {
-  heading "Step 206 — A person's workspace preferences: screens pinned and the side bar's colour changed at the version read, a stale version refused, the screens opened last, newest first, and another person's preferences their own"
+  heading "Step 206 — A person's workspace preferences: screens pinned and the side bar's colour changed at the version read, a stale version refused, the screens opened last, newest first, one of them removed and back once opened again, and another person's preferences their own"
   local tag
   as carla
   say "Carla has never changed her preferences: the defaults, at version 0."
@@ -28483,6 +28484,18 @@ step_workspace_preferences() {
   api 200 '"recent \(.recent | join(", ")), version \(.version)"' recordScreenVisit -body '{"path": "/journal"}'
   expect "the screens opened last, newest first" "$(field '.recent | join(" ")')" "/journal /cash"
   expect "a visit moves no version" "$ETAG" "$tag"
+  say "The cash position is noise in her list: she removes it, at the version read. Her pins and the version stay."
+  api 200 '"recent \(.recent | join(", ")), pinned \(.pinned | join(", ")), version \(.version)"' updateMyPreferences -if-match "$tag" \
+    -body '{"recent_removed": ["/cash"]}'
+  expect "the screens opened last without the one removed" "$(field '.recent | join(" ")')" "/journal"
+  expect "a removal moves no version" "$ETAG" "$tag"
+  say "Removing it once more is no error, and reading her preferences back shows it gone:"
+  QUIET=1 api 200 '' updateMyPreferences -if-match "$tag" -body '{"recent_removed": ["/cash"]}'
+  api 200 '"recent \(.recent | join(", ")), pinned \(.pinned | join(", "))"' getMyPreferences
+  expect "read back" "$(field '"\(.recent | join(" ")) | \(.pinned | join(" "))"')" "/journal | /invoices /journal"
+  say "She opens the cash position again: it is back, the newest."
+  api 200 '"recent \(.recent | join(", "))"' recordScreenVisit -body '{"path": "/cash"}'
+  expect "the removed screen is back once opened" "$(field '.recent | join(" ")')" "/cash /journal"
   as nora
   say "Nora's preferences are her own: Carla's pins are not hers."
   api 200 '"pinned \(.pinned), side bar \(.sidebar)"' getMyPreferences
