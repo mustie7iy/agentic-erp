@@ -5306,7 +5306,8 @@ shows it for its approval (`MaterialChangePlant.planned_delivery_days`).
 (null for none), and a change's audit names the plants' days before and
 after (`plant_planned_delivery_days`) when it changes the plants. The SAP
 load's extension of a material keeps a plant's days, as it keeps its
-status; loading PLIFZ from SAP is Later. Only the planning run reads it.
+status; the SAP load takes PLIFZ (from memory) for a plant it extends a material to
+(As built V474). Only the planning run reads it.
 
 ### S1b2 Similar descriptions in the duplicate check (2026-11-29)
 
@@ -6333,3 +6334,67 @@ status is the platform's own until then").
   run started, its materials read with `getMaterial`, reconciled).
   docs/migration.md warns the operator that a listed status refusing
   goods movements holds back the plant's initial stock.
+
+### V474 The SAP load takes a material's planned delivery time (2026-12-25)
+
+An item of "later: replenishment agent variants" the product owner
+approved on 2026-12-02 and released on 2026-12-20 (V474, lane
+mrpresched; half a slice: the planned delivery time itself is As built
+S2l2). SAP keeps a material's planned delivery time at a plant in
+MARC-PLIFZ, in calendar days. **The field's name, that it is kept per
+plant in calendar days and that zero means none are from memory**: no
+primary source is in the repository and none was fetched (for the SAP
+specialist, with the pilot's extract, `docs/migration.md`). S2o's load
+extended a material to its plants without it (As built S2l2: "loading
+PLIFZ from SAP is Later").
+
+- **What the load takes (decided by default).** Each plant the load
+  extends a material to takes PLIFZ as its `planned_delivery_days`, as a
+  request gives a plant's (S2l2), on a material the run creates and on a
+  plant a later run adds: a whole number from 1 to 999, as an extract
+  writes one (`14`, `014`, `14.000`). Empty or zero is none: SAP's field
+  is a number, zero when it was never maintained, and a plant takes at
+  least one day.
+- **Left out, not held back.** The time is optional master data, as the
+  plant's status is (V335). A value that is no whole number, or is more
+  than the 999 days a plant takes (the contract's bound and
+  `plant_data_planned_delivery_days_check`), is a warning naming MARC's
+  key, and the material is extended to the plant without it. Nothing is
+  rounded or capped: a time the platform cannot keep is the operator's
+  to give after the run.
+- **What follows.** The planning run dates the material's proposals at
+  the plant back by it from the first run after the take-over (ADR-0084
+  As built S2l2), with no one entering it. Nothing else reads it.
+- **Reconciliation.** Each plant of a material shows its planned
+  delivery time beside its storage locations and status, on both sides
+  (`planned delivery <n> days`): a time changed on the platform since,
+  or SAP's later time that a plant an earlier run extended does not
+  carry, is a difference. A time the load left out with a warning is
+  left out on SAP's side too: it is reported in the run's quality, not
+  as a difference, as a status left out is.
+- **Known limits (listed).** A later run does not change the time of a
+  plant an earlier run extended the material to (as with its status:
+  SAP's later changes are a later slice). A time a person gave on the
+  platform to a material SAP keeps none for is a difference of a later
+  run's reconciliation, as a status given so is. A plant a run before
+  V474 extended a material to carries no time, so a later run's
+  reconciliation shows SAP's time for it as a difference, and no run
+  settles it: the operator gives the plant its days by a material
+  change. The supplier's own time
+  from a purchasing info record (EINE-APLFZ), the goods receipt
+  processing time (MARC-WEBAZ) and the in-house production time
+  (MARC-DZEIT) are not read (all three names from memory): the platform
+  keeps none of them.
+- **Contract.** No change: `plants[].planned_delivery_days` is S2l2's;
+  the extract's MARC gains one optional field. No migration, no
+  operation, no permission.
+- Tests: `TestMigratedPlannedDeliveryTimes` (integration, through the
+  public API: a time loaded; zero taken as none without a warning; one
+  beyond 999 days left out with its warning; reconciled without
+  differences; a second run gives the plant it adds its time, the
+  longest, leaves out one that is no whole number, keeps the first
+  run's plant's, and its reconciliation shows that one difference);
+  `TestPlannedDeliveryOfSAP` (each form of PLIFZ) and
+  `TestPlantStatusText` (the plant as a difference shows it).
+  Walkthrough step 3 (`cutover_delivery_time`, `migrated_materials`):
+  SAP's 14 days of the steel sheet at Mississauga come over with it.

@@ -78,7 +78,9 @@ type MARM struct {
 // for none (S2g4; SAP Help R/3 4.6C, "Serial Number Profile"). MMSTA is
 // the material's plant-specific status (a code of T141), empty for none,
 // and MMSTD the day it is valid from, YYYYMMDD, empty or zeros for none
-// (V335; both from memory).
+// (V335; both from memory). PLIFZ is the material's planned delivery
+// time at the plant in calendar days, a whole number, empty or zero for
+// none (V474; from memory, to be confirmed with the pilot's extract).
 type MARC struct {
 	MATNR string `json:"MATNR"`
 	WERKS string `json:"WERKS"`
@@ -87,6 +89,7 @@ type MARC struct {
 	SERNP string `json:"SERNP,omitempty"`
 	MMSTA string `json:"MMSTA,omitempty"`
 	MMSTD string `json:"MMSTD,omitempty"`
+	PLIFZ string `json:"PLIFZ,omitempty"`
 }
 
 // MARD - storage location data of a material: material MATNR at storage

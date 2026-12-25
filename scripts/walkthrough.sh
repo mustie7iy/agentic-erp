@@ -1818,6 +1818,9 @@ migrated_materials() {
     "$(grep -c '\[warning\] MARC 000000000000100001/3100: plant status "02" (MMSTA) is not one of the configuration'"'"'s (materials.plant_statuses); the material is extended to the plant without it' "$WORK/golive.out" || true)" 1
   QUIET=1 api 200 '' listMaterials -p page_size=50
   expect "the steel sheet at Mississauga without a status" "$(field '.items[] | select(.description == "Steel sheet 2 mm") | [.plants[] | "\(.plant_code) \(.status // "none")"] | join(", ")')" "3100 none"
+  say "SAP's planned delivery time of the steel sheet at Mississauga (MARC PLIFZ, from memory; V474) came over with it:"
+  expect "the steel sheet's planned delivery time at Mississauga" \
+    "$(field '.items[] | select(.description == "Steel sheet 2 mm") | [.plants[] | "\(.plant_code) \(.planned_delivery_days // "none") days"] | join(", ")')" "3100 14 days"
   say "The run of $PREV compared the plants and storage locations, the go-live run of $YEAR the materials:"
   grep -E 'Plants|Storage locations' "$WORK/migrate.out" | sed 's/^/     /'
   grep -E 'Materials' "$WORK/golive.out" | sed 's/^/     /'
@@ -2456,6 +2459,7 @@ cutover_extract() {
     fail "SAP's extract at the cutover could not be made"
   cutover_stock_types
   cutover_plant_status
+  cutover_delivery_time
   local f
   for f in extract delta; do
     jq 'del(.MARA, .MAKT, .MARM, .MARC, .MARD, .MBEW, .MCH1, .MCHA, .MCHB, .EQUI, .EQBS)' "$WORK/data/$f.json" >"$WORK/data/$f.books.json" &&
@@ -2473,6 +2477,16 @@ cutover_plant_status() {
   jq --arg day "$((YEAR + 1))0101" '(.MARC[] | select(.MATNR == "000000000000100001" and .WERKS == "3100")) |= (.MMSTA = "02" | .MMSTD = $day)' \
     "$WORK/data/cutover.json" >"$WORK/data/cutover.status.json" && mv "$WORK/data/cutover.status.json" "$WORK/data/cutover.json" ||
     fail "SAP's plant status could not be set in the extract at the cutover"
+}
+
+# cutover_delivery_time is V474 (ADR-0082 As built V474): at the cutover
+# SAP keeps a planned delivery time of 14 days for the steel sheet at
+# Mississauga (MARC PLIFZ, from memory). The go-live run takes the steel
+# sheet over to the plant with it (migrated_materials).
+cutover_delivery_time() {
+  jq '(.MARC[] | select(.MATNR == "000000000000100001" and .WERKS == "3100")) |= (.PLIFZ = "14")' \
+    "$WORK/data/cutover.json" >"$WORK/data/cutover.delivery.json" && mv "$WORK/data/cutover.delivery.json" "$WORK/data/cutover.json" ||
+    fail "SAP's planned delivery time could not be set in the extract at the cutover"
 }
 
 # cutover_stock_types is V358 (ADR-0082 As built V358): at the cutover

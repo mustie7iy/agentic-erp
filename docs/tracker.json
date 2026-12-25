@@ -7616,8 +7616,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V474 The SAP load takes a material's planned delivery time: each plant the load extends a material to takes MARC-PLIFZ (from memory) as its planned delivery days, one to 999, empty or zero for none; a value that is no whole number or is more than 999 days is left out with a warning and the material still extended to the plant; the reconciliation compares each plant's days; a later run keeps the days of a plant an earlier run extended the material to",
+      "r": "V474 · docs/design/plan-supply-chain.md §S2l2 · ADR-0082 As built V474 · sap.MARC PLIFZ · integration materialPlan.plannedDelivery, materialPlantText · TestMigratedPlannedDeliveryTimes, TestPlannedDeliveryOfSAP, TestPlantStatusText · docs/migration.md · walkthrough step 3 (cutover_delivery_time, migrated_materials)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466)",
+      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now and the order-by day on the requisition (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466; the planned delivery time loaded from SAP as V474)",
       "r": "docs/design/plan-supply-chain.md §S2l, Later",
       "src": "baseline",
       "c": []

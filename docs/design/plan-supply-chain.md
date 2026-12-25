@@ -2635,6 +2635,9 @@ lot, fixed and replenish to maximum first, slice S2k2), safety stock calculation
     `updateMaterial` join its never list. Migration 000527; suite
     `evals/replenishment` version 6. Batch 106S's cross-lane tests in
     ADR-0084 As built S2l2's integration bullet.
+  - **V474** (2026-12-25, lane mrpresched): the SAP load takes the time
+    from MARC-PLIFZ (from memory) for each plant it extends a material
+    to; ADR-0082 As built V474.
   - **Walkthrough:** `step_mrp` (step 152): Mira gives the N10 nut 8 days
     at Montreal, Priya approves; Montreal's rerun dates its weekly lots
     back: the first, needed on its Monday within the week, to be ordered

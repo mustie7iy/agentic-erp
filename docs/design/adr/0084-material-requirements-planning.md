@@ -814,9 +814,10 @@ specialist):
   supplier's own delivery time from a purchasing info record (EINE-APLFZ,
   from memory), goods receipt processing and purchasing processing
   times, working days by a factory calendar, forward scheduling of a
-  proposal needed now, the order-by day on the requisition itself, the
-  planned delivery time loaded from SAP (the SAP load's MARC), and the
+  proposal needed now, the order-by day on the requisition itself, and the
   availability check's and sales' confirmation by it (S2j's "later").
+  The planned delivery time loaded from SAP (MARC-PLIFZ, from memory) is built as
+  V474 (ADR-0082 As built V474).
 - **Integration (batch 106S)**: a period lot dated at its period's start
   (S2k4) is ordered by its own day less the planned delivery time, never
   before the run's day, and what is then late is the line's
