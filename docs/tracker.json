@@ -2621,7 +2621,7 @@
        {
         "s": "D",
         "t": "Page indexes of the keyset listings the shared-table check found without one: a company's supplier invoices by invoice date and its bank statements without the house bank; a company's plain supplier invoice page planned for its first rows; open items reported (no single index serves them)",
-        "r": "keyset · 000674 supplier_invoice_page_date · 000675 bank_statement_page_company · companyPageServed · TestListReadsOnlyItsPageInASharedTable (payables, payments) · db TestKeysetPageIndexes · ADR-0045 As built keyset fix",
+        "r": "keyset · 000684 supplier_invoice_page_date · 000685 bank_statement_page_company · companyPageServed · TestListReadsOnlyItsPageInASharedTable (payables, payments) · db TestKeysetPageIndexes · ADR-0045 As built keyset fix",
         "src": "adr:ADR-0045",
         "c": []
        },

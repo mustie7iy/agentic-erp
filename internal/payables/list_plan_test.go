@@ -19,7 +19,7 @@ import (
 // independent and estimates the company's invoices at about 20, below a
 // page (ADR-0045 As built, keyset). By document number it walks the
 // document number's unique key, by invoice date the page index
-// supplier_invoice_page_date (000674), in either direction; without that
+// supplier_invoice_page_date (000684), in either direction; without that
 // index the page by invoice date read and sorted the company's 1,000. The
 // company's page is planned for its first rows (companyPageServed), which
 // this test could not make necessary: planned for every row it expects,

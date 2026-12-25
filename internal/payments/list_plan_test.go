@@ -33,7 +33,7 @@ func (e env) statement(t *testing.T) uuid.UUID {
 // bank's or the company's frequencies as if they were independent and
 // estimates the statements at about 20, below a page (ADR-0045 As built,
 // keyset). Both directions walk the page index: bank_statement_by_date
-// for the bank, bank_statement_page_company (000675) for the company,
+// for the bank, bank_statement_page_company (000685) for the company,
 // without which the company's page read and sorted its 1,000 statements.
 func TestListReadsOnlyItsPageInASharedTable(t *testing.T) {
 	e, o := setup(t), setup(t)

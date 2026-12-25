@@ -259,7 +259,7 @@ are not measured here.
 As built (keyset fix): the pages without a page index get one where one
 index on the table serves them. A company's supplier invoices by
 invoice date walk `supplier_invoice_page_date` (tenant, company,
-invoice date, id; 000674), forwards or backwards, as the listing orders
+invoice date, id; 000684), forwards or backwards, as the listing orders
 by the date then id in one direction: a page of 50 reads 51 invoices
 where it read the company's 1,000 (`TestListReadsOnlyItsPageInASharedTable`
 in payables, both directions, fails without the index; db's
@@ -268,7 +268,7 @@ the same columns, stays for the purchase-to-pay event log, which reads
 only invoices without an order.
 A company's bank statements without the house bank walk
 `bank_statement_page_company` (tenant, company, closing date, id;
-000675), forwards or backwards, where `bank_statement_by_date` leads
+000685), forwards or backwards, where `bank_statement_by_date` leads
 with the bank: 51 statements read where the company's 1,000 were
 (`TestListReadsOnlyItsPageInASharedTable` in payments, the company's
 page in both directions, fails without the index).

@@ -237,7 +237,7 @@ var invoiceSort = pagination.Sort{Default: "invoice_date", Fields: []pagination.
 // companyPageServed reports whether a page index serves every condition of
 // a list of supplier invoices: the company and nothing else, by document
 // number (the company's unique key) or by invoice date
-// (supplier_invoice_page_date, 000674). Its page is then planned for its
+// (supplier_invoice_page_date, 000684). Its page is then planned for its
 // first rows (FirstRowsSQL): in a table many tenants share the planner
 // multiplies the tenant's and the company's frequencies as if independent
 // and estimates a company's 1,000 invoices at about 20, below a page, where

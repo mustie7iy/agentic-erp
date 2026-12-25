@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// TestKeysetPageIndexes (ADR-0045 As built keyset fix; migrations 000674,
-// 000675): the page indexes of a company's supplier invoices by invoice
+// TestKeysetPageIndexes (ADR-0045 As built keyset fix; migrations 000684,
+// 000685): the page indexes of a company's supplier invoices by invoice
 // date and of a company's bank statements by closing date exist, valid
 // (built concurrently, a failed build leaves an invalid one), on the
 // columns of the listings' order, the sort column then id after the
