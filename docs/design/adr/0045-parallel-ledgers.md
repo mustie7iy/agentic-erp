@@ -220,6 +220,37 @@ plain page right whatever the estimate. The tests measure each list as
 planned for its arguments, every call (PlanPerCall), after six runs, and
 `TestJournalEntryLedgerPageIndexes` forces the generic plan a cached
 statement would take.
+As built (keyset): the other keyset listings were checked for the same
+class, each with a test that puts a company's 1,000 rows beside another
+tenant's 49,000 (pgtest's `CopyRows`, which copies an entered row with
+new keys, and `ReadsAPage`, which counts the rows a page reads). The
+planner folds the tenant setting and multiplies the tenant's and the
+company's frequencies, so it estimates the company at about 20 rows,
+below a page; but the other indexes of these unpartitioned tables that
+lead with the company are no shallower than their page indexes (the
+journal's ledger-less index was a level shallower than its ledger page
+index), so the walk still costs least and none needed first-rows
+planning. The closest is supplier invoices by document number: a bare
+select of the company's invoices costs the walk of the unique key and a
+sort of `supplier_invoice_by_status` within 1% of each other and took
+the sort, while the listing's query, whose joins follow the page, walks.
+Customer invoices, sales orders and billing documents (each sort, both
+directions), supplier invoices by document number, a house bank's
+statements and the tenant's material documents (estimated from the
+tenant alone, which the statistics know) each read about a page
+(`TestListReadsOnlyItsPageInASharedTable` in receivables, payables,
+payments and inventory, `TestListsReadOnlyTheirPageInASharedTable` in
+sales). Three pages have no index to walk, so first-rows planning cannot
+help them; they read and sort every row their filters select, which is
+not this class and is left for the coordinator, no index added here:
+supplier invoices by invoice date (a company's 1,000 read for a page:
+`supplier_invoice_by_status` needs the status,
+`supplier_invoice_without_order` holds only invoices without an order),
+a company's bank statements without the house bank (1,000 read:
+`bank_statement_by_date` leads with the bank), and open items (no
+journal line index is ordered by posting date). A page without a company
+condition reads the tenant's rows of every company in the listings whose
+page indexes lead with the company.
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so
