@@ -77,7 +77,8 @@ func TestDunningRunCancellation(t *testing.T) {
 
 // TestDunningDebitMemoReversal (T76i, migration 000401): a debit memo
 // another context entered from its document (a dunning notice) is
-// reversed; a credit memo so entered still is not (TestCustomerMemoReversal).
+// reversed, as a credit memo so entered is since V307 (migration 000668,
+// TestCustomerMemoReversal).
 func TestDunningDebitMemoReversal(t *testing.T) {
 	need(t)
 	tenant, memo := id(), id()

@@ -172,6 +172,10 @@ var objectReads = map[string]objectRead{
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetMaterialChange(ctx, gen.GetMaterialChangeParams{ID: id})
 		})},
+	"material_mass_change": {op: Operation{ID: "getMaterialMassChange", HiddenBy: permReadMaterials, PerObject: true},
+		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
+			return c.GetMaterialMassChange(ctx, gen.GetMaterialMassChangeParams{ID: id})
+		})},
 	"credit_limit_change": {op: Operation{ID: "getCreditLimitChange", HiddenBy: permReadCredit, PerObject: true}, linkNeeds: permWriteCredit,
 		call: byObjectID(func(ctx context.Context, c *gen.Client, id uuid.UUID) (any, error) {
 			return c.GetCreditLimitChange(ctx, gen.GetCreditLimitChangeParams{ID: id})
@@ -266,6 +270,8 @@ func summaryOf(res any) (*ui.ObjectSummary, bool) {
 		return requisitionSummary(v.Response), true
 	case *gen.MaterialChangeHeaders:
 		return materialChangeSummary(v.Response), true
+	case *gen.GetMaterialMassChangeOKHeaders:
+		return materialMassChangeSummary(v.Response), true
 	case *gen.CreditLimitChangeHeaders:
 		return creditLimitSummary(v.Response), true
 	case *gen.GetPhysicalInventoryDocumentOKHeaders:
@@ -371,6 +377,15 @@ func materialChangeSummary(c gen.MaterialChange) *ui.ObjectSummary {
 		{Key: i18n.SummaryTitle, Value: ds.Data(c.MaterialNumber + " " + c.MaterialDescription)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
 		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}},
 		Link: ui.MaterialChangePath(c.ID.String()), LinkText: i18n.ObjectOpenMaterialChange}
+}
+
+// materialMassChangeSummary is a mass change of materials' summary (ADR-0082
+// As built V342): its number, how many materials it changes, its status and
+// reason; the workspace has no page of its own for it yet.
+func materialMassChangeSummary(c gen.MaterialMassChange) *ui.ObjectSummary {
+	return &ui.ObjectSummary{Rows: []ui.Row{{Key: i18n.SummaryNumber, Value: ds.Code(c.Number)},
+		{Key: i18n.SummaryItems, Value: ds.Count(c.MaterialsChanged)}, {Key: i18n.SummaryStatus, Value: ds.Code(c.Status)},
+		{Key: i18n.SummaryReason, Value: ds.Data(c.Reason)}}}
 }
 
 // countSummary is a physical inventory count document's summary, with the

@@ -66,7 +66,7 @@ func TestUnitsOfMeasure(t *testing.T) {
 	}
 	e.Must(201, "POST", unitsPath, `{"code": "LB", "name": "Pound", "dimension": "mass", "decimals": 3, "external_code": "LBR"}`, "")
 	list, _ := e.Must(200, "GET", unitsPath, "", "")
-	if got, want := unitCodes(t, list), "BOX DAY EA G H KG KWH L M M2 M3 PC T +CT12 +LB"; got != want {
+	if got, want := unitCodes(t, list), "BOX CM DAY EA G H KG KWH L M M2 M3 MM PC T +CT12 +LB"; got != want {
 		t.Errorf("the units: got %s, want %s", got, want)
 	}
 	got, _ := e.Must(200, "GET", unitsPath+"/"+id, "", "")

@@ -1012,6 +1012,10 @@ func TestInventoryAccounts(t *testing.T) {
 		{"no WA range", inventory(good), "number_ranges[1000/journal_wa/2026]"},
 		{"an inventory difference account an asset", inventory(InventoryAccounts{ValuationClass: "3000", Stock: "150000", Difference: "150000"}),
 			"companies[1000].account_determination.inventory[3000].difference"},
+		{"a write-down account an asset (V373)", inventory(InventoryAccounts{ValuationClass: "3000", Stock: "150000", WriteDown: "150000"}),
+			"companies[1000].account_determination.inventory[3000].write_down"},
+		{"a write-down allowance an expense (V373)", inventory(InventoryAccounts{ValuationClass: "3000", Stock: "150000", WriteDownAllowance: "510000"}),
+			"companies[1000].account_determination.inventory[3000].write_down_allowance"},
 		{"an inventory difference tolerance of three decimals", func(c *Config) { c.Companies[0].InventoryDifferenceTolerance = "1.001" },
 			"companies[1000].inventory_difference_tolerance"},
 	} {

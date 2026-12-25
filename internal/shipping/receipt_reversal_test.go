@@ -12,6 +12,8 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/outbox"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -122,13 +124,23 @@ func (e env) reversedEvent(t *testing.T, receipt string) map[string]any {
 	return nil
 }
 
+// creditable is valued with the credit memos' journal range, so a credit
+// memo request posts (and, cancelled, is reversed).
+func creditable(c *config.Config) {
+	valued(c)
+	for _, y := range fixture.Years() {
+		c.NumberRanges = append(c.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999})
+	}
+}
+
 // TestReturnReceiptReversalRefused: a receipt whose boxes a credit memo
-// request credits is not reversed until the request is declined; one
+// request credits is not reversed until the request is declined, or once
+// posted cancelled (V307: a cancelled request holds nothing back); one
 // whose oil left the stock since is refused by inventory, and nothing
 // moves; a receipt of a free-text item alone posts nothing, its
 // reversal neither.
 func TestReturnReceiptReversalRefused(t *testing.T) {
-	e := setupWith(t, valued, "sales.credit_memo_request.write", "sales.credit_memo_request.approve")
+	e := setupWith(t, creditable, "sales.credit_memo_request.write", "sales.credit_memo_request.approve")
 	order := e.order(t, false, e.ofMaterial(e.bracket, "5 BOX"), e.freeText())
 	d, _ := e.shipped(t, order, "1 5 BOX")
 	day := d["goods_issue_date"].(string)
@@ -144,6 +156,12 @@ func TestReturnReceiptReversalRefused(t *testing.T) {
 		t.Errorf("the refusal: got %v, want it naming what stays received", m["detail"])
 	}
 	e.Must(200, "POST", "/v1/credit-memo-requests/"+request["id"].(string)+":decline", `{"reason": "Received in error"}`, requestTag)
+	posted, tag := e.Must(201, "POST", "/v1/credit-memo-requests", mustJSON(t, map[string]any{"billing_document_id": doc, "returns_order_id": ret}), "")
+	path := "/v1/credit-memo-requests/" + posted["id"].(string)
+	_, tag = e.Must(200, "POST", path+":release", "", tag)
+	_, tag = e.Must(200, "POST", path+":post", "", tag)
+	e.Problem(409, "sales.receipt_credited", "POST", reversing(ret, c["id"].(string)), "", e.returnsTag(t, ret))
+	e.Must(200, "POST", path+":cancel", `{"reason": "Received in error"}`, tag)
 	e.Must(200, "POST", reversing(ret, c["id"].(string)), "", e.returnsTag(t, ret))
 
 	got, _ := e.Must(200, "POST", reversing(ret, free["id"].(string)), "", e.returnsTag(t, ret))
@@ -211,7 +229,8 @@ func TestReturnReceiptReversalRacesACredit(t *testing.T) {
 		_, _, err := h.ReverseReceipt(ctx, returns, id, func(int32) error { return nil })
 		return err
 	}, func(ctx context.Context) error {
-		_, err := h.RequestCredit(ctx, sales.CreditInput{BillingDocumentID: uuid.MustParse(doc), ReturnsOrderID: &returns})
+		billing := uuid.MustParse(doc)
+		_, err := h.RequestCredit(ctx, sales.CreditInput{Kind: sales.CreditRequest, BillingDocumentID: &billing, ReturnsOrderID: &returns})
 		return err
 	})
 	switch {

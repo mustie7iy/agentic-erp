@@ -176,7 +176,7 @@ func (e *Endpoints) Change(ctx context.Context, id uuid.UUID, ifMatch func(int32
 	if slices.Equal(fields, []string{"status"}) {
 		kind = KindUnblock
 	}
-	c, err := insertChange(ctx, tx, p, kind, m.ID, req, reason, nil, false)
+	c, err := insertChange(ctx, tx, p, kind, m.ID, req, reason, nil, false, nil)
 	if err != nil {
 		return Changed{}, err
 	}
@@ -364,7 +364,7 @@ func (e *Endpoints) block(ctx context.Context, tx pgx.Tx, p reqctx.Principal, m 
 	if err := write(ctx, tx, p, m, req); err != nil {
 		return Changed{}, err
 	}
-	c, err := insertChange(ctx, tx, p, KindBlock, m.ID, req, reason, nil, true)
+	c, err := insertChange(ctx, tx, p, KindBlock, m.ID, req, reason, nil, true, nil)
 	if err != nil {
 		return Changed{}, err
 	}

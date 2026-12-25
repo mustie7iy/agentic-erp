@@ -436,7 +436,8 @@ a material's read; of a material's status at a plant (S1a5): warnings
 beside refusals, a status across plants
 (MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs
 and catalog items judged by it, the planning run naming a material it
-left out with the reason, the SAP load taking MMSTA and MMSTD;
+left out with the reason (the SAP load taking MMSTA and MMSTD: ADR-0082
+As built V335);
 plant-specific MRP data (MARC fields beyond the assignment, S2k);
 external number assignment;
 classification and characteristics; changing a material's base unit or
@@ -756,7 +757,8 @@ company's account determination; a price change revalues the stock.
 the material ledger and actual costing (SAP CKM3, multiple currencies and
 valuations), split valuation (by batch or origin), future and previous
 period prices, valuation of special stocks, the lowest value principle at
-year end, revaluation with a price change in a past period, below-zero
+year end (built as V373, the write-down to net realisable value: ADR-0082
+As built V373), revaluation with a price change in a past period, below-zero
 moving prices, small-difference tolerances (SAP's OMR4-like checks).
 
 ### S1e Purchase order goods receipt into stock, GR/IR and the invoice (pilot)

@@ -75,8 +75,10 @@ var memoRequestsScreens = func() map[string][]Operation {
 // The statuses the catalog names and the list's tabs (every status first).
 var (
 	memoRequestsStatuses = map[string]i18n.Key{"open": i18n.MemoRequestsStatusOpen, "approved": i18n.MemoRequestsStatusApproved,
-		"rejected": i18n.MemoRequestsStatusRejected, "posted": i18n.MemoRequestsStatusPosted}
-	memoRequestsTabs = []string{"", "open", "approved", "posted", "rejected"}
+		"rejected": i18n.MemoRequestsStatusRejected, "posted": i18n.MemoRequestsStatusPosted, "cancelled": i18n.MemoRequestsStatusCancelled}
+	memoRequestsTabs = []string{"", "open", "approved", "posted", "rejected", "cancelled"}
+	// memoRequestsKinds name a request's kind (V302); an unknown one shows as sent.
+	memoRequestsKinds = map[string]i18n.Key{"credit_memo": i18n.MemoRequestsKindCM, memoRequestDebit: i18n.MemoRequestsKindDM}
 )
 
 // creditRequestPath is a request's page.
@@ -124,14 +126,18 @@ func (s *Server) creditRequests(w http.ResponseWriter, r *http.Request, p *perso
 	s.render(w, r, status, ui.Credits(s.page(i18n.MemoRequestsTitle, ui.MemoRequestsPath, p, m), l))
 }
 
+// memoRequestDebit is the kind of a debit memo request (V302), which the
+// list and the page name as such; every other kind is shown as a credit.
+const memoRequestDebit = "debit_memo"
+
 // memoRequestsRows are a page of requests as the list shows them.
 func memoRequestsRows(items []gen.CreditMemoRequest) []ui.MemoRequestsRow {
 	out := make([]ui.MemoRequestsRow, 0, len(items))
 	for _, c := range items {
 		out = append(out, ui.MemoRequestsRow{Path: creditRequestPath(c.ID), Number: c.DocumentNumber, Company: codeName(c.CompanyCode, c.CompanyName),
-			BillingDoc: c.BillingDocumentNumber, Returns: c.ReturnsOrderNumber.Or(""), Memo: c.CustomerInvoiceNumber.Or(""),
+			BillingDoc: c.BillingDocumentNumber.Or(""), Returns: c.ReturnsOrderNumber.Or(""), Memo: c.CustomerInvoiceNumber.Or(""),
 			Customer: ui.PartyName{Number: c.CustomerNumber, Name: c.CustomerName}, Date: c.RequestDate, Amount: moneyOf(c.NetAmount),
-			Status: labelOf(memoRequestsStatuses, c.Status)})
+			Status: labelOf(memoRequestsStatuses, c.Status), Kind: labelOf(memoRequestsKinds, c.Kind)})
 	}
 	return out
 }
@@ -262,13 +268,13 @@ func memoRequestsOf(r *http.Request) (returnsSent, *gen.CreditMemoRequestCreate,
 		t.linesErr = i18n.ReturnsLinesNone
 		return t, body, nil
 	case t.reason != "":
-		body.BillingDocumentID, body.ReturnsOrderID = billing, gen.NewOptUUID(returns)
+		body.BillingDocumentID, body.ReturnsOrderID = gen.NewOptUUID(billing), gen.NewOptUUID(returns)
 		return t, body, nil
 	}
-	body.BillingDocumentID = billing
+	body.BillingDocumentID = gen.NewOptUUID(billing)
 	loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
 	sent := t.lines(f[ui.FieldRetItem], f[ui.FieldRetUnit], f[ui.FieldRetQuantity], loc.Amount, func(no int32, currency, amount string) {
-		body.Items = append(body.Items, gen.CreditMemoRequestItemCreate{BillingItemNo: no, NetAmount: gen.Money{Amount: amount, Currency: currency}})
+		body.Items = append(body.Items, gen.CreditMemoRequestItemCreate{BillingItemNo: gen.NewOptInt32(no), NetAmount: gen.Money{Amount: amount, Currency: currency}})
 	})
 	return t, body, sent
 }

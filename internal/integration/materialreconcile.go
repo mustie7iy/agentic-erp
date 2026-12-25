@@ -127,16 +127,31 @@ func (st *materialStates) unitText(u tenancy.Unit) string {
 	return text
 }
 
-// materialPlantText is a material's plant with its storage locations.
+// materialPlantText is a material's plant with its storage locations and
+// its status with the day it is valid from (V335), each "" for none.
 type materialPlantText struct {
-	code      string
-	locations []string
+	code              string
+	locations         []string
+	status, validFrom string
+}
+
+// text is the plant as a difference shows it: its storage locations,
+// then its status, from its day when it has one.
+func (p materialPlantText) text() string {
+	text := "plant " + p.code + " (" + strings.Join(p.locations, ", ") + ")"
+	switch {
+	case p.status != "" && p.validFrom != "":
+		text += " status " + p.status + " from " + p.validFrom
+	case p.status != "":
+		text += " status " + p.status
+	}
+	return text
 }
 
 // materialText is a material as a difference shows it: its type, group,
 // base unit with its measures, status and descriptions (the default
 // first, each with its language), its plants, each with its storage
-// locations, and its alternative units with theirs.
+// locations and status, and its alternative units with theirs.
 func materialText(mtype, group string, base materialUnitText, status string, descriptions []materials.Description, plants []materialPlantText,
 	units []materials.UnitInput) string {
 	texts := make([]string, len(descriptions))
@@ -148,7 +163,7 @@ func materialText(mtype, group string, base materialUnitText, status string, des
 	slices.SortFunc(plants, func(a, b materialPlantText) int { return strings.Compare(a.code, b.code) })
 	for _, p := range plants {
 		slices.Sort(p.locations)
-		parts = append(parts, "plant "+p.code+" ("+strings.Join(p.locations, ", ")+")")
+		parts = append(parts, p.text())
 	}
 	for _, u := range units {
 		parts = append(parts, fmt.Sprintf("unit %s %d/%d%s", u.Code, u.Numerator, u.Denominator, measureText(u.Measures)))
@@ -197,7 +212,7 @@ func sapMaterialText(m sapMaterial, company map[string]bool) (string, bool) {
 	var plants []materialPlantText
 	for _, p := range m.plants {
 		if company[p.werks] {
-			plants = append(plants, materialPlantText{code: p.werks, locations: slices.Clone(p.locations)})
+			plants = append(plants, materialPlantText{code: p.werks, locations: slices.Clone(p.locations), status: p.status, validFrom: p.validFrom})
 		}
 	}
 	descriptions := append([]materials.Description{{Language: m.language, Text: m.description}}, m.descriptions...)
@@ -213,7 +228,7 @@ func (st *materialStates) materialText(m materials.Material, le uuid.UUID) (stri
 		if p.LegalEntityID != le {
 			continue
 		}
-		pt := materialPlantText{code: st.units[p.PlantID].Code}
+		pt := materialPlantText{code: st.units[p.PlantID].Code, status: p.Status, validFrom: p.StatusValidFrom}
 		for _, s := range p.StorageLocations {
 			pt.locations = append(pt.locations, st.units[s].Code)
 		}

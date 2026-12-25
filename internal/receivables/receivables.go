@@ -114,6 +114,10 @@ type Postings interface {
 	// LockAllEntries takes every entry lock first, for an application that
 	// posts its payment differences' credit memos before it clears (V012).
 	LockAllEntries(ctx context.Context) error
+	// Postable refuses a date outside an open period of any ledger the
+	// company keeps: a credit loss run posting or reversing a change of
+	// zero, which posts no entry, is held to the period locks with it (V020).
+	Postable(ctx context.Context, legalEntity uuid.UUID, date time.Time) error
 }
 
 // Entries names journal entries by their document numbers and by their
@@ -204,7 +208,10 @@ type Endpoints struct {
 	Calendar      Calendar
 	Settings      Settings
 	WriteOffs     WriteOffs
-	TaxItems      TaxItems
+	// LossHistory reads what write-offs wrote off of customer items, for
+	// the loss rates a provision matrix is proposed (V020).
+	LossHistory LossHistory
+	TaxItems    TaxItems
 	// EInvoices says whether an invoice's e-invoice is final, which stops
 	// an advance's clearing against it where the company issues tax
 	// invoices for advances (A005) and the invoice's reversal (V001).

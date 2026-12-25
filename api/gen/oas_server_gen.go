@@ -559,6 +559,43 @@ type Handler interface {
 	//
 	// POST /v1/contracts/{id}:cancel
 	CancelContract(ctx context.Context, params CancelContractParams) (CancelContractRes, error)
+	// CancelCreditMemoRequest implements cancelCreditMemoRequest operation.
+	//
+	// Cancels a `posted` credit memo request, once (V307; ADR-0067 As built V307), at the version the
+	// caller read (`If-Match`; 412 `request.version_mismatch`): its customer credit memo
+	// (`customer_invoice_id`) is reversed in accounts receivable in the same transaction, as
+	// `reverseCustomerInvoice` reverses a credit memo a person entered, so either all of it happens or
+	// none. The ledger posts the reversal of the credit memo's entry, its lines with the signs turned and
+	// its tax items taken back on the credit memo's tax date, and clears the credit memo's open item
+	// against the reversal's: the customer owes again what the credit took off, and the credit memo
+	// becomes `reversed` with the `reason`. The reversal posts on `posting_date`, else on the credit
+	// memo's own posting date, in an open period (409 `ledger.period_not_open`: give a date in an open
+	// period) and not before the credit memo posted (422 `receivables.reversal_before_posting` naming
+	// `posting_date`). The request becomes `cancelled` and names the `reason` (`cancellation_reason`), the
+	// date the reversal posted on (`cancellation_date`) and the reversal's entry
+	// (`reversal_journal_entry_id`, `reversal_journal_entry_year`, `reversal_journal_entry_number`); it
+	// keeps its posting, its credit memo and its entry. A cancelled request no longer counts against its
+	// billing items' amounts nor against its returns order's received quantities, which a new request may
+	// take, nor does it hold its billing document from being cancelled, and the billing items'
+	// `credited_amount` no longer counts it. Net revenue by profitability segment counts its credit on its
+	// posting date and the reversal, taken back, on `cancellation_date`, as it counts a billing document's
+	// cancellation. A credit that has left the customer's open items is not cancelled, by the reversal's
+	// own rules: a credit memo whose open item is cleared, netted when a payment was applied, cleared
+	// against its invoice or paid out by a refund (409 `receivables.document_cleared`;
+	// `ledger.entry_cleared` when the clearing committed while the request ran), or held by a refund
+	// requested and not yet paid or by a payment run (409 `ledger.item_reserved`: cancel the refund,
+	// `cancelCustomerRefund`, or reject the run first). Refused too: a request that is not `posted` (409
+	// `sales.invalid_status`), a reason of white space alone (422 `request.validation_failed` naming
+	// `reason`). The request's row is read under a lock, then its billing document's sales order's, under
+	// which the credits of one order are counted (a request without a billing document has none, V303),
+	// then the credit memo's. An audit record, with the reason, and CreditMemoRequestCancelled are written
+	// with it, beside the credit memo's own CustomerInvoiceReversed. Revenue contracts are not touched. A
+	// debit memo request (V302) is cancelled the same way, its debit memo reversed and the charge taken
+	// back. Cancelling takes the permission that posts, `sales.billing.post`. A retry with the same
+	// `Idempotency-Key` answers the cancelled request. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-memo-requests/{id}:cancel
+	CancelCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCancel, params CancelCreditMemoRequestParams) (CancelCreditMemoRequestRes, error)
 	// CancelCustomerDownPayment implements cancelCustomerDownPayment operation.
 	//
 	// Cancels a requested down payment, with the reason (status `cancelled`). Requires status `requested`
@@ -805,9 +842,12 @@ type Handler interface {
 	// `payables.upload_used`), naming no order. Extraction can take longer than a synchronous answer, so
 	// this returns an Operation, completed within the request, whose `resource` is the order and whose
 	// `result` names it with any warning (a confidence below high). Audited and published as
-	// SalesOrderChanged, as an order created by hand. Human-only (`x-agent: false`): an agent or a service
-	// cannot capture an order. The upload is started with `createSalesOrderUpload`, which asks the same
-	// permission.
+	// SalesOrderChanged, as an order created by hand. The order takes the default ship-to, bill-to and
+	// payer parties of the customer's sales data in the company (V251; `createSalesOrder`): one that can
+	// no longer play its function refuses the capture, 422 `sales.customer_not_usable` naming its field
+	// (`ship_to_id`, `bill_to_id` or `payer_id`) and the party's number. Human-only (`x-agent: false`): an
+	// agent or a service cannot capture an order. The upload is started with `createSalesOrderUpload`,
+	// which asks the same permission.
 	//
 	// POST /v1/sales-orders:capture
 	CaptureSalesOrder(ctx context.Context, req *SalesOrderCaptureRequest, params CaptureSalesOrderParams) (CaptureSalesOrderRes, error)
@@ -2078,6 +2118,20 @@ type Handler interface {
 	//
 	// POST /v1/consolidation-runs
 	CreateConsolidationRun(ctx context.Context, req *ConsolidationRunStart, params CreateConsolidationRunParams) (CreateConsolidationRunRes, error)
+	// CreateContactPerson implements createContactPerson operation.
+	//
+	// Adds a contact person to a customer (V231): a person at the customer, by name, with their function,
+	// department, e-mail address and telephone number when known. The business partner plays the customer
+	// role (422 `partner.not_customer` otherwise); one whose personal data is blocked is refused (409
+	// `partner.personal_data_blocked`). The contact person is created `active`. A contact person is the
+	// customer's master data that nothing posts or pays by, so it is kept at once, without the approval a
+	// partner change needs (ADR-0063 As built V231). Texts of white space alone are refused (422
+	// `request.validation_failed`). Audited by ids alone, never the person's name or details, and
+	// published as no event (product owner 2026-11-05: no names in events). A retry with the same
+	// `Idempotency-Key` answers the contact person created. Human-only (`x-agent: false`).
+	//
+	// POST /v1/business-partners/{id}/contact-persons
+	CreateContactPerson(ctx context.Context, req *ContactPersonCreate, params CreateContactPersonParams) (CreateContactPersonRes, error)
 	// CreateContract implements createContract operation.
 	//
 	// Creates a draft contract of the `kind` given: a `contract` (the default), against which purchase
@@ -2199,42 +2253,113 @@ type Handler interface {
 	//
 	// POST /v1/credit-limits
 	CreateCreditLimit(ctx context.Context, req *CustomerCreditLimitCreate, params CreateCreditLimitParams) (CreateCreditLimitRes, error)
+	// CreateCreditLossMatrix implements createCreditLossMatrix operation.
+	//
+	// Sets up a company's provision matrix for the allowance for expected credit losses on its trade
+	// receivables (ADR-0063 As built V020; IFRS 9's simplified approach, product owner 2026-12-21): the
+	// aging buckets (`aging_days`, as `getReceivablesAging` takes them; 30, 60 and 90 by default) and a
+	// loss rate per bucket, for every customer in no group (`rates`), and optionally groups of customers
+	// with rates of their own (`groups`). No rate is shipped: the company sets every one, from its own
+	// judgement or from the proposal its write-offs give (`getCreditLossRateProposal`). A bucket's rate
+	// applies to what its customers owe in that bucket on a run's key date (`createCreditLossRun`). One
+	// matrix per company: a second is refused (409 `receivables.credit_loss_matrix_exists`; change it with
+	// `updateCreditLossMatrix`). Buckets' days that do not ascend are refused (422
+	// `receivables.invalid_aging_days` naming `aging_days`); a rate above 100, or a rate list without
+	// exactly one rate per bucket (`aging_days` and two more: not due and past the last day), is refused
+	// (422 `receivables.invalid_loss_rate` naming the list or the rate); a group code or a customer given
+	// twice is refused (422 `receivables.duplicate_loss_group` naming it); a customer id that names no
+	// business partner is refused (422 `request.reference_not_found` naming it), as is a company the
+	// caller may not act in (naming `legal_entity_id`). An audit record and CreditLossMatrixChanged are
+	// written with it. A retry with the same `Idempotency-Key` answers the matrix set up. Human-only
+	// (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-matrices
+	CreateCreditLossMatrix(ctx context.Context, req *CreditLossMatrixCreate, params CreateCreditLossMatrixParams) (CreateCreditLossMatrixRes, error)
+	// CreateCreditLossRun implements createCreditLossRun operation.
+	//
+	// Computes a company's allowance for expected credit losses on a key date by its provision matrix
+	// (ADR-0063 As built V020) and keeps it as a run in status `computed`; nothing is posted. The items
+	// are the customer items open on the key date (as `getReceivablesAging` with `open_on=key_date` reads
+	// them, in the company's currency as booked), customer down payments left out. Per customer, each
+	// debit item falls in the bucket of its days past its net due date on the key date (one due that day
+	// is not due); the customer's credit items (credit memos, payments on account, write-offs not cleared)
+	// are set against its debit items from the oldest bucket to the newest, and a customer whose credits
+	// exceed its debits leaves the excess aside. What is left in a bucket times the rate of the customer's
+	// group, or of the matrix for a customer in none, is the bucket's allowance, rounded half away from
+	// zero to the minor unit. The run keeps the matrix version and buckets it used and a line per customer
+	// and bucket (`listCreditLossRunCustomers`); a later change of the matrix does not change it. Runs are
+	// repeatable: every call computes a new run. A company without a matrix is refused (422
+	// `receivables.no_credit_loss_matrix`), as is a key date outside the years 1900 to 2999 (422
+	// `receivables.key_date_out_of_range` naming `key_date`), amounts out of range (422
+	// `receivables.amount_too_large`) and a company the caller may not act in (422
+	// `request.reference_not_found`). An audit record and CreditLossRunChanged are written with it. A
+	// retry with the same `Idempotency-Key` answers the run computed. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs
+	CreateCreditLossRun(ctx context.Context, req *CreditLossRunCreate, params CreateCreditLossRunParams) (CreateCreditLossRunRes, error)
 	// CreateCreditMemoRequest implements createCreditMemoRequest operation.
 	//
-	// Creates a credit memo request (ADR-0067, As built T85c): what is to be credited to the customer of a
-	// posted billing document's items. The billing document is one of a company the caller may act in (422
-	// `request.reference_not_found` naming `billing_document_id`) and is posted (409
-	// `sales.billing_document_not_posted`). The request has one of two bases, never both and never neither
-	// (422 `sales.credit_memo_request_basis`). With `returns_order_id` it credits a returns order's
-	// received quantities: the returns order is one of that billing document (422
-	// `request.reference_not_found` naming `returns_order_id` for one the caller cannot read,
-	// `sales.returns_order_of_other_document` for another document's); each of its items takes what was
-	// received of it and not yet requested by a request that is not rejected, at the billed amount of that
-	// quantity in full, with no charge taken off: the billing item's amount × the quantity requested of
-	// it so far, this request included, ÷ its billed quantity, rounded half away from zero, less what the
-	// earlier requests for quantities took, so the requests for an item's whole billed quantity add up to
-	// its billed amount to the minor unit, the last taking the remainder. A quantity whose amount would
-	// round to zero is left for a later request; a returns order with nothing received that is not yet
-	// requested, or only such quantities, is refused (422 `sales.nothing_to_credit` naming
-	// `returns_order_id`). With `items` it credits an amount per billing item, each named once (422
-	// `sales.unknown_billing_item` naming `items[i].billing_item_no`, `sales.item_repeated`), net and more
-	// than zero in the billing document's currency (422 `sales.currency_mismatch` naming
-	// `items[i].net_amount.currency`, `sales.amount_not_positive` naming `items[i].net_amount.amount`),
-	// and `reason` says why (required with `items`, 422 `request.validation_failed` naming `reason`; never
-	// white space alone). Per billing item, the requests that are not rejected never ask for more than the
-	// item's billed amount: one that would is refused naming the item, what it billed and what the other
-	// requests ask for (422 `sales.exceeds_billed_amount`, naming `items[i].net_amount.amount`, or
-	// `returns_order_id` for a request for a returns order). The billing document's sales order is read
-	// under a row lock, so two requests against one order's billing documents are judged one after the
-	// other and no amount or quantity is requested twice. A request for a returns order reads it under its
-	// row lock first, before the sales order's, so a receipt's reversal (`reverseReturnReceipt`, V432) and
-	// the request are judged one after the other: no quantity is credited that is no longer received. The
-	// request is created `open`, dated the company's date today in its time zone, with a document number
-	// from the company's `credit_memo_request` number range of that date's fiscal year. Amounts are net:
-	// the tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
+	// Creates a credit memo request (ADR-0067, As built T85c, V303): what is to be credited to the
+	// customer of a posted billing document's items, or to a customer without a billing document. The
+	// billing document is one of a company the caller may act in (422 `request.reference_not_found` naming
+	// `billing_document_id`) and is posted (409 `sales.billing_document_not_posted`). The request has one
+	// of two bases, never both and never neither (422 `sales.credit_memo_request_basis`). With
+	// `returns_order_id` it credits a returns order's received quantities: the returns order is one of
+	// that billing document (422 `request.reference_not_found` naming `returns_order_id` for one the
+	// caller cannot read, `sales.returns_order_of_other_document` for another document's); each of its
+	// items takes what was received of it and not yet requested by a request that is neither rejected nor
+	// cancelled, at the billed amount of that quantity in full, with no charge taken off: the billing
+	// item's amount × the quantity requested of it so far, this request included, ÷ its billed quantity,
+	// rounded half away from zero, less what the earlier requests for quantities took, so the requests for
+	// an item's whole billed quantity add up to its billed amount to the minor unit, the last taking the
+	// remainder. A quantity whose amount would round to zero is left for a later request; a returns order
+	// with nothing received that is not yet requested, or only such quantities, is refused (422
+	// `sales.nothing_to_credit` naming `returns_order_id`). With `items` it credits an amount per billing
+	// item, each named once (422 `sales.unknown_billing_item` naming `items[i].billing_item_no`,
+	// `sales.item_repeated`), net and more than zero in the billing document's currency (422
+	// `sales.currency_mismatch` naming `items[i].net_amount.currency`, `sales.amount_not_positive` naming
+	// `items[i].net_amount.amount`), and `reason` says why (required with `items`, 422
+	// `request.validation_failed` naming `reason`; never white space alone). Per billing item, the credit
+	// memo requests that are neither rejected nor cancelled never ask for more than the item's billed
+	// amount (a debit memo request is not limited): one that would is refused naming the item, what it
+	// billed and what the other requests ask for (422 `sales.exceeds_billed_amount`, naming
+	// `items[i].net_amount.amount`, or `returns_order_id` for a request for a returns order). The billing
+	// document's sales order is read under a row lock, so two requests against one order's billing
+	// documents are judged one after the other and no amount or quantity is requested twice. A request for
+	// a returns order reads it under its row lock first, before the sales order's, so a receipt's reversal
+	// (`reverseReturnReceipt`, V432) and the request are judged one after the other: no quantity is
+	// credited that is no longer received. The request is created `open`, dated the company's date today
+	// in its time zone, with a document number from the company's `credit_memo_request` number range of
+	// that date's fiscal year. Without `billing_document_id` (V303) the request credits a customer what no
+	// billing document's item names, a goodwill credit: it names its company (`legal_entity_id`, one the
+	// caller may act in: 422 `request.reference_not_found` naming it), its customer (`customer_id`, a
+	// business partner that may be posted to as a customer in the company: 422
+	// `request.reference_not_found`, `sales.customer_not_usable`, naming it), its `currency` (422
+	// `sales.unknown_currency` naming it), `reason` (required) and `items`, each with its own
+	// `description`, revenue `account_id` (one that can be posted in the company: 422
+	// `sales.account_not_postable` naming `items[i].account_id`), output `tax_code` when it is taxed (an
+	// output tax code of the company with a rate on the company's date today: 422
+	// `sales.unknown_tax_code`; a supply under the reverse charge is entered as a customer credit memo:
+	// 422 `sales.reverse_charge_not_supported`; both naming `items[i].tax_code`), `tax_jurisdiction` as a
+	// sales order item's (422 `sales.tax_jurisdiction_required`, `sales.tax_jurisdiction_not_levied`
+	// naming `items[i].tax_jurisdiction`; a UAE item without one takes the seller's emirate) and
+	// `net_amount`, more than zero in the request's currency (422 `sales.currency_mismatch`,
+	// `sales.amount_not_positive`). Such a request has neither a returns order nor billing items, and one
+	// against a billing document none of `legal_entity_id`, `customer_id`, `currency` or an item's
+	// `description`, `account_id`, `tax_code` and `tax_jurisdiction`: each the other kind's is refused
+	// naming the field (422 `sales.credit_memo_request_basis`), as is an item without `billing_item_no`
+	// against a billing document or without `description` or `account_id` without one (422
+	// `request.validation_failed`). No billed amount limits it: its approval does. Amounts are net: the
+	// tax is the customer credit memo's, calculated when the request is posted. Nothing is posted, the
 	// customer's open items and credit exposure do not change, and no revenue contract is touched. Audited
-	// and published as CreditMemoRequestChanged. A retry with the same `Idempotency-Key` answers the
-	// request created. Human-only (`x-agent: false`).
+	// and published as CreditMemoRequestChanged. With `kind` `debit_memo` the request is a debit memo
+	// request (V302), which charges the customer more, for a price corrected upward after billing: by
+	// amount with a reason, against a posted billing document's items or, as above, without one; never for
+	// a returns order (422 `sales.credit_memo_request_basis` naming `returns_order_id`), and held to no
+	// billed amount, its approval being its limit; a billing item's `credited_amount` and what its credit
+	// memo requests may still ask for do not count it. A `kind` that is neither is refused (422
+	// `sales.unknown_kind`). A retry with the same `Idempotency-Key` answers the request created.
+	// Human-only (`x-agent: false`).
 	//
 	// POST /v1/credit-memo-requests
 	CreateCreditMemoRequest(ctx context.Context, req *CreditMemoRequestCreate, params CreateCreditMemoRequestParams) (CreateCreditMemoRequestRes, error)
@@ -2362,9 +2487,20 @@ type Handler interface {
 	// company (422 `request.reference_not_found` naming `customer_id` for an unknown one,
 	// `sales.customer_not_usable` otherwise). A price group is one of the active configuration's
 	// (`pricing.price_groups`; 422 `sales.unknown_price_group` naming `price_group`); without one the
-	// customer takes the general records. A customer has one sales data per company: a second is refused
-	// (409 `sales.customer_sales_data_exists`), and the first is found with
-	// `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
+	// customer takes the general records. The sales data may name the customer's partner functions in the
+	// company (V230; SAP's partner functions of the sales area data, from memory): the customers its goods
+	// are shipped to (`ship_to`, several, one the default), the one its invoices are addressed to
+	// (`bill_to`) and the one that pays them (`payer`), at most one each; a function not named is the
+	// customer itself, which may also be named. Each party is an active business partner with the customer
+	// role, and a payer is also set up in the company and not blocked for posting there (422
+	// `request.reference_not_found` naming `partner_functions[i].partner_id` for an unknown one,
+	// `sales.customer_not_usable` naming it otherwise). A function not listed here, a party named twice
+	// for a function, a second bill-to party or payer and a second default are refused (422
+	// `request.validation_failed` naming `partner_functions[i]`, or its `function`, the field error's code
+	// `unsupported`, `duplicate`, `one_at_most` or `second_default`), and so are several ship-to parties
+	// none of them the default (naming `partner_functions`, code `default_required`). A customer has one
+	// sales data per company: a second is refused (409 `sales.customer_sales_data_exists`), and the first
+	// is found with `GET /v1/customer-sales-data?legal_entity_id=&customer_id=` and changed with
 	// `updateCustomerSalesData`. The items priced before keep their prices. Setting up and changing sales
 	// data takes `sales.customer_sales_data.write` and reading it `.read`, not the price permissions, so
 	// maintaining prices and assigning customers to price groups can be held by different roles
@@ -3238,6 +3374,31 @@ type Handler interface {
 	//
 	// POST /v1/material-documents
 	CreateMaterialDocument(ctx context.Context, req *MaterialDocumentCreate, params CreateMaterialDocumentParams) (CreateMaterialDocumentRes, error)
+	// CreateMaterialMassChange implements createMaterialMassChange operation.
+	//
+	// Requests the same change of up to 500 materials at once (ADR-0082 As built V342; SAP MM17's mass
+	// maintenance, governed as SAP MDG's mass change request): a `material_group`, a status at one plant
+	// (`plant_status`: a configured plant status in force from `status_valid_from`, or `status` null
+	// removing the plant's), or both. The fields are checked once, as `updateMaterial` checks them (422
+	// `materials.unknown_material_group` naming `material_group`; `materials.plant_invalid`,
+	// `materials.unknown_plant_status` or `materials.invalid_plant_status` naming `plant_status`'s
+	// fields), a material named twice is refused (422 `materials.material_listed_twice` naming
+	// `material_ids[i]`), and then each material as `updateMaterial` checks a change of it, a refusal's
+	// detail leading with `material_ids[i]`: an unknown material (422 `request.reference_not_found` naming
+	// `material_ids[i]`), a `pending` one (409 `materials.invalid_status`), one with a pending change (409
+	// `materials.change_pending`), one not extended to the plant whose status the change sets (422
+	// `materials.not_at_plant`). The plant's other fields and the material's other plants stay as they
+	// are. A material already as the change asks is left out and listed in `unchanged`; when every one is,
+	// the request is refused (422 `materials.nothing_to_change`). Each material it changes gets a pending
+	// material change of kind `update` naming the mass change (`listMaterialChanges?mass_change_id=`), as
+	// `updateMaterial` opens one, and takes no other change but a block until it is decided; one approval
+	// request (object type `material_mass_change`, approved by the role `process_owner`) decides them all:
+	// approved, each is applied to its material as it is then; rejected or withdrawn, each is closed
+	// alike. Audited, and each material change published as MaterialChangeChanged, each material changed
+	// as MaterialChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/material-mass-changes
+	CreateMaterialMassChange(ctx context.Context, req *MaterialMassChangeCreate, params CreateMaterialMassChangeParams) (CreateMaterialMassChangeRes, error)
 	// CreateMaterialPlan implements createMaterialPlan operation.
 	//
 	// Gives a material its planning data at a plant (ADR-0084 §4; SAP MARC's MRP view, MM02): how
@@ -3331,6 +3492,31 @@ type Handler interface {
 	//
 	// POST /v1/migration-runs
 	CreateMigrationRun(ctx context.Context, req *MigrationRunCreate, params CreateMigrationRunParams) (CreateMigrationRunRes, error)
+	// CreateNetRealizableValueRun implements createNetRealizableValueRun operation.
+	//
+	// Computes a company's write-down of inventories to net realisable value as at a key date, item by
+	// item (V373; IAS 2 ¶9, ¶29 and ¶33; ADR-0082 As built V373; the product owner's decision of
+	// 2026-12-21): a line for each of the company's valuations (a material in a plant) with stock as at
+	// the end of the key date, its quantity and carrying value then (the valuation's quantity and value
+	// now less what its material documents' lines and revaluations posted after the key date moved, as
+	// `listMaterialRevaluations` explains), the net realisable value entered for it and that key date
+	// (`loadNetRealizableValues`), that value of its stock (its quantity at the value per price unit,
+	// rounded half away from zero) and the write-down it needs: what the carrying value exceeds it by,
+	// nothing when it does not or when no value was entered (an item without a value is counted,
+	// `without_value`, and not written down). The run keeps the lines and their totals as computed, and
+	// changes nothing else: the material's price and stock value stay as they are, and nothing is posted
+	// until `postNetRealizableValueRun` posts it. The company is one the caller may act in (422
+	// `request.reference_not_found`), the key date not after the company's date today (422
+	// `inventory.nrv_key_date_invalid`), and a company with no stock as at the key date gets a run of no
+	// lines, which writes nothing down: posting it releases the allowance of the company's run in force.
+	// Stock at a price of zero is worth nothing and is computed; stock worth less than nothing as at the
+	// key date (an invoice's price difference posted on a day before it to stock received after it can
+	// leave one so) is kept as a line with its negative carrying value, is not written down and is counted
+	// (`negative_value`) for the person to look into. Audited. A retry with the same `Idempotency-Key`
+	// answers the run created. Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-value-runs
+	CreateNetRealizableValueRun(ctx context.Context, req *NetRealizableValueRunCreate, params CreateNetRealizableValueRunParams) (CreateNetRealizableValueRunRes, error)
 	// CreateOrgUnit implements createOrgUnit operation.
 	//
 	// Creates an org unit in status `inactive`. A plant may name its `region`, the country subdivision of
@@ -3995,14 +4181,18 @@ type Handler interface {
 	// establishment's for a stock item even when the order has a plant (a quotation has none). It is
 	// created `draft`, dated the company's date today in its time zone, with a document number from the
 	// company's `sales_order` number range of that date's fiscal year; each item starts with nothing
-	// delivered or billed. Amounts are net; nothing is posted. Header conditions (`header_conditions`,
-	// V266) are the quotation's, or discounts entered with the items of an order created directly, applied
-	// to its items priced from the price records, each item keeping its part as a condition marked
-	// `header`. Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key`
-	// answers the order created. Human-only (`x-agent: false`). With `delivery_block_code`, one of the
-	// configuration's delivery blocks (`sales.delivery_blocks`; 422 `sales.unknown_delivery_block` on that
-	// field otherwise; V259), the order is created blocked for delivery: it is confirmed as any order is,
-	// but takes no delivery until a change removes the block.
+	// delivered or billed. Its ship-to, bill-to and payer parties (V251) are the ones `ship_to_id`,
+	// `bill_to_id` and `payer_id` name, else each function's default in the customer's sales data in the
+	// company, else the customer itself; a party other than the customer, named or the default, is checked
+	// when the order is created (422 `sales.customer_not_usable` naming the field, even one the request
+	// left out, and the party's number). Amounts are net; nothing is posted. Header conditions
+	// (`header_conditions`, V266) are the quotation's, or discounts entered with the items of an order
+	// created directly, applied to its items priced from the price records, each item keeping its part as
+	// a condition marked `header`. Audited, and published as SalesOrderChanged. A retry with the same
+	// `Idempotency-Key` answers the order created. Human-only (`x-agent: false`). With
+	// `delivery_block_code`, one of the configuration's delivery blocks (`sales.delivery_blocks`; 422
+	// `sales.unknown_delivery_block` on that field otherwise; V259), the order is created blocked for
+	// delivery: it is confirmed as any order is, but takes no delivery until a change removes the block.
 	//
 	// POST /v1/sales-orders
 	CreateSalesOrder(ctx context.Context, req *SalesOrderCreate, params CreateSalesOrderParams) (CreateSalesOrderRes, error)
@@ -5532,6 +5722,15 @@ type Handler interface {
 	//
 	// GET /v1/consolidation-runs/{id}
 	GetConsolidationRun(ctx context.Context, params GetConsolidationRunParams) (GetConsolidationRunRes, error)
+	// GetContactPerson implements getContactPerson operation.
+	//
+	// One contact person of a customer (V231), with the customer's number; masked as `listContactPersons`
+	// says while the customer's personal data is blocked. The ETag is the contact person's version,
+	// whoever reads it. A contact person of another business partner is not found (404), as one that does
+	// not exist.
+	//
+	// GET /v1/business-partners/{id}/contact-persons/{contact_person_id}
+	GetContactPerson(ctx context.Context, params GetContactPersonParams) (GetContactPersonRes, error)
 	// GetContract implements getContract operation.
 	//
 	// Returns one contract.
@@ -5653,6 +5852,58 @@ type Handler interface {
 	//
 	// GET /v1/credit-limit-changes/{id}
 	GetCreditLimitChange(ctx context.Context, params GetCreditLimitChangeParams) (GetCreditLimitChangeRes, error)
+	// GetCreditLossMatrix implements getCreditLossMatrix operation.
+	//
+	// A company's provision matrix (ADR-0063 As built V020) at its current version: its buckets, the rate
+	// of each for customers in no group, and its groups with their rates and customers by number and name.
+	// A company without one, or one the caller may not act in, is not found (404).
+	//
+	// GET /v1/credit-loss-matrices/{legal_entity_id}
+	GetCreditLossMatrix(ctx context.Context, params GetCreditLossMatrixParams) (GetCreditLossMatrixRes, error)
+	// GetCreditLossRateProposal implements getCreditLossRateProposal operation.
+	//
+	// Historical loss rates per aging bucket from the company's own write-offs (ADR-0063 As built V020),
+	// for a person to accept or change in the matrix (`updateCreditLossMatrix`); nothing is written. The
+	// customer items open on `cohort_date` (as `getReceivablesAging` with `open_on=key_date` reads them; a
+	// credit item and a customer down payment are left out) are put in the matrix's buckets by their days
+	// past the net due date that day, and per bucket the rate proposed is what dispute cases resolved by a
+	// write-off (`resolveDisputeCase`, posted after `cohort_date` and on or before `observed_until`) wrote
+	// off of those items, in percent of what was left of them on the cohort date, rounded half away from
+	// zero to three places: an item counts at what it was booked at less what write-offs posted on or
+	// before the cohort date took of it (one written off whole is not in the cohort), and a later
+	// write-off counts at most that. A row per group of the matrix, its customers as the matrix has them
+	// now, and a row for every other customer; a bucket that held nothing proposes no rate. Without a
+	// matrix the buckets are 30, 60 and 90 days and there is one row. A cohort date outside the years 1900
+	// to 2999 is refused (422 `receivables.key_date_out_of_range` naming `cohort_date`), as is an
+	// `observed_until` not after it (422 `receivables.invalid_observation`), a company the caller may not
+	// act in (422 `request.reference_not_found`), and without `observed_until` before the configuration is
+	// set up (409 `config.not_bootstrapped`).
+	//
+	// GET /v1/credit-loss-rate-proposal
+	GetCreditLossRateProposal(ctx context.Context, params GetCreditLossRateProposalParams) (GetCreditLossRateProposalRes, error)
+	// GetCreditLossRun implements getCreditLossRun operation.
+	//
+	// One expected credit loss run (ADR-0063 As built V020) with its company's code and name, its key
+	// date, its status, the matrix version and buckets it used, its totals and its totals per bucket. Its
+	// customers' lines are read with `listCreditLossRunCustomers`. One of a company the caller may not act
+	// in is not found (404), as one that does not exist.
+	//
+	// GET /v1/credit-loss-runs/{id}
+	GetCreditLossRun(ctx context.Context, params GetCreditLossRunParams) (GetCreditLossRunRes, error)
+	// GetCreditLossRunReport implements getCreditLossRunReport operation.
+	//
+	// The report of an expected credit loss run (ADR-0063 As built V020), computed on read from what the
+	// run keeps: the company by code and name, the provision matrix as the run applied it (its version and
+	// buckets), the run's totals, a row per bucket and rate group (customers in no group first, then by
+	// group code) with its customers, debit items, the credit set against them, the base, the rate and the
+	// allowance, the rows adding up to the run's totals; and the movement of the allowance: from the run
+	// it was posted against (`previous_*`, absent for the company's first run) to the run's own, and the
+	// change, posted (`posted` true) or, for a computed run, what posting it now would post against the
+	// company's run in force (`posted` false; a run whose key date is before the run in force's is not
+	// posted). One of a company the caller may not act in is not found (404).
+	//
+	// GET /v1/credit-loss-runs/{id}/report
+	GetCreditLossRunReport(ctx context.Context, params GetCreditLossRunReportParams) (GetCreditLossRunReportRes, error)
 	// GetCreditMemoRequest implements getCreditMemoRequest operation.
 	//
 	// One credit memo request (ADR-0067, As built T85c) with its company's code and name, its customer's
@@ -5746,8 +5997,9 @@ type Handler interface {
 	// GetCustomerSalesData implements getCustomerSalesData operation.
 	//
 	// A customer's sales data in a company (ADR-0067 §13, T80f) with its company's code and name, its
-	// customer's number and name and its price group with the group's name. One of a company the caller
-	// may not act in is not found (404), as one that does not exist.
+	// customer's number and name, its price group with the group's name and its partner functions with
+	// each party's number and name (V230). One of a company the caller may not act in is not found (404),
+	// as one that does not exist.
 	//
 	// GET /v1/customer-sales-data/{id}
 	GetCustomerSalesData(ctx context.Context, params GetCustomerSalesDataParams) (GetCustomerSalesDataRes, error)
@@ -6422,9 +6674,10 @@ type Handler interface {
 	//
 	// One material (ADR-0082 §4, S1a) with its number, the company that numbered it, its description,
 	// base unit, type, group and status, its plants and their storage locations in the companies the
-	// caller may act in, each with its code and name, and its alternative units with their conversions;
-	// its descriptions in every language it has, and its `description` in the `language` asked for, else
-	// its default (S1a2).
+	// caller may act in, each with its code and name and, for a caller who may read planning data, how the
+	// material is planned there (ADR-0084 As built V311), and its alternative units with their
+	// conversions; its descriptions in every language it has, and its `description` in the `language`
+	// asked for, else its default (S1a2).
 	//
 	// GET /v1/materials/{id}
 	GetMaterial(ctx context.Context, params GetMaterialParams) (GetMaterialRes, error)
@@ -6444,6 +6697,14 @@ type Handler interface {
 	//
 	// GET /v1/material-documents/{id}
 	GetMaterialDocument(ctx context.Context, params GetMaterialDocumentParams) (GetMaterialDocumentRes, error)
+	// GetMaterialMassChange implements getMaterialMassChange operation.
+	//
+	// One mass change of materials (ADR-0082 As built V342): what it sets, how many materials it changes
+	// and which it left out, its status and its approval request. Its material changes are listed by
+	// `listMaterialChanges?mass_change_id=`.
+	//
+	// GET /v1/material-mass-changes/{id}
+	GetMaterialMassChange(ctx context.Context, params GetMaterialMassChangeParams) (GetMaterialMassChangeRes, error)
 	// GetMaterialPlan implements getMaterialPlan operation.
 	//
 	// A material's planning data at a plant (ADR-0084 §4): its plant, company and material by code,
@@ -6517,6 +6778,15 @@ type Handler interface {
 	//
 	// GET /v1/me/preferences
 	GetMyPreferences(ctx context.Context) (GetMyPreferencesRes, error)
+	// GetNetRealizableValueRun implements getNetRealizableValueRun operation.
+	//
+	// A write-down run (V373; ADR-0082 As built V373): its company, key date and status, the carrying
+	// value of its lines, their write-down and how many lines it has, how many have no net realisable
+	// value and how many are written down, who computed it and when; its lines are
+	// `listNetRealizableValueRunLines`. One of a company the caller cannot act in is not found.
+	//
+	// GET /v1/net-realizable-value-runs/{id}
+	GetNetRealizableValueRun(ctx context.Context, params GetNetRealizableValueRunParams) (GetNetRealizableValueRunRes, error)
 	// GetNumberRange implements getNumberRange operation.
 	//
 	// Returns one number range.
@@ -6734,10 +7004,12 @@ type Handler interface {
 	// before discounts, its price condition), the discounts taken off it, the credit memos posted against
 	// its billing and the net revenue, gross value less discounts less credit memos. A billing document
 	// counts in the period its posting date falls in, a credit memo in the period of its own posting date.
-	// An item billed in parts carries its discount in proportion to the net value each part billed,
-	// rounded half away from zero, so the parts add up to the item's discount to the minor unit. An item
-	// without an item key is grouped under its customer alone (no `item_key`). Amounts are in the legal
-	// entity's local currency: documents in another currency are not converted and are left out, and
+	// A debit memo request (V302) counts in the credit memos as a negative amount, net revenue up; a
+	// cancelled credit or debit memo request is taken back in the period of its cancellation (V307). An
+	// item billed in parts carries its discount in proportion to the net value each part billed, rounded
+	// half away from zero, so the parts add up to the item's discount to the minor unit. An item without
+	// an item key is grouped under its customer alone (no `item_key`). Amounts are in the legal entity's
+	// local currency: documents in another currency are not converted and are left out, and
 	// `foreign_currency_documents` counts them. Each segment shows its cost of sales, the cost of goods
 	// sold of the goods issues of its order items posted in the selection (ADR-0083 §6, S2b2: an outbound
 	// delivery's goods issue counts on its posting date, for an order in the local currency; one of an
@@ -8006,6 +8278,17 @@ type Handler interface {
 	//
 	// GET /v1/consolidation-runs
 	ListConsolidationRuns(ctx context.Context, params ListConsolidationRunsParams) (ListConsolidationRunsRes, error)
+	// ListContactPersons implements listContactPersons operation.
+	//
+	// The contact persons of a customer (V231; SAP's KNVK, from memory): the people at the customer that
+	// sales and collections speak to, each as `getContactPerson` gives it. Filtered by status. Listed in
+	// the order they were added (by `created_at`, then id), so a page token never holds a person's name. A
+	// customer whose personal data is blocked (`blockPersonalData`) has its contact persons' names,
+	// functions, departments, e-mail addresses and telephone numbers answered as `[blocked]` to a caller
+	// without `partner.privacy.read_blocked`. An unknown business partner is 404.
+	//
+	// GET /v1/business-partners/{id}/contact-persons
+	ListContactPersons(ctx context.Context, params ListContactPersonsParams) (ListContactPersonsRes, error)
 	// ListContracts implements listContracts operation.
 	//
 	// Purchasing contracts and scheduling agreements (`kind`). Sortable by: `valid_from`,
@@ -8137,6 +8420,22 @@ type Handler interface {
 	//
 	// GET /v1/credit-limits
 	ListCreditLimits(ctx context.Context, params ListCreditLimitsParams) (ListCreditLimitsRes, error)
+	// ListCreditLossRunCustomers implements listCreditLossRunCustomers operation.
+	//
+	// The customers of an expected credit loss run (ADR-0063 As built V020), by customer id, each with its
+	// group, its totals and its lines: per bucket its debit items, the credit set against them, what is
+	// left, the rate and the allowance. One of a company the caller may not act in is not found (404).
+	//
+	// GET /v1/credit-loss-runs/{id}/customers
+	ListCreditLossRunCustomers(ctx context.Context, params ListCreditLossRunCustomersParams) (ListCreditLossRunCustomersRes, error)
+	// ListCreditLossRuns implements listCreditLossRuns operation.
+	//
+	// The expected credit loss runs of the companies the caller may act in (ADR-0063 As built V020), each
+	// as `getCreditLossRun` gives it. Filtered by company. Sortable by: `key_date` (default, the latest
+	// first).
+	//
+	// GET /v1/credit-loss-runs
+	ListCreditLossRuns(ctx context.Context, params ListCreditLossRunsParams) (ListCreditLossRunsRes, error)
 	// ListCreditMemoRequests implements listCreditMemoRequests operation.
 	//
 	// The credit memo requests of the companies the caller may act in (ADR-0067, As built T85c), each as
@@ -8797,8 +9096,8 @@ type Handler interface {
 	// ListMaterialChanges implements listMaterialChanges operation.
 	//
 	// Governed changes of materials (ADR-0082 §9, S1b), newest first: each with its kind, status, what it
-	// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, kind
-	// and status. Sortable by: `created_at`.
+	// asks for, its possible duplicates (a create's) and its approval request. Filtered by material, mass
+	// change, kind and status. Sortable by: `created_at`.
 	//
 	// GET /v1/material-changes
 	ListMaterialChanges(ctx context.Context, params ListMaterialChangesParams) (ListMaterialChangesRes, error)
@@ -8811,6 +9110,13 @@ type Handler interface {
 	//
 	// GET /v1/material-documents
 	ListMaterialDocuments(ctx context.Context, params ListMaterialDocumentsParams) (ListMaterialDocumentsRes, error)
+	// ListMaterialMassChanges implements listMaterialMassChanges operation.
+	//
+	// Mass changes of materials (ADR-0082 As built V342), newest first, each as `getMaterialMassChange`
+	// gives it. Filtered by status. Sortable by: `created_at`.
+	//
+	// GET /v1/material-mass-changes
+	ListMaterialMassChanges(ctx context.Context, params ListMaterialMassChangesParams) (ListMaterialMassChangesRes, error)
 	// ListMaterialPlans implements listMaterialPlans operation.
 	//
 	// The planning data of materials at the plants of the companies the caller may act in (ADR-0084 §4;
@@ -8905,6 +9211,33 @@ type Handler interface {
 	//
 	// GET /v1/me/expense-reports
 	ListMyExpenseReports(ctx context.Context, params ListMyExpenseReportsParams) (ListMyExpenseReportsRes, error)
+	// ListNetRealizableValueRunLines implements listNetRealizableValueRunLines operation.
+	//
+	// A write-down run's lines in their order (V373; ADR-0082 As built V373): each valuation with stock as
+	// at the key date, its material, plant and valuation class, its quantity and carrying value then, the
+	// net realisable value per price unit entered for it, that value of its stock and its write-down; a
+	// line without a value has none of the three and no write-down. Filtered to the lines written down
+	// (`written_down=true`) or not. One of a run of a company the caller cannot act in is not found.
+	// Sortable by: `line_no`.
+	//
+	// GET /v1/net-realizable-value-runs/{id}/lines
+	ListNetRealizableValueRunLines(ctx context.Context, params ListNetRealizableValueRunLinesParams) (ListNetRealizableValueRunLinesRes, error)
+	// ListNetRealizableValueRuns implements listNetRealizableValueRuns operation.
+	//
+	// The write-down runs of the companies the caller may act in (V373; ADR-0082 As built V373), each as
+	// `getNetRealizableValueRun` gives it, the latest first. Filtered by company and key date. Sortable
+	// by: `created_at`.
+	//
+	// GET /v1/net-realizable-value-runs
+	ListNetRealizableValueRuns(ctx context.Context, params ListNetRealizableValueRunsParams) (ListNetRealizableValueRunsRes, error)
+	// ListNetRealizableValues implements listNetRealizableValues operation.
+	//
+	// The net realisable values entered for the valuations in the plants of the companies the caller may
+	// act in (V373; ADR-0082 As built V373), in the order they were first entered, each with its material,
+	// plant and company. Filtered by key date, company, material and plant. Sortable by: `created_at`.
+	//
+	// GET /v1/net-realizable-values
+	ListNetRealizableValues(ctx context.Context, params ListNetRealizableValuesParams) (ListNetRealizableValuesRes, error)
 	// ListNumberRanges implements listNumberRanges operation.
 	//
 	// Document number ranges. Sortable by: `document_type`, `fiscal_year`.
@@ -9382,9 +9715,9 @@ type Handler interface {
 	// `getSalesOrder` gives it: with its company's code and name, its customer's number and name, the
 	// quotation it came from, its net value, its credit block and its items with their ordered, delivered,
 	// billed and returned quantities. Filtered by company, customer, status, credit block, document
-	// number, quotation, plant and material. Sortable by: `order_date`, `document_number`.
-	// `delivery_blocked` lists only the orders blocked for delivery (true) or only those that are not
-	// (false) (V259).
+	// number, quotation, plant, material and the number an order had in SAP, or whether a migration run
+	// took it over (V258). Sortable by: `order_date`, `document_number`. `delivery_blocked` lists only the
+	// orders blocked for delivery (true) or only those that are not (false) (V259).
 	//
 	// GET /v1/sales-orders
 	ListSalesOrders(ctx context.Context, params ListSalesOrdersParams) (ListSalesOrdersRes, error)
@@ -9690,6 +10023,25 @@ type Handler interface {
 	//
 	// GET /v1/year-closes
 	ListYearCloses(ctx context.Context, params ListYearClosesParams) (ListYearClosesRes, error)
+	// LoadNetRealizableValues implements loadNetRealizableValues operation.
+	//
+	// Enters the net realisable values of items for a key date, one or many at once (V373; IAS 2 ¶6 and
+	// ¶28-¶33; ADR-0082 As built V373): an item is a material's valuation in a plant, the valuation area
+	// (SAP's, from memory), and its net realisable value the estimated selling price less the estimated
+	// costs of completion and of the sale, per the valuation's price unit of the base unit, in its
+	// company's currency, as its price is (`GET /v1/material-valuations`). A value already entered for the
+	// item and key date is replaced at a new version; one given again unchanged is left as it is. Every
+	// item is checked first; if any is wrong nothing is written and the 422 `inventory.nrv_load_invalid`
+	// names every wrong field as `items[N].field` (at most 100): the material and plant of a valuation of
+	// a company the caller may act in (`items[N].plant_id`), an amount in that company's currency
+	// (`items[N].price.currency`), not negative, with no more decimals than the currency has
+	// (`items[N].price.amount`), and an item at most once. The material's price and stock value are never
+	// changed: a write-down run (`createNetRealizableValueRun`) compares the values with the stock's
+	// carrying value. Each value written is audited. Answers the values of the request, in its order.
+	// Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-values
+	LoadNetRealizableValues(ctx context.Context, req *NetRealizableValueLoad, params LoadNetRealizableValuesParams) (LoadNetRealizableValuesRes, error)
 	// LockCostCenter implements lockCostCenter operation.
 	//
 	// Sets or clears the cost center's locks for actual primary costs, actual revenue and plan from
@@ -10053,6 +10405,28 @@ type Handler interface {
 	//
 	// POST /v1/billing-documents/{id}:post
 	PostBillingDocument(ctx context.Context, req OptBillingDocumentPost, params PostBillingDocumentParams) (PostBillingDocumentRes, error)
+	// PostCreditLossRun implements postCreditLossRun operation.
+	//
+	// Posts a computed expected credit loss run (ADR-0063 As built V020): only the change of the allowance
+	// is posted, from the allowance of the company's run in force (the run posted last and not reversed;
+	// none for the company's first run, an allowance of zero) to the run's own, on the run's key date, in
+	// the company's currency: an increase debits the impairment loss account
+	// (`account_determination.credit_loss_expense`) and credits the allowance account
+	// (`credit_loss_allowance`), a decrease the other way round, and a change of zero posts no entry. The
+	// run becomes the company's run in force (`posted`, with `posting`) and the run it was posted against
+	// `superseded`. The key date's period must be open in every ledger the company keeps, for a change of
+	// zero too (409 `ledger.period_not_open`). Refused: a run not computed (409
+	// `receivables.credit_loss_run_not_computed`), a key date before the run in force's (409
+	// `receivables.credit_loss_run_out_of_order`; one on the same day is posted against it), a company
+	// whose configuration names no credit loss accounts (409 `receivables.no_credit_loss_accounts`), a
+	// version the client did not read (`If-Match`, 412 `request.version_mismatch`). The company's runs are
+	// held while a run is posted or reversed, so two of one company follow one another. A run of a company
+	// the caller cannot act in is answered as missing (404). What the ledger refuses of the entry refuses
+	// the posting. Audited and published as CreditLossRunChanged, for the run and for the run it
+	// supersedes. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs/{id}:post
+	PostCreditLossRun(ctx context.Context, params PostCreditLossRunParams) (PostCreditLossRunRes, error)
 	// PostCreditMemoRequest implements postCreditMemoRequest operation.
 	//
 	// Posts an `approved` credit memo request, once (ADR-0067, As built T85d), at the version the caller
@@ -10093,9 +10467,20 @@ type Handler interface {
 	// longer an output tax code of the company with a rate on the date (422
 	// `receivables.unknown_tax_code`, `items[i].tax_code`); the credit above what is left of the invoice's
 	// gross (`net_amount`); a company without the `customer_invoice` or `journal_dg` number range (422
-	// `config.no_number_range`). Revenue contracts are not touched. A posted request is not reversed or
-	// cancelled in the first version. Posting takes the billing clerk's permission, `sales.billing.post`;
-	// no permission of accounts receivable is needed. Human-only (`x-agent: false`).
+	// `config.no_number_range`). Revenue contracts are not touched. A request without a billing document
+	// (V303) posts as a credit memo naming no invoice it credits (`reference_invoice_id` absent), with its
+	// items' own descriptions, accounts, tax codes and jurisdictions and their amounts, and its tax
+	// calculated from each item's code at its rate on the credit memo's date as a credit memo a person
+	// enters is (no billed tax to share out; 422 `receivables.unknown_tax_code` and
+	// `receivables.account_not_postable` name the request's items when a code or account can no longer be
+	// used); only its own row is locked, as it has no sales order. A posted request is cancelled by
+	// `:cancel` (V307), which reverses its credit memo. A debit memo request (`kind` `debit_memo`, V302)
+	// posts as a customer debit memo naming no invoice, document type `DD` (number range `journal_dd`; 422
+	// `config.no_number_range` in a company without it): it debits the customer, its open item, and
+	// credits each item's revenue account and output tax, the tax calculated from each item's code, the
+	// billing item's or its own, at its rate on the memo's date, with the customer's payment term from
+	// that date; it gives back no tax an invoice bore. Posting takes the billing clerk's permission,
+	// `sales.billing.post`; no permission of accounts receivable is needed. Human-only (`x-agent: false`).
 	//
 	// POST /v1/credit-memo-requests/{id}:post
 	PostCreditMemoRequest(ctx context.Context, req OptCreditMemoRequestPost, params PostCreditMemoRequestParams) (PostCreditMemoRequestRes, error)
@@ -10315,6 +10700,25 @@ type Handler interface {
 	//
 	// POST /v1/journal-entries
 	PostJournalEntry(ctx context.Context, req *JournalEntryCreate, params PostJournalEntryParams) (PostJournalEntryRes, error)
+	// PostNetRealizableValueRun implements postNetRealizableValueRun operation.
+	//
+	// Posts a computed write-down run at the caller's version (`If-Match`; V373; IAS 2 ¶9 and ¶34, from
+	// memory, to be confirmed by the specialist; ADR-0082 As built V373; the product owner's decision of
+	// 2026-12-21): on its key date, one journal entry (document type SA) debiting each valuation class's
+	// write-down account (an expense) and crediting its write-down allowance account (the stock's contra
+	// account) by the class's write-down, and none when nothing is written down; the company's run in
+	// force, posted before it, is reversed in the same transaction, its entry reversed on the new run's
+	// key date, so the allowance on the books is the new run's (reverse and re-post). The material's price
+	// and stock value stay as they are. Refused once posted (409 `inventory.nrv_run_not_computed`), for a
+	// key date before the run in force's (409 `inventory.nrv_run_out_of_order`), when another run of the
+	// company was posted meanwhile (409 `inventory.nrv_run_posted_meanwhile`), while the key date's period
+	// is closed (409 `ledger.period_not_open`) and when a class lacks one of the two accounts (422
+	// `inventory.no_inventory_account`). A run of no lines (a company with no stock as at its key date)
+	// posts no entry and releases the allowance in force. Answers the run posted, naming its entry and the
+	// run it replaced (`replaced_run_id`). Audited, the reversed run too. Human-only (`x-agent: false`).
+	//
+	// POST /v1/net-realizable-value-runs/{id}:post
+	PostNetRealizableValueRun(ctx context.Context, params PostNetRealizableValueRunParams) (PostNetRealizableValueRunRes, error)
 	// PostOutboundDeliveryGoodsIssue implements postOutboundDeliveryGoodsIssue operation.
 	//
 	// Posts an outbound delivery's goods issue (ADR-0083 §5, S2b1; SAP VL02N's post goods issue), once,
@@ -10993,8 +11397,9 @@ type Handler interface {
 	// codes: the memo's own open credit items held for the refund, which the next payment run pays to the
 	// customer's bank account; nothing of them open (422 `receivables.nothing_to_refund`), held by another
 	// refund or a run (409 `ledger.item_reserved`), a customer no longer usable, an unknown payment
-	// method. Paying money out is accounts receivable's: the permission is `receivables.refund.request`,
-	// not the billing clerk's. Human-only (`x-agent: false`).
+	// method. A debit memo request (V302) has no credit and is refused (409 `sales.not_a_credit`). Paying
+	// money out is accounts receivable's: the permission is `receivables.refund.request`, not the billing
+	// clerk's. Human-only (`x-agent: false`).
 	//
 	// POST /v1/credit-memo-requests/{id}:refund
 	RefundCreditMemoRequest(ctx context.Context, req *CustomerCreditMemoRefund, params RefundCreditMemoRequestParams) (RefundCreditMemoRequestRes, error)
@@ -11756,6 +12161,23 @@ type Handler interface {
 	//
 	// POST /v1/asset-transfers/{id}:reverse
 	ReverseAssetTransfer(ctx context.Context, req *AssetTransferReverse, params ReverseAssetTransferParams) (ReverseAssetTransferRes, error)
+	// ReverseCreditLossRun implements reverseCreditLossRun operation.
+	//
+	// Reverses the company's expected credit loss run in force (ADR-0063 As built V020): its entry is
+	// reversed through the ledger on the run's key date, so the period must still be open in every ledger
+	// the company keeps (409 `ledger.period_not_open`); a run that posted a change of zero has no entry to
+	// reverse, and is held to the period all the same. The run is kept, `reversed`, with who reversed it,
+	// when and why (`reversal`), and the run it superseded is in force again, so the ledger's allowance is
+	// that run's and the company's next run is posted against it. Only the run in force is reversed (409
+	// `receivables.credit_loss_run_not_in_force` for a run computed, superseded or reversed: the later
+	// runs are reversed first), at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`). `reason` is a text of 1 to 200 characters, not white space alone (422
+	// `request.validation_failed`). A run of a company the caller cannot act in is answered as missing
+	// (404). What the ledger refuses of the reversal refuses it. Audited and published as
+	// CreditLossRunChanged, for the run and for the run back in force. Human-only (`x-agent: false`).
+	//
+	// POST /v1/credit-loss-runs/{id}:reverse
+	ReverseCreditLossRun(ctx context.Context, req *CreditLossRunReverse, params ReverseCreditLossRunParams) (ReverseCreditLossRunRes, error)
 	// ReverseCustomerDownPayment implements reverseCustomerDownPayment operation.
 	//
 	// Undoes the receipt of a down payment not cleared against an invoice (status `reversed`, final): the
@@ -11811,15 +12233,15 @@ type Handler interface {
 	// (`postCustomerInvoice`, 422 `receivables.invalid_reference_invoice`). Refused: a document that is
 	// not posted, a draft or one reversed already (409 `receivables.invalid_status`); an invoice or credit
 	// memo another context entered from its own document, a billing document's invoice or cancellation, an
-	// intercompany billing's invoice or a credit memo request of sales (`source_document_id`; 409
-	// `receivables.entered_from_source`), which is corrected there, and a debit memo of a dunning notice's
-	// charge and interest (T76h; the same code), which the cancellation of its dunning run reverses
-	// (`cancelDunningRun`); a document whose open item is cleared, paid in full or in part, netted when a
-	// payment was applied, written off or cleared against another item (409
-	// `receivables.document_cleared`: undo that clearing first; `ledger.entry_cleared` when the clearing
-	// committed while the request ran). The document is read under its row lock at the version the client
-	// read (`If-Match`, 412 `request.version_mismatch`); a retry with the same `Idempotency-Key` answers
-	// the reversed document. Human-only (`x-agent: false`).
+	// intercompany billing's invoice or a credit or debit memo request of sales (`source_document_id`; 409
+	// `receivables.entered_from_source`), which is corrected there (a credit or debit memo request by
+	// `cancelCreditMemoRequest`), and a debit memo of a dunning notice's charge and interest (T76h; the
+	// same code), which the cancellation of its dunning run reverses (`cancelDunningRun`); a document
+	// whose open item is cleared, paid in full or in part, netted when a payment was applied, written off
+	// or cleared against another item (409 `receivables.document_cleared`: undo that clearing first;
+	// `ledger.entry_cleared` when the clearing committed while the request ran). The document is read
+	// under its row lock at the version the client read (`If-Match`, 412 `request.version_mismatch`); a
+	// retry with the same `Idempotency-Key` answers the reversed document. Human-only (`x-agent: false`).
 	//
 	// POST /v1/customer-invoices/{id}:reverse
 	ReverseCustomerInvoice(ctx context.Context, req *CustomerInvoiceReverse, params ReverseCustomerInvoiceParams) (ReverseCustomerInvoiceRes, error)
@@ -12050,11 +12472,12 @@ type Handler interface {
 	// difference on the price difference account, as every reversal does. The cost it took back goes back
 	// into what the sales order's goods issues, and the delivery it names, give back to a later receipt. A
 	// receipt reversed already is refused (409 `sales.receipt_reversed`), as is one whose quantities
-	// credit memo requests not rejected credit beyond what then stays received (409
-	// `sales.receipt_credited`: reject the request first). The returns order is read under its row lock,
-	// the lock a credit memo request for it takes too. The reversal, its audit record and
-	// ReturnReceiptReversed are written in one transaction. The answer is the receipt with its reversal;
-	// its `ETag` is the returns order's new version.
+	// credit memo requests neither rejected nor cancelled credit beyond what then stays received (409
+	// `sales.receipt_credited`: decline the request first, or cancel a posted one,
+	// `cancelCreditMemoRequest`). The returns order is read under its row lock, the lock a credit memo
+	// request for it takes too. The reversal, its audit record and ReturnReceiptReversed are written in
+	// one transaction. The answer is the receipt with its reversal; its `ETag` is the returns order's new
+	// version.
 	//
 	// POST /v1/returns-orders/{id}/receipts/{receipt_id}:reverse
 	ReverseReturnReceipt(ctx context.Context, params ReverseReturnReceiptParams) (ReverseReturnReceiptRes, error)
@@ -13029,6 +13452,21 @@ type Handler interface {
 	//
 	// PATCH /v1/connectors/{id}
 	UpdateConnector(ctx context.Context, req *ConnectorUpdate, params UpdateConnectorParams) (UpdateConnectorRes, error)
+	// UpdateContactPerson implements updateContactPerson operation.
+	//
+	// Changes a contact person of a customer (V231) with the caller's version of it (`If-Match`; 412 when
+	// another change came first): its name, function, department, e-mail address or telephone number, each
+	// optional one cleared with null, and its status: a person who no longer works with the customer is
+	// set `inactive` and kept, and may be set `active` again; another status is refused (422
+	// `request.validation_failed` naming `status`). A change that leaves the contact person as it is is
+	// refused (422 `partner.no_changes`); one of a customer whose personal data is blocked 409
+	// `partner.personal_data_blocked`. Texts of white space alone are refused (422
+	// `request.validation_failed`). JSON Merge Patch (RFC 7396). Audited by ids and the names of the
+	// fields changed, never their values. A contact person of another business partner is not found (404).
+	// Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/business-partners/{id}/contact-persons/{contact_person_id}
+	UpdateContactPerson(ctx context.Context, req *ContactPersonUpdate, params UpdateContactPersonParams) (UpdateContactPersonRes, error)
 	// UpdateContract implements updateContract operation.
 	//
 	// Changes a contract in status `draft`. JSON Merge Patch (RFC 7396): absent fields are unchanged,
@@ -13080,6 +13518,20 @@ type Handler interface {
 	//
 	// PATCH /v1/credit-limits/{id}
 	UpdateCreditLimit(ctx context.Context, req *CustomerCreditLimitUpdate, params UpdateCreditLimitParams) (UpdateCreditLimitRes, error)
+	// UpdateCreditLossMatrix implements updateCreditLossMatrix operation.
+	//
+	// Changes a company's provision matrix (ADR-0063 As built V020), as a person accepts or changes a
+	// proposal (`getCreditLossRateProposal`). JSON Merge Patch (RFC 7396): absent fields are unchanged;
+	// `aging_days`, `rates` and `groups` each replace the matrix's as a whole (`groups: []` leaves every
+	// customer to `rates`). The matrix that results is validated as `createCreditLossMatrix` validates
+	// one, with the same refusals: changing `aging_days` needs `rates`, and every group's, for the new
+	// buckets. The matrix is written again at the next version; runs computed before keep the rates they
+	// used. It is read under its row lock at the version the client read (`If-Match`, 412
+	// `request.version_mismatch`); an audit record and CreditLossMatrixChanged are written with it. A
+	// retry with the same `Idempotency-Key` answers the changed matrix. Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/credit-loss-matrices/{legal_entity_id}
+	UpdateCreditLossMatrix(ctx context.Context, req *CreditLossMatrixUpdate, params UpdateCreditLossMatrixParams) (UpdateCreditLossMatrixRes, error)
 	// UpdateCustomerInvoice implements updateCustomerInvoice operation.
 	//
 	// Changes a customer document in status `draft` (ADR-0063 As built V002), as `updateSupplierInvoice`
@@ -13106,16 +13558,21 @@ type Handler interface {
 	UpdateCustomerInvoice(ctx context.Context, req *CustomerInvoiceUpdate, params UpdateCustomerInvoiceParams) (UpdateCustomerInvoiceRes, error)
 	// UpdateCustomerSalesData implements updateCustomerSalesData operation.
 	//
-	// Changes a customer's price group in its sales data, with the caller's version of it (`If-Match`; 412
-	// when another change came first): the new group, one of the active configuration's (422
-	// `sales.unknown_price_group` naming `price_group`), or null for none, holds for the items priced from
-	// now on; the items priced before keep their prices. A change to the group the sales data already has
-	// is refused (422 `sales.nothing_to_change`). The customer and the company do not change. The audit
-	// record and CustomerSalesDataChanged carry the group before and after. JSON Merge Patch (RFC 7396) of
-	// the one field that changes. Sales data of a company the caller may not act in is not found (404).
-	// Human-only (`x-agent: false`). It changes the price group, the partial delivery rule
-	// (`partial_delivery`, V260; 422 `sales.unknown_partial_delivery`) or both; what is absent stays as it
-	// is. A new rule holds for the orders created from then on; those created before keep theirs.
+	// Changes a customer's price group, partial delivery rule or partner functions in its sales data, or
+	// several of them, with the caller's version of it (`If-Match`; 412 when another change came first).
+	// The new group, one of the active configuration's (422 `sales.unknown_price_group` naming
+	// `price_group`), or null for none, holds for the items priced from now on; the items priced before
+	// keep their prices. The new partial delivery rule (`partial_delivery`, V260; 422
+	// `sales.unknown_partial_delivery`) holds for the orders created from then on; those created before
+	// keep theirs. The partner functions sent replace the ones the sales data has as a whole, under the
+	// rules of `createCustomerSalesData` (V230), and hold for the sales orders taken from now on; an empty
+	// list leaves each function to the customer itself. What is absent stays as it is. A change that
+	// leaves the sales data as it is, the empty patch included, is refused (422
+	// `sales.nothing_to_change`). The customer and the company do not change. The audit record and
+	// CustomerSalesDataChanged carry the group and the rule before and after and the partner functions
+	// after; the audit record also the partner functions before. JSON Merge Patch (RFC 7396) of the fields
+	// that change. Sales data of a company the caller may not act in is not found (404). Human-only
+	// (`x-agent: false`).
 	//
 	// PATCH /v1/customer-sales-data/{id}
 	UpdateCustomerSalesData(ctx context.Context, req *CustomerSalesDataUpdate, params UpdateCustomerSalesDataParams) (UpdateCustomerSalesDataRes, error)

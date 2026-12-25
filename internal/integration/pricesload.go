@@ -136,18 +136,28 @@ func (l *loader) priceRate(out *MigratedPrice, p sapPrice) {
 }
 
 // pricedMaterials are the numbers of the materials the prices name, by
-// MATNR, as the runs migrated them (MARA/<MATNR>).
+// MATNR, as the runs migrated them.
 func (l *loader) pricedMaterials(ctx context.Context, prices []sapPrice) (map[string]string, error) {
+	matnrs := make([]string, len(prices))
+	for i, p := range prices {
+		matnrs[i] = p.matnr
+	}
+	return l.migratedNumbers(ctx, matnrs)
+}
+
+// migratedNumbers are the numbers of the materials of the MATNRs, by
+// MATNR, as the runs migrated them (MARA/<MATNR>).
+func (l *loader) migratedNumbers(ctx context.Context, matnrs []string) (map[string]string, error) {
 	byID := map[uuid.UUID]string{}
 	var ids []uuid.UUID
-	for _, p := range prices {
-		if id := l.refs["MARA/"+p.matnr]; byID[id] == "" {
-			byID[id], ids = p.matnr, append(ids, id)
+	for _, matnr := range matnrs {
+		if id := l.refs["MARA/"+matnr]; byID[id] == "" {
+			byID[id], ids = matnr, append(ids, id)
 		}
 	}
 	ms, err := l.e.Materials.Materials(ctx, ids)
 	if err != nil {
-		return nil, fmt.Errorf("integration: the numbers of %d materials priced: %w", len(ids), err)
+		return nil, fmt.Errorf("integration: the numbers of %d materials: %w", len(ids), err)
 	}
 	out := make(map[string]string, len(ms))
 	for id, m := range ms {

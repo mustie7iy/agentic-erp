@@ -454,6 +454,8 @@ channels:
       IncomingPaymentApplied: {$ref: '#/components/messages/IncomingPaymentApplied'}
       IncomingPaymentOnAccountApplied: {$ref: '#/components/messages/IncomingPaymentOnAccountApplied'}
       IncomingPaymentReset: {$ref: '#/components/messages/IncomingPaymentReset'}
+      CreditLossMatrixChanged: {$ref: '#/components/messages/CreditLossMatrixChanged'}
+      CreditLossRunChanged: {$ref: '#/components/messages/CreditLossRunChanged'}
   collections:
     address: 'erp.{cell}.collections.{tenant}.{event}'
     title: Dunning and collections events
@@ -487,6 +489,9 @@ channels:
       ReturnReceiptReversed: {$ref: '#/components/messages/ReturnReceiptReversed'}
       CreditMemoRequestChanged: {$ref: '#/components/messages/CreditMemoRequestChanged'}
       CreditMemoRequestPosted: {$ref: '#/components/messages/CreditMemoRequestPosted'}
+      CreditMemoRequestCancelled: {$ref: '#/components/messages/CreditMemoRequestCancelled'}
+      CreditMemoRequestChangedV2: {$ref: '#/components/messages/CreditMemoRequestChangedV2'}
+      CreditMemoRequestPostedV2: {$ref: '#/components/messages/CreditMemoRequestPostedV2'}
       SalesOrderDeliveryReversed: {$ref: '#/components/messages/SalesOrderDeliveryReversed'}
   revenue:
     address: 'erp.{cell}.revenue.{tenant}.{event}'
@@ -864,6 +869,8 @@ operations:
       - $ref: '#/channels/receivables/messages/IncomingPaymentApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentOnAccountApplied'
       - $ref: '#/channels/receivables/messages/IncomingPaymentReset'
+      - $ref: '#/channels/receivables/messages/CreditLossMatrixChanged'
+      - $ref: '#/channels/receivables/messages/CreditLossRunChanged'
   publishCollectionsEvents:
     action: send
     title: Collections publishes
@@ -893,6 +900,9 @@ operations:
       - $ref: '#/channels/sales/messages/ReturnReceiptReversed'
       - $ref: '#/channels/sales/messages/CreditMemoRequestChanged'
       - $ref: '#/channels/sales/messages/CreditMemoRequestPosted'
+      - $ref: '#/channels/sales/messages/CreditMemoRequestCancelled'
+      - $ref: '#/channels/sales/messages/CreditMemoRequestChangedV2'
+      - $ref: '#/channels/sales/messages/CreditMemoRequestPostedV2'
       - $ref: '#/channels/sales/messages/SalesOrderDeliveryReversed'
   publishRevenueEvents:
     action: send
@@ -4590,6 +4600,57 @@ components:
         - name: completed
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f02, source: /erp/eu-1/einvoicing, type: com.example.erp.einvoicing.outgoing_einvoice_transmission_changed.v1, subject: 0192a000-0000-7000-8000-000000000f11, time: '2026-11-19T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000102}
           payload: {outgoing_einvoice_id: 0192a000-0000-7000-8000-000000000f11, customer_invoice_number: '1800000007', legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '5000', connector_id: 0192a000-0000-7000-8000-000000000e01, operation_id: 0192a000-0000-7000-8000-000000000c01, business_type: B2B, status: completed, status_before: submitted, provider_status: COMPLETED, tracking_id: TRK-1001, attempts: 1, resends: 0, problem_code: null, delivery_status: null, tax_data_status: null, tax_data_request: null, tax_data_awaited: null, version: 4}
+    CreditLossMatrixChanged:
+      name: CreditLossMatrixChanged
+      title: Credit loss provision matrix changed
+      summary: A company's provision matrix for expected credit losses was set up or changed.
+      description: |
+        Emitted when a company's provision matrix for the allowance for
+        expected credit losses is set up (version 1) or changed (ADR-0063 As
+        built V020). It carries the buckets and the rates, and counts the
+        groups' customers rather than naming them.
+        `GET /v1/credit-loss-matrices/{legal_entity_id}` returns the matrix at
+        `version` or later. Subject is the legal entity id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.receivables.credit_loss_matrix_changed.v1}
+      payload: {$ref: '#/components/schemas/CreditLossMatrixChangedV1'}
+      examples:
+        - name: set up
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f71, source: /erp/eu-1/receivables, type: com.example.erp.receivables.credit_loss_matrix_changed.v1, subject: 0192a000-0000-7000-8000-000000000201, time: '2026-12-21T10:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', aging_days: [30, 60, 90], rates: ['0.300', '1.500', '6.000', '20.000', '55.000'], groups: [{code: PUBLIC, rates: ['0.100', '0.500', '1.000', '5.000', '20.000'], customer_count: 1}], version: 1}
+    CreditLossRunChanged:
+      name: CreditLossRunChanged
+      title: Credit loss run changed
+      summary: An allowance for expected credit losses was computed, posted, superseded or reversed.
+      description: |
+        Emitted when a company's allowance for expected credit losses is
+        computed on a key date (`computed`, ADR-0063 As built V020), when
+        the run is posted (`posted`), when a later run is posted against it
+        (`superseded`), when it is back in force because that run was
+        reversed (`posted` from `superseded`) and when it is reversed
+        (`reversed`). It carries the run's totals in the company's currency,
+        not its lines, and once posted the change posted and the entries;
+        never the reason a run was reversed.
+        `GET /v1/credit-loss-runs/{id}` returns the run at `version` or later.
+        Subject is the run id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.receivables.credit_loss_run_changed.v1}
+      payload: {$ref: '#/components/schemas/CreditLossRunChangedV1'}
+      examples:
+        - name: computed
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f72, source: /erp/eu-1/receivables, type: com.example.erp.receivables.credit_loss_run_changed.v1, subject: 0192a000-0000-7000-8000-000000000f73, time: '2026-12-31T18:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {credit_loss_run_id: 0192a000-0000-7000-8000-000000000f73, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', key_date: '2026-12-31', matrix_version: 1, customer_count: 42, item_count: 310, base_amount: {amount: '845000.00', currency: CAD}, allowance: {amount: '12345.67', currency: CAD}, allowance_change: null, journal_entry_id: null, reversal_journal_entry_id: null, status: computed, status_before: null, version: 1}
+        - name: posted
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000000f74, source: /erp/eu-1/receivables, type: com.example.erp.receivables.credit_loss_run_changed.v1, subject: 0192a000-0000-7000-8000-000000000f73, time: '2026-12-31T18:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {credit_loss_run_id: 0192a000-0000-7000-8000-000000000f73, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', key_date: '2026-12-31', matrix_version: 1, customer_count: 42, item_count: 310, base_amount: {amount: '845000.00', currency: CAD}, allowance: {amount: '12345.67', currency: CAD}, allowance_change: {amount: '-1654.33', currency: CAD}, journal_entry_id: 0192a000-0000-7000-8000-000000000f75, reversal_journal_entry_id: null, status: posted, status_before: computed, version: 2}
     CustomerInvoiceChanged:
       name: CustomerInvoiceChanged
       x-webhook: true
@@ -5054,14 +5115,15 @@ components:
       name: CustomerSalesDataChanged
       x-webhook: true
       title: Customer sales data changed
-      summary: A customer's sales data in a company was set up or its price group changed.
+      summary: A customer's sales data in a company was set up, or its price group, partial delivery rule or partner functions changed.
       description: |
         Emitted when a customer's sales data in a company is set up
         (`price_group_before` null and `version` 1) and at each change of
-        its price group (ADR-0067 §13, T80f) or of its partial delivery
-        rule (V260), with the group and the rule after the change and the
-        ones before; null is no group. It names the
-        customer by id and number, never by name.
+        its price group (ADR-0067 §13, T80f), of its partial delivery
+        rule (V260) or of its partner functions (V230), with the group and
+        the rule after the change and the ones before; null is no group;
+        and the partner functions after the change. It names the customer
+        and the parties by id and number, never by name.
         `GET /v1/customer-sales-data/{id}` returns the sales data at
         `version` or later. Subject is the sales data's id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -5074,10 +5136,10 @@ components:
       examples:
         - name: set_up
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001025, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:20:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, partial_delivery: allowed, partial_delivery_before: null, version: 1}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '01', price_group_before: null, partial_delivery: allowed, partial_delivery_before: null, version: 1, partner_functions: [{function: ship_to, partner_id: 0192a000-0000-7000-8000-000000000f22, partner_number: BP100043, default: true}]}
         - name: group_changed
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001026, source: /erp/eu-1/sales, type: com.example.erp.sales.customer_sales_data_changed.v1, subject: 0192a000-0000-7000-8000-000000001035, time: '2026-11-19T10:25:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', partial_delivery: allowed, partial_delivery_before: allowed, version: 2}
+          payload: {customer_sales_data_id: 0192a000-0000-7000-8000-000000001035, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, price_group: '02', price_group_before: '01', partial_delivery: allowed, partial_delivery_before: allowed, version: 2, partner_functions: [{function: ship_to, partner_id: 0192a000-0000-7000-8000-000000000f22, partner_number: BP100043, default: true}]}
     SalesOrderDelivered:
       name: SalesOrderDelivered
       x-webhook: true
@@ -5872,7 +5934,13 @@ components:
         the request is for one. Nothing was posted. It is not offered as
         a webhook event (product owner 2026-11-12: none until a consumer
         asks). `GET /v1/credit-memo-requests/{id}` returns the request at
-        `version` or later. Subject is the request id.
+        `version` or later. Subject is the request id. Since V303
+        published for a request against a billing document alone, beside
+        CreditMemoRequestChangedV2, which every request publishes, until
+        2027-12-22 (12 months, ADR-0041): a request without a billing
+        document has no billing document or sales order, which this
+        version requires, and since V302 not for a debit memo request
+        (`kind` `debit_memo`), which this version does not tell apart.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -5883,7 +5951,7 @@ components:
       examples:
         - name: approved
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001108, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_changed.v1, subject: 0192a000-0000-7000-8000-000000001611, time: '2026-12-01T09:40:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, request_date: '2026-12-01', net_amount: {amount: '289.59', currency: CAD}, status: approved, status_before: open, version: 2}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, request_date: '2026-12-01', net_amount: {amount: '289.59', currency: CAD}, status: approved, status_before: open, version: 2}
     CreditMemoRequestPosted:
       name: CreditMemoRequestPosted
       title: Credit memo request posted
@@ -5900,7 +5968,14 @@ components:
         request is for one, the credit memo, the invoice it credits and
         its journal entry by id and number. It is not offered as a
         webhook event (product owner 2026-11-12: none until a consumer
-        asks). Subject is the request id.
+        asks). Subject is the request id. Since V303 published for a
+        request against a billing document alone, beside
+        CreditMemoRequestPostedV2, which every request publishes, until
+        2027-12-22 (12 months, ADR-0041): a request without a billing
+        document has no billing document, sales order or invoice it
+        credits, which this version requires, and since V302 not for a
+        debit memo request (`kind` `debit_memo`), which this version does
+        not tell apart.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
       headers:
         allOf:
@@ -5911,7 +5986,89 @@ components:
       examples:
         - name: posted
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001109, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_posted.v1, subject: 0192a000-0000-7000-8000-000000001611, time: '2026-12-02T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, reference_invoice_id: 0192a000-0000-7000-8000-000000001321, reference_invoice_number: CI100001, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', status: posted, status_before: approved, version: 3}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, reference_invoice_id: 0192a000-0000-7000-8000-000000001321, reference_invoice_number: CI100001, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', status: posted, status_before: approved, version: 3}
+    CreditMemoRequestCancelled:
+      name: CreditMemoRequestCancelled
+      title: Credit memo request cancelled
+      summary: A posted credit memo request was cancelled and its credit memo reversed.
+      description: |
+        Emitted when a posted credit memo request is cancelled (V307;
+        ADR-0067, As built V307): its customer credit memo was reversed in
+        accounts receivable in the same transaction (CustomerInvoiceReversed
+        is the credit memo's own event). It carries the request's net value
+        and the credit memo's tax and gross, positive, as
+        CreditMemoRequestPosted did, what the customer owes again; names
+        the customer by id and number, never by name, the billing document
+        and the sales order when the request is against one (null on a
+        request without one, V303), the returns order when the request is
+        for one, the credit memo, its journal entry and the reversal's entry by id and
+        number, and the date the reversal posted on. The reason, free text
+        a person wrote, is not carried: the request keeps it. It is not
+        offered as a webhook event. Subject is the request id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.sales.credit_memo_request_cancelled.v1}
+      payload: {$ref: '#/components/schemas/CreditMemoRequestCancelledV1'}
+      examples:
+        - name: cancelled
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001110, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_cancelled.v1, subject: 0192a000-0000-7000-8000-000000001611, time: '2026-12-03T11:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', cancellation_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', reversal_journal_entry_id: 0192a000-0000-7000-8000-000000001731, reversal_journal_entry_year: 2026, reversal_journal_entry_number: '1600000002', status: cancelled, status_before: posted, version: 4}
+    CreditMemoRequestChangedV2:
+      name: CreditMemoRequestChangedV2
+      title: Credit memo request changed (v2)
+      summary: A credit memo request was created, approved or rejected.
+      description: |
+        Emitted at each change of a credit memo request's status, as
+        CreditMemoRequestChanged (.v1) is and in the same transaction as it
+        when that one is published (ADR-0067, As built T85c, V303), for
+        every request: one against a posted billing document and one
+        without (V303), whose billing document and sales order are null.
+        It carries the request's net value, not the items, names the
+        customer by id and number, never by name, the billing document and
+        the sales order by id and number when the request is against one,
+        and the returns order when the request is for one. Nothing was
+        posted. It is not offered as a webhook event. Subject is the
+        request id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.sales.credit_memo_request_changed.v2}
+      payload: {$ref: '#/components/schemas/CreditMemoRequestChangedV2'}
+      examples:
+        - name: created without a billing document
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001111, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_changed.v2, subject: 0192a000-0000-7000-8000-000000001612, time: '2026-12-22T09:40:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001612, document_number: CR100002, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: null, billing_document_number: null, sales_order_id: null, sales_order_number: null, returns_order_id: null, returns_order_number: null, request_date: '2026-12-22', net_amount: {amount: '40.00', currency: CAD}, status: open, status_before: null, version: 1}
+    CreditMemoRequestPostedV2:
+      name: CreditMemoRequestPostedV2
+      title: Credit memo request posted (v2)
+      summary: An approved credit memo request was posted as a customer credit memo.
+      description: |
+        Emitted when an approved credit memo request is posted, as
+        CreditMemoRequestPosted (.v1) is and in the same transaction as it
+        when that one is published (ADR-0067, As built T85d, V303), for
+        every request: one against a posted billing document, whose credit
+        memo names the billing document's invoice, and one without (V303),
+        whose billing document, sales order and credited invoice are null.
+        It carries the request's net value and the credit memo's tax and
+        gross, positive, names the customer by id and number, never by
+        name, and the credit memo and its journal entry by id and number.
+        It is not offered as a webhook event. Subject is the request id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.sales.credit_memo_request_posted.v2}
+      payload: {$ref: '#/components/schemas/CreditMemoRequestPostedV2'}
+      examples:
+        - name: posted without a billing document
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001112, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_posted.v2, subject: 0192a000-0000-7000-8000-000000001612, time: '2026-12-22T10:05:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001612, document_number: CR100002, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: null, billing_document_number: null, sales_order_id: null, sales_order_number: null, returns_order_id: null, returns_order_number: null, posting_date: '2026-12-22', net_amount: {amount: '40.00', currency: CAD}, tax_amount: {amount: '2.00', currency: CAD}, gross_amount: {amount: '42.00', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001712, customer_invoice_number: CI100003, reference_invoice_id: null, reference_invoice_number: null, journal_entry_id: 0192a000-0000-7000-8000-000000001722, journal_entry_year: 2026, journal_entry_number: '1600000003', status: posted, status_before: approved, version: 3}
     AiPolicyChanged:
       name: AiPolicyChanged
       title: AI policy changed
@@ -6638,6 +6795,44 @@ components:
         tax_data_request: {type: [string, 'null'], description: "A person's request of the tax data document not yet made (retry, withdraw); null for none. Open enum. Added within v1, so not required; every event carries it."}
         tax_data_awaited: {type: [string, 'null'], description: "After a request was made, the tax data document's status the call found while its outcome is not reported yet; null otherwise. Added within v1, so not required; every event carries it."}
         version: {type: integer, description: "The submission's version after the change."}
+    CreditLossMatrixChangedV1:
+      type: object
+      required: [legal_entity_id, legal_entity_code, aging_days, rates, groups, version]
+      properties:
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company whose matrix it is.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        aging_days: {type: array, items: {type: integer}, description: "The overdue buckets' last days, ascending."}
+        rates: {type: array, items: {type: string}, description: 'The rate per bucket of customers in no group, in percent with three places: not due, each overdue bucket, past the last day.'}
+        groups:
+          type: array
+          description: 'The groups, by code: their rates and how many customers each holds.'
+          items:
+            type: object
+            required: [code, rates, customer_count]
+            properties:
+              code: {type: string, description: "The group's code."}
+              rates: {type: array, items: {type: string}, description: "The group's rate per bucket."}
+              customer_count: {type: integer, description: 'The customers in the group.'}
+        version: {type: integer, description: "The matrix's version after the change."}
+    CreditLossRunChangedV1:
+      type: object
+      required: [credit_loss_run_id, legal_entity_id, legal_entity_code, key_date, matrix_version, customer_count, item_count, base_amount, allowance, allowance_change, journal_entry_id, reversal_journal_entry_id, status, status_before, version]
+      properties:
+        credit_loss_run_id: {$ref: '#/components/schemas/Uuid', description: '`receivables.credit_loss_run.id`.'}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        key_date: {$ref: '#/components/schemas/Date'}
+        matrix_version: {type: integer, description: "The version of the company's matrix the run used."}
+        customer_count: {type: integer, description: 'The customers with debit items open on the key date.'}
+        item_count: {type: integer, description: 'Their debit items.'}
+        base_amount: {$ref: '#/components/schemas/Money', description: 'What is provided for: the debit items less the credits set against them.'}
+        allowance: {$ref: '#/components/schemas/Money', description: 'The allowance for expected credit losses on the key date.'}
+        allowance_change: {oneOf: [{$ref: '#/components/schemas/Money'}, {type: 'null'}], description: "What the run's posting posted: its allowance less the allowance of the run it was posted against; null while it is computed."}
+        journal_entry_id: {type: [string, 'null'], format: uuid, description: "The entry of the run's posting; null while it is computed and for a change of zero."}
+        reversal_journal_entry_id: {type: [string, 'null'], format: uuid, description: "The entry reversing it; null unless the run is reversed with an entry."}
+        status: {type: string, description: "The run's status after the change. Open enum: computed, posted, superseded, reversed."}
+        status_before: {type: [string, 'null'], description: 'Its status before: null when it was computed.'}
+        version: {type: integer, description: "The run's version after the change."}
     CustomerInvoiceChangedV1:
       type: object
       required: [customer_invoice_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, kind, invoice_date, net_amount, tax_amount, gross_amount, status, status_before, version]
@@ -7003,6 +7198,9 @@ components:
         changes: {type: integer, description: "How many changes the order has had (`changeSalesOrder`, T78d); not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
         requested_delivery_date: {type: [string, 'null'], format: date, description: "The day the customer asks to be delivered on; null when none is asked for (T78d)."}
         delivery_block_code: {type: [string, 'null'], description: "The order's delivery block after the change (V259), a code of the configuration's `sales.delivery_blocks`: while it stands the order takes no delivery; null when it has none. Not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
+        ship_to_id: {type: string, format: uuid, description: "The order's ship-to party (V251): the customer itself or one of its sales data's ship-to parties, by id alone. Always given from V251 on, the customer for an order created before; not among the required fields, since a field added to a published event is not required of it (ADR-0041)."}
+        bill_to_id: {type: string, format: uuid, description: "The order's bill-to party (V251), as `ship_to_id` names its ship-to party."}
+        payer_id: {type: string, format: uuid, description: "The order's payer (V251), as `ship_to_id` names its ship-to party."}
     SalesOrderCreditBlockedV1:
       type: object
       required: [sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, gross_amount, checked_amount, limit, exposure, version]
@@ -7080,6 +7278,17 @@ components:
         partial_delivery: {type: string, description: "The customer's partial delivery rule after the change (V260): allowed or complete_item; absent from events published before V260. Open enumeration: consumers accept values not listed."}
         partial_delivery_before: {type: [string, 'null'], description: 'The partial delivery rule before the change (V260); null when the sales data was just set up.'}
         version: {type: integer, description: "The sales data's version after the change."}
+        partner_functions:
+          type: array
+          description: "The customer's partner functions in the company after the change (V230): its ship-to parties, bill-to party and payer, each by id and number, never by name; a function not listed is the customer itself. Always present from V230 on; absent in events published before."
+          items:
+            type: object
+            required: [function, partner_id, partner_number, default]
+            properties:
+              function: {type: string, description: '`ship_to`, `bill_to` or `payer`. Open enumeration: consumers must accept values not listed here.'}
+              partner_id: {$ref: '#/components/schemas/Uuid', description: 'The party: `partner.business_partner.id`.'}
+              partner_number: {type: string, description: "The party's business partner number."}
+              default: {type: boolean, description: "The function's default party; a bill-to party and a payer are always their function's default."}
     SalesOrderDeliveredV1:
       type: object
       required: [delivery_id, delivery_no, sales_order_id, document_number, legal_entity_id, legal_entity_code, customer_id, customer_number, delivery_date, items, version]
@@ -7446,11 +7655,16 @@ components:
         status: {type: string, description: "The change's status after the step. Open enum: pending, applied, rejected, cancelled."}
         status_before: {type: [string, 'null'], description: 'Its status before; null when it was requested.'}
         workflow_request_id:
-          description: "Its approval request, `workflow.approval_request.id`; null on a block and until the request is opened."
+          description: "Its approval request, `workflow.approval_request.id`; null on a block, until the request is opened, and on a mass change's material change, whose mass change's request decides it (`mass_change_id`)."
           oneOf:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
         version: {type: integer, description: "The change's version after the step."}
+        mass_change_id:
+          description: "The mass change that opened it, `materials.material_mass_change.id` (ADR-0082 As built V342), whose one approval request decides it (`getMaterialMassChange`'s `workflow_request_id`); null on a change of the material alone. Not among the required fields (ADR-0041)."
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
         duplicate_confirmation: {type: string, description: "Present from S1b2 on (a consumer reads its absence as none). Whether the change waits for a person to confirm its new material is no duplicate of a similar one (ADR-0082 As built S1b2). Open enum: none (nothing to confirm), required (not confirmed yet), confirmed (the step that confirmed it, status_before pending, or a later one)."}
     MaterialDocumentPostedV1:
       type: object
@@ -7974,6 +8188,7 @@ components:
       properties:
         credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
         document_number: {type: string, description: "The document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo], description: "Always `credit_memo` (V302): this version is published for credit memo requests against a billing document alone; a debit memo request is published at .v2 alone. Open enumeration: consumers must accept values not listed here."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
@@ -7995,6 +8210,7 @@ components:
       properties:
         credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
         document_number: {type: string, description: "The request's document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo], description: "Always `credit_memo` (V302): this version is published for credit memo requests against a billing document alone; a debit memo request is published at .v2 alone. Open enumeration: consumers must accept values not listed here."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
@@ -8013,6 +8229,92 @@ components:
         customer_invoice_number: {type: string, description: "The credit memo's document number."}
         reference_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The customer invoice it credits, the billing document posted as.'}
         reference_invoice_number: {type: string, description: "That invoice's document number."}
+        journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The journal entry the credit memo posted.'}
+        journal_entry_year: {type: integer, description: "The entry's fiscal year."}
+        journal_entry_number: {type: string, description: "The entry's document number."}
+        status: {type: string, description: "The request's status after the change: posted."}
+        status_before: {type: string, description: 'Its status before: approved.'}
+        version: {type: integer, description: "The request's version after the change."}
+    CreditMemoRequestCancelledV1:
+      type: object
+      required: [credit_memo_request_id, document_number, kind, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, posting_date, cancellation_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, reversal_journal_entry_id, reversal_journal_entry_year, reversal_journal_entry_number, status, status_before, version]
+      properties:
+        credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
+        document_number: {type: string, description: "The request's document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo, debit_memo], description: "`credit_memo`: a credit memo request; `debit_memo`: a debit memo request (V302), which charges the customer more and posts as a customer debit memo. Open enumeration: consumers must accept values not listed here."}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credited.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
+        customer_number: {type: string, description: "The customer's business partner number."}
+        billing_document_id: {type: [string, 'null'], format: uuid, description: 'The billing document credited: `sales.billing_document.id`; null for a request without one (V303).'}
+        billing_document_number: {type: [string, 'null'], description: "The billing document's document number; null without one."}
+        sales_order_id: {type: [string, 'null'], format: uuid, description: 'The sales order that billing document billed: `sales.sales_order.id`; null without a billing document.'}
+        sales_order_number: {type: [string, 'null'], description: "The sales order's document number; null without a billing document."}
+        returns_order_id: {type: [string, 'null'], format: uuid, description: 'The returns order whose received quantities were credited; null for a request by amount.'}
+        returns_order_number: {type: [string, 'null'], description: "The returns order's document number; null for a request by amount."}
+        posting_date: {$ref: '#/components/schemas/Date', description: "The date the credit memo posted on."}
+        cancellation_date: {$ref: '#/components/schemas/Date', description: "The date its reversal posted on."}
+        net_amount: {$ref: '#/components/schemas/Money', description: "The request's net value, the credit memo's net amount, taken back."}
+        tax_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's output tax, positive, taken back."}
+        gross_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's gross amount, positive: what the customer's open items rose by."}
+        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The customer credit memo reversed: `receivables.customer_invoice.id`.'}
+        customer_invoice_number: {type: string, description: "The credit memo's document number."}
+        journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The journal entry the credit memo posted.'}
+        journal_entry_year: {type: integer, description: "That entry's fiscal year."}
+        journal_entry_number: {type: string, description: "That entry's document number."}
+        reversal_journal_entry_id: {$ref: '#/components/schemas/Uuid', description: "The journal entry that reversed it."}
+        reversal_journal_entry_year: {type: integer, description: "The reversal's fiscal year."}
+        reversal_journal_entry_number: {type: string, description: "The reversal's document number."}
+        status: {type: string, description: "The request's status after the change: cancelled."}
+        status_before: {type: string, description: 'Its status before: posted.'}
+        version: {type: integer, description: "The request's version after the change."}
+    CreditMemoRequestChangedV2:
+      type: object
+      required: [credit_memo_request_id, document_number, kind, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, request_date, net_amount, status, status_before, version]
+      properties:
+        credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
+        document_number: {type: string, description: "The document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo, debit_memo], description: "`credit_memo`: a credit memo request; `debit_memo`: a debit memo request (V302), which charges the customer more and posts as a customer debit memo. Open enumeration: consumers must accept values not listed here."}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
+        customer_number: {type: string, description: "The customer's business partner number."}
+        billing_document_id: {type: [string, 'null'], format: uuid, description: 'The posted billing document whose items are credited: `sales.billing_document.id`; null for a request without one (V303).'}
+        billing_document_number: {type: [string, 'null'], description: "The billing document's document number; null without one."}
+        sales_order_id: {type: [string, 'null'], format: uuid, description: 'The sales order that billing document billed: `sales.sales_order.id`; null without a billing document.'}
+        sales_order_number: {type: [string, 'null'], description: "The sales order's document number; null without a billing document."}
+        returns_order_id: {type: [string, 'null'], format: uuid, description: 'The returns order whose received quantities the request credits: `sales.returns_order.id`; null for a request by amount.'}
+        returns_order_number: {type: [string, 'null'], description: "The returns order's document number; null for a request by amount."}
+        request_date: {$ref: '#/components/schemas/Date', description: 'The day the request was created.'}
+        net_amount: {$ref: '#/components/schemas/Money', description: "The sum of the items' amounts, net of tax."}
+        status: {type: string, description: "The request's status after the change. Open enum: open, approved, rejected."}
+        status_before: {type: [string, 'null'], description: 'Its status before; null when it was created.'}
+        version: {type: integer, description: "The request's version after the change."}
+    CreditMemoRequestPostedV2:
+      type: object
+      required: [credit_memo_request_id, document_number, kind, legal_entity_id, legal_entity_code, customer_id, customer_number, billing_document_id, billing_document_number, sales_order_id, sales_order_number, returns_order_id, returns_order_number, posting_date, net_amount, tax_amount, gross_amount, customer_invoice_id, customer_invoice_number, reference_invoice_id, reference_invoice_number, journal_entry_id, journal_entry_year, journal_entry_number, status, status_before, version]
+      properties:
+        credit_memo_request_id: {$ref: '#/components/schemas/Uuid', description: '`sales.credit_memo_request.id`.'}
+        document_number: {type: string, description: "The request's document number."}
+        kind: {type: string, x-extensible-enum: [credit_memo, debit_memo], description: "`credit_memo`: a credit memo request; `debit_memo`: a debit memo request (V302), which charges the customer more and posts as a customer debit memo. Open enumeration: consumers must accept values not listed here."}
+        legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that credits.}
+        legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
+        customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
+        customer_number: {type: string, description: "The customer's business partner number."}
+        billing_document_id: {type: [string, 'null'], format: uuid, description: 'The billing document credited: `sales.billing_document.id`; null for a request without one (V303).'}
+        billing_document_number: {type: [string, 'null'], description: "The billing document's document number; null without one."}
+        sales_order_id: {type: [string, 'null'], format: uuid, description: 'The sales order that billing document billed: `sales.sales_order.id`; null without a billing document.'}
+        sales_order_number: {type: [string, 'null'], description: "The sales order's document number; null without a billing document."}
+        returns_order_id: {type: [string, 'null'], format: uuid, description: 'The returns order whose received quantities were credited; null for a request by amount.'}
+        returns_order_number: {type: [string, 'null'], description: "The returns order's document number; null for a request by amount."}
+        posting_date: {$ref: '#/components/schemas/Date', description: "The credit memo's date and posting date."}
+        net_amount: {$ref: '#/components/schemas/Money', description: "The request's net value, the credit memo's net amount."}
+        tax_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's output tax, positive."}
+        gross_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's gross amount, positive: what the customer's open items fell by."}
+        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The customer credit memo: `receivables.customer_invoice.id`.'}
+        customer_invoice_number: {type: string, description: "The credit memo's document number."}
+        reference_invoice_id: {type: [string, 'null'], format: uuid, description: 'The customer invoice it credits, the billing document posted as; null for a request without a billing document.'}
+        reference_invoice_number: {type: [string, 'null'], description: "That invoice's document number; null without one."}
         journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The journal entry the credit memo posted.'}
         journal_entry_year: {type: integer, description: "The entry's fiscal year."}
         journal_entry_number: {type: string, description: "The entry's document number."}
@@ -9228,6 +9530,7 @@ components:
         batch_stocks: {type: integer, minimum: 1, description: 'Items of those initial entries taking over a batch''s unrestricted stock at a storage location (MCHB), the batch created with SAP''s dates when new (S2f5).'}
         serial_numbers: {type: integer, minimum: 1, description: 'Units of those initial entries taken over by serial number (EQUI, EQBS), each in stock at its storage location with its history starting there (S2g4).'}
         prices: {type: integer, minimum: 1, description: "Price records taken over from SAP's sales condition records (A004, A005, A305 with KONP), recorded in price batches of origin sap (V277). Added within v1."}
+        sales_orders: {type: integer, minimum: 1, description: "Confirmed sales orders taken over from SAP's open sales orders (VBAK, VBAP) for what is open of their items, at SAP's agreed prices, each keeping its SAP number (V258). Added within v1."}
 
     # --------------------------------------------------------------- agents
     RecommendationMadeV1:

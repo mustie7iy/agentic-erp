@@ -75,13 +75,18 @@ type MARM struct {
 // management requirement indicator at plant level (S2f5; leanx.eu's
 // MARC, third-party; SAP KBA 2784550: setting MARA's sets the plant's),
 // and SERNP, the material's serial number profile at the plant, empty
-// for none (S2g4; SAP Help R/3 4.6C, "Serial Number Profile").
+// for none (S2g4; SAP Help R/3 4.6C, "Serial Number Profile"). MMSTA is
+// the material's plant-specific status (a code of T141), empty for none,
+// and MMSTD the day it is valid from, YYYYMMDD, empty or zeros for none
+// (V335; both from memory).
 type MARC struct {
 	MATNR string `json:"MATNR"`
 	WERKS string `json:"WERKS"`
 	LVORM string `json:"LVORM,omitempty"`
 	XCHPF string `json:"XCHPF,omitempty"`
 	SERNP string `json:"SERNP,omitempty"`
+	MMSTA string `json:"MMSTA,omitempty"`
+	MMSTD string `json:"MMSTD,omitempty"`
 }
 
 // MARD - storage location data of a material: material MATNR at storage

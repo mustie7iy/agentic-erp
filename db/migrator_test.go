@@ -131,7 +131,18 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // receipt reversed) and of 000626 (an order item set delivery completed
 // by hand), expenses' of 000649 and 000648 (reports employees submit) and
 // of 000651 and 000650 (their approval), and taxdate's of 000654 and
-// 000653 (a billing document's and a customer invoice's tax date) revert
+// 000653 (a billing document's and a customer invoice's tax date), and
+// partners' of 000656 (customers' contact persons), 000657 (customers'
+// partner functions) and 000658 (sales orders' parties), and sapord's of
+// 000659 (an order's SAP number), and nrv's of 000660 (net realisable
+// values and write-down runs) and of 000662 and 000661 (write-down runs
+// posted and reversed), matmaster's of 000664 (mass changes of
+// materials) and 000665 (CM and MM; 000663's index is built
+// concurrently, outside a transaction), and ecl's of 000667 (credit loss
+// runs posted and reversed) and of 000667 and 000666 (the provision
+// matrix and its runs), and memoreq's of 000669 and 000668 (a credit
+// memo request cancelled), 000671 and 000670 (one without a billing
+// document) and 000673 and 000672 (its kind) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -272,6 +283,25 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000651_validate_expense_approval", "000650_expense_approval"}, "payables", "expense_report", "workflow_request_id", ""},
 		{[]string{"000654_validate_billing_tax_date", "000653_billing_tax_date"}, "sales", "billing_document", "tax_date", ""},
 		{[]string{"000654_validate_billing_tax_date", "000653_billing_tax_date"}, "receivables", "customer_invoice", "tax_date", ""},
+		{[]string{"000656_partner_contact_person"}, "partner", "contact_person", "name", ""},
+		{[]string{"000657_sales_customer_partner_function"}, "sales", "customer_partner_function", "partner_id", ""},
+		{[]string{"000658_sales_order_parties"}, "sales", "sales_order", "ship_to_id", ""},
+		{[]string{"000659_sales_order_source_number"}, "sales", "sales_order", "source_document_number", ""},
+		{[]string{"000660_net_realizable_value"}, "inventory", "nrv_run_line", "write_down", ""},
+		{[]string{"000662_validate_nrv_posting", "000661_nrv_posting"}, "inventory", "nrv_run", "reversed_by_run_id", ""},
+		{names: []string{"000662_validate_nrv_posting", "000661_nrv_posting"},
+			check: `SELECT NOT has_table_privilege('erp_app', 'inventory.nrv_run', 'UPDATE')`},
+		// The up's column grant on status, which the table grant would hide from has_column_privilege.
+		{names: []string{"000662_validate_nrv_posting", "000661_nrv_posting"}, check: `SELECT EXISTS (SELECT FROM pg_attribute a, aclexplode(a.attacl) x
+			WHERE a.attrelid = 'inventory.nrv_run'::regclass AND a.attname = 'status' AND x.privilege_type = 'UPDATE')`},
+		{[]string{"000664_material_mass_change"}, "materials", "material_change", "mass_change_id", ""},
+		{names: []string{"000665_standard_units_of_length"}, schema: "ref", table: "unit_of_measure", column: "CM",
+			check: `SELECT EXISTS (SELECT FROM ref.unit_of_measure WHERE code IN ('CM', 'MM'))`},
+		{[]string{"000667_credit_loss_posting", "000666_credit_loss_matrix"}, "receivables", "credit_loss_matrix", "aging_days", ""},
+		{[]string{"000667_credit_loss_posting"}, "receivables", "credit_loss_posting", "run_id", ""},
+		{[]string{"000669_credit_memo_request_cancel_validate", "000668_credit_memo_request_cancel"}, "sales", "credit_memo_request", "cancellation_reason", ""},
+		{[]string{"000671_credit_memo_request_free_validate", "000670_credit_memo_request_free"}, "sales", "credit_memo_request_item", "account_id", ""},
+		{[]string{"000673_credit_memo_request_debit_validate", "000672_credit_memo_request_debit"}, "sales", "credit_memo_request", "kind", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

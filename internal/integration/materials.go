@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -98,14 +99,19 @@ type sapMaterial struct {
 	lots            map[string][]sapLot
 }
 
+// sapMaterialPlant is a material's plant: its storage locations and its
+// status (MARC MMSTA) with the day it is valid from (MMSTD, YYYY-MM-DD;
+// V335), each empty for none.
 type sapMaterialPlant struct {
-	werks     string
-	locations []string
+	werks             string
+	locations         []string
+	status, validFrom string
 }
 
 // knownUnits reads the units of measure the extract's materials name
 // (their base and alternative units and their measures' units) and its
-// condition items' units (KONP-KMEIN, V277) that the
+// condition items' units (KONP-KMEIN, V277) and its sales document
+// items' sales units (VBAP-VRKME, V258) that the
 // tenant may name, by code: the platform's standard units and the
 // tenant's own (ADR-0082 As built V336), through the lookup every context
 // checks a unit with, each with its kind (mass, volume, length, …; ""
@@ -120,6 +126,9 @@ func knownUnits(ctx context.Context, tx pgx.Tx, e *sap.Extract) (map[string]uom.
 	}
 	for _, r := range e.KONP {
 		codes = append(codes, r.KMEIN)
+	}
+	for _, r := range e.VBAP {
+		codes = append(codes, r.VRKME)
 	}
 	slices.Sort(codes)
 	out, err := uom.Lookup(ctx, tx, slices.Compact(codes))
@@ -380,7 +389,8 @@ func (mp *materialPlan) materialDescriptions(matnr string, picked sapText) (stri
 }
 
 // materialPlants are the material's plants and their storage locations in
-// order, leaving out, with a warning, those SAP flags for deletion.
+// order, each with its status (plantStatus), leaving out, with a warning,
+// those SAP flags for deletion.
 func (mp *materialPlan) materialPlants(matnr string) []sapMaterialPlant {
 	var out []sapMaterialPlant
 	plants := slices.SortedFunc(slices.Values(mp.marc[matnr]), func(a, b sap.MARC) int { return cmp.Compare(a.WERKS, b.WERKS) })
@@ -390,6 +400,7 @@ func (mp *materialPlan) materialPlants(matnr string) []sapMaterialPlant {
 			continue
 		}
 		p := sapMaterialPlant{werks: c.WERKS}
+		p.status, p.validFrom = mp.plantStatus(matnr, c)
 		for _, d := range mp.mard[matnr+"/"+c.WERKS] {
 			if d.LVORM == sap.Deleted {
 				mp.add(SevWarning, "MARD", matnr+"/"+c.WERKS+"/"+d.LGORT, "flagged for deletion at the storage location (LVORM); the material is not kept there")
@@ -403,6 +414,39 @@ func (mp *materialPlan) materialPlants(matnr string) []sapMaterialPlant {
 		out = append(out, p)
 	}
 	return out
+}
+
+// plantStatus is the material's status at the plant (MARC MMSTA) with
+// the day it is valid from (MMSTD, as YYYY-MM-DD; none when SAP gives
+// none or zeros), as a request gives a plant's (ADR-0082 As built S1a5).
+// A status is optional master data, so one the configuration does not
+// list (materials.plant_statuses) or whose day is no date is left out
+// with a warning and the material is extended to the plant without it,
+// never held back: which status the platform means is the tenant's to
+// configure (As built V335).
+func (mp *materialPlan) plantStatus(matnr string, c sap.MARC) (string, string) {
+	code := strings.TrimSpace(c.MMSTA)
+	if code == "" {
+		return "", ""
+	}
+	key := matnr + "/" + c.WERKS
+	if _, ok := mp.lists.PlantStatus(code); !ok {
+		mp.add(SevWarning, "MARC", key, "plant status %q (MMSTA) is not one of the configuration's (materials.plant_statuses); "+
+			"the material is extended to the plant without it", code)
+		return "", ""
+	}
+	switch day := strings.TrimSpace(c.MMSTD); day {
+	case "", sap.NoDate:
+		return code, ""
+	default:
+		d, err := sapDate(day)
+		if err != nil {
+			mp.add(SevWarning, "MARC", key, "plant status %s's valid-from day %q (MMSTD) is no date; the material is extended to the plant without the status",
+				code, day)
+			return "", ""
+		}
+		return code, d.Format(time.DateOnly)
+	}
 }
 
 // materialUnits are the material's alternative units in code order, and

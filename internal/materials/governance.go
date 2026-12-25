@@ -161,22 +161,26 @@ type MaterialChange struct {
 	WorkflowRequestID    *uuid.UUID
 	RequestedBy          uuid.UUID
 	AppliedAt            *time.Time
-	Version              int32
-	CreatedAt            time.Time
-	CreatedBy            uuid.UUID
-	UpdatedAt            time.Time
-	UpdatedBy            uuid.UUID
+	// MassChangeID is the mass change that opened it, whose one approval
+	// request decides it (As built V342); nil for a change of the
+	// material alone.
+	MassChangeID *uuid.UUID
+	Version      int32
+	CreatedAt    time.Time
+	CreatedBy    uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    uuid.UUID
 }
 
 const changeColumns = `id, number, kind, material_id, payload, reason, possible_duplicates, duplicate_confirmation_required,
-	duplicates_confirmed_by, duplicates_confirmed_at, status, workflow_request_id, requested_by, applied_at, version, created_at, created_by,
-	updated_at, updated_by`
+	duplicates_confirmed_by, duplicates_confirmed_at, status, workflow_request_id, requested_by, applied_at, mass_change_id, version, created_at,
+	created_by, updated_at, updated_by`
 
 func scanChange(row pgx.Row) (MaterialChange, error) {
 	var c MaterialChange
 	err := row.Scan(&c.ID, &c.Number, &c.Kind, &c.MaterialID, &c.Requested, &c.Reason, &c.PossibleDuplicates, &c.ConfirmationRequired,
-		&c.ConfirmedBy, &c.ConfirmedAt, &c.Status, &c.WorkflowRequestID, &c.RequestedBy, &c.AppliedAt, &c.Version, &c.CreatedAt, &c.CreatedBy,
-		&c.UpdatedAt, &c.UpdatedBy)
+		&c.ConfirmedBy, &c.ConfirmedAt, &c.Status, &c.WorkflowRequestID, &c.RequestedBy, &c.AppliedAt, &c.MassChangeID, &c.Version, &c.CreatedAt,
+		&c.CreatedBy, &c.UpdatedAt, &c.UpdatedBy)
 	return c, errs.Wrapf(err, "scan material change")
 }
 
@@ -197,9 +201,9 @@ func getChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, lock bool) (Materia
 }
 
 // insertChange writes a change of the material, pending or, for a block,
-// applied.
+// applied; mass is the mass change that opens it, nil for none.
 func insertChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, kind string, material uuid.UUID, req Requested, reason string,
-	dups []Duplicate, applied bool) (MaterialChange, error) {
+	dups []Duplicate, applied bool, mass *uuid.UUID) (MaterialChange, error) {
 	number, err := numbering.Next(ctx, tx, p.TenantID, "materials", "material_change", "MC")
 	if err != nil {
 		return MaterialChange{}, fmt.Errorf("materials: number a material change: %w", err)
@@ -212,10 +216,10 @@ func insertChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, kind strin
 		dups = []Duplicate{}
 	}
 	c, err := scanChange(tx.QueryRow(ctx, `INSERT INTO materials.material_change (tenant_id, id, number, kind, material_id, payload, reason,
-			possible_duplicates, duplicate_confirmation_required, status, requested_by, applied_at, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN now() END, $11, $11) RETURNING `+changeColumns,
+			possible_duplicates, duplicate_confirmation_required, status, requested_by, applied_at, mass_change_id, created_by, updated_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $12 THEN now() END, $13, $11, $11) RETURNING `+changeColumns,
 		p.TenantID, uuid.Must(uuid.NewV7()), number, kind, material, req, reason, dups, slices.ContainsFunc(dups, Duplicate.similar), status, p.ID,
-		applied))
+		applied, mass))
 	if err != nil {
 		return c, fmt.Errorf("materials: insert %s change %s of material %s: %w", kind, number, material, err)
 	}
@@ -423,7 +427,7 @@ func closeChange(ctx context.Context, tx pgx.Tx, p reqctx.Principal, c MaterialC
 func recordChange(ctx context.Context, c MaterialChange, m Material, action string, before *string, detail map[string]any) error {
 	payload := map[string]any{"material_change_id": c.ID, "number": c.Number, "kind": c.Kind, "material_id": m.ID, "material_number": m.Number,
 		"status": c.Status, "status_before": before, "workflow_request_id": c.WorkflowRequestID, "version": c.Version,
-		"duplicate_confirmation": c.confirmation()}
+		"duplicate_confirmation": c.confirmation(), "mass_change_id": c.MassChangeID}
 	if detail == nil {
 		detail = map[string]any{"number": c.Number, "kind": c.Kind, "material_id": m.ID, "material_number": m.Number, "status": c.Status}
 	}

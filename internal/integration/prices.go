@@ -125,7 +125,7 @@ func (pp *pricePlan) add(sev, table, key, format string, args ...any) {
 // customers the run plans (materialsOf, customersOf).
 func pricesOf(e *sap.Extract, t target, mats []sapMaterial, customers []sapCustomer) ([]sapPrice, []Issue) {
 	pp := &pricePlan{t: t, sales: map[string]string{}, items: map[string][]sap.KONP{}, listed: map[string]bool{}, scaled: map[string]bool{}, materials: map[string]bool{},
-		customers: map[string]map[string]string{}}
+		customers: sellable(customers)}
 	for _, r := range e.TVKO {
 		pp.sales[r.VKORG] = r.BUKRS
 	}
@@ -135,19 +135,6 @@ func pricesOf(e *sap.Extract, t target, mats []sapMaterial, customers []sapCusto
 	}
 	for matnr := range t.migrated {
 		pp.materials[matnr] = true
-	}
-	for _, c := range customers {
-		pp.customers[c.kunnr] = map[string]string{}
-		for i, code := range c.codes {
-			why := ""
-			switch _, sells := c.sales[code]; {
-			case c.companies[i].IsPostingBlocked:
-				why = "is blocked for posting in company " + code + " (KNB1-SPERR, KNA1-SPERR)"
-			case !sells:
-				why = "has no sales data in company " + code
-			}
-			pp.customers[c.kunnr][code] = why
-		}
 	}
 	keys := slices.SortedFunc(slices.Values(sap.ConditionKeys(e)), func(a, b sap.ConditionKey) int {
 		return cmp.Or(cmp.Compare(a.KNUMH, b.KNUMH), cmp.Compare(a.Table, b.Table))
@@ -266,29 +253,11 @@ func (pp *pricePlan) keyReasons(k sap.ConditionKey, company string, items int) [
 		why("material %s is not taken over", sap.Alpha(k.MATNR))
 	}
 	if k.KUNNR != "" {
-		if why := pp.customerReason(k.KUNNR, company); why != "" {
+		if why := customerReason(pp.customers, k.KUNNR, company); why != "" {
 			reasons = append(reasons, "customer "+sap.Alpha(k.KUNNR)+" "+why)
 		}
 	}
 	return reasons
-}
-
-// customerReason is why a record cannot name the customer in the
-// company, "" when it can: the customer is taken over by this run's plan
-// into the company, with sales data there and not blocked for posting. A
-// customer an earlier run took over is planned again while the extract
-// carries it (customersOf), so one the plan lacks is held back, never
-// priced on the strength of an earlier run alone.
-func (pp *pricePlan) customerReason(kunnr, company string) string {
-	codes, planned := pp.customers[kunnr]
-	if !planned {
-		return "is not taken over"
-	}
-	why, ok := codes[company]
-	if !ok {
-		return "is not taken over into company " + company
-	}
-	return why
 }
 
 // rate reads a record's item by the kind of its condition type, giving

@@ -38,7 +38,13 @@
 # packages' and past 70 of the job's 90; the next run's times decide.
 # `check` fails on planned seconds, these lines, never on measured ones;
 # go test stops a package only at 1200 s.
-1522 internal/integration
+# 2026-12-24, batch 145: the package's two parts, planned at 346 s, took
+# 757 and 714 s on PR #248's run 51585147177 (attempt 1; 714 and 667 s on
+# run 51570634289), and both ran into the 1200 s limit on a slower runner
+# (attempt 4, no test failed): batches 142 to 145 added tests nothing
+# weighed. The package is some 2100 s without the five named tests'
+# 829; at 2800 the rest runs in four parts of about 490 s planned.
+2800 internal/integration
 232 internal/integration TestCustomerItemDatabaseFailures
 199 internal/integration TestCustomerDatabaseFailures
 172 internal/integration TestMigratedStockDatabaseFailures

@@ -1395,9 +1395,30 @@
        },
        {
         "s": "T",
-        "t": "later: AR aging variants: in group currency, analytics metrics, an allowance for expected credit losses (IFRS 9, needs the accounting specialist) (aging as at a past date, by document date, by profit center or segment and its export are T75l and T75m; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: AR aging variants: in group currency, analytics metrics (aging as at a past date, by document date, by profit center or segment and its export are T75l and T75m; the allowance for expected credit losses is V020; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75e, Later · docs/design/plan-depth-3.md §aging, Later",
         "src": "po:2026-11-10 · design:03 §3.16",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V020 slice 1: an AR accountant sets a company's provision matrix for expected credit losses (a loss rate per aging bucket, optionally per customer group, no rate shipped), reads the rates the company's own write-offs propose for a cohort of open items, and computes the allowance on a key date from the customer items open that day, one line per customer and bucket, nothing posted",
+        "r": "V020 · ADR-0063 As built V020 · migration 000666 (credit_loss_matrix, credit_loss_group, credit_loss_group_customer, credit_loss_run, credit_loss_run_line; permission receivables.credit_loss.write) · POST /v1/credit-loss-matrices, GET and PATCH /v1/credit-loss-matrices/{legal_entity_id}, GET /v1/credit-loss-rate-proposal, GET and POST /v1/credit-loss-runs, GET /v1/credit-loss-runs/{id}, GET /v1/credit-loss-runs/{id}/customers · internal/receivables/creditloss.go, creditloss_proposal.go, creditloss_run.go, creditloss_api.go · collections.WriteOffs.WrittenOffItems (receivables.LossHistory) · TestCreditLossMatrix, TestCreditLossRun, TestCreditLossRateProposal, TestCreditLossMatrixRules, TestCreditLossRunRules · walkthrough step_credit_loss",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "V020 screens: the provision matrix set and changed, its proposed rates read beside it, and the credit loss runs computed, listed, read with their customers and report, posted and reversed, in the receivables workspace (createCreditLossMatrix, getCreditLossMatrix, updateCreditLossMatrix, getCreditLossRateProposal, listCreditLossRuns, createCreditLossRun, getCreditLossRun, listCreditLossRunCustomers, postCreditLossRun, reverseCreditLossRun, getCreditLossRunReport)",
+        "r": "V020 · ADR-0063 As built V020 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+        "src": "po:2026-12-22 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V020 slice 2: an AR accountant posts a computed credit loss run, only the change against the company's previous allowance (allowance account against impairment expense, both configured), reverses the latest posted run within the period locks, and reads the run's report",
+        "r": "V020 · ADR-0063 As built V020 slice 2 · migration 000667 (credit_loss_posting, credit_loss_reversal, credit_loss_run_in_force, credit_loss_run_status_moves) · account_determination.credit_loss_allowance and credit_loss_expense · POST /v1/credit-loss-runs/{id}:post, POST /v1/credit-loss-runs/{id}:reverse, GET /v1/credit-loss-runs/{id}/report · internal/receivables/creditloss_post.go, creditloss_report.go, creditloss_post_api.go · internal/config/creditloss.go · TestCreditLossRunPosting, TestCreditLossRunReport, TestCreditLossRunPostingRefusals, TestCreditLossFirstRunReversed, TestCreditLossPostingDatabaseFailures, TestCreditLossAccounts, TestCreditLossPostingRules · walkthrough step_credit_loss",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0063",
         "c": []
        }
       ]
@@ -5838,8 +5859,50 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V231: sales and collections keep a customer's contact persons (name, function, department, e-mail address, telephone number) and set one inactive when the person leaves; kept at once without approval, masked while the customer's personal data is blocked and blanked by its deletion run, audited by ids alone and published in no event",
+        "r": "V231 · ADR-0063 As built V231 · ADR-0079 As built V231 · 03-data-model §3.6 (contact persons) · migration 000656 (partner.contact_person, contact_person_customer, contact_person_personal_data_deleted) · listContactPersons, createContactPerson, getContactPerson, updateContactPerson (422 partner.not_customer, partner.no_changes; 409 partner.personal_data_blocked) · records.Inventory partner.contact_person · TestContactPersons, TestContactPersonsMasked, TestContactPersonsBlanked, TestContactPersonWaitsForBlock, TestContactPersonDatabaseFailures, TestContactPersonRules, TestContactPersonDownRefused · walkthrough step_contact_persons (step 207)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.6",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: customer master variants: sales-area data and partner functions, contact persons, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "V231 screens: a customer's contact persons listed, added, read and changed (set inactive when the person leaves) from the customer's page, in the sales and collections workspaces (listContactPersons, createContactPerson, getContactPerson, updateContactPerson)",
+        "r": "V231 · ADR-0063 As built V231 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+        "src": "po:2026-12-22 · adr:ADR-0063",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V230 (1 of 2): a customer's sales data in a company names its ship-to parties, one the default, its bill-to party and its payer, each an active customer and a payer set up in the company; a function not named is the customer itself; the set is replaced as a whole and each version's kept; published by id and number",
+        "r": "V230 · ADR-0067 As built V230 · 03-data-model §3.29 · migration 000657 (sales.customer_partner_function) · createCustomerSalesData, updateCustomerSalesData partner_functions; CustomerSalesData.partner_functions; CustomerSalesDataChanged.partner_functions · TestPartnerFunctions, TestPartnerFunctionRefusals, TestSalesDataDatabaseFailures, TestCustomerPartnerFunctionRules, TestCustomerPartnerFunctionDownRefused · walkthrough step_partner_functions (step 208)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V230 (2 of 2): a customer's ship-to, bill-to and payer parties taken over from SAP's KNVP with its sales data in each company, from the sales areas taken over, once every customer is loaded; a party not taken over, a payer without company data, parties differing between sales areas or a set the platform refuses is a warning; sales data whose parties were set before keep them",
+        "r": "V230 · ADR-0067 As built V230 (decisions 8-12) · ADR-0063 As built V235 · docs/migration.md · internal/integration/customerfunctions.go · sales.SalesDataMigration.TakeOverFunctions · TestTakeOverFunctions, TestMigratedPartnerFunctions, TestMigratedFunctionsOfACustomerNotLoaded, TestMigratedPayerBlockedEarlier, TestMigratedCustomers · walkthrough migrated_customers",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "V251: a sales order names its ship-to, bill-to and payer parties, each function's default in the customer's sales data in the company or another of its parties the request names, the customer itself where they name none; checked when the order is created and kept as created; published by id",
+        "r": "V251 · ADR-0067 As built V251 · 03-data-model §3.29 · migration 000658 (sales.sales_order ship_to_id, bill_to_id, payer_id, sales_order_parties_check) · createSalesOrder ship_to_id, bill_to_id, payer_id; SalesOrder.ship_to, bill_to, payer; SalesOrderChanged.ship_to_id, bill_to_id, payer_id · TestOrderParties, TestOrderPartyRefusals, TestDatabaseFailures, TestSalesOrderPartyRules, TestSalesOrderPartiesDownRefused · walkthrough step_order_parties (step 209)",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "V251 billing: a billing document addressed to its order's bill-to party and its open item posted to the order's payer (receivables, credit exposure and dunning follow the payer)",
+        "r": "V251 · ADR-0067 As built V251, decision 7",
+        "src": "po:2026-12-02 · po:2026-12-20 · design:03 §3.29",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: customer master variants: sales-area data beyond the price group and the partner functions, customer payment methods and direct debit mandates, planning group, custom fields on the company data (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T74a, Later",
         "src": "po:2026-11-10 · design:03 §3.6",
         "c": []
@@ -5992,8 +6055,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V258: at cutover a migration run takes SAP's open sales orders over (VBAK, VBAP with VBUP, LIPS, VBKD, VBEP, KONV): only what is open of each item (ordered less delivered), as a confirmed order of the company keeping its SAP number, at SAP's agreed prices with no repricing, on the revenue account the run's scope names per company; orders the platform cannot hold (an SAP delivery or billing block, a delivery not goods-issued or billed, an item billed by order, a sub-item, a price per another unit, a tax code, material, plant, customer or payment term it lacks, several plants) held back with their reasons, never guessed; at most 5,000 orders a run, the rest counted for the next run; each customer's credit exposure read again after the load and reported, a warning when over its limit; the orders reconciled against SAP's by customer, currency, plant and open items",
+        "r": "V258 · ADR-0067 As built V258 · docs/migration.md Open sales orders · db/migrations/000659 (sales_order.source_document_number) · internal/sap/orders.go · internal/integration/salesorders.go, salesordersload.go, salesordersreconcile.go · internal/sales/order_migration.go · internal/app/salesorders.go · SalesOrder.source_document_number, MigrationScope.revenue_accounts, MigrationLoadedCounts.sales_orders, MigrationExtractCounts vbak vbap vbup lips vbkd vbep konv · MigrationRunReport.sales_orders_remaining, customer_exposures (MigrationCustomerExposure) · listSalesOrders source_document_number, taken_over · erp migrate -revenue-accounts · TestMigratedSalesOrders, TestSalesOrdersWithoutRevenueAccount, TestSalesOrderScope, TestSalesOrderQualityGate, TestSalesOrderTakeOverRefused, TestSalesOrderBatches, TestSalesOrderOverCreditLimit, TestSalesOrderDatabaseFailures, TestOrdersTakenOver (sales), TestSalesOrderSourceNumberRules, TestSalesOrderSourceNumberDown · walkthrough step_migrate",
+        "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields, taking open orders over from SAP (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: sales order variants: a rejection of an item's rest changed (another reason), a partial withdrawal of a rejection, a rest rejected again after its rejection was withdrawn, sales organizations and sales areas, partner functions, order types, schedule lines and requested delivery dates per item, incompletion checks, approval, the order confirmation as a document, custom fields (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week2.md §T78b, Later · ADR-0067 As built T78f, T78g",
         "src": "po:2026-11-10 · design:03 §3.16",
         "c": []
@@ -6383,8 +6453,36 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "A billing clerk cancels a posted credit memo request: its credit memo is reversed in receivables on its posting date or a date given, the customer owes again what the credit took off, and the request is freed as a rejected one; a credit held by a refund or cleared is refused by the reversal's own rules",
+        "r": "V307 · POST /v1/credit-memo-requests/{id}:cancel · migrations 000668, 000669 · internal/sales/credit_cancel.go, receivables ReverseSourced widened to a credit memo · TestCreditMemoRequestCancelled, TestCreditMemoRequestCancelRefusals, TestCancelledCreditFreesItsDocument, TestCreditMemoRequestCancellation · walkthrough step 212 (step_credit_memo_request_cancel) · ADR-0067 As built V307",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk asks for a goodwill credit for a customer without a billing document: the request names the company, customer, currency and, per item, what it is for, its account and its tax code, is approved and posts a credit memo naming no invoice whose tax receivables calculates; it is cancelled as any request is",
+        "r": "V303 · POST /v1/credit-memo-requests without billing_document_id · migrations 000670, 000671 · internal/sales/credit_free.go · CreditMemoRequestChanged and CreditMemoRequestPosted .v2 · TestCreditMemoRequestWithoutBillingDocument, TestCreditMemoRequestKinds, TestCreditMemoRequestWithoutDocument · walkthrough step 213 (step_credit_memo_request_goodwill) · ADR-0067 As built V303",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "A billing clerk charges a customer more for a price corrected upward after billing: a credit memo request of the kind debit_memo, against a billing document's items or without one, never for a returns order and held to nothing billed, is approved and posts a customer debit memo (DD) naming no invoice whose tax receivables calculates; it is never paid out and is cancelled as any request",
+        "r": "V302 · kind on POST /v1/credit-memo-requests · migrations 000672, 000673 · internal/sales credit_memo.go, credit_post.go, credit_refund.go (409 sales.not_a_credit), receivables sourceOf · TestDebitMemoRequest, TestDebitMemoRequestKinds, TestDebitMemoRequestRules · walkthrough step 214 (step_debit_memo_request) · ADR-0067 As built V302",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0067",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: credit memo request variants: debit memo requests, a request without a billing document, approval tiers by amount and a rule that the approver is another person, restocking and handling charges, cancelling a posted request, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "V302 screens: credit and debit memo requests: cancelling a posted one (cancelCreditMemoRequest), and asking for one without a billing document or as a debit from the screens; the screens batches 144 and 145 list, ask from a billing document, approve, decline, post and pay out, and batch 145 shows the kind and the cancelled status",
+        "r": "V302 · V303 · V306 · V307 · ADR-0067 As built V302, V303, V307 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+        "src": "po:2026-12-22 · adr:ADR-0067",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "later: credit memo request variants: approval tiers by amount and a rule that the approver is another person, restocking and handling charges, the credit memo as a document and as an e-invoice, the credited amounts in the revenue contract and in rebates (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T85d, Later",
         "src": "po:2026-11-12 · design:03 §3.16",
         "c": []
@@ -6517,8 +6615,43 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "Planning (MRP) settings per plant on the material (V311): a material planned differently at its plants shows each plant's planning data on its read and in its list (MRP type, reorder point, lot sizing procedure, replenishment lead time, the plan's id and version), for a caller who may read planning data; the data stay the mrp context's material plans, kept per plant by a planner (ADR-0084 §4)",
+      "r": "V311 · ADR-0084 As built V311 · db/migrations/000663 · materials.Planning, PlantPlanning · mrp.Plans.PlantPlans · Material.plants[].planning · TestMaterialShowsPlanning, TestPlantPlansFailures · walkthrough step_mrp (the gasket's read)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0084",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Mass changes of materials (V342): one request sets the same material group, or the same status at one plant, or both, on up to 500 materials (SAP MM17, governed as SAP MDG's mass change request, from memory); each material is checked as a single change is, one already so is left out, and each changed one gets a pending material change naming the mass change, all decided by one approval request (object type material_mass_change)",
+      "r": "V342 · ADR-0082 As built V342 · db/migrations/000664 · createMaterialMassChange, getMaterialMassChange, listMaterialMassChanges · MaterialChange.mass_change_id, listMaterialChanges?mass_change_id · approvals.MaterialMassChange · materials.RequestMass, MassApprovals · TestMassChange, TestMassChangeRejected, TestMassChangeRefusals, TestMassChangeRemovesStatus, TestMassChangesConcurrent, TestMassChangeFailures, TestMaterialMassChangeRules, TestMaterialMassChangeDownRefused · walkthrough step 123 (material_mass_change)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: material master variants: sales and purchasing views, plant-specific MRP data, external numbers, classification, changing the base unit or type once used; of material types and groups: a tenant's own material types with their attributes (SAP T134), SAP's own types mapped onto the platform's by the load, T023T's texts loaded into the configuration, a group retired for new materials, a hierarchy of groups, the type's and group's names on a material's read; of descriptions by language: changing a material's default language, documents and outputs in their partner's language, the duplicate check across languages, a later SAP run's new or changed descriptions of a material an earlier run created; of dimensions, weights and GTINs: a delivery's gross weight and volume from its items' units, GTINs on documents and e-invoice lines and items found by GTIN, GTIN types beyond GS1's four lengths and several GTINs per unit, a later SAP run's new or changed measures of a material an earlier run created, units of measure for dimensions in centimetres and millimetres (the SAP load leaves those out with a warning); of a material's status at a plant: warnings beside refusals, a status across plants (SAP MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs and catalog items judged by it, the planning run naming a material it left out with the reason, the SAP load taking MMSTA and MMSTD (after the plan's slices; product owner 2026-11-17; descriptions by language split off as S1a2, dimensions, weights and GTINs as S1a3, material types and groups from configuration as S1a4, a material's status at a plant as S1a5)",
+      "t": "V342 screens: a mass change of materials requested and the mass changes listed, in the materials workspace; its approval request's page already summarises one (createMaterialMassChange, listMaterialMassChanges)",
+      "r": "V342 · ADR-0082 As built V342 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+      "src": "po:2026-12-22 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "Dimensions in centimetres and millimetres (V329): CM (Centimetre) and MM (Millimetre) join the standard units of measure every tenant names, of dimension length, so a request and the SAP load keep a unit's length, width and height in them as given, unconverted (SAP MARM-MEABM, from memory); a tenant's own unit under either code refuses the migration",
+      "r": "V329 · ADR-0082 As built V329 · db/migrations/000665 · TestStandardUnitsOfLength, TestStandardUnitsOfLengthDownRefused, TestStandardUnitsOfLengthRevert, TestMigratedMeasures, TestUnitsOfMeasure · walkthrough step 122 (the box's dimensions in centimetres)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The SAP load takes a material's plant status (V335): each plant the load extends a material to takes MARC-MMSTA as its status and MMSTD as its valid-from day (from memory); a status the configuration does not list, or a day that is no date, is left out with a warning and the material still extended to the plant; the reconciliation compares each plant's status",
+      "r": "V335 · ADR-0082 As built V335 · sap.MARC MMSTA, MMSTD · integration materialPlan.plantStatus · TestMigratedPlantStatuses, TestPlantStatusOfSAP · walkthrough step 3 (cutover_plant_status)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "later: material master variants: sales and purchasing views, external numbers, classification, changing the base unit or type once used; of material types and groups: a tenant's own material types with their attributes (SAP T134), SAP's own types mapped onto the platform's by the load, T023T's texts loaded into the configuration, a group retired for new materials, a hierarchy of groups, the type's and group's names on a material's read; of descriptions by language: changing a material's default language, documents and outputs in their partner's language, the duplicate check across languages, a later SAP run's new or changed descriptions of a material an earlier run created; of dimensions, weights and GTINs: a delivery's gross weight and volume from its items' units, GTINs on documents and e-invoice lines and items found by GTIN, GTIN types beyond GS1's four lengths and several GTINs per unit, a later SAP run's new or changed measures of a material an earlier run created; of a material's status at a plant: warnings beside refusals, a status across plants (SAP MARA-MSTAE) and per distribution chain (MVKE-VMSTA), requisitions, RFQs and catalog items judged by it, the planning run naming a material it left out with the reason (after the plan's slices; product owner 2026-11-17; descriptions by language split off as S1a2, dimensions, weights and GTINs as S1a3, material types and groups from configuration as S1a4, a material's status at a plant as S1a5)",
       "r": "docs/design/plan-supply-chain.md §S1a, Later",
       "src": "baseline",
       "c": []
@@ -6721,9 +6854,30 @@
      },
      {
       "s": "T",
-      "t": "later: valuation variants: the material ledger and actual costing, split valuation, future and previous period prices, lowest value principle, special stock valuation (after the plan's slices; product owner 2026-11-17)",
+      "t": "later: valuation variants: the material ledger and actual costing, split valuation, future and previous period prices, special stock valuation (after the plan's slices; product owner 2026-11-17; the lowest value principle built as V373, below)",
       "r": "docs/design/plan-supply-chain.md §S1d, Later",
       "src": "baseline",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "V373 (1 of 2): an inventory accountant enters or loads the net realisable value of each item (a material in a plant) for a key date, and computes a company's write-down run as at a day it has reached: each valuation with stock as at the key date compared item by item with its stock's net realisable value, the write-down kept per line and in total, an item without a value counted and not written down, the material's price and stock value untouched",
+      "r": "V373 · ADR-0082 As built V373 slice 1 · migration 000660 (inventory.net_realizable_value, inventory.nrv_run, inventory.nrv_run_line) · POST /v1/net-realizable-values (loadNetRealizableValues; inventory.nrv_load_invalid) · GET /v1/net-realizable-values · POST /v1/net-realizable-value-runs (createNetRealizableValueRun; inventory.nrv_key_date_invalid, inventory.nrv_nothing_to_value) · GET /v1/net-realizable-value-runs, /{id}, /{id}/lines · TestNetRealizableValues, TestNetRealizableValuesRefused, TestNetRealizableValueRun, TestNetRealizableValueRunsListed, TestNetRealizableValueRunRefused, TestNetRealizableValueDatabaseFailures, TestNRVTotalBeyondRange, TestNetRealizableValueRules, TestNetRealizableValueDownRefused · walkthrough step_nrv (step 210)",
+      "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "V373 (2 of 2): the inventory accountant posts a computed write-down run on its key date, each valuation class's write-down debited to its write-down account and credited to its write-down allowance account (the stock's contra account), and the company's run in force reversed in the same transaction on the new run's key date (reverse and re-post); a run of a company with no stock (no lines) releases the allowance, the posted run names the run it replaced; a posted run is not posted again, a run as at a day before the run in force is refused; the ledger refuses reversing the run's entry by hand; the material's price and stock value untouched",
+      "r": "V373 · ADR-0082 As built V373 slice 2 · migrations 000661, 000662 (inventory.nrv_run posted and reversed, nrv_run_posted_once, runs of no lines (slice 1's inventory.nrv_nothing_to_value withdrawn); account determination keys inventory_write_down, inventory_write_down_allowance) · config account_determination.inventory[].write_down, write_down_allowance · POST /v1/net-realizable-value-runs/{id}:post (postNetRealizableValueRun; inventory.nrv_run_not_computed, inventory.nrv_run_out_of_order, inventory.nrv_run_posted_meanwhile, inventory.no_inventory_account) · TestNetRealizableValueRunPosted, TestNetRealizableValueRunPostRefused, TestNetRealizableValuePostDatabaseFailures, TestNRVPostedMeanwhile, TestNRVPostingRules, TestNRVPostingDownRefused, TestInventoryKeys, TestDownsRevert, TestInventoryAccounts, TestReversalBelongsToTheOwner · ledger.entry_owned_elsewhere names the run · walkthrough step_nrv (step 210)",
+      "src": "po:2026-12-02 · po:2026-12-20 · po:2026-12-21 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "T",
+      "t": "V373 screens: net realisable values entered, loaded and listed, and the write-down runs computed, listed, read with their lines and posted, in the stock valuation workspace (loadNetRealizableValues, listNetRealizableValues, createNetRealizableValueRun, listNetRealizableValueRuns, getNetRealizableValueRun, listNetRealizableValueRunLines, postNetRealizableValueRun)",
+      "r": "V373 · ADR-0082 As built V373 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+      "src": "po:2026-12-22 · adr:ADR-0082",
       "c": []
      },
      {

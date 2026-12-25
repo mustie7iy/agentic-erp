@@ -192,7 +192,7 @@ func TestEveryObjectRead(t *testing.T) {
 		"credit.limit.read", "inventory.stock.read", "mrp.sop.read", "payables.expense.read"}, seed: func(f fixture.Env) {
 		for _, kind := range []string{"requisition", "partner_change", "config_change", "invoice_exception", "period_unlock", "manual_entry",
 			"purchase_order", "order_change", "bank_clearing", "center_change", "gr_ir_clearing", "payment_run_release", "tax_return", "material_change",
-			"credit_limit_change", "inventory_difference", "sop_plan", "expense_report"} {
+			"material_mass_change", "credit_limit_change", "inventory_difference", "sop_plan", "expense_report"} {
 			// Written as an owning context's Open leaves it, whatever the
 			// tenant's tiers would ask of an object of the kind.
 			ids[kind] = uuid.Must(uuid.NewV7())

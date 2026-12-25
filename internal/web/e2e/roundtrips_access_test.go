@@ -302,11 +302,22 @@ func newSteppedUpBinder(t *testing.T) steppedUp {
 }
 
 // registerProvider registers the tenant's identity provider at issuer, as
-// the control plane registers it, by the principal by.
+// the control plane registers it, by the principal by, and retires it when
+// the test ends. The issuer is the stand-in's http://127.0.0.1:<port>, and
+// an active issuer and audience are unique across tenants (000056): once
+// the stand-in has closed, a later test of the package's database (the
+// next of -count=3, or the other test registering one) may be given the
+// same port, and found the registration still active (GitHub's race run of
+// PR #248).
 func registerProvider(t *testing.T, ten pgtest.Tenant, issuer string, by pgtest.Actor) {
 	t.Helper()
-	pgtest.Exec(t, `INSERT INTO identity.identity_provider (tenant_id, id, issuer, audience, created_by, updated_by)
-		VALUES ($1, gen_random_uuid(), $2, 'erp-api', $3, $3)`, ten.ID, issuer, by.ID)
+	var id string
+	pgtest.Scan(t, `INSERT INTO identity.identity_provider (tenant_id, id, issuer, audience, created_by, updated_by)
+		VALUES ($1, gen_random_uuid(), $2, 'erp-api', $3, $3) RETURNING id::text`, []any{ten.ID, issuer, by.ID}, &id)
+	t.Cleanup(func() {
+		pgtest.Exec(t, `UPDATE identity.identity_provider SET status = 'retired', retired_at = now(), version = version + 1
+			WHERE tenant_id = $1 AND id = $2 AND status = 'active'`, ten.ID, id)
+	})
 }
 
 // providerOption is the value of the first provider the binding's form

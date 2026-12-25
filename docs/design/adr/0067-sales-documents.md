@@ -3495,3 +3495,571 @@ date (As built V287 (10); ADR-0063 §4).
   date of supply's rate (the ledger converts at the posting date's, as
   for every entry with its own tax date; review:taxdate). Default (1) is
   listed for the product owner to overrule.
+
+### V230 A customer's ship-to, bill-to and payer parties (migration 000657)
+
+Approved list V230 (product owner 2026-12-02, functional work resumed
+2026-12-20), first of its two slices: the partner functions kept on a
+customer's sales data in a company (§13). SAP's partner functions of the
+sales area data (KNVP: WE ship-to, RE bill-to, RG payer, with the sold-to
+AG the customer itself) are the reference, from memory, for the
+specialist. The second slice takes them over from SAP's KNVP.
+
+- `internal/sales/partner_functions.go` (`partnerFunctions`,
+  `functionShape`, `functionParty`, `readFunctions`, `writeFunctions`,
+  `sameFunctions`, `functionsPayload`); `sales_data.go`'s
+  `SetUpSalesData` takes the set and `ChangeSalesData` a
+  `SalesDataChanges` merge patch (`salesDataChange`);
+  `SalesDataMigration.SetUp` sets up none.
+- Migration 000657: `sales.customer_partner_function` with its rules
+  (03-data-model §3.29); schema tests in
+  `db/sales_partner_function_test.go`.
+- Contract: `partner_functions` on `CustomerSalesDataCreate` and
+  `CustomerSalesDataUpdate` (a list of `function`, `partner_id` and
+  `default`), and on `CustomerSalesData` with each party's number and
+  current name; `CustomerSalesDataUpdate.price_group` is now optional, so
+  a change may name the functions alone (non-breaking: a request property
+  no longer required). `CustomerSalesDataChanged.partner_functions`
+  (additive, not required) carries the set after the change by id and
+  number. No new operation.
+
+Decisions by default (for the product owner's digest):
+
+1. The functions are held by the sales data (per customer and company),
+   as SAP holds them per sales area, not by the business partner: a
+   customer's delivery sites differ between the group's companies.
+2. A function the sales data does not name is the customer itself, as
+   SAP proposes the sold-to for each mandatory function; the customer may
+   also be named, e.g. as one of several ship-to parties.
+3. Several ship-to parties, one of them the default (sent, or the sole
+   one); one bill-to party and one payer at most, each its function's
+   default. A set with several ship-to parties and no default, or two
+   defaults, is refused rather than defaulted, so that a sales order
+   never takes an arbitrary one (V251).
+4. Each party is an active business partner with the customer role. A
+   payer must also be set up in the company and not blocked for posting
+   there (`partner.Customer.Usable`), since the invoices become its open
+   items; goods are shipped and invoices addressed to customers the
+   company does not post to, so a ship-to or bill-to party needs no
+   company data, as in SAP (from memory).
+5. A change sends the whole set (a list in a merge patch replaces, RFC
+   7396); an empty list returns every function to the customer. The
+   rows replaced are ended at the sales data's new version
+   (`until_version`) and kept, never deleted, so each version's set can
+   be read back.
+6. The response names each party by its current name, masked as the
+   customer's is (`partner.Payees.Names`, ADR-0079 §11); the audit record
+   and the event name the parties by id and number alone (product owner,
+   2026-11-05). The event carries the set after the change, not before
+   (the version before is the previous event); the audit record carries
+   both, so that one record shows a change. A refused set's field error
+   says why in its code (`unsupported`, `duplicate`, `one_at_most`,
+   `second_default`, `default_required`; 04 §4.6).
+7. A party's status is checked when the set is named, not afterwards: a
+   party blocked later stays named, and a sales order checks the parties
+   it takes when it is created (V251).
+
+Not built: the parties on sales orders (since built: V251, below) and on
+billing; further
+functions (contact person, sales employee, forwarding agent); functions
+by division or distribution channel, which the model does not have.
+
+Tests: `TestPartnerFunctions`, `TestPartnerFunctionRefusals`, the two
+partner function calls of `TestSalesDataDatabaseFailures`,
+`TestCustomerPartnerFunctionRules`,
+`TestCustomerPartnerFunctionDownRefused` and `TestDownsRevert`.
+Walkthrough: `step_partner_functions` (step 208).
+
+Second slice (V230, 2 of 2): the parties taken over from SAP. The
+customer migration (ADR-0063 As built V235) reads SAP's partner
+functions of the sales areas (KNVP) and gives each customer's sales data
+in a company the ship-to (WE), bill-to (RE) and payer (RG) parties its
+sales areas there name, once every customer of the run is loaded and
+before the customers are blocked (`load.go`).
+
+- `internal/integration/customerfunctions.go` (`planFunctions`,
+  `functionsIn`, `functionParty`, `singleParty`, `customerFunctions`,
+  `functionParties`); `customers.go`'s `partnerFunctions` now warns only
+  of the functions not held; `sales.SalesDataMigration.TakeOverFunctions`
+  locks the sales data and sets the parties through `ChangeSalesData`,
+  so its rules, audit record and event apply. No migration, contract or
+  operation change.
+
+Decisions by default (for the product owner's digest):
+
+8. A function naming a customer is taken over when the party is a
+   customer this run or an earlier one takes over; one naming a vendor,
+   an employee or a contact person, or another function than WE, RE and
+   RG, stays a warning, as before. A function naming the customer itself
+   needs no row (decision 2).
+9. The sales areas of a company are one sales data (decision 1): the
+   functions of the sales areas it keeps are taken over (one flagged for
+   deletion, or with no sales area data, is a warning), their ship-to
+   parties merged, and a bill-to party or payer that differs
+   between them is a warning and none is taken over, so the function is
+   the customer itself rather than an arbitrary one.
+10. The default ship-to party is the customer itself when SAP lists it
+    among the ship-to parties, else the first by sales area and counter
+    (PARZA), with a warning: the extract carries no default flag (SAP's
+    KNVP-DEFPA, from memory, for the specialist).
+11. A payer this run takes over must have company data in the company
+    (KNB1), else a warning and the customer pays its own invoices. A set
+    the platform refuses (a payer an earlier run blocked for posting, a
+    party no longer an active customer) is a KNVP warning of the load,
+    not a failure: the customer loads without its parties, which a user
+    sets.
+12. Parties are taken over only into sales data whose partner functions
+    were never set, so a later run never overwrites what was kept on the
+    platform since, an emptied set included.
+
+Not built: the reconciliation of the parties taken over (it compares
+customers, their company data and credit, not partner functions).
+
+The sales data is locked in a statement of its own and its functions
+read in the next, whose snapshot sees a change that held the lock first.
+
+Tests: `TestTakeOverFunctions` (with a change kept while it waits),
+`TestMigratedPartnerFunctions`, `TestMigratedFunctionsOfACustomerNotLoaded`,
+`TestMigratedPayerBlockedEarlier`, `TestMigratedCustomers`.
+Walkthrough: `migrated_customers` (Fundy's ship-to party Hudson
+Outfitters).
+
+### V251 Ship-to, bill-to and payer parties on sales orders (migration 000658)
+
+Approved list V251 (product owner 2026-12-02, functional work resumed
+2026-12-20), following V230: a sales order names the party its goods go
+to, the party its invoices are addressed to and the party that pays them,
+as SAP's order partners take them from the customer's partner functions
+of the sales area (from memory, for the specialist).
+
+- `internal/sales/order_parties.go` (`orderParties`, `choose`,
+  `customerFunctions`); `MakeOrder` takes them after the customer and the
+  payment term; `functionParty` takes the request's field, which the
+  sales data's set and the order both name.
+- Migration 000658: `ship_to_id`, `bill_to_id` and `payer_id` on
+  `sales.sales_order` (03-data-model §3.29); schema tests in
+  `db/sales_order_parties_test.go`.
+- Contract: `ship_to_id`, `bill_to_id` and `payer_id` on
+  `SalesOrderCreate`; `ship_to`, `bill_to` and `payer`
+  (`SalesOrderParty`: id, number, current name) on `SalesOrder`;
+  `SalesOrderChanged.ship_to_id`, `bill_to_id` and `payer_id` (additive,
+  not required). No new operation, no new problem code.
+
+Decisions by default (for the product owner's digest):
+
+1. The parties are taken when the order is created and kept as created,
+   as the order's payment term is: a later change of the customer's
+   sales data does not move an order's goods or invoices. A change of an
+   order's parties (`changeSalesOrder`) is not built.
+2. A party the request does not name is its function's default in the
+   customer's sales data in the order's company: the default ship-to
+   party, the bill-to party, the payer; the customer itself where the
+   sales data name none or the customer has none there (V230 decision 2).
+3. A party the request names must be one of the sales data's parties of
+   the function, or the customer itself when they name none: any other,
+   the customer itself among them when the sales data name others, is
+   refused (422 `request.validation_failed`, field code `not_a_party`,
+   naming `ship_to_id`, `bill_to_id` or `payer_id`), so an order never
+   goes to a party the customer's master data do not hold.
+4. A party other than the customer, named or the default, is checked
+   when the order is created, as the sales data check it (V230 decision
+   4): an active customer, a payer also set up in the company and not
+   blocked for posting there (422 `sales.customer_not_usable` naming the
+   field, even one the request left out, and the party's number, a
+   default called so). An order, or its capture, waits for the sales data
+   to be put right rather than going to another party than the master
+   data say. The customer itself is checked as before.
+5. An order created before V251 has no parties stored; each of its
+   parties is its customer, which is what it was billed to. The columns
+   are all three set or none (`sales_order_parties_check`); the down
+   refuses an order whose parties are not its customer.
+6. The response names each party by number and current name, as it
+   names the customer; the audit record and the event name them by id
+   alone (product owner 2026-11-05: no names in events), a consumer
+   reading the order's numbers from `getSalesOrder` as it reads its
+   items, so that every SalesOrderChanged of the order (confirm, change,
+   cancel) carries them without reading the partners again.
+7. Billing is unchanged: the billing document is addressed to the
+   order's customer and its open item is the customer's. Billing the
+   bill-to party and posting the open item to the payer change
+   receivables, the credit exposure and dunning, so they are a slice of
+   their own (tracker), which the credit lane's work touches.
+
+The customer's sales data are read without a lock: an order created
+while the set changes takes the set before or after the change, and its
+parties are checked as they are then.
+
+Tests: `TestOrderParties`, `TestOrderPartyRefusals`, the order calls of
+`TestDatabaseFailures`, `TestSalesOrderPartyRules`,
+`TestSalesOrderPartiesDownRefused` and `TestDownsRevert`.
+Walkthrough: `step_order_parties` (step 209).
+
+### V258 Open sales orders taken over from SAP at cutover, part 1 (migration 000659)
+The product owner's approved list of 2026-12-02 (V258, take open sales
+orders over from SAP at cutover), decided on 2026-12-21 (PO 2026-12-21,
+"approved, raise the ceiling and proceed with all seven
+recommendations"): only the open quantities of open sales orders are
+taken over; the SAP order number is kept as reference; agreed prices are
+taken as they are, no repricing; the customer's credit exposure is
+recalculated after the load; loads run in batches of at most 5,000
+orders; records that cannot be mapped are held back with a reason, never
+guessed. Built without the pilot's volume fact. Part 1 takes the orders
+over; part 2 (the batches, the exposure and the reconciliation) follows.
+In the extract-and-convert pattern of the prices (V277) and the
+customers (V235): the same run records, quality gate, load, external
+references (docs/migration.md, Open sales orders).
+- `internal/sap/orders.go` (VBAK, VBAP, VBUP, LIPS, VBKD, VBEP, KONV,
+  `filterOrders`); `internal/integration/salesorders.go` (`ordersOf`: the
+  plan and its issues), `salesordersload.go` (`l.salesOrders`, last in
+  the load order, after the stock the availability check reads); the
+  integration port `SalesOrders` with integration's own types, adapted in
+  `internal/app/salesorders.go` to `sales.OrderMigration`
+  (`internal/sales/order_migration.go`), as the prices are.
+- **The order (PO 2026-12-21).** A confirmed order of the company for the
+  customer's migrated partner, made through `MakeOrder`'s own checks
+  (`takenOver`, the insert shared as `insertOrder`) and confirmed as
+  `ConfirmOrder` confirms, with two differences the decision makes: its
+  items keep SAP's agreed net price per pricing unit (NETPR, KPEIN) as an
+  entered price (`manual`), the pricing procedure and header conditions
+  not applied (no repricing; `document.procedure` emptied); and no credit
+  check, the exposure being read after the load (part 2). Availability at
+  the plant is checked as for any confirmation (S2j), so the order can be
+  delivered. Dated the run's day, numbered from the company's
+  `sales_order` range; the SAP number, without leading zeros, is kept in
+  `sales_order.source_document_number` (migration 000659: not blank, at
+  most 35 characters, unique per company, not granted for update; the
+  down refused while one is kept) and as the external reference
+  `VBAK/<VBELN>`. Audited as `sales.sales_order.take_over` (its detail
+  names the SAP number and the plant), published as SalesOrderChanged.
+- **Only what is open.** An item rejected (ABGRU) or completely processed
+  (VBUP-GBSTA C) is not taken over; an item's quantity is KWMENG less its
+  delivery items' LFIMG. An order with nothing open is left out.
+- **Decided by default (listed for the product owner):**
+  - The revenue account. SAP determines it at billing (account
+    determination), so an order names none, and the product has no
+    revenue account determination on this base (V291 is lane billing's):
+    the run's scope names one per company (`scope.revenue_accounts`,
+    `erp migrate -revenue-accounts`), as order capture's request names one
+    for every item (As built T90a). A company with open orders and none
+    named, or a named account that is not a revenue account of its
+    chart, has its orders held back with that reason.
+  - The tax code is the one MWSK1 of the item's active tax conditions
+    (KONV, class D), mapped by the same code as the down payments' MWSKZ
+    are; none, several, or a code that is not an output code of the
+    company holds the order back. No tax rule is added: the tax is
+    calculated when the item is billed, as for every order.
+  - A requested delivery date before the cutover day is not kept (an
+    order is asked for no earlier than its own date, T78d), a warning
+    saying so; the order is taken over.
+  - The whole order is held back when one of its open items cannot be
+    held: a partial order would misstate what the customer ordered.
+  - What the cutover would lose holds an order back: an open item's
+    delivery not goods-issued or not billed in full, an item billed by
+    order (FKSAA B or C). They are done in SAP before the cutover.
+  - Payment terms: VBKD's header ZTERM when SAP has one, refused when not
+    configured, else the customer's.
+  - Not taken over (held back): a bill of material's sub-items (UEPOS), a
+    price per another unit than the sales unit, items of one order
+    delivering from several plants (a platform order delivers from one).
+  - An order SAP blocks for delivery or billing (VBAK-LIFSK, FAKSK; an
+    open item's VBAP-FAKSP, or its schedule lines' VBEP-LIFSP) is held back: the platform has no such block
+    on an order, and a confirmed order would be delivered (review round 1).
+  - Only an order with an open item is read further: a closed order's
+    dates raise nothing, and SAP's initial date 00000000 is no date.
+  - `listSalesOrders` filters by `source_document_number` and `taken_over`
+    (as V277's batches are listed by `batch_id`), so a consumer finds an
+    SAP order's platform order without paging every order. A taken-over
+    order also gets its revenue contract as any confirmed order does
+    (ADR-0068, product owner 2026-11-12).
+- **For the SAP specialist (from memory):** VBTYP C, VBKD's header item
+  000000, KOAID D for tax, the blocks VBAK-LIFSK/FAKSK, VBAP-FAKSP and
+  VBEP-LIFSP, VBUP-WBSTA and FKSAA, S/4HANA's statuses in
+  VBAP and pricing in PRCD_ELEMENTS, NETPR as the price after every
+  condition, and orders SAP holds blocked for credit, taken over unblocked
+  (docs/migration.md, What to check on a real SAP system).
+- Contract: `SalesOrder.source_document_number`,
+  `MigrationScope.revenue_accounts` (`MigrationRevenueAccount`),
+  `MigrationLoadedCounts.sales_orders` (and MigrationRunCompletedV1's
+  summary), `MigrationExtractCounts` vbak, vbap, vbup, lips, vbkd, vbep, konv,
+  `listSalesOrders` `source_document_number` and `taken_over`.
+  No new operation and no new problem code: a refusal names the field of
+  `createSalesOrder`'s request, reported per order in the run's load.
+
+### V258 Open sales orders taken over from SAP at cutover, part 2 (batches, exposure, reconciliation)
+The rest of the product owner's decision of 2026-12-21 (PO 2026-12-21,
+part 1 above): loads in batches of at most 5,000 orders, the customer's
+credit exposure recalculated after the load, and the reconciliation of
+the orders taken over. No migration, no new operation, no new problem
+code.
+- **Batches.** A run takes at most 5,000 open orders over
+  (`orderBatch`, `internal/integration/salesordersload.go`), the lowest
+  SAP numbers first, as each order loads in a savepoint of the run's one
+  transaction; the rest wait for the next run of the extract, which
+  takes over only what no run took over (`VBAK/<VBELN>`). The run's
+  report counts them (`sales_orders_remaining`) and a load `warning`
+  names the first one left. Decided by default: the batch is a run, not
+  a commit inside one run: a run is one transaction, all or nothing, and
+  a run of 5,000 orders is what the decision bounds.
+- **Exposure.** After its orders, the load reads each of their
+  customers' credit exposure in the order's company again through the
+  `CreditLimits` port's `Exposure` (credit's `ExposureOf` with no amount,
+  adapted in `internal/app/salesorders.go`): the report lists it
+  (`customer_exposures`: exposure, the limit in effect, within), by
+  company code and customer number. Credit stores no exposure, it
+  computes one on every read, so "recalculated" is this read and the
+  report. Decided by default: a customer over its limit after the orders
+  is a load `warning` for a person to decide on, the orders kept
+  confirmed and not blocked for credit afterwards: the product owner's
+  decision takes the orders over as SAP agreed them, and a block added at
+  the cutover would stop deliveries SAP had released. An exposure credit
+  cannot compute (an order in a currency with no average rate to the
+  company's on its date, an amount out of range) is a load `warning`
+  naming why, read in a savepoint, the orders kept (review round 1). A
+  rehearsal reads and reports them before its rollback.
+- **Reconciliation.** "Open sales orders" and "Open sales orders: orders
+  with differences" per company (`salesordersreconcile.go`, as the
+  prices' `priceControls`): SAP's open orders taken over (held-back and
+  left-out ones not) against the orders runs took over (`SalesOrders`
+  port's `Orders`, read back by `sales.OrderMigration.Orders`), each by
+  customer number, currency, plant and its standing items' material,
+  open quantity and unit, price per pricing unit and tax code. Decided by
+  default (review rounds 1 and 2): SAP's open orders no run took over are
+  counted apart, "Open sales orders: waiting for the next run", and are
+  not differences. The check passes only in a rehearsal's reconciliation,
+  and only for as many as its load left for the next run in the company:
+  a rehearsal of more than 5,000 orders reconciles what its batch loaded,
+  which it could not otherwise (a rehearsal keeps no batch), and
+  `sales_orders_remaining` and the load's warning say the rest wait. A
+  go-live's reconciliation (`ReconcileRun`) fails on any waiting order,
+  so it passes, and the run completes, only once runs took every open
+  order over: an order left for the next run, opened in SAP since the
+  last run, or never taken over is not a false pass. The payment term
+  and requested delivery date are not compared: SAP's blank ZTERM is the
+  customer's term, which the platform resolves at the take-over.
+- Contract: `MigrationRunReport.sales_orders_remaining` and
+  `customer_exposures` (`MigrationCustomerExposure`).
+- **Parties, partial delivery rule and delivery block (batch 145's
+  integration, with V251, V259 and V260).** Decided by default: SAP's
+  partners of the order (VBPA) are not taken over. An order taken over is
+  created as one created through the API naming none
+  (`OrderMigration.TakeOver` passes `orderParties` an empty request): it
+  goes to the default ship-to party, bill-to party and payer of the
+  customer's sales data in the company, which the same run sets from
+  SAP's KNVP before it takes orders over (`load.go`: customerFunctions
+  before salesOrders; V230), else the customer itself; a default party
+  no longer usable refuses the order naming `ship_to_id`, `bill_to_id`
+  or `payer_id`, as `createSalesOrder` does. It takes the customer's
+  partial delivery rule (V260) and no delivery block (V259): an order SAP
+  blocks for delivery is held back (part 1), so none is taken over
+  blocked. `TestOrdersTakenOver` proves the three; docs/migration.md
+  tells the operator. Taking VBPA over is a later variant, not built.
+
+### As built V307: a posted credit memo request cancelled (migrations 000668, 000669; po:2026-12-02 · po:2026-12-20)
+
+T85d's "a posted request is not reversed or cancelled in the first
+version" is lifted. SAP cancels the credit memo (VF11 on the billing
+document of type G2, from memory), whose accounting document reverses the
+credit; here the request itself is cancelled and receivables reverses its
+credit memo, as T79c cancels a billing document and reverses its invoice.
+
+- `POST /v1/credit-memo-requests/{id}:cancel` (`cancelCreditMemoRequest`,
+  `sales.billing.post`, `If-Match`, idempotent, human-only; `reason` of 1
+  to 200 characters, optional `posting_date`). `internal/sales/credit_cancel.go`
+  (`CancelCredit`, `recordCreditCancelled`). The request moves from
+  `posted` to `cancelled` once and names `cancellation_reason`,
+  `cancellation_date` (the reversal's posting date) and the reversal's
+  entry (`reversal_journal_entry_id`, `_year`, `_number`); it keeps its
+  posting, credit memo and entry. Audited (`sales.credit_memo_request.cancel`,
+  with the reason) and published as CreditMemoRequestCancelled (without
+  the reason, ADR-0079), beside the memo's CustomerInvoiceReversed.
+- The credit memo is reversed through the `Invoices` port's new
+  `ReverseSourced`, receivables' published reversal for the context that
+  entered a memo from its document (T76i), widened from a dunning
+  notice's debit memo to any memo whose source the caller names: the
+  ledger reversal of its entry with the tax taken back on the memo's tax
+  date, its open item cleared against the reversal's, on the date given,
+  else the memo's own posting date (ADR-0063 As built T75k). Migration
+  000668 widens `customer_invoice_reversed` accordingly, on batch 145's
+  integration together with V001's (000615): a document a person entered,
+  an invoice too, or a memo another context entered is reversed; an
+  invoice another context entered still is not, and `ReverseSourced`
+  refuses one as an error (`TestReverseSourced`). A refusal of the
+  reversal comes back with the request leading its detail
+  (`problem.Led`) and keeps its field error on `posting_date`, which the
+  cancel's body names the same (`Led`'s new `keep` fields; review round 1).
+- A refunded credit (decided by the existing reversal rules, as the brief
+  asks): the reversal is refused while the credit is not open, so a
+  cancellation is refused too, with the reversal's code and the request
+  leading the detail. A refund requested and not yet paid (V015, V306)
+  holds the memo's credit items, so the ledger refuses with 409
+  `ledger.item_reserved`; cancelling the refund (`cancelCustomerRefund`)
+  frees them, and the request can then be cancelled. A refund paid, a
+  payment applied that netted the credit or a clearing against the
+  invoice clears the memo's item: 409 `receivables.document_cleared`
+  (undo that clearing first). No refund is reversed or reclaimed by the
+  cancellation: money paid out stays paid, as a supplier credit memo's
+  reversal leaves a payment alone.
+- Locks: the request FOR UPDATE, then its sales order FOR UPDATE (the
+  lock under which PostCredit counts an order's posted credits for
+  creditTax), then receivables takes the memo's row and the ledger the
+  entry's lock. A refund locks the memo and its items in the same order,
+  and nothing locks a memo before its request, so no cycle forms.
+  `TestCreditMemoRequestCancelsRacing`.
+- A cancelled request is freed as a rejected one is (`freed` in
+  `credit_memo.go`): it no longer counts against its billing items'
+  amounts (`creditedSoFar`, migration 000668's
+  `check_credit_memo_request_item`) or its returns order's received
+  quantities, it no longer holds its billing document from cancellation
+  (`cancellable`), and the billing items' `credited_amount` and
+  `creditTax`'s earlier credits count posted requests alone. Decided by
+  default: the published order item credits (`itemPostedMemos`) and net
+  revenue by profitability segment (`segments.go`) keep the credit on its
+  posting date and take it back on `cancellation_date`, as T79c's
+  cancellation is shown, so a report of a closed period does not change.
+- Migration 000668 (expand): the status `cancelled`, four nullable
+  columns, `credit_memo_request_posted` widened to a cancelled request and
+  `credit_memo_request_cancelled` added, both NOT VALID, the change
+  trigger admitting posted → cancelled keeping what posted, the grants;
+  000669 validates. The down is refused while a request is cancelled or a
+  sales credit memo reversed. Schema tests `db/sales_credit_cancel_test.go`
+  (`TestCreditMemoRequestCancellation`, `TestCreditMemoRequestCancellationRevert`),
+  `db/receivables_test.go`'s `TestCustomerMemoReversal`.
+- Tax: the reversal takes back the output tax the credit memo gave back,
+  on the memo's own tax date, as every memo reversal does; no tax document
+  of its own is issued. Whether a cancelled tax credit note needs a
+  document of its own (for example a UAE tax credit note's cancellation,
+  or its e-invoice) is a question for the tax specialist, not built.
+- Tests: sales' `TestCreditMemoRequestCancelled`,
+  `TestCreditMemoRequestCancelRefusals`, `TestCreditMemoRequestCancelInClosedPeriod`,
+  `TestCancelledCreditFreesItsDocument`, `TestCreditMemoRequestCancelsRacing`,
+  `TestCreditMemoRequestCancelFailures`; receivables' `TestReverseSourced`.
+  Walkthrough step 212 (`step_credit_memo_request_cancel`).
+
+### As built V303: a credit memo request without a billing document (migrations 000670, 000671; po:2026-12-02 · po:2026-12-20)
+
+- A goodwill credit for a customer that no billing document's item
+  names: `createCreditMemoRequest` without `billing_document_id` names
+  the company (`legal_entity_id`, one the caller may act in), the
+  customer (`customer_id`, one that may be posted to as a customer in the
+  company, `customer` as quotations check it), the `currency`, the
+  `reason` and `items`, each with its own `description`, revenue
+  `account_id`, output `tax_code` and `tax_jurisdiction` and `net_amount`.
+  No new operation: the request is one resource with two kinds, as SAP's
+  credit memo request (G2) may be entered with or without reference.
+- Decided by default: the items are checked when the request is created
+  exactly as a sales order's items are (`itemCheck.account`,
+  `itemCheck.tax`): a postable account, an output code with a rate on the
+  company's date today, no reverse-charge supply code, the jurisdiction
+  the code levies, a UAE item defaulting to the seller's emirate
+  (product owner 2026-11-21). Receivables checks them again when the
+  request posts, and its refusal names the request's items (`asPosting`).
+- Decided by default: no amount limits such a request; its approval
+  does, as a manual credit memo is limited by its approver. It names no
+  returns order and no billing item, and a request against a billing
+  document names none of the fields of the other kind: each is refused
+  naming the field (422 `sales.credit_memo_request_basis`), what the kind
+  needs is required (422 `request.validation_failed`; `creditKind`).
+- Posting: the credit memo names no invoice it credits; receivables
+  calculates its tax from each item's code at its rate on the credit
+  memo's date, as for a credit memo a person enters (no billed tax to
+  share out, ADR-0063 §4), and the customer's payment term applies. No
+  sales order is locked, the request having none; the request's own row
+  lock orders its posting and cancellation. Cancelling (V307) works the
+  same, the order lock skipped.
+- Reporting: net revenue by profitability segment counts such a credit,
+  and its cancellation, in the customer's segment without an item key;
+  an order item's credits (`itemPostedMemos`) do not show it, it being of
+  no order item.
+- Contract: the request's `billing_document_id`, `billing_document_number`,
+  `sales_order_id`, `sales_order_number` and the items' `billing_item_no`,
+  `order_item_no`, `billed_quantity` and `billed_amount` became optional,
+  absent on such a request: a breaking change of the responses, accepted
+  in `api/breaking-accepted.txt` (decided by default under ADR-0053 d, for
+  the product owner to overrule). Events: CreditMemoRequestChanged and
+  CreditMemoRequestPosted `.v2`, whose billing document, sales order and
+  credited invoice are null without one, published for every request;
+  `.v1` goes on beside them for a request against a billing document
+  until 2027-12-22 (ADR-0041, as AllocationCycleChanged did in T60j).
+  CreditMemoRequestCancelled, new in V307, names them nullable from the
+  start.
+- Migration 000670 (expand): `billing_document_id` and `sales_order_id`
+  nullable with the request's own `currency`, `credit_memo_request_document`
+  holding a request to one kind; the items' `billing_document_id` and
+  `billing_item_no` nullable with `description`, `account_id`, `tax_code`
+  and `tax_jurisdiction`, `credit_memo_request_item_basis` holding an item
+  to one kind, a foreign key from an item to its request by id
+  (`credit_memo_request_item_request_id_fkey`: the composite one holds
+  nothing of a row with a null), all NOT VALID and validated by 000671;
+  the insert trigger asks a posted billing document only of a request
+  that names one, and the item trigger holds an item to its request's
+  billing document (`credit_memo_request_item_of_document`) and judges
+  billed amounts and received quantities only of a billing request. The
+  down is refused while a request without a billing document exists.
+  Schema tests `db/sales_credit_free_test.go`.
+- Tax: nothing new; the credit memo's tax is the code's, as for a credit
+  memo a person enters. Whether a goodwill credit naming no invoice
+  may reduce output tax, and whether it needs a tax credit note naming
+  the supply it corrects, are questions for the tax specialist, not
+  built.
+- Tests: sales' `TestCreditMemoRequestWithoutBillingDocument`,
+  `TestCreditMemoRequestKinds`, `TestCreditMemoRequestWithoutBillingDocumentFailures`.
+  Walkthrough step 213 (`step_credit_memo_request_goodwill`).
+
+### As built V302: a debit memo request (migrations 000672, 000673; po:2026-12-02 · po:2026-12-20)
+
+- A billing clerk charges a customer more, for a price corrected upward
+  after billing, by a credit memo request of the kind `debit_memo`
+  (`kind` on `createCreditMemoRequest`, `credit_memo` when not given): no
+  new operation, as SAP's debit memo request (L2) is the credit memo
+  request's counterpart on one document flow. Decided by default: one
+  resource, one number range (`credit_memo_request`), one permission and
+  one approval, the kind told apart by `kind`.
+- A debit memo request names a posted billing document's items by amount
+  with a reason, or, as V303's, no billing document and its own items. It
+  is never for a returns order (422 `sales.credit_memo_request_basis`
+  naming `returns_order_id`; `credit_memo_request_debit`): what is
+  returned is credited.
+- Decided by default: nothing billed limits a debit memo request: it is
+  not part of what was billed. A billing item's `credited_amount`, the
+  amounts its credit memo requests may still ask for (`creditedSoFar`,
+  the item trigger), the tax a credit gives back of it (`creditedNets`)
+  and an order item's `credits` count credit memo requests alone; its
+  approval is its limit.
+- Posting: a customer debit memo (receivables `debit_memo`, document type
+  DD, T75j), naming no invoice, which receivables refuses on a debit memo;
+  its tax is calculated from each item's code, the billing item's or its
+  own, at its rate on the memo's date, and the customer's payment term
+  applies, as for a debit memo a person enters (T75j): the behaviour
+  already settled for a customer debit memo, applied unchanged. No new
+  tax rule is made here; whether an upward price correction instead
+  takes the rate of the supply it corrects (the original invoice's tax
+  date) is a question for the tax specialist. The customer's open item
+  is a debit.
+- Cancelling (V307) reverses the debit memo as it does a credit memo, the
+  reversal's own rules unchanged; receivables names a debit memo entered
+  from a sales request by that request in its refusal (`sourceOf`, the
+  dunning notice's debit memo told apart by its source number, the
+  notice's id). A debit memo request is never paid out: `:refund` refuses
+  it (409 `sales.not_a_credit`).
+- Reporting, decided by default: net revenue by profitability segment
+  counts a posted debit memo request as a negative credit (net revenue
+  up), its cancellation taking it back; the profitability report's
+  `credit_memos` and `net_revenue` say so (`getProfitabilityReport`), a
+  separate debit figure being left for the product owner to ask for.
+- `listCreditMemoRequests` takes `kind` (open enumeration), the list now
+  holding both kinds.
+- Events: `kind` is required on CreditMemoRequestChanged and
+  CreditMemoRequestPosted `.v2` (V303, not yet released) and on
+  CreditMemoRequestCancelled, optional on the `.v1`s, which are published
+  for credit memo requests against a billing document alone.
+- Tax: nothing new is decided. Questions for the tax specialist (UAE:
+  Musto), not built: the rate date of an upward correction (above);
+  whether a UAE debit memo needs a tax document of its own (a tax invoice
+  for the additional consideration) and its e-invoice.
+- Migration 000672 (expand): `kind`, `credit_memo` by default, with
+  `credit_memo_request_kind` and `credit_memo_request_debit` NOT VALID,
+  validated by 000673, and the item trigger counting credit memo requests
+  alone against a billing item; the down is refused while a debit memo
+  request exists. Schema tests `db/sales_credit_debit_test.go`.
+- Tests: sales' `TestDebitMemoRequest`, `TestDebitMemoRequestKinds`.
+  Walkthrough step 214 (`step_debit_memo_request`).

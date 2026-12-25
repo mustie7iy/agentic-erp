@@ -88,7 +88,7 @@ func arDocsStub(t *testing.T, status string, perms ...string) *stubbed {
 			AccountNumber: "103000", AccountName: "Bank incoming", HouseBankCode: "MAIN"}}}),
 		"GET /v1/customer-invoices": answerOf(t, &gen.CustomerInvoicePage{Items: []gen.CustomerInvoice{invoice}}),
 		"GET /v1/credit-memo-requests": answerOf(t, &gen.CreditMemoRequestPage{Items: []gen.CreditMemoRequest{{ID: arDocIDs.request, Version: 4,
-			DocumentNumber: "CMR-1", LegalEntityID: collectionCompany, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: collRecIDs.customer,
+			DocumentNumber: "CMR-1", Kind: "credit_memo", LegalEntityID: collectionCompany, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: collRecIDs.customer,
 			CustomerNumber: "BP1", CustomerName: "Southwind", RequestDate: dayAt("2026-06-01"), Status: "posted", Currency: "EUR", NetAmount: eur("75.00"),
 			CreatedAt: dayAt("2026-06-01"), CreatedBy: uuid.New(), UpdatedAt: dayAt("2026-06-01"), Items: []gen.CreditMemoRequestItem{}}}}),
 	} {

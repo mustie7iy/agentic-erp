@@ -247,10 +247,12 @@ type Calendar interface {
 	FiscalYear(ctx context.Context, legalEntity uuid.UUID, date time.Time) (int16, error)
 }
 
-// Postings posts journal entries and says whether a company can post on
-// a day (ledger context).
+// Postings posts journal entries, reverses one on a day (a write-down
+// run's, V373) and says whether a company can post on a day (ledger
+// context).
 type Postings interface {
 	Post(ctx context.Context, in ledger.Posting) (ledger.Entry, error)
+	Reverse(ctx context.Context, entryID uuid.UUID, postingDate *time.Time, headerText *string) (ledger.Entry, error)
 	Postable(ctx context.Context, legalEntity uuid.UUID, date time.Time) error
 }
 

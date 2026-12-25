@@ -21441,6 +21441,72 @@ type CancelContractUnprocessableEntity Problem
 
 func (*CancelContractUnprocessableEntity) cancelContractRes() {}
 
+type CancelCreditMemoRequestBadRequest Problem
+
+func (*CancelCreditMemoRequestBadRequest) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestForbidden Problem
+
+func (*CancelCreditMemoRequestForbidden) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestNotFound Problem
+
+func (*CancelCreditMemoRequestNotFound) cancelCreditMemoRequestRes() {}
+
+// CancelCreditMemoRequestOKHeaders wraps CreditMemoRequest with response headers.
+type CancelCreditMemoRequestOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CreditMemoRequest
+}
+
+// GetETag returns the value of ETag.
+func (s *CancelCreditMemoRequestOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CancelCreditMemoRequestOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *CancelCreditMemoRequestOKHeaders) GetResponse() CreditMemoRequest {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CancelCreditMemoRequestOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CancelCreditMemoRequestOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CancelCreditMemoRequestOKHeaders) SetResponse(val CreditMemoRequest) {
+	s.Response = val
+}
+
+func (*CancelCreditMemoRequestOKHeaders) cancelCreditMemoRequestRes()  {}
+func (*CancelCreditMemoRequestOKHeaders) declineCreditMemoRequestRes() {}
+func (*CancelCreditMemoRequestOKHeaders) postCreditMemoRequestRes()    {}
+func (*CancelCreditMemoRequestOKHeaders) releaseCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestPreconditionFailed Problem
+
+func (*CancelCreditMemoRequestPreconditionFailed) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestPreconditionRequired Problem
+
+func (*CancelCreditMemoRequestPreconditionRequired) cancelCreditMemoRequestRes() {}
+
+type CancelCreditMemoRequestUnprocessableEntity Problem
+
+func (*CancelCreditMemoRequestUnprocessableEntity) cancelCreditMemoRequestRes() {}
+
 type CancelCustomerDownPaymentBadRequest Problem
 
 func (*CancelCustomerDownPaymentBadRequest) cancelCustomerDownPaymentRes() {}
@@ -31729,6 +31795,7 @@ func (*ConflictHeaders) cancelApprovalRequestRes()                       {}
 func (*ConflictHeaders) cancelAssetRes()                                 {}
 func (*ConflictHeaders) cancelBillingDocumentRes()                       {}
 func (*ConflictHeaders) cancelContractRes()                              {}
+func (*ConflictHeaders) cancelCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*ConflictHeaders) cancelCustomerInvoiceRes()                       {}
 func (*ConflictHeaders) cancelCustomerRefundRes()                        {}
@@ -31793,6 +31860,7 @@ func (*ConflictHeaders) createCollectorAssignmentRes()                   {}
 func (*ConflictHeaders) createCompanyAccessRes()                         {}
 func (*ConflictHeaders) createConnectorRes()                             {}
 func (*ConflictHeaders) createConsolidationRunRes()                      {}
+func (*ConflictHeaders) createContactPersonRes()                         {}
 func (*ConflictHeaders) createContractRes()                              {}
 func (*ConflictHeaders) createControlLinkRes()                           {}
 func (*ConflictHeaders) createControlRes()                               {}
@@ -31800,6 +31868,7 @@ func (*ConflictHeaders) createControlSignOffRes()                        {}
 func (*ConflictHeaders) createControlTestRes()                           {}
 func (*ConflictHeaders) createCostCenterRes()                            {}
 func (*ConflictHeaders) createCreditLimitRes()                           {}
+func (*ConflictHeaders) createCreditLossMatrixRes()                      {}
 func (*ConflictHeaders) createCreditMemoRequestRes()                     {}
 func (*ConflictHeaders) createCustomerContactRes()                       {}
 func (*ConflictHeaders) createCustomerDownPaymentRes()                   {}
@@ -31832,12 +31901,14 @@ func (*ConflictHeaders) createLeaseRunRes()                              {}
 func (*ConflictHeaders) createLegalEntityRes()                           {}
 func (*ConflictHeaders) createLegalHoldRes()                             {}
 func (*ConflictHeaders) createMaterialDocumentRes()                      {}
+func (*ConflictHeaders) createMaterialMassChangeRes()                    {}
 func (*ConflictHeaders) createMaterialPlanRes()                          {}
 func (*ConflictHeaders) createMaterialRes()                              {}
 func (*ConflictHeaders) createMaterialValuationRes()                     {}
 func (*ConflictHeaders) createMemoRecordRes()                            {}
 func (*ConflictHeaders) createMetricWatcherRes()                         {}
 func (*ConflictHeaders) createMigrationRunRes()                          {}
+func (*ConflictHeaders) createNetRealizableValueRunRes()                 {}
 func (*ConflictHeaders) createOrgUnitRes()                               {}
 func (*ConflictHeaders) createOutboundDeliveryRes()                      {}
 func (*ConflictHeaders) createOutgoingEInvoiceRes()                      {}
@@ -31927,6 +31998,7 @@ func (*ConflictHeaders) getConsolidationRunRes()                         {}
 func (*ConflictHeaders) getControlMatrixRes()                            {}
 func (*ConflictHeaders) getCreditBlockWorklistRes()                      {}
 func (*ConflictHeaders) getCreditExposureRes()                           {}
+func (*ConflictHeaders) getCreditLossRateProposalRes()                   {}
 func (*ConflictHeaders) getCustomerSalesDataRes()                        {}
 func (*ConflictHeaders) getCycleCountAbcAnalysisRes()                    {}
 func (*ConflictHeaders) getCycleCountAbcSharesRes()                      {}
@@ -32019,12 +32091,14 @@ func (*ConflictHeaders) pingWebhookSubscriptionRes()                     {}
 func (*ConflictHeaders) placeInHierarchyRes()                            {}
 func (*ConflictHeaders) postBankStatementLineRes()                       {}
 func (*ConflictHeaders) postBillingDocumentRes()                         {}
+func (*ConflictHeaders) postCreditLossRunRes()                           {}
 func (*ConflictHeaders) postCreditMemoRequestRes()                       {}
 func (*ConflictHeaders) postCustomerInvoiceRes()                         {}
 func (*ConflictHeaders) postExpenseReportRes()                           {}
 func (*ConflictHeaders) postGoodsReceiptRes()                            {}
 func (*ConflictHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*ConflictHeaders) postJournalEntryRes()                            {}
+func (*ConflictHeaders) postNetRealizableValueRunRes()                   {}
 func (*ConflictHeaders) postOutboundDeliveryGoodsIssueRes()              {}
 func (*ConflictHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*ConflictHeaders) postParkedJournalEntryRes()                      {}
@@ -32107,6 +32181,7 @@ func (*ConflictHeaders) reverseAllocationRunRes()                        {}
 func (*ConflictHeaders) reverseAssetAcquisitionRes()                     {}
 func (*ConflictHeaders) reverseAssetRetirementRes()                      {}
 func (*ConflictHeaders) reverseAssetTransferRes()                        {}
+func (*ConflictHeaders) reverseCreditLossRunRes()                        {}
 func (*ConflictHeaders) reverseCustomerDownPaymentClearingRes()          {}
 func (*ConflictHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*ConflictHeaders) reverseCustomerInvoiceRes()                      {}
@@ -32162,6 +32237,7 @@ func (*ConflictHeaders) updateAssetRes()                                 {}
 func (*ConflictHeaders) updateChangeRequestRes()                         {}
 func (*ConflictHeaders) updateCloseTaskRes()                             {}
 func (*ConflictHeaders) updateConnectorRes()                             {}
+func (*ConflictHeaders) updateContactPersonRes()                         {}
 func (*ConflictHeaders) updateContractRes()                              {}
 func (*ConflictHeaders) updateControlRes()                               {}
 func (*ConflictHeaders) updateCostCenterRes()                            {}
@@ -36024,6 +36100,407 @@ func (s *ConsolidationRunStart) SetFiscalYear(val int32) {
 // SetPeriod sets the value of Period.
 func (s *ConsolidationRunStart) SetPeriod(val int32) {
 	s.Period = val
+}
+
+// Merged schema.
+// Ref: #/components/schemas/ContactPerson
+type ContactPerson struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The customer (`GET /v1/business-partners/{id}`).
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The customer's business partner number.
+	PartnerNumber string `json:"partner_number"`
+	// The person's name; `[blocked]` while the customer's personal data is blocked, to a caller without
+	// `partner.privacy.read_blocked`, and `[deleted]` once a deletion run blanked it.
+	Name string `json:"name"`
+	// What the person does at the customer; absent when not known. Masked as `name` is.
+	Function OptString `json:"function"`
+	// The person's department; absent when not known. Masked as `name` is.
+	Department OptString `json:"department"`
+	// The person's e-mail address; absent when not known. Masked as `name` is.
+	Email OptString `json:"email"`
+	// The person's telephone number; absent when not known. Masked as `name` is.
+	Phone OptString `json:"phone"`
+	// `active`, or `inactive` once the person no longer works with the customer. Open enumeration: clients
+	// must accept and preserve values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+}
+
+// GetID returns the value of ID.
+func (s *ContactPerson) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *ContactPerson) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ContactPerson) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *ContactPerson) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ContactPerson) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *ContactPerson) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *ContactPerson) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *ContactPerson) GetPartnerNumber() string {
+	return s.PartnerNumber
+}
+
+// GetName returns the value of Name.
+func (s *ContactPerson) GetName() string {
+	return s.Name
+}
+
+// GetFunction returns the value of Function.
+func (s *ContactPerson) GetFunction() OptString {
+	return s.Function
+}
+
+// GetDepartment returns the value of Department.
+func (s *ContactPerson) GetDepartment() OptString {
+	return s.Department
+}
+
+// GetEmail returns the value of Email.
+func (s *ContactPerson) GetEmail() OptString {
+	return s.Email
+}
+
+// GetPhone returns the value of Phone.
+func (s *ContactPerson) GetPhone() OptString {
+	return s.Phone
+}
+
+// GetStatus returns the value of Status.
+func (s *ContactPerson) GetStatus() string {
+	return s.Status
+}
+
+// SetID sets the value of ID.
+func (s *ContactPerson) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *ContactPerson) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ContactPerson) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *ContactPerson) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ContactPerson) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *ContactPerson) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *ContactPerson) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *ContactPerson) SetPartnerNumber(val string) {
+	s.PartnerNumber = val
+}
+
+// SetName sets the value of Name.
+func (s *ContactPerson) SetName(val string) {
+	s.Name = val
+}
+
+// SetFunction sets the value of Function.
+func (s *ContactPerson) SetFunction(val OptString) {
+	s.Function = val
+}
+
+// SetDepartment sets the value of Department.
+func (s *ContactPerson) SetDepartment(val OptString) {
+	s.Department = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ContactPerson) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetPhone sets the value of Phone.
+func (s *ContactPerson) SetPhone(val OptString) {
+	s.Phone = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ContactPerson) SetStatus(val string) {
+	s.Status = val
+}
+
+// A contact person to add to a customer.
+// Ref: #/components/schemas/ContactPersonCreate
+type ContactPersonCreate struct {
+	// The person's name, as the customer's staff use it.
+	Name string `json:"name"`
+	// What the person does at the customer (a job title such as "Head of purchasing"); absent when not
+	// known.
+	Function OptString `json:"function"`
+	// The person's department at the customer; absent when not known.
+	Department OptString `json:"department"`
+	// The person's e-mail address; absent when not known.
+	Email OptString `json:"email"`
+	// The person's telephone number as it is dialled; absent when not known.
+	Phone OptString `json:"phone"`
+}
+
+// GetName returns the value of Name.
+func (s *ContactPersonCreate) GetName() string {
+	return s.Name
+}
+
+// GetFunction returns the value of Function.
+func (s *ContactPersonCreate) GetFunction() OptString {
+	return s.Function
+}
+
+// GetDepartment returns the value of Department.
+func (s *ContactPersonCreate) GetDepartment() OptString {
+	return s.Department
+}
+
+// GetEmail returns the value of Email.
+func (s *ContactPersonCreate) GetEmail() OptString {
+	return s.Email
+}
+
+// GetPhone returns the value of Phone.
+func (s *ContactPersonCreate) GetPhone() OptString {
+	return s.Phone
+}
+
+// SetName sets the value of Name.
+func (s *ContactPersonCreate) SetName(val string) {
+	s.Name = val
+}
+
+// SetFunction sets the value of Function.
+func (s *ContactPersonCreate) SetFunction(val OptString) {
+	s.Function = val
+}
+
+// SetDepartment sets the value of Department.
+func (s *ContactPersonCreate) SetDepartment(val OptString) {
+	s.Department = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ContactPersonCreate) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetPhone sets the value of Phone.
+func (s *ContactPersonCreate) SetPhone(val OptString) {
+	s.Phone = val
+}
+
+// ContactPersonHeaders wraps ContactPerson with response headers.
+type ContactPersonHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           ContactPerson
+}
+
+// GetETag returns the value of ETag.
+func (s *ContactPersonHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ContactPersonHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *ContactPersonHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *ContactPersonHeaders) GetResponse() ContactPerson {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ContactPersonHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ContactPersonHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *ContactPersonHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ContactPersonHeaders) SetResponse(val ContactPerson) {
+	s.Response = val
+}
+
+func (*ContactPersonHeaders) createContactPersonRes() {}
+
+// One page of contact persons.
+// Ref: #/components/schemas/ContactPersonPage
+type ContactPersonPage struct {
+	// The contact persons on this page.
+	Items []ContactPerson `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ContactPersonPage) GetItems() []ContactPerson {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ContactPersonPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ContactPersonPage) SetItems(val []ContactPerson) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ContactPersonPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ContactPersonPage) listContactPersonsRes() {}
+
+// Merge patch of a contact person: the fields that change; null clears an optional one.
+// Ref: #/components/schemas/ContactPersonUpdate
+type ContactPersonUpdate struct {
+	// The person's name.
+	Name OptString `json:"name"`
+	// What the person does at the customer. Send null to clear.
+	Function OptNilString `json:"function"`
+	// The person's department. Send null to clear.
+	Department OptNilString `json:"department"`
+	// The person's e-mail address. Send null to clear.
+	Email OptNilString `json:"email"`
+	// The person's telephone number. Send null to clear.
+	Phone OptNilString `json:"phone"`
+	// `inactive` for a person who no longer works with the customer, kept for the record; `active` again.
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Status OptString `json:"status"`
+}
+
+// GetName returns the value of Name.
+func (s *ContactPersonUpdate) GetName() OptString {
+	return s.Name
+}
+
+// GetFunction returns the value of Function.
+func (s *ContactPersonUpdate) GetFunction() OptNilString {
+	return s.Function
+}
+
+// GetDepartment returns the value of Department.
+func (s *ContactPersonUpdate) GetDepartment() OptNilString {
+	return s.Department
+}
+
+// GetEmail returns the value of Email.
+func (s *ContactPersonUpdate) GetEmail() OptNilString {
+	return s.Email
+}
+
+// GetPhone returns the value of Phone.
+func (s *ContactPersonUpdate) GetPhone() OptNilString {
+	return s.Phone
+}
+
+// GetStatus returns the value of Status.
+func (s *ContactPersonUpdate) GetStatus() OptString {
+	return s.Status
+}
+
+// SetName sets the value of Name.
+func (s *ContactPersonUpdate) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetFunction sets the value of Function.
+func (s *ContactPersonUpdate) SetFunction(val OptNilString) {
+	s.Function = val
+}
+
+// SetDepartment sets the value of Department.
+func (s *ContactPersonUpdate) SetDepartment(val OptNilString) {
+	s.Department = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ContactPersonUpdate) SetEmail(val OptNilString) {
+	s.Email = val
+}
+
+// SetPhone sets the value of Phone.
+func (s *ContactPersonUpdate) SetPhone(val OptNilString) {
+	s.Phone = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ContactPersonUpdate) SetStatus(val OptString) {
+	s.Status = val
 }
 
 // Merged schema.
@@ -40417,6 +40894,26 @@ type CreateConsolidationRunUnprocessableEntity Problem
 
 func (*CreateConsolidationRunUnprocessableEntity) createConsolidationRunRes() {}
 
+type CreateContactPersonBadRequest Problem
+
+func (*CreateContactPersonBadRequest) createContactPersonRes() {}
+
+type CreateContactPersonForbidden Problem
+
+func (*CreateContactPersonForbidden) createContactPersonRes() {}
+
+type CreateContactPersonNotFound Problem
+
+func (*CreateContactPersonNotFound) createContactPersonRes() {}
+
+type CreateContactPersonPreconditionRequired Problem
+
+func (*CreateContactPersonPreconditionRequired) createContactPersonRes() {}
+
+type CreateContactPersonUnprocessableEntity Problem
+
+func (*CreateContactPersonUnprocessableEntity) createContactPersonRes() {}
+
 type CreateContractBadRequest Problem
 
 func (*CreateContractBadRequest) createContractRes() {}
@@ -40540,6 +41037,38 @@ func (*CreateCreditLimitPreconditionRequired) createCreditLimitRes() {}
 type CreateCreditLimitUnprocessableEntity Problem
 
 func (*CreateCreditLimitUnprocessableEntity) createCreditLimitRes() {}
+
+type CreateCreditLossMatrixBadRequest Problem
+
+func (*CreateCreditLossMatrixBadRequest) createCreditLossMatrixRes() {}
+
+type CreateCreditLossMatrixForbidden Problem
+
+func (*CreateCreditLossMatrixForbidden) createCreditLossMatrixRes() {}
+
+type CreateCreditLossMatrixPreconditionRequired Problem
+
+func (*CreateCreditLossMatrixPreconditionRequired) createCreditLossMatrixRes() {}
+
+type CreateCreditLossMatrixUnprocessableEntity Problem
+
+func (*CreateCreditLossMatrixUnprocessableEntity) createCreditLossMatrixRes() {}
+
+type CreateCreditLossRunBadRequest Problem
+
+func (*CreateCreditLossRunBadRequest) createCreditLossRunRes() {}
+
+type CreateCreditLossRunForbidden Problem
+
+func (*CreateCreditLossRunForbidden) createCreditLossRunRes() {}
+
+type CreateCreditLossRunPreconditionRequired Problem
+
+func (*CreateCreditLossRunPreconditionRequired) createCreditLossRunRes() {}
+
+type CreateCreditLossRunUnprocessableEntity Problem
+
+func (*CreateCreditLossRunUnprocessableEntity) createCreditLossRunRes() {}
 
 type CreateCreditMemoRequestBadRequest Problem
 
@@ -41155,6 +41684,22 @@ type CreateMaterialForbidden Problem
 
 func (*CreateMaterialForbidden) createMaterialRes() {}
 
+type CreateMaterialMassChangeBadRequest Problem
+
+func (*CreateMaterialMassChangeBadRequest) createMaterialMassChangeRes() {}
+
+type CreateMaterialMassChangeForbidden Problem
+
+func (*CreateMaterialMassChangeForbidden) createMaterialMassChangeRes() {}
+
+type CreateMaterialMassChangePreconditionRequired Problem
+
+func (*CreateMaterialMassChangePreconditionRequired) createMaterialMassChangeRes() {}
+
+type CreateMaterialMassChangeUnprocessableEntity Problem
+
+func (*CreateMaterialMassChangeUnprocessableEntity) createMaterialMassChangeRes() {}
+
 type CreateMaterialPlanBadRequest Problem
 
 func (*CreateMaterialPlanBadRequest) createMaterialPlanRes() {}
@@ -41242,6 +41787,18 @@ func (*CreateMigrationRunPreconditionRequired) createMigrationRunRes() {}
 type CreateMigrationRunUnprocessableEntity Problem
 
 func (*CreateMigrationRunUnprocessableEntity) createMigrationRunRes() {}
+
+type CreateNetRealizableValueRunBadRequest Problem
+
+func (*CreateNetRealizableValueRunBadRequest) createNetRealizableValueRunRes() {}
+
+type CreateNetRealizableValueRunForbidden Problem
+
+func (*CreateNetRealizableValueRunForbidden) createNetRealizableValueRunRes() {}
+
+type CreateNetRealizableValueRunUnprocessableEntity Problem
+
+func (*CreateNetRealizableValueRunUnprocessableEntity) createNetRealizableValueRunRes() {}
 
 type CreateOrgUnitBadRequest Problem
 
@@ -43088,6 +43645,2119 @@ func (s *CreditLimitChangePage) SetNextPageToken(val OptString) {
 
 func (*CreditLimitChangePage) listCreditLimitChangesRes() {}
 
+// A group of customers with loss rates of its own (ADR-0063 As built V020).
+// Ref: #/components/schemas/CreditLossGroup
+type CreditLossGroup struct {
+	// The group's code, unique in its matrix.
+	Code string `json:"code"`
+	// The group's name.
+	Name string `json:"name"`
+	// The group's rate per bucket, in the matrix's buckets' order.
+	Rates []CreditLossRate `json:"rates"`
+	// The customers in the group, by customer number.
+	Customers []CreditLossGroupCustomer `json:"customers"`
+}
+
+// GetCode returns the value of Code.
+func (s *CreditLossGroup) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *CreditLossGroup) GetName() string {
+	return s.Name
+}
+
+// GetRates returns the value of Rates.
+func (s *CreditLossGroup) GetRates() []CreditLossRate {
+	return s.Rates
+}
+
+// GetCustomers returns the value of Customers.
+func (s *CreditLossGroup) GetCustomers() []CreditLossGroupCustomer {
+	return s.Customers
+}
+
+// SetCode sets the value of Code.
+func (s *CreditLossGroup) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *CreditLossGroup) SetName(val string) {
+	s.Name = val
+}
+
+// SetRates sets the value of Rates.
+func (s *CreditLossGroup) SetRates(val []CreditLossRate) {
+	s.Rates = val
+}
+
+// SetCustomers sets the value of Customers.
+func (s *CreditLossGroup) SetCustomers(val []CreditLossGroupCustomer) {
+	s.Customers = val
+}
+
+// A customer in a group of a provision matrix.
+// Ref: #/components/schemas/CreditLossGroupCustomer
+type CreditLossGroupCustomer struct {
+	// The customer (business partner id).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CreditLossGroupCustomer) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CreditLossGroupCustomer) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CreditLossGroupCustomer) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CreditLossGroupCustomer) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CreditLossGroupCustomer) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CreditLossGroupCustomer) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// A group of customers with loss rates of its own.
+// Ref: #/components/schemas/CreditLossGroupInput
+type CreditLossGroupInput struct {
+	// The group's code, unique in the matrix: upper-case letters, digits, `_` and `-`, at most 20.
+	Code string `json:"code"`
+	// The group's name.
+	Name string `json:"name"`
+	// A rate per bucket, as the matrix's `rates`.
+	Rates []string `json:"rates"`
+	// The customers in the group (business partner ids); a customer is in one group at most.
+	CustomerIds []uuid.UUID `json:"customer_ids"`
+}
+
+// GetCode returns the value of Code.
+func (s *CreditLossGroupInput) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *CreditLossGroupInput) GetName() string {
+	return s.Name
+}
+
+// GetRates returns the value of Rates.
+func (s *CreditLossGroupInput) GetRates() []string {
+	return s.Rates
+}
+
+// GetCustomerIds returns the value of CustomerIds.
+func (s *CreditLossGroupInput) GetCustomerIds() []uuid.UUID {
+	return s.CustomerIds
+}
+
+// SetCode sets the value of Code.
+func (s *CreditLossGroupInput) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *CreditLossGroupInput) SetName(val string) {
+	s.Name = val
+}
+
+// SetRates sets the value of Rates.
+func (s *CreditLossGroupInput) SetRates(val []string) {
+	s.Rates = val
+}
+
+// SetCustomerIds sets the value of CustomerIds.
+func (s *CreditLossGroupInput) SetCustomerIds(val []uuid.UUID) {
+	s.CustomerIds = val
+}
+
+// A company's provision matrix for the allowance for expected credit losses on its trade receivables
+// (ADR-0063 As built V020; IFRS 9's simplified approach): its aging buckets and a loss rate per bucket
+// for every customer in no group, and its groups of customers with rates of their own.
+// Ref: #/components/schemas/CreditLossMatrix
+type CreditLossMatrix struct {
+	// The company whose matrix it is.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The overdue buckets' last days, ascending, as `getReceivablesAging` takes them.
+	AgingDays []int32 `json:"aging_days"`
+	// The rate per bucket of every customer in no group: not due, each overdue bucket to its last day, and
+	// past the last day.
+	Rates []CreditLossRate `json:"rates"`
+	// The groups of customers with rates of their own, by code; empty when there are none.
+	Groups []CreditLossGroup `json:"groups"`
+	// The matrix's version: 1 when set up, one more at every change.
+	Version int32 `json:"version"`
+	// When the matrix was set up.
+	CreatedAt time.Time `json:"created_at"`
+	// Who set it up.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// When it was last changed.
+	UpdatedAt time.Time `json:"updated_at"`
+	// Who last changed it.
+	UpdatedBy uuid.UUID `json:"updated_by"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditLossMatrix) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CreditLossMatrix) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CreditLossMatrix) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetAgingDays returns the value of AgingDays.
+func (s *CreditLossMatrix) GetAgingDays() []int32 {
+	return s.AgingDays
+}
+
+// GetRates returns the value of Rates.
+func (s *CreditLossMatrix) GetRates() []CreditLossRate {
+	return s.Rates
+}
+
+// GetGroups returns the value of Groups.
+func (s *CreditLossMatrix) GetGroups() []CreditLossGroup {
+	return s.Groups
+}
+
+// GetVersion returns the value of Version.
+func (s *CreditLossMatrix) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CreditLossMatrix) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *CreditLossMatrix) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CreditLossMatrix) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *CreditLossMatrix) GetUpdatedBy() uuid.UUID {
+	return s.UpdatedBy
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditLossMatrix) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CreditLossMatrix) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CreditLossMatrix) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetAgingDays sets the value of AgingDays.
+func (s *CreditLossMatrix) SetAgingDays(val []int32) {
+	s.AgingDays = val
+}
+
+// SetRates sets the value of Rates.
+func (s *CreditLossMatrix) SetRates(val []CreditLossRate) {
+	s.Rates = val
+}
+
+// SetGroups sets the value of Groups.
+func (s *CreditLossMatrix) SetGroups(val []CreditLossGroup) {
+	s.Groups = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CreditLossMatrix) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CreditLossMatrix) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *CreditLossMatrix) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CreditLossMatrix) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *CreditLossMatrix) SetUpdatedBy(val uuid.UUID) {
+	s.UpdatedBy = val
+}
+
+// Set up a company's provision matrix.
+// Ref: #/components/schemas/CreditLossMatrixCreate
+type CreditLossMatrixCreate struct {
+	// The company: a legal entity the caller may act in, without a matrix yet.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The overdue buckets' last days, ascending; 30, 60 and 90 by default.
+	AgingDays []int32 `json:"aging_days"`
+	// A rate per bucket, for every customer in no group, in the buckets' order: not due, each overdue
+	// bucket to its last day, and past the last day (so one more than `aging_days` has, and one more
+	// again).
+	Rates []string `json:"rates"`
+	// Groups of customers with rates of their own; none by default.
+	Groups []CreditLossGroupInput `json:"groups"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditLossMatrixCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetAgingDays returns the value of AgingDays.
+func (s *CreditLossMatrixCreate) GetAgingDays() []int32 {
+	return s.AgingDays
+}
+
+// GetRates returns the value of Rates.
+func (s *CreditLossMatrixCreate) GetRates() []string {
+	return s.Rates
+}
+
+// GetGroups returns the value of Groups.
+func (s *CreditLossMatrixCreate) GetGroups() []CreditLossGroupInput {
+	return s.Groups
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditLossMatrixCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetAgingDays sets the value of AgingDays.
+func (s *CreditLossMatrixCreate) SetAgingDays(val []int32) {
+	s.AgingDays = val
+}
+
+// SetRates sets the value of Rates.
+func (s *CreditLossMatrixCreate) SetRates(val []string) {
+	s.Rates = val
+}
+
+// SetGroups sets the value of Groups.
+func (s *CreditLossMatrixCreate) SetGroups(val []CreditLossGroupInput) {
+	s.Groups = val
+}
+
+// CreditLossMatrixHeaders wraps CreditLossMatrix with response headers.
+type CreditLossMatrixHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           CreditLossMatrix
+}
+
+// GetETag returns the value of ETag.
+func (s *CreditLossMatrixHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CreditLossMatrixHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *CreditLossMatrixHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CreditLossMatrixHeaders) GetResponse() CreditLossMatrix {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CreditLossMatrixHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CreditLossMatrixHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *CreditLossMatrixHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CreditLossMatrixHeaders) SetResponse(val CreditLossMatrix) {
+	s.Response = val
+}
+
+func (*CreditLossMatrixHeaders) createCreditLossMatrixRes() {}
+
+// Change a company's provision matrix; absent fields are unchanged, each given one replaces the
+// matrix's.
+// Ref: #/components/schemas/CreditLossMatrixUpdate
+type CreditLossMatrixUpdate struct {
+	// The overdue buckets' last days, ascending.
+	AgingDays []int32 `json:"aging_days"`
+	// A rate per bucket for every customer in no group, as `createCreditLossMatrix` takes them.
+	Rates []string `json:"rates"`
+	// The groups as a whole; `[]` for none.
+	Groups []CreditLossGroupInput `json:"groups"`
+}
+
+// GetAgingDays returns the value of AgingDays.
+func (s *CreditLossMatrixUpdate) GetAgingDays() []int32 {
+	return s.AgingDays
+}
+
+// GetRates returns the value of Rates.
+func (s *CreditLossMatrixUpdate) GetRates() []string {
+	return s.Rates
+}
+
+// GetGroups returns the value of Groups.
+func (s *CreditLossMatrixUpdate) GetGroups() []CreditLossGroupInput {
+	return s.Groups
+}
+
+// SetAgingDays sets the value of AgingDays.
+func (s *CreditLossMatrixUpdate) SetAgingDays(val []int32) {
+	s.AgingDays = val
+}
+
+// SetRates sets the value of Rates.
+func (s *CreditLossMatrixUpdate) SetRates(val []string) {
+	s.Rates = val
+}
+
+// SetGroups sets the value of Groups.
+func (s *CreditLossMatrixUpdate) SetGroups(val []CreditLossGroupInput) {
+	s.Groups = val
+}
+
+// A bucket of a loss rate proposal: what was open in it on the cohort date and what was written off of
+// that since.
+// Ref: #/components/schemas/CreditLossProposalBucket
+type CreditLossProposalBucket struct {
+	// As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Bucket string `json:"bucket"`
+	// An overdue bucket's first day past the net due date.
+	DaysFrom OptInt32 `json:"days_from"`
+	// An overdue bucket's last day past the net due date; absent on the last bucket.
+	DaysTo OptInt32 `json:"days_to"`
+	// The debit items in the bucket on the cohort date.
+	ItemCount int32 `json:"item_count"`
+	// What was left of them on the cohort date after earlier write-offs, in the company's currency.
+	OpenAmount Money `json:"open_amount"`
+	// What write-offs posted after the cohort date and on or before `observed_until` wrote off of them,
+	// each item's at most what was left of it on the cohort date.
+	WrittenOffAmount Money `json:"written_off_amount"`
+	// `written_off_amount` in percent of `open_amount`, rounded half away from zero to three places;
+	// absent when the bucket held nothing.
+	ProposedRatePercent OptString `json:"proposed_rate_percent"`
+	// The bucket's rate in the matrix now, for the row's group or for customers in none; absent without a
+	// matrix.
+	CurrentRatePercent OptString `json:"current_rate_percent"`
+}
+
+// GetBucket returns the value of Bucket.
+func (s *CreditLossProposalBucket) GetBucket() string {
+	return s.Bucket
+}
+
+// GetDaysFrom returns the value of DaysFrom.
+func (s *CreditLossProposalBucket) GetDaysFrom() OptInt32 {
+	return s.DaysFrom
+}
+
+// GetDaysTo returns the value of DaysTo.
+func (s *CreditLossProposalBucket) GetDaysTo() OptInt32 {
+	return s.DaysTo
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossProposalBucket) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossProposalBucket) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetWrittenOffAmount returns the value of WrittenOffAmount.
+func (s *CreditLossProposalBucket) GetWrittenOffAmount() Money {
+	return s.WrittenOffAmount
+}
+
+// GetProposedRatePercent returns the value of ProposedRatePercent.
+func (s *CreditLossProposalBucket) GetProposedRatePercent() OptString {
+	return s.ProposedRatePercent
+}
+
+// GetCurrentRatePercent returns the value of CurrentRatePercent.
+func (s *CreditLossProposalBucket) GetCurrentRatePercent() OptString {
+	return s.CurrentRatePercent
+}
+
+// SetBucket sets the value of Bucket.
+func (s *CreditLossProposalBucket) SetBucket(val string) {
+	s.Bucket = val
+}
+
+// SetDaysFrom sets the value of DaysFrom.
+func (s *CreditLossProposalBucket) SetDaysFrom(val OptInt32) {
+	s.DaysFrom = val
+}
+
+// SetDaysTo sets the value of DaysTo.
+func (s *CreditLossProposalBucket) SetDaysTo(val OptInt32) {
+	s.DaysTo = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossProposalBucket) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossProposalBucket) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetWrittenOffAmount sets the value of WrittenOffAmount.
+func (s *CreditLossProposalBucket) SetWrittenOffAmount(val Money) {
+	s.WrittenOffAmount = val
+}
+
+// SetProposedRatePercent sets the value of ProposedRatePercent.
+func (s *CreditLossProposalBucket) SetProposedRatePercent(val OptString) {
+	s.ProposedRatePercent = val
+}
+
+// SetCurrentRatePercent sets the value of CurrentRatePercent.
+func (s *CreditLossProposalBucket) SetCurrentRatePercent(val OptString) {
+	s.CurrentRatePercent = val
+}
+
+// The proposal for a group of the matrix, or, without `group_code`, for every customer in no group.
+// Ref: #/components/schemas/CreditLossProposalRow
+type CreditLossProposalRow struct {
+	// The group's code; absent on the row of customers in no group.
+	GroupCode OptString `json:"group_code"`
+	// The group's name; absent on the row of customers in no group.
+	GroupName OptString `json:"group_name"`
+	// The customers with debit items open on the cohort date in the row.
+	CustomerCount int32 `json:"customer_count"`
+	// Every bucket of the matrix, in its order.
+	Buckets []CreditLossProposalBucket `json:"buckets"`
+}
+
+// GetGroupCode returns the value of GroupCode.
+func (s *CreditLossProposalRow) GetGroupCode() OptString {
+	return s.GroupCode
+}
+
+// GetGroupName returns the value of GroupName.
+func (s *CreditLossProposalRow) GetGroupName() OptString {
+	return s.GroupName
+}
+
+// GetCustomerCount returns the value of CustomerCount.
+func (s *CreditLossProposalRow) GetCustomerCount() int32 {
+	return s.CustomerCount
+}
+
+// GetBuckets returns the value of Buckets.
+func (s *CreditLossProposalRow) GetBuckets() []CreditLossProposalBucket {
+	return s.Buckets
+}
+
+// SetGroupCode sets the value of GroupCode.
+func (s *CreditLossProposalRow) SetGroupCode(val OptString) {
+	s.GroupCode = val
+}
+
+// SetGroupName sets the value of GroupName.
+func (s *CreditLossProposalRow) SetGroupName(val OptString) {
+	s.GroupName = val
+}
+
+// SetCustomerCount sets the value of CustomerCount.
+func (s *CreditLossProposalRow) SetCustomerCount(val int32) {
+	s.CustomerCount = val
+}
+
+// SetBuckets sets the value of Buckets.
+func (s *CreditLossProposalRow) SetBuckets(val []CreditLossProposalBucket) {
+	s.Buckets = val
+}
+
+// A bucket of a provision matrix and its loss rate (ADR-0063 As built V020).
+// Ref: #/components/schemas/CreditLossRate
+type CreditLossRate struct {
+	// `not_due`: due on the key date or later; `overdue`: from `days_from` to `days_to` days past the net
+	// due date (the last bucket without `days_to`). Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Bucket string `json:"bucket"`
+	// An overdue bucket's first day past the net due date.
+	DaysFrom OptInt32 `json:"days_from"`
+	// An overdue bucket's last day past the net due date; absent on the last bucket.
+	DaysTo OptInt32 `json:"days_to"`
+	// The share of what customers owe in the bucket expected to be lost, in percent with three places.
+	RatePercent string `json:"rate_percent"`
+}
+
+// GetBucket returns the value of Bucket.
+func (s *CreditLossRate) GetBucket() string {
+	return s.Bucket
+}
+
+// GetDaysFrom returns the value of DaysFrom.
+func (s *CreditLossRate) GetDaysFrom() OptInt32 {
+	return s.DaysFrom
+}
+
+// GetDaysTo returns the value of DaysTo.
+func (s *CreditLossRate) GetDaysTo() OptInt32 {
+	return s.DaysTo
+}
+
+// GetRatePercent returns the value of RatePercent.
+func (s *CreditLossRate) GetRatePercent() string {
+	return s.RatePercent
+}
+
+// SetBucket sets the value of Bucket.
+func (s *CreditLossRate) SetBucket(val string) {
+	s.Bucket = val
+}
+
+// SetDaysFrom sets the value of DaysFrom.
+func (s *CreditLossRate) SetDaysFrom(val OptInt32) {
+	s.DaysFrom = val
+}
+
+// SetDaysTo sets the value of DaysTo.
+func (s *CreditLossRate) SetDaysTo(val OptInt32) {
+	s.DaysTo = val
+}
+
+// SetRatePercent sets the value of RatePercent.
+func (s *CreditLossRate) SetRatePercent(val string) {
+	s.RatePercent = val
+}
+
+// Loss rates proposed from a company's write-off history (ADR-0063 As built V020): nothing is written.
+// Ref: #/components/schemas/CreditLossRateProposal
+type CreditLossRateProposal struct {
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The company's currency (ISO 4217), of every amount.
+	Currency string `json:"currency"`
+	// The day whose open items are the history.
+	CohortDate time.Time `json:"cohort_date"`
+	// The last day whose write-offs count.
+	ObservedUntil time.Time `json:"observed_until"`
+	// The buckets' last days: the matrix's, or 30, 60 and 90 without one.
+	AgingDays []int32 `json:"aging_days"`
+	// The version of the matrix whose buckets and groups were used; absent without a matrix.
+	MatrixVersion OptInt32 `json:"matrix_version"`
+	// The row of customers in no group first, then a row per group by code.
+	Rows []CreditLossProposalRow `json:"rows"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditLossRateProposal) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CreditLossRateProposal) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CreditLossRateProposal) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CreditLossRateProposal) GetCurrency() string {
+	return s.Currency
+}
+
+// GetCohortDate returns the value of CohortDate.
+func (s *CreditLossRateProposal) GetCohortDate() time.Time {
+	return s.CohortDate
+}
+
+// GetObservedUntil returns the value of ObservedUntil.
+func (s *CreditLossRateProposal) GetObservedUntil() time.Time {
+	return s.ObservedUntil
+}
+
+// GetAgingDays returns the value of AgingDays.
+func (s *CreditLossRateProposal) GetAgingDays() []int32 {
+	return s.AgingDays
+}
+
+// GetMatrixVersion returns the value of MatrixVersion.
+func (s *CreditLossRateProposal) GetMatrixVersion() OptInt32 {
+	return s.MatrixVersion
+}
+
+// GetRows returns the value of Rows.
+func (s *CreditLossRateProposal) GetRows() []CreditLossProposalRow {
+	return s.Rows
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditLossRateProposal) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CreditLossRateProposal) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CreditLossRateProposal) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CreditLossRateProposal) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetCohortDate sets the value of CohortDate.
+func (s *CreditLossRateProposal) SetCohortDate(val time.Time) {
+	s.CohortDate = val
+}
+
+// SetObservedUntil sets the value of ObservedUntil.
+func (s *CreditLossRateProposal) SetObservedUntil(val time.Time) {
+	s.ObservedUntil = val
+}
+
+// SetAgingDays sets the value of AgingDays.
+func (s *CreditLossRateProposal) SetAgingDays(val []int32) {
+	s.AgingDays = val
+}
+
+// SetMatrixVersion sets the value of MatrixVersion.
+func (s *CreditLossRateProposal) SetMatrixVersion(val OptInt32) {
+	s.MatrixVersion = val
+}
+
+// SetRows sets the value of Rows.
+func (s *CreditLossRateProposal) SetRows(val []CreditLossProposalRow) {
+	s.Rows = val
+}
+
+func (*CreditLossRateProposal) getCreditLossRateProposalRes() {}
+
+// Merged schema.
+// Ref: #/components/schemas/CreditLossRun
+type CreditLossRun struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The date whose open customer items the run provides for.
+	KeyDate time.Time `json:"key_date"`
+	// `computed`: the allowance is computed and nothing is posted; `posted`: the company's run in force,
+	// whose allowance the ledger holds; `superseded`: posted, and a later run posted against it;
+	// `reversed`: its posting reversed. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The version of the company's matrix the run used.
+	MatrixVersion int32 `json:"matrix_version"`
+	// The buckets' last days the run used.
+	AgingDays []int32 `json:"aging_days"`
+	// The company's currency (ISO 4217), of every amount.
+	Currency string `json:"currency"`
+	// The customers with debit items open on the key date.
+	CustomerCount int32 `json:"customer_count"`
+	// Their debit items.
+	ItemCount int32 `json:"item_count"`
+	// What the debit items were booked at.
+	OpenAmount Money `json:"open_amount"`
+	// The customers' credit items set against them.
+	CreditApplied Money `json:"credit_applied"`
+	// What is provided for: `open_amount` less `credit_applied`.
+	BaseAmount Money `json:"base_amount"`
+	// The allowance for expected credit losses on the key date.
+	Allowance Money `json:"allowance"`
+	// Every bucket of the run, in its order, with its lines' sums.
+	Buckets  []CreditLossRunBucket    `json:"buckets"`
+	Posting  OptCreditLossRunPosting  `json:"posting"`
+	Reversal OptCreditLossRunReversal `json:"reversal"`
+}
+
+// GetID returns the value of ID.
+func (s *CreditLossRun) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *CreditLossRun) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *CreditLossRun) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *CreditLossRun) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *CreditLossRun) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *CreditLossRun) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditLossRun) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CreditLossRun) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CreditLossRun) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *CreditLossRun) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetStatus returns the value of Status.
+func (s *CreditLossRun) GetStatus() string {
+	return s.Status
+}
+
+// GetMatrixVersion returns the value of MatrixVersion.
+func (s *CreditLossRun) GetMatrixVersion() int32 {
+	return s.MatrixVersion
+}
+
+// GetAgingDays returns the value of AgingDays.
+func (s *CreditLossRun) GetAgingDays() []int32 {
+	return s.AgingDays
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CreditLossRun) GetCurrency() string {
+	return s.Currency
+}
+
+// GetCustomerCount returns the value of CustomerCount.
+func (s *CreditLossRun) GetCustomerCount() int32 {
+	return s.CustomerCount
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRun) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRun) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRun) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRun) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRun) GetAllowance() Money {
+	return s.Allowance
+}
+
+// GetBuckets returns the value of Buckets.
+func (s *CreditLossRun) GetBuckets() []CreditLossRunBucket {
+	return s.Buckets
+}
+
+// GetPosting returns the value of Posting.
+func (s *CreditLossRun) GetPosting() OptCreditLossRunPosting {
+	return s.Posting
+}
+
+// GetReversal returns the value of Reversal.
+func (s *CreditLossRun) GetReversal() OptCreditLossRunReversal {
+	return s.Reversal
+}
+
+// SetID sets the value of ID.
+func (s *CreditLossRun) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *CreditLossRun) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *CreditLossRun) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *CreditLossRun) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *CreditLossRun) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *CreditLossRun) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditLossRun) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CreditLossRun) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CreditLossRun) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *CreditLossRun) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CreditLossRun) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetMatrixVersion sets the value of MatrixVersion.
+func (s *CreditLossRun) SetMatrixVersion(val int32) {
+	s.MatrixVersion = val
+}
+
+// SetAgingDays sets the value of AgingDays.
+func (s *CreditLossRun) SetAgingDays(val []int32) {
+	s.AgingDays = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CreditLossRun) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetCustomerCount sets the value of CustomerCount.
+func (s *CreditLossRun) SetCustomerCount(val int32) {
+	s.CustomerCount = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRun) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRun) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRun) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRun) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRun) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// SetBuckets sets the value of Buckets.
+func (s *CreditLossRun) SetBuckets(val []CreditLossRunBucket) {
+	s.Buckets = val
+}
+
+// SetPosting sets the value of Posting.
+func (s *CreditLossRun) SetPosting(val OptCreditLossRunPosting) {
+	s.Posting = val
+}
+
+// SetReversal sets the value of Reversal.
+func (s *CreditLossRun) SetReversal(val OptCreditLossRunReversal) {
+	s.Reversal = val
+}
+
+// A bucket of a run: its lines' sums.
+// Ref: #/components/schemas/CreditLossRunBucket
+type CreditLossRunBucket struct {
+	// As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Bucket string `json:"bucket"`
+	// An overdue bucket's first day past the net due date.
+	DaysFrom OptInt32 `json:"days_from"`
+	// An overdue bucket's last day past the net due date; absent on the last bucket.
+	DaysTo OptInt32 `json:"days_to"`
+	// The debit items in the bucket.
+	ItemCount int32 `json:"item_count"`
+	// What the debit items were booked at.
+	OpenAmount Money `json:"open_amount"`
+	// The customers' credit items set against them.
+	CreditApplied Money `json:"credit_applied"`
+	// What is left: `open_amount` less `credit_applied`.
+	BaseAmount Money `json:"base_amount"`
+	// The allowance its lines' rates give.
+	Allowance Money `json:"allowance"`
+}
+
+// GetBucket returns the value of Bucket.
+func (s *CreditLossRunBucket) GetBucket() string {
+	return s.Bucket
+}
+
+// GetDaysFrom returns the value of DaysFrom.
+func (s *CreditLossRunBucket) GetDaysFrom() OptInt32 {
+	return s.DaysFrom
+}
+
+// GetDaysTo returns the value of DaysTo.
+func (s *CreditLossRunBucket) GetDaysTo() OptInt32 {
+	return s.DaysTo
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRunBucket) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRunBucket) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRunBucket) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRunBucket) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRunBucket) GetAllowance() Money {
+	return s.Allowance
+}
+
+// SetBucket sets the value of Bucket.
+func (s *CreditLossRunBucket) SetBucket(val string) {
+	s.Bucket = val
+}
+
+// SetDaysFrom sets the value of DaysFrom.
+func (s *CreditLossRunBucket) SetDaysFrom(val OptInt32) {
+	s.DaysFrom = val
+}
+
+// SetDaysTo sets the value of DaysTo.
+func (s *CreditLossRunBucket) SetDaysTo(val OptInt32) {
+	s.DaysTo = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRunBucket) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRunBucket) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRunBucket) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRunBucket) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRunBucket) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// Compute a company's allowance for expected credit losses on a key date.
+// Ref: #/components/schemas/CreditLossRunCreate
+type CreditLossRunCreate struct {
+	// The company: a legal entity the caller may act in, with a provision matrix.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The date whose open customer items are provided for, a period's last day as a rule.
+	KeyDate time.Time `json:"key_date"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditLossRunCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *CreditLossRunCreate) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditLossRunCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *CreditLossRunCreate) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// A customer of a run with its lines.
+// Ref: #/components/schemas/CreditLossRunCustomer
+type CreditLossRunCustomer struct {
+	// The customer (business partner id).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// The group of the matrix the customer was in when the run was computed; absent for none.
+	GroupCode OptString `json:"group_code"`
+	// The customer's debit items.
+	ItemCount int32 `json:"item_count"`
+	// What they were booked at.
+	OpenAmount Money `json:"open_amount"`
+	// The customer's credit items set against them.
+	CreditApplied Money `json:"credit_applied"`
+	// What is provided for.
+	BaseAmount Money `json:"base_amount"`
+	// The customer's allowance, the sum of its lines'.
+	Allowance Money `json:"allowance"`
+	// A line per bucket holding a debit item, in the buckets' order.
+	Lines []CreditLossRunLine `json:"lines"`
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CreditLossRunCustomer) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *CreditLossRunCustomer) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *CreditLossRunCustomer) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetGroupCode returns the value of GroupCode.
+func (s *CreditLossRunCustomer) GetGroupCode() OptString {
+	return s.GroupCode
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRunCustomer) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRunCustomer) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRunCustomer) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRunCustomer) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRunCustomer) GetAllowance() Money {
+	return s.Allowance
+}
+
+// GetLines returns the value of Lines.
+func (s *CreditLossRunCustomer) GetLines() []CreditLossRunLine {
+	return s.Lines
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CreditLossRunCustomer) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *CreditLossRunCustomer) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *CreditLossRunCustomer) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetGroupCode sets the value of GroupCode.
+func (s *CreditLossRunCustomer) SetGroupCode(val OptString) {
+	s.GroupCode = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRunCustomer) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRunCustomer) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRunCustomer) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRunCustomer) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRunCustomer) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// SetLines sets the value of Lines.
+func (s *CreditLossRunCustomer) SetLines(val []CreditLossRunLine) {
+	s.Lines = val
+}
+
+// One page of a run's customers.
+// Ref: #/components/schemas/CreditLossRunCustomerPage
+type CreditLossRunCustomerPage struct {
+	// The customers on this page, by customer id.
+	Items []CreditLossRunCustomer `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CreditLossRunCustomerPage) GetItems() []CreditLossRunCustomer {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CreditLossRunCustomerPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CreditLossRunCustomerPage) SetItems(val []CreditLossRunCustomer) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CreditLossRunCustomerPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CreditLossRunCustomerPage) listCreditLossRunCustomersRes() {}
+
+// CreditLossRunHeaders wraps CreditLossRun with response headers.
+type CreditLossRunHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           CreditLossRun
+}
+
+// GetETag returns the value of ETag.
+func (s *CreditLossRunHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *CreditLossRunHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *CreditLossRunHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *CreditLossRunHeaders) GetResponse() CreditLossRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *CreditLossRunHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *CreditLossRunHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *CreditLossRunHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *CreditLossRunHeaders) SetResponse(val CreditLossRun) {
+	s.Response = val
+}
+
+func (*CreditLossRunHeaders) createCreditLossRunRes() {}
+
+// A line of a run: a customer's debit items in a bucket and their allowance.
+// Ref: #/components/schemas/CreditLossRunLine
+type CreditLossRunLine struct {
+	// As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Bucket string `json:"bucket"`
+	// An overdue bucket's first day past the net due date.
+	DaysFrom OptInt32 `json:"days_from"`
+	// An overdue bucket's last day past the net due date; absent on the last bucket.
+	DaysTo OptInt32 `json:"days_to"`
+	// The customer's debit items in the bucket.
+	ItemCount int32 `json:"item_count"`
+	// What they were booked at.
+	OpenAmount Money `json:"open_amount"`
+	// The customer's credit items set against them, from the oldest bucket on.
+	CreditApplied Money `json:"credit_applied"`
+	// What is left: `open_amount` less `credit_applied`.
+	BaseAmount Money `json:"base_amount"`
+	// The bucket's rate for the customer's group, or for customers in no group.
+	RatePercent string `json:"rate_percent"`
+	// `base_amount` times `rate_percent`, rounded half away from zero to the minor unit.
+	Allowance Money `json:"allowance"`
+}
+
+// GetBucket returns the value of Bucket.
+func (s *CreditLossRunLine) GetBucket() string {
+	return s.Bucket
+}
+
+// GetDaysFrom returns the value of DaysFrom.
+func (s *CreditLossRunLine) GetDaysFrom() OptInt32 {
+	return s.DaysFrom
+}
+
+// GetDaysTo returns the value of DaysTo.
+func (s *CreditLossRunLine) GetDaysTo() OptInt32 {
+	return s.DaysTo
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRunLine) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRunLine) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRunLine) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRunLine) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetRatePercent returns the value of RatePercent.
+func (s *CreditLossRunLine) GetRatePercent() string {
+	return s.RatePercent
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRunLine) GetAllowance() Money {
+	return s.Allowance
+}
+
+// SetBucket sets the value of Bucket.
+func (s *CreditLossRunLine) SetBucket(val string) {
+	s.Bucket = val
+}
+
+// SetDaysFrom sets the value of DaysFrom.
+func (s *CreditLossRunLine) SetDaysFrom(val OptInt32) {
+	s.DaysFrom = val
+}
+
+// SetDaysTo sets the value of DaysTo.
+func (s *CreditLossRunLine) SetDaysTo(val OptInt32) {
+	s.DaysTo = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRunLine) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRunLine) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRunLine) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRunLine) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetRatePercent sets the value of RatePercent.
+func (s *CreditLossRunLine) SetRatePercent(val string) {
+	s.RatePercent = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRunLine) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// One page of expected credit loss runs.
+// Ref: #/components/schemas/CreditLossRunPage
+type CreditLossRunPage struct {
+	// The runs on this page.
+	Items []CreditLossRun `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *CreditLossRunPage) GetItems() []CreditLossRun {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *CreditLossRunPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *CreditLossRunPage) SetItems(val []CreditLossRun) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *CreditLossRunPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*CreditLossRunPage) listCreditLossRunsRes() {}
+
+// How a run was posted (`postCreditLossRun`); absent while it is computed.
+// Ref: #/components/schemas/CreditLossRunPosting
+type CreditLossRunPosting struct {
+	// The run in force it was posted against; absent for the company's first.
+	PreviousRunID OptUUID `json:"previous_run_id"`
+	// That run's key date.
+	PreviousKeyDate OptDate `json:"previous_key_date"`
+	// That run's allowance; zero for the company's first.
+	PreviousAllowance Money `json:"previous_allowance"`
+	// What was posted: the run's allowance less `previous_allowance`; negative for a decrease.
+	Change Money `json:"change"`
+	// The entry posting the change, on the key date; absent for a change of zero.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// Its document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// When it was posted.
+	PostedAt time.Time `json:"posted_at"`
+	// Who posted it.
+	PostedBy uuid.UUID `json:"posted_by"`
+}
+
+// GetPreviousRunID returns the value of PreviousRunID.
+func (s *CreditLossRunPosting) GetPreviousRunID() OptUUID {
+	return s.PreviousRunID
+}
+
+// GetPreviousKeyDate returns the value of PreviousKeyDate.
+func (s *CreditLossRunPosting) GetPreviousKeyDate() OptDate {
+	return s.PreviousKeyDate
+}
+
+// GetPreviousAllowance returns the value of PreviousAllowance.
+func (s *CreditLossRunPosting) GetPreviousAllowance() Money {
+	return s.PreviousAllowance
+}
+
+// GetChange returns the value of Change.
+func (s *CreditLossRunPosting) GetChange() Money {
+	return s.Change
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CreditLossRunPosting) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CreditLossRunPosting) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetPostedAt returns the value of PostedAt.
+func (s *CreditLossRunPosting) GetPostedAt() time.Time {
+	return s.PostedAt
+}
+
+// GetPostedBy returns the value of PostedBy.
+func (s *CreditLossRunPosting) GetPostedBy() uuid.UUID {
+	return s.PostedBy
+}
+
+// SetPreviousRunID sets the value of PreviousRunID.
+func (s *CreditLossRunPosting) SetPreviousRunID(val OptUUID) {
+	s.PreviousRunID = val
+}
+
+// SetPreviousKeyDate sets the value of PreviousKeyDate.
+func (s *CreditLossRunPosting) SetPreviousKeyDate(val OptDate) {
+	s.PreviousKeyDate = val
+}
+
+// SetPreviousAllowance sets the value of PreviousAllowance.
+func (s *CreditLossRunPosting) SetPreviousAllowance(val Money) {
+	s.PreviousAllowance = val
+}
+
+// SetChange sets the value of Change.
+func (s *CreditLossRunPosting) SetChange(val Money) {
+	s.Change = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CreditLossRunPosting) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CreditLossRunPosting) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetPostedAt sets the value of PostedAt.
+func (s *CreditLossRunPosting) SetPostedAt(val time.Time) {
+	s.PostedAt = val
+}
+
+// SetPostedBy sets the value of PostedBy.
+func (s *CreditLossRunPosting) SetPostedBy(val uuid.UUID) {
+	s.PostedBy = val
+}
+
+// An expected credit loss run's report: the matrix as the run applied it and the allowance's movement.
+// Ref: #/components/schemas/CreditLossRunReport
+type CreditLossRunReport struct {
+	// The run.
+	CreditLossRunID uuid.UUID `json:"credit_loss_run_id"`
+	// Its company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// Its key date.
+	KeyDate time.Time `json:"key_date"`
+	// The run's status, as `CreditLossRun`'s. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The version of the company's matrix the run applied.
+	MatrixVersion int32 `json:"matrix_version"`
+	// The buckets' last days the run used.
+	AgingDays []int32 `json:"aging_days"`
+	// The company's currency (ISO 4217), of every amount.
+	Currency string `json:"currency"`
+	// The run's customers with debit items: the rows' customers, each counted once.
+	CustomerCount int32 `json:"customer_count"`
+	// Their debit items: the sum of the rows'.
+	ItemCount int32 `json:"item_count"`
+	// What the debit items were booked at: the sum of the rows'.
+	OpenAmount Money `json:"open_amount"`
+	// The credit set against them: the sum of the rows'.
+	CreditApplied Money `json:"credit_applied"`
+	// What is provided for: the sum of the rows'.
+	BaseAmount Money `json:"base_amount"`
+	// A row per bucket and rate group holding a debit item, in the buckets' order, customers in no group
+	// first, then by group code.
+	Rows []CreditLossRunReportRow `json:"rows"`
+	// The run the movement starts from: the one the run was posted against, or for a computed run the
+	// company's run in force; absent when there is none.
+	PreviousRunID OptUUID `json:"previous_run_id"`
+	// That run's key date.
+	PreviousKeyDate OptDate `json:"previous_key_date"`
+	// That run's allowance; absent when there is none.
+	PreviousAllowance OptMoney `json:"previous_allowance"`
+	// The run's allowance: the sum of the rows'.
+	Allowance Money `json:"allowance"`
+	// `allowance` less `previous_allowance` (or less zero): what was posted, or what posting the run now
+	// would post.
+	Change Money `json:"change"`
+	// Whether `change` was posted (the run is posted, superseded or reversed) or is what posting it now
+	// would post (computed).
+	Posted bool `json:"posted"`
+}
+
+// GetCreditLossRunID returns the value of CreditLossRunID.
+func (s *CreditLossRunReport) GetCreditLossRunID() uuid.UUID {
+	return s.CreditLossRunID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditLossRunReport) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *CreditLossRunReport) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *CreditLossRunReport) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *CreditLossRunReport) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetStatus returns the value of Status.
+func (s *CreditLossRunReport) GetStatus() string {
+	return s.Status
+}
+
+// GetMatrixVersion returns the value of MatrixVersion.
+func (s *CreditLossRunReport) GetMatrixVersion() int32 {
+	return s.MatrixVersion
+}
+
+// GetAgingDays returns the value of AgingDays.
+func (s *CreditLossRunReport) GetAgingDays() []int32 {
+	return s.AgingDays
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CreditLossRunReport) GetCurrency() string {
+	return s.Currency
+}
+
+// GetCustomerCount returns the value of CustomerCount.
+func (s *CreditLossRunReport) GetCustomerCount() int32 {
+	return s.CustomerCount
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRunReport) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRunReport) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRunReport) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRunReport) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetRows returns the value of Rows.
+func (s *CreditLossRunReport) GetRows() []CreditLossRunReportRow {
+	return s.Rows
+}
+
+// GetPreviousRunID returns the value of PreviousRunID.
+func (s *CreditLossRunReport) GetPreviousRunID() OptUUID {
+	return s.PreviousRunID
+}
+
+// GetPreviousKeyDate returns the value of PreviousKeyDate.
+func (s *CreditLossRunReport) GetPreviousKeyDate() OptDate {
+	return s.PreviousKeyDate
+}
+
+// GetPreviousAllowance returns the value of PreviousAllowance.
+func (s *CreditLossRunReport) GetPreviousAllowance() OptMoney {
+	return s.PreviousAllowance
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRunReport) GetAllowance() Money {
+	return s.Allowance
+}
+
+// GetChange returns the value of Change.
+func (s *CreditLossRunReport) GetChange() Money {
+	return s.Change
+}
+
+// GetPosted returns the value of Posted.
+func (s *CreditLossRunReport) GetPosted() bool {
+	return s.Posted
+}
+
+// SetCreditLossRunID sets the value of CreditLossRunID.
+func (s *CreditLossRunReport) SetCreditLossRunID(val uuid.UUID) {
+	s.CreditLossRunID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditLossRunReport) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *CreditLossRunReport) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *CreditLossRunReport) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *CreditLossRunReport) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetStatus sets the value of Status.
+func (s *CreditLossRunReport) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetMatrixVersion sets the value of MatrixVersion.
+func (s *CreditLossRunReport) SetMatrixVersion(val int32) {
+	s.MatrixVersion = val
+}
+
+// SetAgingDays sets the value of AgingDays.
+func (s *CreditLossRunReport) SetAgingDays(val []int32) {
+	s.AgingDays = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CreditLossRunReport) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetCustomerCount sets the value of CustomerCount.
+func (s *CreditLossRunReport) SetCustomerCount(val int32) {
+	s.CustomerCount = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRunReport) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRunReport) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRunReport) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRunReport) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetRows sets the value of Rows.
+func (s *CreditLossRunReport) SetRows(val []CreditLossRunReportRow) {
+	s.Rows = val
+}
+
+// SetPreviousRunID sets the value of PreviousRunID.
+func (s *CreditLossRunReport) SetPreviousRunID(val OptUUID) {
+	s.PreviousRunID = val
+}
+
+// SetPreviousKeyDate sets the value of PreviousKeyDate.
+func (s *CreditLossRunReport) SetPreviousKeyDate(val OptDate) {
+	s.PreviousKeyDate = val
+}
+
+// SetPreviousAllowance sets the value of PreviousAllowance.
+func (s *CreditLossRunReport) SetPreviousAllowance(val OptMoney) {
+	s.PreviousAllowance = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRunReport) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// SetChange sets the value of Change.
+func (s *CreditLossRunReport) SetChange(val Money) {
+	s.Change = val
+}
+
+// SetPosted sets the value of Posted.
+func (s *CreditLossRunReport) SetPosted(val bool) {
+	s.Posted = val
+}
+
+func (*CreditLossRunReport) getCreditLossRunReportRes() {}
+
+// A bucket's lines of one rate group.
+// Ref: #/components/schemas/CreditLossRunReportRow
+type CreditLossRunReportRow struct {
+	// As a matrix's bucket (`CreditLossRate`). Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	Bucket string `json:"bucket"`
+	// An overdue bucket's first day past the net due date.
+	DaysFrom OptInt32 `json:"days_from"`
+	// An overdue bucket's last day past the net due date; absent on the last bucket.
+	DaysTo OptInt32 `json:"days_to"`
+	// The rate group; absent for customers in none.
+	GroupCode OptString `json:"group_code"`
+	// The customers with debit items in the bucket.
+	CustomerCount int32 `json:"customer_count"`
+	// Their debit items.
+	ItemCount int32 `json:"item_count"`
+	// What they were booked at.
+	OpenAmount Money `json:"open_amount"`
+	// The customers' credit items set against them.
+	CreditApplied Money `json:"credit_applied"`
+	// What is provided for.
+	BaseAmount Money `json:"base_amount"`
+	// The group's rate for the bucket.
+	RatePercent string `json:"rate_percent"`
+	// The row's allowance: the sum of its lines', each rounded on its own.
+	Allowance Money `json:"allowance"`
+}
+
+// GetBucket returns the value of Bucket.
+func (s *CreditLossRunReportRow) GetBucket() string {
+	return s.Bucket
+}
+
+// GetDaysFrom returns the value of DaysFrom.
+func (s *CreditLossRunReportRow) GetDaysFrom() OptInt32 {
+	return s.DaysFrom
+}
+
+// GetDaysTo returns the value of DaysTo.
+func (s *CreditLossRunReportRow) GetDaysTo() OptInt32 {
+	return s.DaysTo
+}
+
+// GetGroupCode returns the value of GroupCode.
+func (s *CreditLossRunReportRow) GetGroupCode() OptString {
+	return s.GroupCode
+}
+
+// GetCustomerCount returns the value of CustomerCount.
+func (s *CreditLossRunReportRow) GetCustomerCount() int32 {
+	return s.CustomerCount
+}
+
+// GetItemCount returns the value of ItemCount.
+func (s *CreditLossRunReportRow) GetItemCount() int32 {
+	return s.ItemCount
+}
+
+// GetOpenAmount returns the value of OpenAmount.
+func (s *CreditLossRunReportRow) GetOpenAmount() Money {
+	return s.OpenAmount
+}
+
+// GetCreditApplied returns the value of CreditApplied.
+func (s *CreditLossRunReportRow) GetCreditApplied() Money {
+	return s.CreditApplied
+}
+
+// GetBaseAmount returns the value of BaseAmount.
+func (s *CreditLossRunReportRow) GetBaseAmount() Money {
+	return s.BaseAmount
+}
+
+// GetRatePercent returns the value of RatePercent.
+func (s *CreditLossRunReportRow) GetRatePercent() string {
+	return s.RatePercent
+}
+
+// GetAllowance returns the value of Allowance.
+func (s *CreditLossRunReportRow) GetAllowance() Money {
+	return s.Allowance
+}
+
+// SetBucket sets the value of Bucket.
+func (s *CreditLossRunReportRow) SetBucket(val string) {
+	s.Bucket = val
+}
+
+// SetDaysFrom sets the value of DaysFrom.
+func (s *CreditLossRunReportRow) SetDaysFrom(val OptInt32) {
+	s.DaysFrom = val
+}
+
+// SetDaysTo sets the value of DaysTo.
+func (s *CreditLossRunReportRow) SetDaysTo(val OptInt32) {
+	s.DaysTo = val
+}
+
+// SetGroupCode sets the value of GroupCode.
+func (s *CreditLossRunReportRow) SetGroupCode(val OptString) {
+	s.GroupCode = val
+}
+
+// SetCustomerCount sets the value of CustomerCount.
+func (s *CreditLossRunReportRow) SetCustomerCount(val int32) {
+	s.CustomerCount = val
+}
+
+// SetItemCount sets the value of ItemCount.
+func (s *CreditLossRunReportRow) SetItemCount(val int32) {
+	s.ItemCount = val
+}
+
+// SetOpenAmount sets the value of OpenAmount.
+func (s *CreditLossRunReportRow) SetOpenAmount(val Money) {
+	s.OpenAmount = val
+}
+
+// SetCreditApplied sets the value of CreditApplied.
+func (s *CreditLossRunReportRow) SetCreditApplied(val Money) {
+	s.CreditApplied = val
+}
+
+// SetBaseAmount sets the value of BaseAmount.
+func (s *CreditLossRunReportRow) SetBaseAmount(val Money) {
+	s.BaseAmount = val
+}
+
+// SetRatePercent sets the value of RatePercent.
+func (s *CreditLossRunReportRow) SetRatePercent(val string) {
+	s.RatePercent = val
+}
+
+// SetAllowance sets the value of Allowance.
+func (s *CreditLossRunReportRow) SetAllowance(val Money) {
+	s.Allowance = val
+}
+
+// How a run was reversed (`reverseCreditLossRun`); absent unless it is.
+// Ref: #/components/schemas/CreditLossRunReversal
+type CreditLossRunReversal struct {
+	// The entry reversing the posting's, on the key date; absent when the posting posted none.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// Its document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// Why it was reversed; not in the event or the audit record.
+	Reason string `json:"reason"`
+	// When it was reversed.
+	ReversedAt time.Time `json:"reversed_at"`
+	// Who reversed it.
+	ReversedBy uuid.UUID `json:"reversed_by"`
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *CreditLossRunReversal) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *CreditLossRunReversal) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetReason returns the value of Reason.
+func (s *CreditLossRunReversal) GetReason() string {
+	return s.Reason
+}
+
+// GetReversedAt returns the value of ReversedAt.
+func (s *CreditLossRunReversal) GetReversedAt() time.Time {
+	return s.ReversedAt
+}
+
+// GetReversedBy returns the value of ReversedBy.
+func (s *CreditLossRunReversal) GetReversedBy() uuid.UUID {
+	return s.ReversedBy
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *CreditLossRunReversal) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *CreditLossRunReversal) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetReason sets the value of Reason.
+func (s *CreditLossRunReversal) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetReversedAt sets the value of ReversedAt.
+func (s *CreditLossRunReversal) SetReversedAt(val time.Time) {
+	s.ReversedAt = val
+}
+
+// SetReversedBy sets the value of ReversedBy.
+func (s *CreditLossRunReversal) SetReversedBy(val uuid.UUID) {
+	s.ReversedBy = val
+}
+
+// Reverse an expected credit loss run.
+// Ref: #/components/schemas/CreditLossRunReverse
+type CreditLossRunReverse struct {
+	// Why the run is reversed: a text, not white space alone (422 `request.validation_failed` naming
+	// `reason`). Kept with the run (`reversal.reason`); not in the event or the audit record.
+	Reason string `json:"reason"`
+}
+
+// GetReason returns the value of Reason.
+func (s *CreditLossRunReverse) GetReason() string {
+	return s.Reason
+}
+
+// SetReason sets the value of Reason.
+func (s *CreditLossRunReverse) SetReason(val string) {
+	s.Reason = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/CreditMemoRequest
 type CreditMemoRequest struct {
@@ -43105,6 +45775,11 @@ type CreditMemoRequest struct {
 	UpdatedBy OptUUID `json:"updated_by"`
 	// The document number, from the company's `credit_memo_request` number range.
 	DocumentNumber string `json:"document_number"`
+	// `credit_memo`: a credit memo request, which credits the customer; `debit_memo`: a debit memo request
+	// (V302), which charges the customer more and posts as a customer debit memo (`customer_invoice_id`).
+	// Open enumeration: clients must accept and preserve values not listed here; values may be added
+	// within /v1.
+	Kind string `json:"kind"`
 	// The company that credits: the billing document's.
 	LegalEntityID uuid.UUID `json:"legal_entity_id"`
 	// The company's code.
@@ -43117,14 +45792,16 @@ type CreditMemoRequest struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
-	// The posted billing document whose items are credited (`GET /v1/billing-documents/{id}`).
-	BillingDocumentID uuid.UUID `json:"billing_document_id"`
-	// The billing document's document number.
-	BillingDocumentNumber string `json:"billing_document_number"`
-	// The sales order the billing document billed (`GET /v1/sales-orders/{id}`).
-	SalesOrderID uuid.UUID `json:"sales_order_id"`
-	// The sales order's document number.
-	SalesOrderNumber string `json:"sales_order_number"`
+	// The posted billing document whose items are credited (`GET /v1/billing-documents/{id}`). Absent on a
+	// request without a billing document (V303).
+	BillingDocumentID OptUUID `json:"billing_document_id"`
+	// The billing document's document number. Absent on a request without a billing document.
+	BillingDocumentNumber OptString `json:"billing_document_number"`
+	// The sales order the billing document billed (`GET /v1/sales-orders/{id}`). Absent on a request
+	// without a billing document.
+	SalesOrderID OptUUID `json:"sales_order_id"`
+	// The sales order's document number. Absent on a request without a billing document.
+	SalesOrderNumber OptString `json:"sales_order_number"`
 	// The returns order whose received quantities the request credits (`GET /v1/returns-orders/{id}`).
 	// Absent on a request by amount.
 	ReturnsOrderID OptUUID `json:"returns_order_id"`
@@ -43136,8 +45813,9 @@ type CreditMemoRequest struct {
 	Reason OptString `json:"reason"`
 	// `open`: created, not decided; `approved`: approved, once (`:release`); `rejected`: rejected, once
 	// (`:decline`), with `rejection_reason`; `posted`: an approved request posted as a customer credit
-	// memo (`:post`). Open enumeration: clients must accept and preserve values not listed here; values
-	// may be added within /v1.
+	// memo (`:post`); `cancelled`: a posted request cancelled, once (`:cancel`, V307), its credit memo
+	// reversed, with `cancellation_reason`. Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
 	Status string `json:"status"`
 	// Why the request was rejected. Absent unless it is `rejected`.
 	RejectionReason OptString `json:"rejection_reason"`
@@ -43154,7 +45832,20 @@ type CreditMemoRequest struct {
 	JournalEntryYear OptInt32 `json:"journal_entry_year"`
 	// The entry's document number. Absent until posted.
 	JournalEntryNumber OptString `json:"journal_entry_number"`
-	// The request's currency (ISO 4217), the billing document's.
+	// Why the posted request was cancelled (V307). Absent unless it is `cancelled`.
+	CancellationReason OptString `json:"cancellation_reason"`
+	// The date the reversal of its credit memo posted on: the date the credit is taken back. Absent unless
+	// it is `cancelled`.
+	CancellationDate OptDate `json:"cancellation_date"`
+	// The journal entry that reversed its credit memo's entry (`GET /v1/journal-entries/{id}`). Absent
+	// unless it is `cancelled`.
+	ReversalJournalEntryID OptUUID `json:"reversal_journal_entry_id"`
+	// That entry's fiscal year. Absent unless it is `cancelled`.
+	ReversalJournalEntryYear OptInt32 `json:"reversal_journal_entry_year"`
+	// That entry's document number. Absent unless it is `cancelled`.
+	ReversalJournalEntryNumber OptString `json:"reversal_journal_entry_number"`
+	// The request's currency (ISO 4217): the billing document's, or the one a request without a billing
+	// document named.
 	Currency string `json:"currency"`
 	// The sum of the items' amounts.
 	NetAmount Money `json:"net_amount"`
@@ -43197,6 +45888,11 @@ func (s *CreditMemoRequest) GetDocumentNumber() string {
 	return s.DocumentNumber
 }
 
+// GetKind returns the value of Kind.
+func (s *CreditMemoRequest) GetKind() string {
+	return s.Kind
+}
+
 // GetLegalEntityID returns the value of LegalEntityID.
 func (s *CreditMemoRequest) GetLegalEntityID() uuid.UUID {
 	return s.LegalEntityID
@@ -43228,22 +45924,22 @@ func (s *CreditMemoRequest) GetCustomerName() string {
 }
 
 // GetBillingDocumentID returns the value of BillingDocumentID.
-func (s *CreditMemoRequest) GetBillingDocumentID() uuid.UUID {
+func (s *CreditMemoRequest) GetBillingDocumentID() OptUUID {
 	return s.BillingDocumentID
 }
 
 // GetBillingDocumentNumber returns the value of BillingDocumentNumber.
-func (s *CreditMemoRequest) GetBillingDocumentNumber() string {
+func (s *CreditMemoRequest) GetBillingDocumentNumber() OptString {
 	return s.BillingDocumentNumber
 }
 
 // GetSalesOrderID returns the value of SalesOrderID.
-func (s *CreditMemoRequest) GetSalesOrderID() uuid.UUID {
+func (s *CreditMemoRequest) GetSalesOrderID() OptUUID {
 	return s.SalesOrderID
 }
 
 // GetSalesOrderNumber returns the value of SalesOrderNumber.
-func (s *CreditMemoRequest) GetSalesOrderNumber() string {
+func (s *CreditMemoRequest) GetSalesOrderNumber() OptString {
 	return s.SalesOrderNumber
 }
 
@@ -43307,6 +46003,31 @@ func (s *CreditMemoRequest) GetJournalEntryNumber() OptString {
 	return s.JournalEntryNumber
 }
 
+// GetCancellationReason returns the value of CancellationReason.
+func (s *CreditMemoRequest) GetCancellationReason() OptString {
+	return s.CancellationReason
+}
+
+// GetCancellationDate returns the value of CancellationDate.
+func (s *CreditMemoRequest) GetCancellationDate() OptDate {
+	return s.CancellationDate
+}
+
+// GetReversalJournalEntryID returns the value of ReversalJournalEntryID.
+func (s *CreditMemoRequest) GetReversalJournalEntryID() OptUUID {
+	return s.ReversalJournalEntryID
+}
+
+// GetReversalJournalEntryYear returns the value of ReversalJournalEntryYear.
+func (s *CreditMemoRequest) GetReversalJournalEntryYear() OptInt32 {
+	return s.ReversalJournalEntryYear
+}
+
+// GetReversalJournalEntryNumber returns the value of ReversalJournalEntryNumber.
+func (s *CreditMemoRequest) GetReversalJournalEntryNumber() OptString {
+	return s.ReversalJournalEntryNumber
+}
+
 // GetCurrency returns the value of Currency.
 func (s *CreditMemoRequest) GetCurrency() string {
 	return s.Currency
@@ -43357,6 +46078,11 @@ func (s *CreditMemoRequest) SetDocumentNumber(val string) {
 	s.DocumentNumber = val
 }
 
+// SetKind sets the value of Kind.
+func (s *CreditMemoRequest) SetKind(val string) {
+	s.Kind = val
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CreditMemoRequest) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -43388,22 +46114,22 @@ func (s *CreditMemoRequest) SetCustomerName(val string) {
 }
 
 // SetBillingDocumentID sets the value of BillingDocumentID.
-func (s *CreditMemoRequest) SetBillingDocumentID(val uuid.UUID) {
+func (s *CreditMemoRequest) SetBillingDocumentID(val OptUUID) {
 	s.BillingDocumentID = val
 }
 
 // SetBillingDocumentNumber sets the value of BillingDocumentNumber.
-func (s *CreditMemoRequest) SetBillingDocumentNumber(val string) {
+func (s *CreditMemoRequest) SetBillingDocumentNumber(val OptString) {
 	s.BillingDocumentNumber = val
 }
 
 // SetSalesOrderID sets the value of SalesOrderID.
-func (s *CreditMemoRequest) SetSalesOrderID(val uuid.UUID) {
+func (s *CreditMemoRequest) SetSalesOrderID(val OptUUID) {
 	s.SalesOrderID = val
 }
 
 // SetSalesOrderNumber sets the value of SalesOrderNumber.
-func (s *CreditMemoRequest) SetSalesOrderNumber(val string) {
+func (s *CreditMemoRequest) SetSalesOrderNumber(val OptString) {
 	s.SalesOrderNumber = val
 }
 
@@ -43467,6 +46193,31 @@ func (s *CreditMemoRequest) SetJournalEntryNumber(val OptString) {
 	s.JournalEntryNumber = val
 }
 
+// SetCancellationReason sets the value of CancellationReason.
+func (s *CreditMemoRequest) SetCancellationReason(val OptString) {
+	s.CancellationReason = val
+}
+
+// SetCancellationDate sets the value of CancellationDate.
+func (s *CreditMemoRequest) SetCancellationDate(val OptDate) {
+	s.CancellationDate = val
+}
+
+// SetReversalJournalEntryID sets the value of ReversalJournalEntryID.
+func (s *CreditMemoRequest) SetReversalJournalEntryID(val OptUUID) {
+	s.ReversalJournalEntryID = val
+}
+
+// SetReversalJournalEntryYear sets the value of ReversalJournalEntryYear.
+func (s *CreditMemoRequest) SetReversalJournalEntryYear(val OptInt32) {
+	s.ReversalJournalEntryYear = val
+}
+
+// SetReversalJournalEntryNumber sets the value of ReversalJournalEntryNumber.
+func (s *CreditMemoRequest) SetReversalJournalEntryNumber(val OptString) {
+	s.ReversalJournalEntryNumber = val
+}
+
 // SetCurrency sets the value of Currency.
 func (s *CreditMemoRequest) SetCurrency(val string) {
 	s.Currency = val
@@ -43482,27 +46233,99 @@ func (s *CreditMemoRequest) SetItems(val []CreditMemoRequestItem) {
 	s.Items = val
 }
 
+// Cancel a posted credit memo request, reversing its credit memo (V307).
+// Ref: #/components/schemas/CreditMemoRequestCancel
+type CreditMemoRequestCancel struct {
+	// Why the request is cancelled; never white space alone. The credit memo's reversal keeps it too.
+	Reason string `json:"reason"`
+	// The date the credit memo's reversal posts on: not before the credit memo posted, in an open period;
+	// absent: the credit memo's own posting date.
+	PostingDate OptDate `json:"posting_date"`
+}
+
+// GetReason returns the value of Reason.
+func (s *CreditMemoRequestCancel) GetReason() string {
+	return s.Reason
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *CreditMemoRequestCancel) GetPostingDate() OptDate {
+	return s.PostingDate
+}
+
+// SetReason sets the value of Reason.
+func (s *CreditMemoRequestCancel) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *CreditMemoRequestCancel) SetPostingDate(val OptDate) {
+	s.PostingDate = val
+}
+
 // Create a credit memo request against a posted billing document: either for a returns order's
 // received quantities (`returns_order_id`) or as an amount per billing item (`items`, with `reason`),
-// never both. It is created `open`, dated the company's date today.
+// never both; or, without a billing document (V303), for a customer of a company in a currency, as
+// amounts per item each with its own description, account and tax code (`items`, with `reason`). With
+// `kind` `debit_memo` it is a debit memo request (V302), which charges the customer the amounts its
+// items name, by amount with a reason, against a billing document's items or without one, never for a
+// returns order. It is created `open`, dated the company's date today.
 // Ref: #/components/schemas/CreditMemoRequestCreate
 type CreditMemoRequestCreate struct {
+	// `credit_memo` (absent too): a credit memo request, which credits the customer; `debit_memo`: a debit
+	// memo request (V302), which charges the customer more, for a price corrected upward after billing: no
+	// returns order, no billed amount limits it, and it posts as a customer debit memo. Another value is
+	// refused (422 `sales.unknown_kind`). Open enumeration: clients must accept and preserve values not
+	// listed here; values may be added within /v1.
+	Kind OptString `json:"kind"`
 	// The posted billing document whose items are credited: one of a company the caller may act in.
-	BillingDocumentID uuid.UUID `json:"billing_document_id"`
+	// Absent: a request without a billing document, which names `legal_entity_id`, `customer_id` and
+	// `currency` (V303).
+	BillingDocumentID OptUUID `json:"billing_document_id"`
+	// The company that credits, one the caller may act in. Only without `billing_document_id`, whose
+	// company is the request's.
+	LegalEntityID OptUUID `json:"legal_entity_id"`
+	// The customer credited (`GET /v1/business-partners/{id}`), one that may be posted to in the company.
+	// Only without `billing_document_id`.
+	CustomerID OptUUID `json:"customer_id"`
+	// The request's currency (ISO 4217). Only without `billing_document_id`, whose currency is the
+	// request's.
+	Currency OptString `json:"currency"`
 	// A returns order of that billing document: the request credits what was received of its items and is
 	// not yet requested, at the billed amount of those quantities. Not with `items`.
 	ReturnsOrderID OptUUID `json:"returns_order_id"`
 	// Why the customer is credited. Required with `items`; optional with `returns_order_id`, the returns
 	// order carrying its own reason.
 	Reason OptString `json:"reason"`
-	// The amounts credited of the billing document's items, each item at most once, numbered in this order
-	// from 1. Not with `returns_order_id`.
+	// The amounts credited of the billing document's items, each item at most once, or without a billing
+	// document the amounts credited with what each is for, numbered in this order from 1. Not with
+	// `returns_order_id`.
 	Items []CreditMemoRequestItemCreate `json:"items"`
 }
 
+// GetKind returns the value of Kind.
+func (s *CreditMemoRequestCreate) GetKind() OptString {
+	return s.Kind
+}
+
 // GetBillingDocumentID returns the value of BillingDocumentID.
-func (s *CreditMemoRequestCreate) GetBillingDocumentID() uuid.UUID {
+func (s *CreditMemoRequestCreate) GetBillingDocumentID() OptUUID {
 	return s.BillingDocumentID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *CreditMemoRequestCreate) GetLegalEntityID() OptUUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *CreditMemoRequestCreate) GetCustomerID() OptUUID {
+	return s.CustomerID
+}
+
+// GetCurrency returns the value of Currency.
+func (s *CreditMemoRequestCreate) GetCurrency() OptString {
+	return s.Currency
 }
 
 // GetReturnsOrderID returns the value of ReturnsOrderID.
@@ -43520,9 +46343,29 @@ func (s *CreditMemoRequestCreate) GetItems() []CreditMemoRequestItemCreate {
 	return s.Items
 }
 
+// SetKind sets the value of Kind.
+func (s *CreditMemoRequestCreate) SetKind(val OptString) {
+	s.Kind = val
+}
+
 // SetBillingDocumentID sets the value of BillingDocumentID.
-func (s *CreditMemoRequestCreate) SetBillingDocumentID(val uuid.UUID) {
+func (s *CreditMemoRequestCreate) SetBillingDocumentID(val OptUUID) {
 	s.BillingDocumentID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *CreditMemoRequestCreate) SetLegalEntityID(val OptUUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *CreditMemoRequestCreate) SetCustomerID(val OptUUID) {
+	s.CustomerID = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *CreditMemoRequestCreate) SetCurrency(val OptString) {
+	s.Currency = val
 }
 
 // SetReturnsOrderID sets the value of ReturnsOrderID.
@@ -43590,41 +46433,46 @@ func (s *CreditMemoRequestHeaders) SetResponse(val CreditMemoRequest) {
 
 func (*CreditMemoRequestHeaders) createCreditMemoRequestRes() {}
 
-// An item of a credit memo request (ADR-0067, As built T85c): what is credited of one item of the
-// billing document. Amounts are net, in the request's `currency`.
+// An item of a credit memo request (ADR-0067, As built T85c, V303): what is credited of one item of
+// the billing document, or of a request without one what is credited with its own description, account
+// and tax code. Amounts are net, in the request's `currency`.
 // Ref: #/components/schemas/CreditMemoRequestItem
 type CreditMemoRequestItem struct {
 	// The item's number within the request, from 1.
 	ItemNo int32 `json:"item_no"`
-	// The number of the billing document's item it credits.
-	BillingItemNo int32 `json:"billing_item_no"`
-	// The number of the sales order's item that billing document item billed.
-	OrderItemNo int32 `json:"order_item_no"`
+	// The number of the billing document's item it credits. Absent on a request without a billing
+	// document.
+	BillingItemNo OptInt32 `json:"billing_item_no"`
+	// The number of the sales order's item that billing document item billed. Absent on a request without
+	// a billing document.
+	OrderItemNo OptInt32 `json:"order_item_no"`
 	// The sales order item's item key; absent when it has none.
 	ItemKey OptString `json:"item_key"`
-	// The sales order item's description.
+	// The sales order item's description, or the item's own on a request without a billing document.
 	Description string `json:"description"`
 	// The quantity credited, of what the request's returns order received, in the item's unit. Absent on a
 	// request by amount.
 	Quantity OptQuantity `json:"quantity"`
-	// The quantity the billing document's item billed, in the item's unit.
-	BilledQuantity Quantity `json:"billed_quantity"`
-	// The net amount the billing document's item billed: what the requests against it that are not
-	// rejected may ask for together.
-	BilledAmount Money `json:"billed_amount"`
+	// The quantity the billing document's item billed, in the item's unit. Absent on a request without a
+	// billing document.
+	BilledQuantity OptQuantity `json:"billed_quantity"`
+	// The net amount the billing document's item billed: what the credit memo requests against it that are
+	// not rejected or cancelled may ask for together. Absent on a request without a billing document.
+	BilledAmount OptMoney `json:"billed_amount"`
 	// The net amount credited. For a quantity: the billed amount of that quantity, in full.
 	NetAmount Money `json:"net_amount"`
-	// The revenue account the billing item posted to, which the credit memo debits.
+	// The revenue account the billing item posted to, or the item's own on a request without a billing
+	// document, which the credit memo debits.
 	AccountID uuid.UUID `json:"account_id"`
 	// The account's number.
 	AccountNumber string `json:"account_number"`
 	// The account's name, as it is now.
 	AccountName string `json:"account_name"`
-	// The billing item's output tax code, which the credit memo's tax is calculated with; absent when the
-	// item has none.
+	// The billing item's output tax code, or the item's own, which the credit memo's tax is calculated
+	// with; absent when the item has none.
 	TaxCode OptString `json:"tax_code"`
-	// The sales order item's province or emirate (ISO 3166-2, `AE-DU`), which the credit memo's item
-	// names; absent unless its tax code levies its lines' subdivision.
+	// The sales order item's province or emirate (ISO 3166-2, `AE-DU`), or the item's own, which the
+	// credit memo's item names; absent unless its tax code levies its lines' subdivision.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
 }
 
@@ -43634,12 +46482,12 @@ func (s *CreditMemoRequestItem) GetItemNo() int32 {
 }
 
 // GetBillingItemNo returns the value of BillingItemNo.
-func (s *CreditMemoRequestItem) GetBillingItemNo() int32 {
+func (s *CreditMemoRequestItem) GetBillingItemNo() OptInt32 {
 	return s.BillingItemNo
 }
 
 // GetOrderItemNo returns the value of OrderItemNo.
-func (s *CreditMemoRequestItem) GetOrderItemNo() int32 {
+func (s *CreditMemoRequestItem) GetOrderItemNo() OptInt32 {
 	return s.OrderItemNo
 }
 
@@ -43659,12 +46507,12 @@ func (s *CreditMemoRequestItem) GetQuantity() OptQuantity {
 }
 
 // GetBilledQuantity returns the value of BilledQuantity.
-func (s *CreditMemoRequestItem) GetBilledQuantity() Quantity {
+func (s *CreditMemoRequestItem) GetBilledQuantity() OptQuantity {
 	return s.BilledQuantity
 }
 
 // GetBilledAmount returns the value of BilledAmount.
-func (s *CreditMemoRequestItem) GetBilledAmount() Money {
+func (s *CreditMemoRequestItem) GetBilledAmount() OptMoney {
 	return s.BilledAmount
 }
 
@@ -43704,12 +46552,12 @@ func (s *CreditMemoRequestItem) SetItemNo(val int32) {
 }
 
 // SetBillingItemNo sets the value of BillingItemNo.
-func (s *CreditMemoRequestItem) SetBillingItemNo(val int32) {
+func (s *CreditMemoRequestItem) SetBillingItemNo(val OptInt32) {
 	s.BillingItemNo = val
 }
 
 // SetOrderItemNo sets the value of OrderItemNo.
-func (s *CreditMemoRequestItem) SetOrderItemNo(val int32) {
+func (s *CreditMemoRequestItem) SetOrderItemNo(val OptInt32) {
 	s.OrderItemNo = val
 }
 
@@ -43729,12 +46577,12 @@ func (s *CreditMemoRequestItem) SetQuantity(val OptQuantity) {
 }
 
 // SetBilledQuantity sets the value of BilledQuantity.
-func (s *CreditMemoRequestItem) SetBilledQuantity(val Quantity) {
+func (s *CreditMemoRequestItem) SetBilledQuantity(val OptQuantity) {
 	s.BilledQuantity = val
 }
 
 // SetBilledAmount sets the value of BilledAmount.
-func (s *CreditMemoRequestItem) SetBilledAmount(val Money) {
+func (s *CreditMemoRequestItem) SetBilledAmount(val OptMoney) {
 	s.BilledAmount = val
 }
 
@@ -43768,19 +46616,54 @@ func (s *CreditMemoRequestItem) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
 }
 
-// An amount credited of one item of the billing document.
+// An amount credited of one item of the billing document, or without a billing document an amount
+// credited with its description, account and tax code (V303).
 // Ref: #/components/schemas/CreditMemoRequestItemCreate
 type CreditMemoRequestItemCreate struct {
-	// The billing document item's number (`BillingDocument.items[].item_no`).
-	BillingItemNo int32 `json:"billing_item_no"`
-	// The net amount credited: more than zero, in the billing document's currency, at most the item's
-	// billed amount less what the document's other requests that are not rejected ask for.
+	// The billing document item's number (`BillingDocument.items[].item_no`). Required with
+	// `billing_document_id`, refused without.
+	BillingItemNo OptInt32 `json:"billing_item_no"`
+	// What is credited; never white space alone. Required without `billing_document_id`, refused with it
+	// (the billing item's is the credit's).
+	Description OptString `json:"description"`
+	// The revenue account the credit memo debits: one that can be posted in the company. Required without
+	// `billing_document_id`, refused with it.
+	AccountID OptUUID `json:"account_id"`
+	// The output tax code the credit memo's tax is calculated with; absent: untaxed. Only without
+	// `billing_document_id`.
+	TaxCode OptString `json:"tax_code"`
+	// The province or emirate (ISO 3166-2, `AE-DU`) the tax code levies, as a sales order item's. Only
+	// without `billing_document_id`.
+	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The net amount credited, or charged by a debit memo request: more than zero, in the request's
+	// currency; credited of a billing item, at most the item's billed amount less what the document's
+	// other credit memo requests that are not rejected or cancelled ask for.
 	NetAmount Money `json:"net_amount"`
 }
 
 // GetBillingItemNo returns the value of BillingItemNo.
-func (s *CreditMemoRequestItemCreate) GetBillingItemNo() int32 {
+func (s *CreditMemoRequestItemCreate) GetBillingItemNo() OptInt32 {
 	return s.BillingItemNo
+}
+
+// GetDescription returns the value of Description.
+func (s *CreditMemoRequestItemCreate) GetDescription() OptString {
+	return s.Description
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *CreditMemoRequestItemCreate) GetAccountID() OptUUID {
+	return s.AccountID
+}
+
+// GetTaxCode returns the value of TaxCode.
+func (s *CreditMemoRequestItemCreate) GetTaxCode() OptString {
+	return s.TaxCode
+}
+
+// GetTaxJurisdiction returns the value of TaxJurisdiction.
+func (s *CreditMemoRequestItemCreate) GetTaxJurisdiction() OptString {
+	return s.TaxJurisdiction
 }
 
 // GetNetAmount returns the value of NetAmount.
@@ -43789,8 +46672,28 @@ func (s *CreditMemoRequestItemCreate) GetNetAmount() Money {
 }
 
 // SetBillingItemNo sets the value of BillingItemNo.
-func (s *CreditMemoRequestItemCreate) SetBillingItemNo(val int32) {
+func (s *CreditMemoRequestItemCreate) SetBillingItemNo(val OptInt32) {
 	s.BillingItemNo = val
+}
+
+// SetDescription sets the value of Description.
+func (s *CreditMemoRequestItemCreate) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *CreditMemoRequestItemCreate) SetAccountID(val OptUUID) {
+	s.AccountID = val
+}
+
+// SetTaxCode sets the value of TaxCode.
+func (s *CreditMemoRequestItemCreate) SetTaxCode(val OptString) {
+	s.TaxCode = val
+}
+
+// SetTaxJurisdiction sets the value of TaxJurisdiction.
+func (s *CreditMemoRequestItemCreate) SetTaxJurisdiction(val OptString) {
+	s.TaxJurisdiction = val
 }
 
 // SetNetAmount sets the value of NetAmount.
@@ -47647,6 +50550,119 @@ func (s *CustomerInvoiceUpdate) SetItems(val []CustomerInvoiceItemCreate) {
 	s.Items = val
 }
 
+// A party that plays a partner function for a customer in a company (V230).
+// Ref: #/components/schemas/CustomerPartnerFunction
+type CustomerPartnerFunction struct {
+	// `ship_to`, `bill_to` or `payer` (CustomerPartnerFunctionInput). Open enumeration: clients must
+	// accept and preserve values not listed here; values may be added within /v1.
+	Function string `json:"function"`
+	// The party (`GET /v1/business-partners/{id}`).
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The party's business partner number.
+	PartnerNumber string `json:"partner_number"`
+	// The party's name, as it is now.
+	PartnerName string `json:"partner_name"`
+	// The function's default party.
+	Default bool `json:"default"`
+}
+
+// GetFunction returns the value of Function.
+func (s *CustomerPartnerFunction) GetFunction() string {
+	return s.Function
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *CustomerPartnerFunction) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *CustomerPartnerFunction) GetPartnerNumber() string {
+	return s.PartnerNumber
+}
+
+// GetPartnerName returns the value of PartnerName.
+func (s *CustomerPartnerFunction) GetPartnerName() string {
+	return s.PartnerName
+}
+
+// GetDefault returns the value of Default.
+func (s *CustomerPartnerFunction) GetDefault() bool {
+	return s.Default
+}
+
+// SetFunction sets the value of Function.
+func (s *CustomerPartnerFunction) SetFunction(val string) {
+	s.Function = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *CustomerPartnerFunction) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *CustomerPartnerFunction) SetPartnerNumber(val string) {
+	s.PartnerNumber = val
+}
+
+// SetPartnerName sets the value of PartnerName.
+func (s *CustomerPartnerFunction) SetPartnerName(val string) {
+	s.PartnerName = val
+}
+
+// SetDefault sets the value of Default.
+func (s *CustomerPartnerFunction) SetDefault(val bool) {
+	s.Default = val
+}
+
+// A party that plays a partner function for a customer in a company (V230; SAP's partner functions of
+// the sales area data, from memory).
+// Ref: #/components/schemas/CustomerPartnerFunctionInput
+type CustomerPartnerFunctionInput struct {
+	// `ship_to`: a customer the goods are shipped to, one of several; `bill_to`: the customer the invoices
+	// are addressed to, one at most; `payer`: the customer that pays them and whose open items they
+	// become, one at most. Open enumeration: clients must accept and preserve values not listed here;
+	// values may be added within /v1.
+	Function string `json:"function"`
+	// The party: an active business partner with the customer role; a payer also set up in the company and
+	// not blocked for posting there. The customer itself may be one.
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The function's default party, which a sales order takes unless it names another. One ship-to party
+	// of several is the default; a sole party is its function's default whether sent or not.
+	Default OptBool `json:"default"`
+}
+
+// GetFunction returns the value of Function.
+func (s *CustomerPartnerFunctionInput) GetFunction() string {
+	return s.Function
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *CustomerPartnerFunctionInput) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetDefault returns the value of Default.
+func (s *CustomerPartnerFunctionInput) GetDefault() OptBool {
+	return s.Default
+}
+
+// SetFunction sets the value of Function.
+func (s *CustomerPartnerFunctionInput) SetFunction(val string) {
+	s.Function = val
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *CustomerPartnerFunctionInput) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetDefault sets the value of Default.
+func (s *CustomerPartnerFunctionInput) SetDefault(val OptBool) {
+	s.Default = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/CustomerRefund
 type CustomerRefund struct {
@@ -48269,6 +51285,9 @@ type CustomerSalesData struct {
 	// enumeration: clients must accept and preserve values not listed here; values may be added within
 	// /v1.
 	PartialDelivery string `json:"partial_delivery"`
+	// The customer's partner functions in the company (V230): its ship-to parties, the default first, then
+	// its bill-to party and its payer. A function not listed is the customer itself.
+	PartnerFunctions []CustomerPartnerFunction `json:"partner_functions"`
 }
 
 // GetID returns the value of ID.
@@ -48346,6 +51365,11 @@ func (s *CustomerSalesData) GetPartialDelivery() string {
 	return s.PartialDelivery
 }
 
+// GetPartnerFunctions returns the value of PartnerFunctions.
+func (s *CustomerSalesData) GetPartnerFunctions() []CustomerPartnerFunction {
+	return s.PartnerFunctions
+}
+
 // SetID sets the value of ID.
 func (s *CustomerSalesData) SetID(val uuid.UUID) {
 	s.ID = val
@@ -48421,6 +51445,11 @@ func (s *CustomerSalesData) SetPartialDelivery(val string) {
 	s.PartialDelivery = val
 }
 
+// SetPartnerFunctions sets the value of PartnerFunctions.
+func (s *CustomerSalesData) SetPartnerFunctions(val []CustomerPartnerFunction) {
+	s.PartnerFunctions = val
+}
+
 // Set up a customer's sales data in a company.
 // Ref: #/components/schemas/CustomerSalesDataCreate
 type CustomerSalesDataCreate struct {
@@ -48441,6 +51470,9 @@ type CustomerSalesDataCreate struct {
 	// quantity. Open enumeration: a value not listed here is refused (422
 	// `sales.unknown_partial_delivery`).
 	PartialDelivery OptString `json:"partial_delivery"`
+	// The customer's partner functions in the company (V230): its ship-to parties, bill-to party and
+	// payer. Absent or empty: none, and each function is the customer itself.
+	PartnerFunctions []CustomerPartnerFunctionInput `json:"partner_functions"`
 }
 
 // GetLegalEntityID returns the value of LegalEntityID.
@@ -48463,6 +51495,11 @@ func (s *CustomerSalesDataCreate) GetPartialDelivery() OptString {
 	return s.PartialDelivery
 }
 
+// GetPartnerFunctions returns the value of PartnerFunctions.
+func (s *CustomerSalesDataCreate) GetPartnerFunctions() []CustomerPartnerFunctionInput {
+	return s.PartnerFunctions
+}
+
 // SetLegalEntityID sets the value of LegalEntityID.
 func (s *CustomerSalesDataCreate) SetLegalEntityID(val uuid.UUID) {
 	s.LegalEntityID = val
@@ -48481,6 +51518,11 @@ func (s *CustomerSalesDataCreate) SetPriceGroup(val OptString) {
 // SetPartialDelivery sets the value of PartialDelivery.
 func (s *CustomerSalesDataCreate) SetPartialDelivery(val OptString) {
 	s.PartialDelivery = val
+}
+
+// SetPartnerFunctions sets the value of PartnerFunctions.
+func (s *CustomerSalesDataCreate) SetPartnerFunctions(val []CustomerPartnerFunctionInput) {
+	s.PartnerFunctions = val
 }
 
 // CustomerSalesDataHeaders wraps CustomerSalesData with response headers.
@@ -48564,16 +51606,20 @@ func (s *CustomerSalesDataPage) SetNextPageToken(val OptString) {
 
 func (*CustomerSalesDataPage) listCustomerSalesDataRes() {}
 
-// Merge patch of a customer's sales data: its price group, its partial delivery rule or both; what is
-// absent stays as it is.
+// Merge patch of a customer's sales data: its price group, its partial delivery rule, its partner
+// functions, or several of them; what is absent stays as it is.
 // Ref: #/components/schemas/CustomerSalesDataUpdate
 type CustomerSalesDataUpdate struct {
-	// The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none.
+	// The new price group, one of the active configuration's (`pricing.price_groups`). Send null for none;
+	// absent: unchanged.
 	PriceGroup OptNilString `json:"price_group"`
 	// The new partial delivery rule (V260); the customer's orders created from now on take it, those
 	// created before keep theirs. Open enumeration: a value not listed here is refused (422
 	// `sales.unknown_partial_delivery`).
 	PartialDelivery OptString `json:"partial_delivery"`
+	// The customer's partner functions in the company, replacing the ones it has as a whole (V230); empty:
+	// none, and each function is the customer itself; absent: unchanged.
+	PartnerFunctions []CustomerPartnerFunctionInput `json:"partner_functions"`
 }
 
 // GetPriceGroup returns the value of PriceGroup.
@@ -48586,6 +51632,11 @@ func (s *CustomerSalesDataUpdate) GetPartialDelivery() OptString {
 	return s.PartialDelivery
 }
 
+// GetPartnerFunctions returns the value of PartnerFunctions.
+func (s *CustomerSalesDataUpdate) GetPartnerFunctions() []CustomerPartnerFunctionInput {
+	return s.PartnerFunctions
+}
+
 // SetPriceGroup sets the value of PriceGroup.
 func (s *CustomerSalesDataUpdate) SetPriceGroup(val OptNilString) {
 	s.PriceGroup = val
@@ -48594,6 +51645,11 @@ func (s *CustomerSalesDataUpdate) SetPriceGroup(val OptNilString) {
 // SetPartialDelivery sets the value of PartialDelivery.
 func (s *CustomerSalesDataUpdate) SetPartialDelivery(val OptString) {
 	s.PartialDelivery = val
+}
+
+// SetPartnerFunctions sets the value of PartnerFunctions.
+func (s *CustomerSalesDataUpdate) SetPartnerFunctions(val []CustomerPartnerFunctionInput) {
+	s.PartnerFunctions = val
 }
 
 // The ABC analysis of a plant's materials for cycle counting (ADR-0082 As built S2c3).
@@ -51222,47 +54278,6 @@ func (*DeclineCreditMemoRequestForbidden) declineCreditMemoRequestRes() {}
 type DeclineCreditMemoRequestNotFound Problem
 
 func (*DeclineCreditMemoRequestNotFound) declineCreditMemoRequestRes() {}
-
-// DeclineCreditMemoRequestOKHeaders wraps CreditMemoRequest with response headers.
-type DeclineCreditMemoRequestOKHeaders struct {
-	ETag               OptString
-	IdempotentReplayed OptBool
-	Response           CreditMemoRequest
-}
-
-// GetETag returns the value of ETag.
-func (s *DeclineCreditMemoRequestOKHeaders) GetETag() OptString {
-	return s.ETag
-}
-
-// GetIdempotentReplayed returns the value of IdempotentReplayed.
-func (s *DeclineCreditMemoRequestOKHeaders) GetIdempotentReplayed() OptBool {
-	return s.IdempotentReplayed
-}
-
-// GetResponse returns the value of Response.
-func (s *DeclineCreditMemoRequestOKHeaders) GetResponse() CreditMemoRequest {
-	return s.Response
-}
-
-// SetETag sets the value of ETag.
-func (s *DeclineCreditMemoRequestOKHeaders) SetETag(val OptString) {
-	s.ETag = val
-}
-
-// SetIdempotentReplayed sets the value of IdempotentReplayed.
-func (s *DeclineCreditMemoRequestOKHeaders) SetIdempotentReplayed(val OptBool) {
-	s.IdempotentReplayed = val
-}
-
-// SetResponse sets the value of Response.
-func (s *DeclineCreditMemoRequestOKHeaders) SetResponse(val CreditMemoRequest) {
-	s.Response = val
-}
-
-func (*DeclineCreditMemoRequestOKHeaders) declineCreditMemoRequestRes() {}
-func (*DeclineCreditMemoRequestOKHeaders) postCreditMemoRequestRes()    {}
-func (*DeclineCreditMemoRequestOKHeaders) releaseCreditMemoRequestRes() {}
 
 type DeclineCreditMemoRequestPreconditionFailed Problem
 
@@ -63809,6 +66824,46 @@ type GetConsolidationRunUnprocessableEntity Problem
 
 func (*GetConsolidationRunUnprocessableEntity) getConsolidationRunRes() {}
 
+type GetContactPersonBadRequest Problem
+
+func (*GetContactPersonBadRequest) getContactPersonRes() {}
+
+type GetContactPersonForbidden Problem
+
+func (*GetContactPersonForbidden) getContactPersonRes() {}
+
+type GetContactPersonNotFound Problem
+
+func (*GetContactPersonNotFound) getContactPersonRes() {}
+
+// GetContactPersonOKHeaders wraps ContactPerson with response headers.
+type GetContactPersonOKHeaders struct {
+	ETag     OptString
+	Response ContactPerson
+}
+
+// GetETag returns the value of ETag.
+func (s *GetContactPersonOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetContactPersonOKHeaders) GetResponse() ContactPerson {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetContactPersonOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetContactPersonOKHeaders) SetResponse(val ContactPerson) {
+	s.Response = val
+}
+
+func (*GetContactPersonOKHeaders) getContactPersonRes() {}
+
 type GetContractBadRequest Problem
 
 func (*GetContractBadRequest) getContractRes() {}
@@ -64020,6 +67075,110 @@ func (s *GetCreditLimitOKHeaders) SetResponse(val CustomerCreditLimit) {
 }
 
 func (*GetCreditLimitOKHeaders) getCreditLimitRes() {}
+
+type GetCreditLossMatrixBadRequest Problem
+
+func (*GetCreditLossMatrixBadRequest) getCreditLossMatrixRes() {}
+
+type GetCreditLossMatrixForbidden Problem
+
+func (*GetCreditLossMatrixForbidden) getCreditLossMatrixRes() {}
+
+type GetCreditLossMatrixNotFound Problem
+
+func (*GetCreditLossMatrixNotFound) getCreditLossMatrixRes() {}
+
+// GetCreditLossMatrixOKHeaders wraps CreditLossMatrix with response headers.
+type GetCreditLossMatrixOKHeaders struct {
+	ETag     OptString
+	Response CreditLossMatrix
+}
+
+// GetETag returns the value of ETag.
+func (s *GetCreditLossMatrixOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetCreditLossMatrixOKHeaders) GetResponse() CreditLossMatrix {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetCreditLossMatrixOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetCreditLossMatrixOKHeaders) SetResponse(val CreditLossMatrix) {
+	s.Response = val
+}
+
+func (*GetCreditLossMatrixOKHeaders) getCreditLossMatrixRes() {}
+
+type GetCreditLossRateProposalBadRequest Problem
+
+func (*GetCreditLossRateProposalBadRequest) getCreditLossRateProposalRes() {}
+
+type GetCreditLossRateProposalForbidden Problem
+
+func (*GetCreditLossRateProposalForbidden) getCreditLossRateProposalRes() {}
+
+type GetCreditLossRateProposalUnprocessableEntity Problem
+
+func (*GetCreditLossRateProposalUnprocessableEntity) getCreditLossRateProposalRes() {}
+
+type GetCreditLossRunBadRequest Problem
+
+func (*GetCreditLossRunBadRequest) getCreditLossRunRes() {}
+
+type GetCreditLossRunForbidden Problem
+
+func (*GetCreditLossRunForbidden) getCreditLossRunRes() {}
+
+type GetCreditLossRunNotFound Problem
+
+func (*GetCreditLossRunNotFound) getCreditLossRunRes() {}
+
+// GetCreditLossRunOKHeaders wraps CreditLossRun with response headers.
+type GetCreditLossRunOKHeaders struct {
+	ETag     OptString
+	Response CreditLossRun
+}
+
+// GetETag returns the value of ETag.
+func (s *GetCreditLossRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetCreditLossRunOKHeaders) GetResponse() CreditLossRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetCreditLossRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetCreditLossRunOKHeaders) SetResponse(val CreditLossRun) {
+	s.Response = val
+}
+
+func (*GetCreditLossRunOKHeaders) getCreditLossRunRes() {}
+
+type GetCreditLossRunReportBadRequest Problem
+
+func (*GetCreditLossRunReportBadRequest) getCreditLossRunReportRes() {}
+
+type GetCreditLossRunReportForbidden Problem
+
+func (*GetCreditLossRunReportForbidden) getCreditLossRunReportRes() {}
+
+type GetCreditLossRunReportNotFound Problem
+
+func (*GetCreditLossRunReportNotFound) getCreditLossRunReportRes() {}
 
 type GetCreditMemoRequestBadRequest Problem
 
@@ -65416,6 +68575,46 @@ type GetMaterialForbidden Problem
 
 func (*GetMaterialForbidden) getMaterialRes() {}
 
+type GetMaterialMassChangeBadRequest Problem
+
+func (*GetMaterialMassChangeBadRequest) getMaterialMassChangeRes() {}
+
+type GetMaterialMassChangeForbidden Problem
+
+func (*GetMaterialMassChangeForbidden) getMaterialMassChangeRes() {}
+
+type GetMaterialMassChangeNotFound Problem
+
+func (*GetMaterialMassChangeNotFound) getMaterialMassChangeRes() {}
+
+// GetMaterialMassChangeOKHeaders wraps MaterialMassChange with response headers.
+type GetMaterialMassChangeOKHeaders struct {
+	ETag     OptString
+	Response MaterialMassChange
+}
+
+// GetETag returns the value of ETag.
+func (s *GetMaterialMassChangeOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetMaterialMassChangeOKHeaders) GetResponse() MaterialMassChange {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetMaterialMassChangeOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetMaterialMassChangeOKHeaders) SetResponse(val MaterialMassChange) {
+	s.Response = val
+}
+
+func (*GetMaterialMassChangeOKHeaders) getMaterialMassChangeRes() {}
+
 type GetMaterialNotFound Problem
 
 func (*GetMaterialNotFound) getMaterialRes() {}
@@ -65685,6 +68884,46 @@ func (*GetMyPreferencesBadRequest) getMyPreferencesRes() {}
 type GetMyPreferencesForbidden Problem
 
 func (*GetMyPreferencesForbidden) getMyPreferencesRes() {}
+
+type GetNetRealizableValueRunBadRequest Problem
+
+func (*GetNetRealizableValueRunBadRequest) getNetRealizableValueRunRes() {}
+
+type GetNetRealizableValueRunForbidden Problem
+
+func (*GetNetRealizableValueRunForbidden) getNetRealizableValueRunRes() {}
+
+type GetNetRealizableValueRunNotFound Problem
+
+func (*GetNetRealizableValueRunNotFound) getNetRealizableValueRunRes() {}
+
+// GetNetRealizableValueRunOKHeaders wraps NetRealizableValueRun with response headers.
+type GetNetRealizableValueRunOKHeaders struct {
+	ETag     OptString
+	Response NetRealizableValueRun
+}
+
+// GetETag returns the value of ETag.
+func (s *GetNetRealizableValueRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetNetRealizableValueRunOKHeaders) GetResponse() NetRealizableValueRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetNetRealizableValueRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetNetRealizableValueRunOKHeaders) SetResponse(val NetRealizableValueRun) {
+	s.Response = val
+}
+
+func (*GetNetRealizableValueRunOKHeaders) getNetRealizableValueRunRes() {}
 
 type GetNumberRangeBadRequest Problem
 
@@ -85931,6 +89170,18 @@ type ListConsolidationRunsUnprocessableEntity Problem
 
 func (*ListConsolidationRunsUnprocessableEntity) listConsolidationRunsRes() {}
 
+type ListContactPersonsBadRequest Problem
+
+func (*ListContactPersonsBadRequest) listContactPersonsRes() {}
+
+type ListContactPersonsForbidden Problem
+
+func (*ListContactPersonsForbidden) listContactPersonsRes() {}
+
+type ListContactPersonsNotFound Problem
+
+func (*ListContactPersonsNotFound) listContactPersonsRes() {}
+
 type ListContractsBadRequest Problem
 
 func (*ListContractsBadRequest) listContractsRes() {}
@@ -86042,6 +89293,26 @@ func (*ListCreditLimitsBadRequest) listCreditLimitsRes() {}
 type ListCreditLimitsForbidden Problem
 
 func (*ListCreditLimitsForbidden) listCreditLimitsRes() {}
+
+type ListCreditLossRunCustomersBadRequest Problem
+
+func (*ListCreditLossRunCustomersBadRequest) listCreditLossRunCustomersRes() {}
+
+type ListCreditLossRunCustomersForbidden Problem
+
+func (*ListCreditLossRunCustomersForbidden) listCreditLossRunCustomersRes() {}
+
+type ListCreditLossRunCustomersNotFound Problem
+
+func (*ListCreditLossRunCustomersNotFound) listCreditLossRunCustomersRes() {}
+
+type ListCreditLossRunsBadRequest Problem
+
+func (*ListCreditLossRunsBadRequest) listCreditLossRunsRes() {}
+
+type ListCreditLossRunsForbidden Problem
+
+func (*ListCreditLossRunsForbidden) listCreditLossRunsRes() {}
 
 type ListCreditMemoRequestsBadRequest Problem
 
@@ -86591,6 +89862,14 @@ type ListMaterialDocumentsForbidden Problem
 
 func (*ListMaterialDocumentsForbidden) listMaterialDocumentsRes() {}
 
+type ListMaterialMassChangesBadRequest Problem
+
+func (*ListMaterialMassChangesBadRequest) listMaterialMassChangesRes() {}
+
+type ListMaterialMassChangesForbidden Problem
+
+func (*ListMaterialMassChangesForbidden) listMaterialMassChangesRes() {}
+
 type ListMaterialPlansBadRequest Problem
 
 func (*ListMaterialPlansBadRequest) listMaterialPlansRes() {}
@@ -86674,6 +89953,34 @@ func (*ListMyExpenseReportsBadRequest) listMyExpenseReportsRes() {}
 type ListMyExpenseReportsForbidden Problem
 
 func (*ListMyExpenseReportsForbidden) listMyExpenseReportsRes() {}
+
+type ListNetRealizableValueRunLinesBadRequest Problem
+
+func (*ListNetRealizableValueRunLinesBadRequest) listNetRealizableValueRunLinesRes() {}
+
+type ListNetRealizableValueRunLinesForbidden Problem
+
+func (*ListNetRealizableValueRunLinesForbidden) listNetRealizableValueRunLinesRes() {}
+
+type ListNetRealizableValueRunLinesNotFound Problem
+
+func (*ListNetRealizableValueRunLinesNotFound) listNetRealizableValueRunLinesRes() {}
+
+type ListNetRealizableValueRunsBadRequest Problem
+
+func (*ListNetRealizableValueRunsBadRequest) listNetRealizableValueRunsRes() {}
+
+type ListNetRealizableValueRunsForbidden Problem
+
+func (*ListNetRealizableValueRunsForbidden) listNetRealizableValueRunsRes() {}
+
+type ListNetRealizableValuesBadRequest Problem
+
+func (*ListNetRealizableValuesBadRequest) listNetRealizableValuesRes() {}
+
+type ListNetRealizableValuesForbidden Problem
+
+func (*ListNetRealizableValuesForbidden) listNetRealizableValuesRes() {}
 
 type ListNumberRangesBadRequest Problem
 
@@ -87374,6 +90681,18 @@ func (*ListYearClosesBadRequest) listYearClosesRes() {}
 type ListYearClosesForbidden Problem
 
 func (*ListYearClosesForbidden) listYearClosesRes() {}
+
+type LoadNetRealizableValuesBadRequest Problem
+
+func (*LoadNetRealizableValuesBadRequest) loadNetRealizableValuesRes() {}
+
+type LoadNetRealizableValuesForbidden Problem
+
+func (*LoadNetRealizableValuesForbidden) loadNetRealizableValuesRes() {}
+
+type LoadNetRealizableValuesUnprocessableEntity Problem
+
+func (*LoadNetRealizableValuesUnprocessableEntity) loadNetRealizableValuesRes() {}
 
 type LockCostCenterBadRequest Problem
 
@@ -89000,12 +92319,16 @@ type MaterialChange struct {
 	DuplicatesConfirmedBy OptUUID `json:"duplicates_confirmed_by"`
 	// When it was confirmed no duplicate; absent until then.
 	DuplicatesConfirmedAt OptDateTime `json:"duplicates_confirmed_at"`
-	// Its approval request (`GET /v1/approval-requests/{id}`); absent on a block.
+	// Its approval request (`GET /v1/approval-requests/{id}`); absent on a block and on a mass change's
+	// material change, whose mass change has it.
 	WorkflowRequestID OptUUID `json:"workflow_request_id"`
 	// Who requested it.
 	RequestedBy uuid.UUID `json:"requested_by"`
 	// When it was applied; absent until then.
 	AppliedAt OptDateTime `json:"applied_at"`
+	// The mass change that opened it (`getMaterialMassChange`, ADR-0082 As built V342), whose one approval
+	// request decides it; absent on a change of the material alone.
+	MassChangeID OptUUID `json:"mass_change_id"`
 }
 
 // GetID returns the value of ID.
@@ -89113,6 +92436,11 @@ func (s *MaterialChange) GetAppliedAt() OptDateTime {
 	return s.AppliedAt
 }
 
+// GetMassChangeID returns the value of MassChangeID.
+func (s *MaterialChange) GetMassChangeID() OptUUID {
+	return s.MassChangeID
+}
+
 // SetID sets the value of ID.
 func (s *MaterialChange) SetID(val uuid.UUID) {
 	s.ID = val
@@ -89216,6 +92544,11 @@ func (s *MaterialChange) SetRequestedBy(val uuid.UUID) {
 // SetAppliedAt sets the value of AppliedAt.
 func (s *MaterialChange) SetAppliedAt(val OptDateTime) {
 	s.AppliedAt = val
+}
+
+// SetMassChangeID sets the value of MassChangeID.
+func (s *MaterialChange) SetMassChangeID(val OptUUID) {
+	s.MassChangeID = val
 }
 
 // MaterialChangeHeaders wraps MaterialChange with response headers.
@@ -90814,6 +94147,502 @@ func (s *MaterialHeaders) SetResponse(val Material) {
 
 func (*MaterialHeaders) createMaterialRes() {}
 
+// Merged schema.
+// Ref: #/components/schemas/MaterialMassChange
+type MaterialMassChange struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The mass change's number, MM and eight digits.
+	Number string `json:"number"`
+	// `pending`: waiting for its approval. `applied`: each of its material changes written to its
+	// material. `rejected`: refused by its approver, its material changes rejected. `cancelled`: withdrawn
+	// by its requester, its material changes cancelled. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	Status string `json:"status"`
+	// The material group it sets; absent when it sets none.
+	MaterialGroup OptString `json:"material_group"`
+	// The status it sets at a plant; absent when it sets none, or the plant is of a company the caller may
+	// not act in.
+	PlantStatus OptMaterialMassChangePlant `json:"plant_status"`
+	// Its requester's reason, empty when none was given.
+	Reason string `json:"reason"`
+	// How many materials it changes: one material change each (`listMaterialChanges?mass_change_id=`).
+	MaterialsChanged int32 `json:"materials_changed"`
+	// The materials it named that were already as it asks, left out, by number.
+	Unchanged []MaterialMassChangeMaterial `json:"unchanged"`
+	// Its approval request (`GET /v1/approval-requests/{id}`); absent when the configuration needed none.
+	WorkflowRequestID OptUUID `json:"workflow_request_id"`
+	// Who requested it.
+	RequestedBy uuid.UUID `json:"requested_by"`
+	// When it was applied; absent until then.
+	AppliedAt OptDateTime `json:"applied_at"`
+}
+
+// GetID returns the value of ID.
+func (s *MaterialMassChange) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *MaterialMassChange) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *MaterialMassChange) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *MaterialMassChange) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *MaterialMassChange) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *MaterialMassChange) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetNumber returns the value of Number.
+func (s *MaterialMassChange) GetNumber() string {
+	return s.Number
+}
+
+// GetStatus returns the value of Status.
+func (s *MaterialMassChange) GetStatus() string {
+	return s.Status
+}
+
+// GetMaterialGroup returns the value of MaterialGroup.
+func (s *MaterialMassChange) GetMaterialGroup() OptString {
+	return s.MaterialGroup
+}
+
+// GetPlantStatus returns the value of PlantStatus.
+func (s *MaterialMassChange) GetPlantStatus() OptMaterialMassChangePlant {
+	return s.PlantStatus
+}
+
+// GetReason returns the value of Reason.
+func (s *MaterialMassChange) GetReason() string {
+	return s.Reason
+}
+
+// GetMaterialsChanged returns the value of MaterialsChanged.
+func (s *MaterialMassChange) GetMaterialsChanged() int32 {
+	return s.MaterialsChanged
+}
+
+// GetUnchanged returns the value of Unchanged.
+func (s *MaterialMassChange) GetUnchanged() []MaterialMassChangeMaterial {
+	return s.Unchanged
+}
+
+// GetWorkflowRequestID returns the value of WorkflowRequestID.
+func (s *MaterialMassChange) GetWorkflowRequestID() OptUUID {
+	return s.WorkflowRequestID
+}
+
+// GetRequestedBy returns the value of RequestedBy.
+func (s *MaterialMassChange) GetRequestedBy() uuid.UUID {
+	return s.RequestedBy
+}
+
+// GetAppliedAt returns the value of AppliedAt.
+func (s *MaterialMassChange) GetAppliedAt() OptDateTime {
+	return s.AppliedAt
+}
+
+// SetID sets the value of ID.
+func (s *MaterialMassChange) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *MaterialMassChange) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *MaterialMassChange) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *MaterialMassChange) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *MaterialMassChange) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *MaterialMassChange) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetNumber sets the value of Number.
+func (s *MaterialMassChange) SetNumber(val string) {
+	s.Number = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialMassChange) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetMaterialGroup sets the value of MaterialGroup.
+func (s *MaterialMassChange) SetMaterialGroup(val OptString) {
+	s.MaterialGroup = val
+}
+
+// SetPlantStatus sets the value of PlantStatus.
+func (s *MaterialMassChange) SetPlantStatus(val OptMaterialMassChangePlant) {
+	s.PlantStatus = val
+}
+
+// SetReason sets the value of Reason.
+func (s *MaterialMassChange) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetMaterialsChanged sets the value of MaterialsChanged.
+func (s *MaterialMassChange) SetMaterialsChanged(val int32) {
+	s.MaterialsChanged = val
+}
+
+// SetUnchanged sets the value of Unchanged.
+func (s *MaterialMassChange) SetUnchanged(val []MaterialMassChangeMaterial) {
+	s.Unchanged = val
+}
+
+// SetWorkflowRequestID sets the value of WorkflowRequestID.
+func (s *MaterialMassChange) SetWorkflowRequestID(val OptUUID) {
+	s.WorkflowRequestID = val
+}
+
+// SetRequestedBy sets the value of RequestedBy.
+func (s *MaterialMassChange) SetRequestedBy(val uuid.UUID) {
+	s.RequestedBy = val
+}
+
+// SetAppliedAt sets the value of AppliedAt.
+func (s *MaterialMassChange) SetAppliedAt(val OptDateTime) {
+	s.AppliedAt = val
+}
+
+// A mass change of materials (ADR-0082 As built V342): the materials and what to set on each, a
+// `material_group`, a `plant_status` or both.
+// Ref: #/components/schemas/MaterialMassChangeCreate
+type MaterialMassChangeCreate struct {
+	// The materials to change (`GET /v1/materials/{id}`), each once.
+	MaterialIds []uuid.UUID `json:"material_ids"`
+	// The material group to set, one the configuration allows.
+	MaterialGroup OptString                  `json:"material_group"`
+	PlantStatus   OptMaterialMassPlantStatus `json:"plant_status"`
+	// Why, kept on the mass change and on each material change.
+	Reason OptString `json:"reason"`
+}
+
+// GetMaterialIds returns the value of MaterialIds.
+func (s *MaterialMassChangeCreate) GetMaterialIds() []uuid.UUID {
+	return s.MaterialIds
+}
+
+// GetMaterialGroup returns the value of MaterialGroup.
+func (s *MaterialMassChangeCreate) GetMaterialGroup() OptString {
+	return s.MaterialGroup
+}
+
+// GetPlantStatus returns the value of PlantStatus.
+func (s *MaterialMassChangeCreate) GetPlantStatus() OptMaterialMassPlantStatus {
+	return s.PlantStatus
+}
+
+// GetReason returns the value of Reason.
+func (s *MaterialMassChangeCreate) GetReason() OptString {
+	return s.Reason
+}
+
+// SetMaterialIds sets the value of MaterialIds.
+func (s *MaterialMassChangeCreate) SetMaterialIds(val []uuid.UUID) {
+	s.MaterialIds = val
+}
+
+// SetMaterialGroup sets the value of MaterialGroup.
+func (s *MaterialMassChangeCreate) SetMaterialGroup(val OptString) {
+	s.MaterialGroup = val
+}
+
+// SetPlantStatus sets the value of PlantStatus.
+func (s *MaterialMassChangeCreate) SetPlantStatus(val OptMaterialMassPlantStatus) {
+	s.PlantStatus = val
+}
+
+// SetReason sets the value of Reason.
+func (s *MaterialMassChangeCreate) SetReason(val OptString) {
+	s.Reason = val
+}
+
+// MaterialMassChangeHeaders wraps MaterialMassChange with response headers.
+type MaterialMassChangeHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           MaterialMassChange
+}
+
+// GetETag returns the value of ETag.
+func (s *MaterialMassChangeHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *MaterialMassChangeHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *MaterialMassChangeHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *MaterialMassChangeHeaders) GetResponse() MaterialMassChange {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *MaterialMassChangeHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *MaterialMassChangeHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *MaterialMassChangeHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *MaterialMassChangeHeaders) SetResponse(val MaterialMassChange) {
+	s.Response = val
+}
+
+func (*MaterialMassChangeHeaders) createMaterialMassChangeRes() {}
+
+// A material a mass change names, by id and number.
+// Ref: #/components/schemas/MaterialMassChangeMaterial
+type MaterialMassChangeMaterial struct {
+	// The material (`GET /v1/materials/{id}`).
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *MaterialMassChangeMaterial) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *MaterialMassChangeMaterial) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *MaterialMassChangeMaterial) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *MaterialMassChangeMaterial) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// One page of material mass changes.
+// Ref: #/components/schemas/MaterialMassChangePage
+type MaterialMassChangePage struct {
+	// The mass changes on this page.
+	Items []MaterialMassChange `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *MaterialMassChangePage) GetItems() []MaterialMassChange {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *MaterialMassChangePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *MaterialMassChangePage) SetItems(val []MaterialMassChange) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *MaterialMassChangePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*MaterialMassChangePage) listMaterialMassChangesRes() {}
+
+// The status a mass change sets at a plant, with the plant's code and name.
+// Ref: #/components/schemas/MaterialMassChangePlant
+type MaterialMassChangePlant struct {
+	// The plant (`GET /v1/org-units/{id}`).
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The plant's name, as it is now.
+	PlantName string `json:"plant_name"`
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The plant status's code; absent: the change removes the materials' status at the plant.
+	Status OptString `json:"status"`
+	// The day it is in force from; absent: at once.
+	StatusValidFrom OptDate `json:"status_valid_from"`
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *MaterialMassChangePlant) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *MaterialMassChangePlant) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetPlantName returns the value of PlantName.
+func (s *MaterialMassChangePlant) GetPlantName() string {
+	return s.PlantName
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MaterialMassChangePlant) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *MaterialMassChangePlant) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetStatus returns the value of Status.
+func (s *MaterialMassChangePlant) GetStatus() OptString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialMassChangePlant) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *MaterialMassChangePlant) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *MaterialMassChangePlant) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetPlantName sets the value of PlantName.
+func (s *MaterialMassChangePlant) SetPlantName(val string) {
+	s.PlantName = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MaterialMassChangePlant) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *MaterialMassChangePlant) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialMassChangePlant) SetStatus(val OptString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialMassChangePlant) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
+}
+
+// The status a mass change sets on its materials at one plant (ADR-0082 As built S1a5): a configured
+// plant status in force from `status_valid_from`, or none.
+// Ref: #/components/schemas/MaterialMassPlantStatus
+type MaterialMassPlantStatus struct {
+	// The plant (an org unit of kind `plant`) of a company the caller may act in.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant status's code, one the configuration lists (`materials.plant_statuses`); null removes the
+	// materials' status at the plant.
+	Status NilString `json:"status"`
+	// The plant company's day the status is in force from; absent: at once. Only with a status.
+	StatusValidFrom OptDate `json:"status_valid_from"`
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *MaterialMassPlantStatus) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetStatus returns the value of Status.
+func (s *MaterialMassPlantStatus) GetStatus() NilString {
+	return s.Status
+}
+
+// GetStatusValidFrom returns the value of StatusValidFrom.
+func (s *MaterialMassPlantStatus) GetStatusValidFrom() OptDate {
+	return s.StatusValidFrom
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *MaterialMassPlantStatus) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetStatus sets the value of Status.
+func (s *MaterialMassPlantStatus) SetStatus(val NilString) {
+	s.Status = val
+}
+
+// SetStatusValidFrom sets the value of StatusValidFrom.
+func (s *MaterialMassPlantStatus) SetStatusValidFrom(val OptDate) {
+	s.StatusValidFrom = val
+}
+
 // A unit of measure's dimensions, weights and GTIN (ADR-0082 As built S1a3; SAP MARM's BRGEW, GEWEI,
 // VOLUM, VOLEH, LAENG, BREIT, HOEHE, MEABM and EAN11, and MARA's NTGEW, from memory), each absent when
 // unknown. Every value is a decimal string above zero of up to ten digits and three decimals, never a
@@ -91735,6 +95564,10 @@ type MaterialPlant struct {
 	// goes into quality inspection stock (As built S1c4), where it is not available until a transfer
 	// posting (`321`) releases it.
 	ReceiptsToQualityInspection bool `json:"receipts_to_quality_inspection"`
+	// How the material is planned at the plant (ADR-0084 As built V311): its planning data there, which a
+	// planner keeps through `createMaterialPlan` and `updateMaterialPlan`. Absent when the material has
+	// none at the plant, or the caller may not read planning data (`mrp.plan.read`).
+	Planning OptMaterialPlantPlanning `json:"planning"`
 }
 
 // GetPlantID returns the value of PlantID.
@@ -91782,6 +95615,11 @@ func (s *MaterialPlant) GetReceiptsToQualityInspection() bool {
 	return s.ReceiptsToQualityInspection
 }
 
+// GetPlanning returns the value of Planning.
+func (s *MaterialPlant) GetPlanning() OptMaterialPlantPlanning {
+	return s.Planning
+}
+
 // SetPlantID sets the value of PlantID.
 func (s *MaterialPlant) SetPlantID(val uuid.UUID) {
 	s.PlantID = val
@@ -91825,6 +95663,11 @@ func (s *MaterialPlant) SetPlannedDeliveryDays(val OptInt32) {
 // SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
 func (s *MaterialPlant) SetReceiptsToQualityInspection(val bool) {
 	s.ReceiptsToQualityInspection = val
+}
+
+// SetPlanning sets the value of Planning.
+func (s *MaterialPlant) SetPlanning(val OptMaterialPlantPlanning) {
+	s.Planning = val
 }
 
 // A plant a material is extended to, with the storage locations it is kept in there.
@@ -91920,6 +95763,87 @@ func (s *MaterialPlantInput) SetPlannedDeliveryDays(val OptNilInt32) {
 // SetReceiptsToQualityInspection sets the value of ReceiptsToQualityInspection.
 func (s *MaterialPlantInput) SetReceiptsToQualityInspection(val OptBool) {
 	s.ReceiptsToQualityInspection = val
+}
+
+// A material's planning data at a plant as its read shows it (ADR-0084 As built V311; SAP MARC's MRP
+// view): how it is planned, its reorder point and lot sizing procedure and its replenishment lead
+// time. `getMaterialPlan` gives the rest (lot size quantities, account).
+// Ref: #/components/schemas/MaterialPlantPlanning
+type MaterialPlantPlanning struct {
+	// The planning data (`GET /v1/material-plans/{id}`).
+	MaterialPlanID uuid.UUID `json:"material_plan_id"`
+	// `reorder_point` or `no_planning`, as `MaterialPlan` has it. Open enumeration: clients must accept
+	// and preserve values not listed here; values may be added within /v1.
+	MrpType string `json:"mrp_type"`
+	// The reorder point, in the material's base unit.
+	ReorderPoint Quantity `json:"reorder_point"`
+	// The lot sizing procedure, as `MaterialPlan` has it. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	LotSize string `json:"lot_size"`
+	// The replenishment lead time at the plant in calendar days (S2j2); absent: none.
+	ReplenishmentLeadTimeDays OptInt32 `json:"replenishment_lead_time_days"`
+	// The planning data's version, which `updateMaterialPlan` takes as its `If-Match`.
+	Version int32 `json:"version"`
+}
+
+// GetMaterialPlanID returns the value of MaterialPlanID.
+func (s *MaterialPlantPlanning) GetMaterialPlanID() uuid.UUID {
+	return s.MaterialPlanID
+}
+
+// GetMrpType returns the value of MrpType.
+func (s *MaterialPlantPlanning) GetMrpType() string {
+	return s.MrpType
+}
+
+// GetReorderPoint returns the value of ReorderPoint.
+func (s *MaterialPlantPlanning) GetReorderPoint() Quantity {
+	return s.ReorderPoint
+}
+
+// GetLotSize returns the value of LotSize.
+func (s *MaterialPlantPlanning) GetLotSize() string {
+	return s.LotSize
+}
+
+// GetReplenishmentLeadTimeDays returns the value of ReplenishmentLeadTimeDays.
+func (s *MaterialPlantPlanning) GetReplenishmentLeadTimeDays() OptInt32 {
+	return s.ReplenishmentLeadTimeDays
+}
+
+// GetVersion returns the value of Version.
+func (s *MaterialPlantPlanning) GetVersion() int32 {
+	return s.Version
+}
+
+// SetMaterialPlanID sets the value of MaterialPlanID.
+func (s *MaterialPlantPlanning) SetMaterialPlanID(val uuid.UUID) {
+	s.MaterialPlanID = val
+}
+
+// SetMrpType sets the value of MrpType.
+func (s *MaterialPlantPlanning) SetMrpType(val string) {
+	s.MrpType = val
+}
+
+// SetReorderPoint sets the value of ReorderPoint.
+func (s *MaterialPlantPlanning) SetReorderPoint(val Quantity) {
+	s.ReorderPoint = val
+}
+
+// SetLotSize sets the value of LotSize.
+func (s *MaterialPlantPlanning) SetLotSize(val string) {
+	s.LotSize = val
+}
+
+// SetReplenishmentLeadTimeDays sets the value of ReplenishmentLeadTimeDays.
+func (s *MaterialPlantPlanning) SetReplenishmentLeadTimeDays(val OptInt32) {
+	s.ReplenishmentLeadTimeDays = val
+}
+
+// SetVersion sets the value of Version.
+func (s *MaterialPlantPlanning) SetVersion(val int32) {
+	s.Version = val
 }
 
 // A material's status at a plant (ADR-0082 As built S1a5; SAP MARC's MMSTA and MMSTD with T141's
@@ -95581,6 +99505,109 @@ func (s *MigrationCheck) SetPass(val bool) {
 	s.Pass = val
 }
 
+// A customer's credit exposure in a company after a migration run took its open sales orders over
+// (V258): what it owes and its confirmed orders not yet billed come to, in the company's currency.
+// Ref: #/components/schemas/MigrationCustomerExposure
+type MigrationCustomerExposure struct {
+	// The SAP company code, the company's code.
+	CompanyCode string `json:"company_code"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer's business partner.
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's SAP number (KNA1-KUNNR), without leading zeros.
+	CustomerNumber string `json:"customer_number"`
+	// The company's currency, which the amounts are in.
+	Currency string `json:"currency"`
+	// The exposure, a decimal string with the currency's minor-unit digits.
+	Exposure string `json:"exposure"`
+	// The customer's credit limit in effect in the company, a decimal string like `exposure`; absent when
+	// none is in effect, which restricts nothing.
+	Limit OptString `json:"limit"`
+	// Whether the exposure is no more than the limit; true without a limit in effect.
+	Within bool `json:"within"`
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *MigrationCustomerExposure) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MigrationCustomerExposure) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *MigrationCustomerExposure) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *MigrationCustomerExposure) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCurrency returns the value of Currency.
+func (s *MigrationCustomerExposure) GetCurrency() string {
+	return s.Currency
+}
+
+// GetExposure returns the value of Exposure.
+func (s *MigrationCustomerExposure) GetExposure() string {
+	return s.Exposure
+}
+
+// GetLimit returns the value of Limit.
+func (s *MigrationCustomerExposure) GetLimit() OptString {
+	return s.Limit
+}
+
+// GetWithin returns the value of Within.
+func (s *MigrationCustomerExposure) GetWithin() bool {
+	return s.Within
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *MigrationCustomerExposure) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MigrationCustomerExposure) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *MigrationCustomerExposure) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *MigrationCustomerExposure) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCurrency sets the value of Currency.
+func (s *MigrationCustomerExposure) SetCurrency(val string) {
+	s.Currency = val
+}
+
+// SetExposure sets the value of Exposure.
+func (s *MigrationCustomerExposure) SetExposure(val string) {
+	s.Exposure = val
+}
+
+// SetLimit sets the value of Limit.
+func (s *MigrationCustomerExposure) SetLimit(val OptString) {
+	s.Limit = val
+}
+
+// SetWithin sets the value of Within.
+func (s *MigrationCustomerExposure) SetWithin(val bool) {
+	s.Within = val
+}
+
 // A difference behind a failed check.
 // Ref: #/components/schemas/MigrationDiff
 type MigrationDiff struct {
@@ -95815,6 +99842,24 @@ type MigrationExtractCounts struct {
 	// Rows of SAP table KONW (the value scales of those condition records, read to hold a scaled record
 	// back; V277).
 	Konw int `json:"konw"`
+	// Rows of SAP table VBAK (sales documents' headers of the scope's sales organizations, whose open
+	// sales orders a run takes over; V258).
+	Vbak int `json:"vbak"`
+	// Rows of SAP table VBAP (those sales documents' items; V258).
+	Vbap int `json:"vbap"`
+	// Rows of SAP table VBUP (the statuses of those items and of their deliveries' items; V258).
+	Vbup int `json:"vbup"`
+	// Rows of SAP table LIPS (the outbound delivery items delivering those items, whose quantities are not
+	// open; V258).
+	Lips int `json:"lips"`
+	// Rows of SAP table VBKD (those sales documents' business data, the header's payment terms; V258).
+	Vbkd int `json:"vbkd"`
+	// Rows of SAP table VBEP (those sales documents' schedule lines, read for their delivery blocks;
+	// V258).
+	Vbep int `json:"vbep"`
+	// Rows of SAP table KONV (those sales documents' pricing elements, read for each item's tax code;
+	// V258).
+	Konv int `json:"konv"`
 }
 
 // GetT001 returns the value of T001.
@@ -96132,6 +100177,41 @@ func (s *MigrationExtractCounts) GetKonw() int {
 	return s.Konw
 }
 
+// GetVbak returns the value of Vbak.
+func (s *MigrationExtractCounts) GetVbak() int {
+	return s.Vbak
+}
+
+// GetVbap returns the value of Vbap.
+func (s *MigrationExtractCounts) GetVbap() int {
+	return s.Vbap
+}
+
+// GetVbup returns the value of Vbup.
+func (s *MigrationExtractCounts) GetVbup() int {
+	return s.Vbup
+}
+
+// GetLips returns the value of Lips.
+func (s *MigrationExtractCounts) GetLips() int {
+	return s.Lips
+}
+
+// GetVbkd returns the value of Vbkd.
+func (s *MigrationExtractCounts) GetVbkd() int {
+	return s.Vbkd
+}
+
+// GetVbep returns the value of Vbep.
+func (s *MigrationExtractCounts) GetVbep() int {
+	return s.Vbep
+}
+
+// GetKonv returns the value of Konv.
+func (s *MigrationExtractCounts) GetKonv() int {
+	return s.Konv
+}
+
 // SetT001 sets the value of T001.
 func (s *MigrationExtractCounts) SetT001(val int) {
 	s.T001 = val
@@ -96447,6 +100527,41 @@ func (s *MigrationExtractCounts) SetKonw(val int) {
 	s.Konw = val
 }
 
+// SetVbak sets the value of Vbak.
+func (s *MigrationExtractCounts) SetVbak(val int) {
+	s.Vbak = val
+}
+
+// SetVbap sets the value of Vbap.
+func (s *MigrationExtractCounts) SetVbap(val int) {
+	s.Vbap = val
+}
+
+// SetVbup sets the value of Vbup.
+func (s *MigrationExtractCounts) SetVbup(val int) {
+	s.Vbup = val
+}
+
+// SetLips sets the value of Lips.
+func (s *MigrationExtractCounts) SetLips(val int) {
+	s.Lips = val
+}
+
+// SetVbkd sets the value of Vbkd.
+func (s *MigrationExtractCounts) SetVbkd(val int) {
+	s.Vbkd = val
+}
+
+// SetVbep sets the value of Vbep.
+func (s *MigrationExtractCounts) SetVbep(val int) {
+	s.Vbep = val
+}
+
+// SetKonv sets the value of Konv.
+func (s *MigrationExtractCounts) SetKonv(val int) {
+	s.Konv = val
+}
+
 // A finding of the quality gate, the load or the reconciliation on a row of the extract.
 // Ref: #/components/schemas/MigrationIssue
 type MigrationIssue struct {
@@ -96629,6 +100744,15 @@ type MigrationLoadedCounts struct {
 	// names. A record valid until a day before the run's or flagged for deletion is left out; one the
 	// platform cannot hold is held back, a quality warning saying why.
 	Prices OptInt `json:"prices"`
+	// Sales orders taken over from SAP's open sales orders (VBAK, VBAP; V258), each kept as an external
+	// reference and as the order's `source_document_number` by its SAP number: a confirmed order of the
+	// company its sales organization belongs to (TVKO), for the customer's migrated partner, with an item
+	// per open item, its quantity what SAP has not delivered (KWMENG less the deliveries' LFIMG), its unit
+	// price SAP's net price per pricing unit (NETPR, KPEIN) as SAP agreed it, no pricing applied again,
+	// its tax code the item's tax condition's (KONV-MWSK1), on the scope's revenue account of the company
+	// (`revenue_accounts`). Items rejected (ABGRU) or completely processed are not open; an order with
+	// none open is left out. One the platform cannot hold is held back, a quality warning saying why.
+	SalesOrders OptInt `json:"sales_orders"`
 }
 
 // GetSuppliers returns the value of Suppliers.
@@ -96801,6 +100925,11 @@ func (s *MigrationLoadedCounts) GetPrices() OptInt {
 	return s.Prices
 }
 
+// GetSalesOrders returns the value of SalesOrders.
+func (s *MigrationLoadedCounts) GetSalesOrders() OptInt {
+	return s.SalesOrders
+}
+
 // SetSuppliers sets the value of Suppliers.
 func (s *MigrationLoadedCounts) SetSuppliers(val OptInt) {
 	s.Suppliers = val
@@ -96971,6 +101100,11 @@ func (s *MigrationLoadedCounts) SetPrices(val OptInt) {
 	s.Prices = val
 }
 
+// SetSalesOrders sets the value of SalesOrders.
+func (s *MigrationLoadedCounts) SetSalesOrders(val OptInt) {
+	s.SalesOrders = val
+}
+
 // A price batch a migration run's load recorded of SAP's condition records (V277): its records are
 // listed by `listSalesPrices` with `batch_id`. A company's records beyond 5,000 are recorded in
 // further batches.
@@ -97024,6 +101158,35 @@ func (s *MigrationPriceBatch) SetBatchID(val uuid.UUID) {
 // SetRecords sets the value of Records.
 func (s *MigrationPriceBatch) SetRecords(val int) {
 	s.Records = val
+}
+
+// A company's revenue account for its open sales orders taken over from SAP (V258).
+// Ref: #/components/schemas/MigrationRevenueAccount
+type MigrationRevenueAccount struct {
+	// The company, one of the scope's.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// An account of its chart that it may post to: every item of its orders taken over bills to it.
+	AccountID uuid.UUID `json:"account_id"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *MigrationRevenueAccount) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetAccountID returns the value of AccountID.
+func (s *MigrationRevenueAccount) GetAccountID() uuid.UUID {
+	return s.AccountID
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *MigrationRevenueAccount) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetAccountID sets the value of AccountID.
+func (s *MigrationRevenueAccount) SetAccountID(val uuid.UUID) {
+	s.AccountID = val
 }
 
 // Merged schema.
@@ -97394,6 +101557,17 @@ type MigrationRunReport struct {
 	// took records over (more for one of over 5,000 records), in company code order (V277); absent when it
 	// recorded none. A rehearsal's, and a load's with an `error` refusal, were rolled back with it.
 	PriceBatches []MigrationPriceBatch `json:"price_batches"`
+	// SAP's open sales orders the load left for the next run (V258): a run takes at most 5,000 over, the
+	// lowest SAP numbers first, and a `warning` of the load names the first one left. Another run of the
+	// same extract takes them over, as it takes nothing over twice. Absent when none is left.
+	SalesOrdersRemaining OptInt `json:"sales_orders_remaining"`
+	// The credit exposure of each customer whose open sales orders the load took over, read again after
+	// them (V258; `getCreditExposure` computes the same), by company code and customer number; absent when
+	// the load took none over. The orders are confirmed without a credit check, so a customer over its
+	// limit after them is also a `warning` of the load, as is one whose exposure cannot be computed (it is
+	// then not listed). A rehearsal's, and a load's with an `error` refusal, were read before they were
+	// rolled back.
+	CustomerExposures []MigrationCustomerExposure `json:"customer_exposures"`
 	// The reconciliation controls, each figure computed from the raw SAP extract and from the platform
 	// (docs/migration.md, Reconciliation controls).
 	Checks []MigrationCheck `json:"checks"`
@@ -97433,6 +101607,16 @@ func (s *MigrationRunReport) GetLoaded() OptMigrationLoadedCounts {
 // GetPriceBatches returns the value of PriceBatches.
 func (s *MigrationRunReport) GetPriceBatches() []MigrationPriceBatch {
 	return s.PriceBatches
+}
+
+// GetSalesOrdersRemaining returns the value of SalesOrdersRemaining.
+func (s *MigrationRunReport) GetSalesOrdersRemaining() OptInt {
+	return s.SalesOrdersRemaining
+}
+
+// GetCustomerExposures returns the value of CustomerExposures.
+func (s *MigrationRunReport) GetCustomerExposures() []MigrationCustomerExposure {
+	return s.CustomerExposures
 }
 
 // GetChecks returns the value of Checks.
@@ -97485,6 +101669,16 @@ func (s *MigrationRunReport) SetPriceBatches(val []MigrationPriceBatch) {
 	s.PriceBatches = val
 }
 
+// SetSalesOrdersRemaining sets the value of SalesOrdersRemaining.
+func (s *MigrationRunReport) SetSalesOrdersRemaining(val OptInt) {
+	s.SalesOrdersRemaining = val
+}
+
+// SetCustomerExposures sets the value of CustomerExposures.
+func (s *MigrationRunReport) SetCustomerExposures(val []MigrationCustomerExposure) {
+	s.CustomerExposures = val
+}
+
 // SetChecks sets the value of Checks.
 func (s *MigrationRunReport) SetChecks(val []MigrationCheck) {
 	s.Checks = val
@@ -97517,6 +101711,11 @@ type MigrationScope struct {
 	LegalEntityIds []uuid.UUID `json:"legal_entity_ids"`
 	// Fiscal year to migrate.
 	FiscalYear int32 `json:"fiscal_year"`
+	// The revenue account each company's open sales orders taken over from SAP bill to (V258): SAP
+	// determines it when it bills, so its order names none, and the person running the cutover names one
+	// per company, as order capture's request does. Each names a company of `legal_entity_ids` once; a
+	// company with open orders and none named has them held back, each with that reason.
+	RevenueAccounts []MigrationRevenueAccount `json:"revenue_accounts"`
 }
 
 // GetLegalEntityIds returns the value of LegalEntityIds.
@@ -97529,6 +101728,11 @@ func (s *MigrationScope) GetFiscalYear() int32 {
 	return s.FiscalYear
 }
 
+// GetRevenueAccounts returns the value of RevenueAccounts.
+func (s *MigrationScope) GetRevenueAccounts() []MigrationRevenueAccount {
+	return s.RevenueAccounts
+}
+
 // SetLegalEntityIds sets the value of LegalEntityIds.
 func (s *MigrationScope) SetLegalEntityIds(val []uuid.UUID) {
 	s.LegalEntityIds = val
@@ -97537,6 +101741,11 @@ func (s *MigrationScope) SetLegalEntityIds(val []uuid.UUID) {
 // SetFiscalYear sets the value of FiscalYear.
 func (s *MigrationScope) SetFiscalYear(val int32) {
 	s.FiscalYear = val
+}
+
+// SetRevenueAccounts sets the value of RevenueAccounts.
+func (s *MigrationScope) SetRevenueAccounts(val []MigrationRevenueAccount) {
+	s.RevenueAccounts = val
 }
 
 // A monetary amount (ADR-0005). The server stores minor units and rejects amounts with the wrong
@@ -98458,6 +102667,1021 @@ func (s *MrpRunStart) SetPlantID(val uuid.UUID) {
 func (s *MrpRunStart) SetSopPlanDemand(val OptBool) {
 	s.SopPlanDemand = val
 }
+
+// Merged schema.
+// Ref: #/components/schemas/NetRealizableValue
+type NetRealizableValue struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// The valuation (`GET /v1/material-valuations/{id}`).
+	ValuationID uuid.UUID `json:"valuation_id"`
+	// The material.
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+	// The material's default description, as it is now.
+	MaterialDescription string `json:"material_description"`
+	// The plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The plant's company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The day the value is for.
+	KeyDate time.Time `json:"key_date"`
+	// The net realisable value per price unit of the base unit, in the company's currency.
+	Price Money `json:"price"`
+	// The valuation's price unit: how many base units the value is for.
+	PriceUnit int32 `json:"price_unit"`
+}
+
+// GetID returns the value of ID.
+func (s *NetRealizableValue) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *NetRealizableValue) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NetRealizableValue) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *NetRealizableValue) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *NetRealizableValue) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *NetRealizableValue) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetValuationID returns the value of ValuationID.
+func (s *NetRealizableValue) GetValuationID() uuid.UUID {
+	return s.ValuationID
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *NetRealizableValue) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *NetRealizableValue) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// GetMaterialDescription returns the value of MaterialDescription.
+func (s *NetRealizableValue) GetMaterialDescription() string {
+	return s.MaterialDescription
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *NetRealizableValue) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *NetRealizableValue) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *NetRealizableValue) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *NetRealizableValue) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValue) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetPrice returns the value of Price.
+func (s *NetRealizableValue) GetPrice() Money {
+	return s.Price
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *NetRealizableValue) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// SetID sets the value of ID.
+func (s *NetRealizableValue) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *NetRealizableValue) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NetRealizableValue) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *NetRealizableValue) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *NetRealizableValue) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *NetRealizableValue) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetValuationID sets the value of ValuationID.
+func (s *NetRealizableValue) SetValuationID(val uuid.UUID) {
+	s.ValuationID = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *NetRealizableValue) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *NetRealizableValue) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// SetMaterialDescription sets the value of MaterialDescription.
+func (s *NetRealizableValue) SetMaterialDescription(val string) {
+	s.MaterialDescription = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *NetRealizableValue) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *NetRealizableValue) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *NetRealizableValue) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *NetRealizableValue) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValue) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetPrice sets the value of Price.
+func (s *NetRealizableValue) SetPrice(val Money) {
+	s.Price = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *NetRealizableValue) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// The net realisable values entered.
+// Ref: #/components/schemas/NetRealizableValueList
+type NetRealizableValueList struct {
+	// The values, in the request's order.
+	Items []NetRealizableValue `json:"items"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueList) GetItems() []NetRealizableValue {
+	return s.Items
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueList) SetItems(val []NetRealizableValue) {
+	s.Items = val
+}
+
+// NetRealizableValueListHeaders wraps NetRealizableValueList with response headers.
+type NetRealizableValueListHeaders struct {
+	IdempotentReplayed OptBool
+	Response           NetRealizableValueList
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *NetRealizableValueListHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *NetRealizableValueListHeaders) GetResponse() NetRealizableValueList {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *NetRealizableValueListHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *NetRealizableValueListHeaders) SetResponse(val NetRealizableValueList) {
+	s.Response = val
+}
+
+func (*NetRealizableValueListHeaders) loadNetRealizableValuesRes() {}
+
+// Net realisable values to enter for a key date (V373).
+// Ref: #/components/schemas/NetRealizableValueLoad
+type NetRealizableValueLoad struct {
+	// The day the values are for, the key date of the write-down run that reads them.
+	KeyDate time.Time `json:"key_date"`
+	// The items' values, each item at most once.
+	Items []NetRealizableValueLoadItem `json:"items"`
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValueLoad) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueLoad) GetItems() []NetRealizableValueLoadItem {
+	return s.Items
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValueLoad) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueLoad) SetItems(val []NetRealizableValueLoadItem) {
+	s.Items = val
+}
+
+// An item's net realisable value to enter: a material's valuation in a plant and its value per the
+// valuation's price unit.
+// Ref: #/components/schemas/NetRealizableValueLoadItem
+type NetRealizableValueLoadItem struct {
+	// The material (`GET /v1/materials/{id}`).
+	MaterialID uuid.UUID `json:"material_id"`
+	// The plant it is valued in (`GET /v1/material-valuations?material_id=`).
+	PlantID uuid.UUID `json:"plant_id"`
+	// Its net realisable value per the valuation's price unit of the base unit, in the company's currency,
+	// zero or more.
+	Price Money `json:"price"`
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *NetRealizableValueLoadItem) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *NetRealizableValueLoadItem) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPrice returns the value of Price.
+func (s *NetRealizableValueLoadItem) GetPrice() Money {
+	return s.Price
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *NetRealizableValueLoadItem) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *NetRealizableValueLoadItem) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPrice sets the value of Price.
+func (s *NetRealizableValueLoadItem) SetPrice(val Money) {
+	s.Price = val
+}
+
+// One page of net realisable values.
+// Ref: #/components/schemas/NetRealizableValuePage
+type NetRealizableValuePage struct {
+	// The values on this page.
+	Items []NetRealizableValue `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValuePage) GetItems() []NetRealizableValue {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *NetRealizableValuePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValuePage) SetItems(val []NetRealizableValue) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *NetRealizableValuePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*NetRealizableValuePage) listNetRealizableValuesRes() {}
+
+// A company's write-down of inventories to net realisable value as at a key date (V373; IAS 2 ¶9):
+// what it computed never changes; it is posted once (`postNetRealizableValueRun`) and reversed when
+// the company's next run is posted.
+// Ref: #/components/schemas/NetRealizableValueRun
+type NetRealizableValueRun struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// The run's version.
+	Version int32 `json:"version"`
+	// The company.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// That company's code.
+	CompanyCode string `json:"company_code"`
+	// The day its stock is valued as at the end of.
+	KeyDate time.Time `json:"key_date"`
+	// `computed`: its lines are kept and nothing is posted; `posted`: its write-down is on the books, the
+	// company's allowance in force; `reversed`: that allowance reversed by the company's next posted run
+	// (`reversed_by_run_id`).
+	Status string `json:"status"`
+	// The carrying value of its lines' stock as at the key date, in the company's currency; below zero
+	// only when lines worth less than nothing outweigh the rest.
+	CarryingValue Money `json:"carrying_value"`
+	// The write-down its lines need, in the company's currency.
+	WriteDown Money `json:"write_down"`
+	// Its lines: the company's valuations with stock as at the key date; `0` when it had none, a run that
+	// releases the allowance in force when posted.
+	LineCount int32 `json:"line_count"`
+	// The lines no net realisable value was entered for, which are not written down.
+	WithoutValue int32 `json:"without_value"`
+	// The lines written down.
+	WrittenDown int32 `json:"written_down"`
+	// The lines whose stock is worth less than nothing as at the key date (an invoice's price difference
+	// posted on a day before it to stock received after it can leave one so): kept with their negative
+	// carrying value, never written down, for the person to look into.
+	NegativeValue int32 `json:"negative_value"`
+	// When it was computed (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// The person who computed it (`GET /v1/principals/{id}`).
+	CreatedBy uuid.UUID `json:"created_by"`
+	// That person's name, as it is now.
+	CreatedByName string `json:"created_by_name"`
+	// When it was posted (UTC); absent while computed.
+	PostedAt OptDateTime `json:"posted_at"`
+	// The person who posted it; absent while computed.
+	PostedBy OptUUID `json:"posted_by"`
+	// That person's name, as it is now; absent while computed.
+	PostedByName OptString `json:"posted_by_name"`
+	// The journal entry posting its write-down on its key date (`GET /v1/journal-entries/{id}`); absent
+	// while computed and when nothing was written down.
+	JournalEntryID OptUUID `json:"journal_entry_id"`
+	// That entry's fiscal year.
+	JournalEntryYear OptInt32 `json:"journal_entry_year"`
+	// That entry's document number.
+	JournalEntryNumber OptString `json:"journal_entry_number"`
+	// The company's run in force when it was posted, which its posting reversed; absent while computed and
+	// when none was in force.
+	ReplacedRunID OptUUID `json:"replaced_run_id"`
+	// The company's run posted after it, which reversed it; present once reversed.
+	ReversedByRunID OptUUID `json:"reversed_by_run_id"`
+	// The journal entry reversing its entry on that run's key date; present once reversed, when it had an
+	// entry.
+	ReversalEntryID OptUUID `json:"reversal_entry_id"`
+	// That reversal's fiscal year.
+	ReversalEntryYear OptInt32 `json:"reversal_entry_year"`
+	// That reversal's document number.
+	ReversalEntryNumber OptString `json:"reversal_entry_number"`
+}
+
+// GetID returns the value of ID.
+func (s *NetRealizableValueRun) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *NetRealizableValueRun) GetVersion() int32 {
+	return s.Version
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *NetRealizableValueRun) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *NetRealizableValueRun) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValueRun) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// GetStatus returns the value of Status.
+func (s *NetRealizableValueRun) GetStatus() string {
+	return s.Status
+}
+
+// GetCarryingValue returns the value of CarryingValue.
+func (s *NetRealizableValueRun) GetCarryingValue() Money {
+	return s.CarryingValue
+}
+
+// GetWriteDown returns the value of WriteDown.
+func (s *NetRealizableValueRun) GetWriteDown() Money {
+	return s.WriteDown
+}
+
+// GetLineCount returns the value of LineCount.
+func (s *NetRealizableValueRun) GetLineCount() int32 {
+	return s.LineCount
+}
+
+// GetWithoutValue returns the value of WithoutValue.
+func (s *NetRealizableValueRun) GetWithoutValue() int32 {
+	return s.WithoutValue
+}
+
+// GetWrittenDown returns the value of WrittenDown.
+func (s *NetRealizableValueRun) GetWrittenDown() int32 {
+	return s.WrittenDown
+}
+
+// GetNegativeValue returns the value of NegativeValue.
+func (s *NetRealizableValueRun) GetNegativeValue() int32 {
+	return s.NegativeValue
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NetRealizableValueRun) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *NetRealizableValueRun) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetCreatedByName returns the value of CreatedByName.
+func (s *NetRealizableValueRun) GetCreatedByName() string {
+	return s.CreatedByName
+}
+
+// GetPostedAt returns the value of PostedAt.
+func (s *NetRealizableValueRun) GetPostedAt() OptDateTime {
+	return s.PostedAt
+}
+
+// GetPostedBy returns the value of PostedBy.
+func (s *NetRealizableValueRun) GetPostedBy() OptUUID {
+	return s.PostedBy
+}
+
+// GetPostedByName returns the value of PostedByName.
+func (s *NetRealizableValueRun) GetPostedByName() OptString {
+	return s.PostedByName
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *NetRealizableValueRun) GetJournalEntryID() OptUUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *NetRealizableValueRun) GetJournalEntryYear() OptInt32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *NetRealizableValueRun) GetJournalEntryNumber() OptString {
+	return s.JournalEntryNumber
+}
+
+// GetReplacedRunID returns the value of ReplacedRunID.
+func (s *NetRealizableValueRun) GetReplacedRunID() OptUUID {
+	return s.ReplacedRunID
+}
+
+// GetReversedByRunID returns the value of ReversedByRunID.
+func (s *NetRealizableValueRun) GetReversedByRunID() OptUUID {
+	return s.ReversedByRunID
+}
+
+// GetReversalEntryID returns the value of ReversalEntryID.
+func (s *NetRealizableValueRun) GetReversalEntryID() OptUUID {
+	return s.ReversalEntryID
+}
+
+// GetReversalEntryYear returns the value of ReversalEntryYear.
+func (s *NetRealizableValueRun) GetReversalEntryYear() OptInt32 {
+	return s.ReversalEntryYear
+}
+
+// GetReversalEntryNumber returns the value of ReversalEntryNumber.
+func (s *NetRealizableValueRun) GetReversalEntryNumber() OptString {
+	return s.ReversalEntryNumber
+}
+
+// SetID sets the value of ID.
+func (s *NetRealizableValueRun) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *NetRealizableValueRun) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *NetRealizableValueRun) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *NetRealizableValueRun) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValueRun) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// SetStatus sets the value of Status.
+func (s *NetRealizableValueRun) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetCarryingValue sets the value of CarryingValue.
+func (s *NetRealizableValueRun) SetCarryingValue(val Money) {
+	s.CarryingValue = val
+}
+
+// SetWriteDown sets the value of WriteDown.
+func (s *NetRealizableValueRun) SetWriteDown(val Money) {
+	s.WriteDown = val
+}
+
+// SetLineCount sets the value of LineCount.
+func (s *NetRealizableValueRun) SetLineCount(val int32) {
+	s.LineCount = val
+}
+
+// SetWithoutValue sets the value of WithoutValue.
+func (s *NetRealizableValueRun) SetWithoutValue(val int32) {
+	s.WithoutValue = val
+}
+
+// SetWrittenDown sets the value of WrittenDown.
+func (s *NetRealizableValueRun) SetWrittenDown(val int32) {
+	s.WrittenDown = val
+}
+
+// SetNegativeValue sets the value of NegativeValue.
+func (s *NetRealizableValueRun) SetNegativeValue(val int32) {
+	s.NegativeValue = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NetRealizableValueRun) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *NetRealizableValueRun) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetCreatedByName sets the value of CreatedByName.
+func (s *NetRealizableValueRun) SetCreatedByName(val string) {
+	s.CreatedByName = val
+}
+
+// SetPostedAt sets the value of PostedAt.
+func (s *NetRealizableValueRun) SetPostedAt(val OptDateTime) {
+	s.PostedAt = val
+}
+
+// SetPostedBy sets the value of PostedBy.
+func (s *NetRealizableValueRun) SetPostedBy(val OptUUID) {
+	s.PostedBy = val
+}
+
+// SetPostedByName sets the value of PostedByName.
+func (s *NetRealizableValueRun) SetPostedByName(val OptString) {
+	s.PostedByName = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *NetRealizableValueRun) SetJournalEntryID(val OptUUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *NetRealizableValueRun) SetJournalEntryYear(val OptInt32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *NetRealizableValueRun) SetJournalEntryNumber(val OptString) {
+	s.JournalEntryNumber = val
+}
+
+// SetReplacedRunID sets the value of ReplacedRunID.
+func (s *NetRealizableValueRun) SetReplacedRunID(val OptUUID) {
+	s.ReplacedRunID = val
+}
+
+// SetReversedByRunID sets the value of ReversedByRunID.
+func (s *NetRealizableValueRun) SetReversedByRunID(val OptUUID) {
+	s.ReversedByRunID = val
+}
+
+// SetReversalEntryID sets the value of ReversalEntryID.
+func (s *NetRealizableValueRun) SetReversalEntryID(val OptUUID) {
+	s.ReversalEntryID = val
+}
+
+// SetReversalEntryYear sets the value of ReversalEntryYear.
+func (s *NetRealizableValueRun) SetReversalEntryYear(val OptInt32) {
+	s.ReversalEntryYear = val
+}
+
+// SetReversalEntryNumber sets the value of ReversalEntryNumber.
+func (s *NetRealizableValueRun) SetReversalEntryNumber(val OptString) {
+	s.ReversalEntryNumber = val
+}
+
+// A write-down run to compute: a company and a key date (V373).
+// Ref: #/components/schemas/NetRealizableValueRunCreate
+type NetRealizableValueRunCreate struct {
+	// The company (`GET /v1/legal-entities/{id}`).
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The day the stock is valued as at its end, not after the company's date today; usually its fiscal
+	// year's last day.
+	KeyDate time.Time `json:"key_date"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *NetRealizableValueRunCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetKeyDate returns the value of KeyDate.
+func (s *NetRealizableValueRunCreate) GetKeyDate() time.Time {
+	return s.KeyDate
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *NetRealizableValueRunCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetKeyDate sets the value of KeyDate.
+func (s *NetRealizableValueRunCreate) SetKeyDate(val time.Time) {
+	s.KeyDate = val
+}
+
+// NetRealizableValueRunHeaders wraps NetRealizableValueRun with response headers.
+type NetRealizableValueRunHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           NetRealizableValueRun
+}
+
+// GetETag returns the value of ETag.
+func (s *NetRealizableValueRunHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *NetRealizableValueRunHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *NetRealizableValueRunHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *NetRealizableValueRunHeaders) GetResponse() NetRealizableValueRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *NetRealizableValueRunHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *NetRealizableValueRunHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *NetRealizableValueRunHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *NetRealizableValueRunHeaders) SetResponse(val NetRealizableValueRun) {
+	s.Response = val
+}
+
+func (*NetRealizableValueRunHeaders) createNetRealizableValueRunRes() {}
+
+// A write-down run's line: a valuation with stock as at the key date (V373).
+// Ref: #/components/schemas/NetRealizableValueRunLine
+type NetRealizableValueRunLine struct {
+	// The line's number in the run.
+	LineNo int32 `json:"line_no"`
+	// The valuation (`GET /v1/material-valuations/{id}`).
+	ValuationID uuid.UUID `json:"valuation_id"`
+	// The material.
+	MaterialID uuid.UUID `json:"material_id"`
+	// The material's number.
+	MaterialNumber string `json:"material_number"`
+	// The material's default description, as it is now.
+	MaterialDescription string `json:"material_description"`
+	// The plant.
+	PlantID uuid.UUID `json:"plant_id"`
+	// The plant's code.
+	PlantCode string `json:"plant_code"`
+	// The valuation's class when the run was computed.
+	ValuationClass string `json:"valuation_class"`
+	// Its stock as at the key date, in the base unit.
+	Quantity Quantity `json:"quantity"`
+	// That stock's value as at the key date; below zero when a revaluation dated on or before the key date
+	// reached stock received after it, and then not written down.
+	CarryingValue Money `json:"carrying_value"`
+	// The net realisable value entered for it (`listNetRealizableValues`); absent when none was.
+	NetRealizableValueID OptUUID `json:"net_realizable_value_id"`
+	// That value per price unit, as it was when the run was computed; absent when none was entered.
+	Price OptMoney `json:"price"`
+	// The valuation's price unit.
+	PriceUnit int32 `json:"price_unit"`
+	// The stock's net realisable value: its quantity at the price per price unit, rounded half away from
+	// zero; absent when none was entered.
+	NetRealizableValue OptMoney `json:"net_realizable_value"`
+	// What the carrying value exceeds the net realisable value by; zero when it does not or none was
+	// entered.
+	WriteDown Money `json:"write_down"`
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *NetRealizableValueRunLine) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetValuationID returns the value of ValuationID.
+func (s *NetRealizableValueRunLine) GetValuationID() uuid.UUID {
+	return s.ValuationID
+}
+
+// GetMaterialID returns the value of MaterialID.
+func (s *NetRealizableValueRunLine) GetMaterialID() uuid.UUID {
+	return s.MaterialID
+}
+
+// GetMaterialNumber returns the value of MaterialNumber.
+func (s *NetRealizableValueRunLine) GetMaterialNumber() string {
+	return s.MaterialNumber
+}
+
+// GetMaterialDescription returns the value of MaterialDescription.
+func (s *NetRealizableValueRunLine) GetMaterialDescription() string {
+	return s.MaterialDescription
+}
+
+// GetPlantID returns the value of PlantID.
+func (s *NetRealizableValueRunLine) GetPlantID() uuid.UUID {
+	return s.PlantID
+}
+
+// GetPlantCode returns the value of PlantCode.
+func (s *NetRealizableValueRunLine) GetPlantCode() string {
+	return s.PlantCode
+}
+
+// GetValuationClass returns the value of ValuationClass.
+func (s *NetRealizableValueRunLine) GetValuationClass() string {
+	return s.ValuationClass
+}
+
+// GetQuantity returns the value of Quantity.
+func (s *NetRealizableValueRunLine) GetQuantity() Quantity {
+	return s.Quantity
+}
+
+// GetCarryingValue returns the value of CarryingValue.
+func (s *NetRealizableValueRunLine) GetCarryingValue() Money {
+	return s.CarryingValue
+}
+
+// GetNetRealizableValueID returns the value of NetRealizableValueID.
+func (s *NetRealizableValueRunLine) GetNetRealizableValueID() OptUUID {
+	return s.NetRealizableValueID
+}
+
+// GetPrice returns the value of Price.
+func (s *NetRealizableValueRunLine) GetPrice() OptMoney {
+	return s.Price
+}
+
+// GetPriceUnit returns the value of PriceUnit.
+func (s *NetRealizableValueRunLine) GetPriceUnit() int32 {
+	return s.PriceUnit
+}
+
+// GetNetRealizableValue returns the value of NetRealizableValue.
+func (s *NetRealizableValueRunLine) GetNetRealizableValue() OptMoney {
+	return s.NetRealizableValue
+}
+
+// GetWriteDown returns the value of WriteDown.
+func (s *NetRealizableValueRunLine) GetWriteDown() Money {
+	return s.WriteDown
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *NetRealizableValueRunLine) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetValuationID sets the value of ValuationID.
+func (s *NetRealizableValueRunLine) SetValuationID(val uuid.UUID) {
+	s.ValuationID = val
+}
+
+// SetMaterialID sets the value of MaterialID.
+func (s *NetRealizableValueRunLine) SetMaterialID(val uuid.UUID) {
+	s.MaterialID = val
+}
+
+// SetMaterialNumber sets the value of MaterialNumber.
+func (s *NetRealizableValueRunLine) SetMaterialNumber(val string) {
+	s.MaterialNumber = val
+}
+
+// SetMaterialDescription sets the value of MaterialDescription.
+func (s *NetRealizableValueRunLine) SetMaterialDescription(val string) {
+	s.MaterialDescription = val
+}
+
+// SetPlantID sets the value of PlantID.
+func (s *NetRealizableValueRunLine) SetPlantID(val uuid.UUID) {
+	s.PlantID = val
+}
+
+// SetPlantCode sets the value of PlantCode.
+func (s *NetRealizableValueRunLine) SetPlantCode(val string) {
+	s.PlantCode = val
+}
+
+// SetValuationClass sets the value of ValuationClass.
+func (s *NetRealizableValueRunLine) SetValuationClass(val string) {
+	s.ValuationClass = val
+}
+
+// SetQuantity sets the value of Quantity.
+func (s *NetRealizableValueRunLine) SetQuantity(val Quantity) {
+	s.Quantity = val
+}
+
+// SetCarryingValue sets the value of CarryingValue.
+func (s *NetRealizableValueRunLine) SetCarryingValue(val Money) {
+	s.CarryingValue = val
+}
+
+// SetNetRealizableValueID sets the value of NetRealizableValueID.
+func (s *NetRealizableValueRunLine) SetNetRealizableValueID(val OptUUID) {
+	s.NetRealizableValueID = val
+}
+
+// SetPrice sets the value of Price.
+func (s *NetRealizableValueRunLine) SetPrice(val OptMoney) {
+	s.Price = val
+}
+
+// SetPriceUnit sets the value of PriceUnit.
+func (s *NetRealizableValueRunLine) SetPriceUnit(val int32) {
+	s.PriceUnit = val
+}
+
+// SetNetRealizableValue sets the value of NetRealizableValue.
+func (s *NetRealizableValueRunLine) SetNetRealizableValue(val OptMoney) {
+	s.NetRealizableValue = val
+}
+
+// SetWriteDown sets the value of WriteDown.
+func (s *NetRealizableValueRunLine) SetWriteDown(val Money) {
+	s.WriteDown = val
+}
+
+// One page of a write-down run's lines.
+// Ref: #/components/schemas/NetRealizableValueRunLinePage
+type NetRealizableValueRunLinePage struct {
+	// The lines on this page.
+	Items []NetRealizableValueRunLine `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueRunLinePage) GetItems() []NetRealizableValueRunLine {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *NetRealizableValueRunLinePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueRunLinePage) SetItems(val []NetRealizableValueRunLine) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *NetRealizableValueRunLinePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*NetRealizableValueRunLinePage) listNetRealizableValueRunLinesRes() {}
+
+// One page of write-down runs.
+// Ref: #/components/schemas/NetRealizableValueRunPage
+type NetRealizableValueRunPage struct {
+	// The runs on this page.
+	Items []NetRealizableValueRun `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *NetRealizableValueRunPage) GetItems() []NetRealizableValueRun {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *NetRealizableValueRunPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *NetRealizableValueRunPage) SetItems(val []NetRealizableValueRun) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *NetRealizableValueRunPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*NetRealizableValueRunPage) listNetRealizableValueRunsRes() {}
 
 // NewNilDateTime returns new NilDateTime with value set to v.
 func NewNilDateTime(v time.Time) NilDateTime {
@@ -101730,6 +106954,98 @@ func (o OptCreditLimit) Or(d CreditLimit) CreditLimit {
 	return d
 }
 
+// NewOptCreditLossRunPosting returns new OptCreditLossRunPosting with value set to v.
+func NewOptCreditLossRunPosting(v CreditLossRunPosting) OptCreditLossRunPosting {
+	return OptCreditLossRunPosting{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreditLossRunPosting is optional CreditLossRunPosting.
+type OptCreditLossRunPosting struct {
+	Value CreditLossRunPosting
+	Set   bool
+}
+
+// IsSet returns true if OptCreditLossRunPosting was set.
+func (o OptCreditLossRunPosting) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreditLossRunPosting) Reset() {
+	var v CreditLossRunPosting
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreditLossRunPosting) SetTo(v CreditLossRunPosting) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreditLossRunPosting) Get() (v CreditLossRunPosting, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreditLossRunPosting) Or(d CreditLossRunPosting) CreditLossRunPosting {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptCreditLossRunReversal returns new OptCreditLossRunReversal with value set to v.
+func NewOptCreditLossRunReversal(v CreditLossRunReversal) OptCreditLossRunReversal {
+	return OptCreditLossRunReversal{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptCreditLossRunReversal is optional CreditLossRunReversal.
+type OptCreditLossRunReversal struct {
+	Value CreditLossRunReversal
+	Set   bool
+}
+
+// IsSet returns true if OptCreditLossRunReversal was set.
+func (o OptCreditLossRunReversal) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptCreditLossRunReversal) Reset() {
+	var v CreditLossRunReversal
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptCreditLossRunReversal) SetTo(v CreditLossRunReversal) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptCreditLossRunReversal) Get() (v CreditLossRunReversal, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptCreditLossRunReversal) Or(d CreditLossRunReversal) CreditLossRunReversal {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptCreditMemoRequestPost returns new OptCreditMemoRequestPost with value set to v.
 func NewOptCreditMemoRequestPost(v CreditMemoRequestPost) OptCreditMemoRequestPost {
 	return OptCreditMemoRequestPost{
@@ -103754,6 +109070,98 @@ func (o OptMaterialDocumentReversal) Or(d MaterialDocumentReversal) MaterialDocu
 	return d
 }
 
+// NewOptMaterialMassChangePlant returns new OptMaterialMassChangePlant with value set to v.
+func NewOptMaterialMassChangePlant(v MaterialMassChangePlant) OptMaterialMassChangePlant {
+	return OptMaterialMassChangePlant{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialMassChangePlant is optional MaterialMassChangePlant.
+type OptMaterialMassChangePlant struct {
+	Value MaterialMassChangePlant
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialMassChangePlant was set.
+func (o OptMaterialMassChangePlant) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialMassChangePlant) Reset() {
+	var v MaterialMassChangePlant
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialMassChangePlant) SetTo(v MaterialMassChangePlant) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialMassChangePlant) Get() (v MaterialMassChangePlant, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialMassChangePlant) Or(d MaterialMassChangePlant) MaterialMassChangePlant {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMaterialMassPlantStatus returns new OptMaterialMassPlantStatus with value set to v.
+func NewOptMaterialMassPlantStatus(v MaterialMassPlantStatus) OptMaterialMassPlantStatus {
+	return OptMaterialMassPlantStatus{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialMassPlantStatus is optional MaterialMassPlantStatus.
+type OptMaterialMassPlantStatus struct {
+	Value MaterialMassPlantStatus
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialMassPlantStatus was set.
+func (o OptMaterialMassPlantStatus) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialMassPlantStatus) Reset() {
+	var v MaterialMassPlantStatus
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialMassPlantStatus) SetTo(v MaterialMassPlantStatus) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialMassPlantStatus) Get() (v MaterialMassPlantStatus, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialMassPlantStatus) Or(d MaterialMassPlantStatus) MaterialMassPlantStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptMaterialMeasures returns new OptMaterialMeasures with value set to v.
 func NewOptMaterialMeasures(v MaterialMeasures) OptMaterialMeasures {
 	return OptMaterialMeasures{
@@ -103794,6 +109202,52 @@ func (o OptMaterialMeasures) Get() (v MaterialMeasures, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptMaterialMeasures) Or(d MaterialMeasures) MaterialMeasures {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMaterialPlantPlanning returns new OptMaterialPlantPlanning with value set to v.
+func NewOptMaterialPlantPlanning(v MaterialPlantPlanning) OptMaterialPlantPlanning {
+	return OptMaterialPlantPlanning{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMaterialPlantPlanning is optional MaterialPlantPlanning.
+type OptMaterialPlantPlanning struct {
+	Value MaterialPlantPlanning
+	Set   bool
+}
+
+// IsSet returns true if OptMaterialPlantPlanning was set.
+func (o OptMaterialPlantPlanning) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMaterialPlantPlanning) Reset() {
+	var v MaterialPlantPlanning
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMaterialPlantPlanning) SetTo(v MaterialPlantPlanning) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMaterialPlantPlanning) Get() (v MaterialPlantPlanning, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMaterialPlantPlanning) Or(d MaterialPlantPlanning) MaterialPlantPlanning {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -118277,6 +123731,70 @@ type PostBillingDocumentUnprocessableEntity Problem
 
 func (*PostBillingDocumentUnprocessableEntity) postBillingDocumentRes() {}
 
+type PostCreditLossRunBadRequest Problem
+
+func (*PostCreditLossRunBadRequest) postCreditLossRunRes() {}
+
+type PostCreditLossRunForbidden Problem
+
+func (*PostCreditLossRunForbidden) postCreditLossRunRes() {}
+
+type PostCreditLossRunNotFound Problem
+
+func (*PostCreditLossRunNotFound) postCreditLossRunRes() {}
+
+// PostCreditLossRunOKHeaders wraps CreditLossRun with response headers.
+type PostCreditLossRunOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CreditLossRun
+}
+
+// GetETag returns the value of ETag.
+func (s *PostCreditLossRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *PostCreditLossRunOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *PostCreditLossRunOKHeaders) GetResponse() CreditLossRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *PostCreditLossRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *PostCreditLossRunOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *PostCreditLossRunOKHeaders) SetResponse(val CreditLossRun) {
+	s.Response = val
+}
+
+func (*PostCreditLossRunOKHeaders) postCreditLossRunRes()    {}
+func (*PostCreditLossRunOKHeaders) reverseCreditLossRunRes() {}
+
+type PostCreditLossRunPreconditionFailed Problem
+
+func (*PostCreditLossRunPreconditionFailed) postCreditLossRunRes() {}
+
+type PostCreditLossRunPreconditionRequired Problem
+
+func (*PostCreditLossRunPreconditionRequired) postCreditLossRunRes() {}
+
+type PostCreditLossRunUnprocessableEntity Problem
+
+func (*PostCreditLossRunUnprocessableEntity) postCreditLossRunRes() {}
+
 type PostCreditMemoRequestBadRequest Problem
 
 func (*PostCreditMemoRequestBadRequest) postCreditMemoRequestRes() {}
@@ -118444,6 +123962,69 @@ func (*PostJournalEntryPreconditionRequired) postJournalEntryRes() {}
 type PostJournalEntryUnprocessableEntity Problem
 
 func (*PostJournalEntryUnprocessableEntity) postJournalEntryRes() {}
+
+type PostNetRealizableValueRunBadRequest Problem
+
+func (*PostNetRealizableValueRunBadRequest) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunForbidden Problem
+
+func (*PostNetRealizableValueRunForbidden) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunNotFound Problem
+
+func (*PostNetRealizableValueRunNotFound) postNetRealizableValueRunRes() {}
+
+// PostNetRealizableValueRunOKHeaders wraps NetRealizableValueRun with response headers.
+type PostNetRealizableValueRunOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           NetRealizableValueRun
+}
+
+// GetETag returns the value of ETag.
+func (s *PostNetRealizableValueRunOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *PostNetRealizableValueRunOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *PostNetRealizableValueRunOKHeaders) GetResponse() NetRealizableValueRun {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *PostNetRealizableValueRunOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *PostNetRealizableValueRunOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *PostNetRealizableValueRunOKHeaders) SetResponse(val NetRealizableValueRun) {
+	s.Response = val
+}
+
+func (*PostNetRealizableValueRunOKHeaders) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunPreconditionFailed Problem
+
+func (*PostNetRealizableValueRunPreconditionFailed) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunPreconditionRequired Problem
+
+func (*PostNetRealizableValueRunPreconditionRequired) postNetRealizableValueRunRes() {}
+
+type PostNetRealizableValueRunUnprocessableEntity Problem
+
+func (*PostNetRealizableValueRunUnprocessableEntity) postNetRealizableValueRunRes() {}
 
 type PostOutboundDeliveryGoodsIssueBadRequest Problem
 
@@ -121444,9 +127025,12 @@ type ProfitabilityRow struct {
 	GrossValue Money `json:"gross_value"`
 	// The discounts taken off the billed items.
 	Discounts Money `json:"discounts"`
-	// The net value of the credit memos posted against the segment's billed items.
+	// The net value of the credit memos posted against the segment's billed items, less the debit memo
+	// requests posted (V302): negative when the debits are more; a cancelled request taken back on its
+	// cancellation's date.
 	CreditMemos Money `json:"credit_memos"`
-	// Gross value less discounts less credit memos.
+	// Gross value less discounts less credit memos (the debit memo requests counted in them as negative
+	// amounts).
 	NetRevenue Money `json:"net_revenue"`
 	// The cost of goods sold the goods issues of the segment's order items posted in the selection
 	// (ADR-0083 §6): each counts on its posting date, for an order in the local currency.
@@ -121760,9 +127344,10 @@ type ProfitabilityTotals struct {
 	GrossValue Money `json:"gross_value"`
 	// Discounts.
 	Discounts Money `json:"discounts"`
-	// Credit memos.
+	// Credit memos, less debit memo requests (V302).
 	CreditMemos Money `json:"credit_memos"`
-	// Net revenue: the net value of the posted billing documents less the posted credit memos.
+	// Net revenue: the net value of the posted billing documents less the posted credit memos, plus the
+	// posted debit memo requests.
 	NetRevenue Money `json:"net_revenue"`
 	// Cost of sales: the cost of goods sold the goods issues of the selection posted (ADR-0083 §6).
 	CostOfSales Money `json:"cost_of_sales"`
@@ -134709,6 +140294,30 @@ type ReverseAssetTransferUnprocessableEntity Problem
 
 func (*ReverseAssetTransferUnprocessableEntity) reverseAssetTransferRes() {}
 
+type ReverseCreditLossRunBadRequest Problem
+
+func (*ReverseCreditLossRunBadRequest) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunForbidden Problem
+
+func (*ReverseCreditLossRunForbidden) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunNotFound Problem
+
+func (*ReverseCreditLossRunNotFound) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunPreconditionFailed Problem
+
+func (*ReverseCreditLossRunPreconditionFailed) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunPreconditionRequired Problem
+
+func (*ReverseCreditLossRunPreconditionRequired) reverseCreditLossRunRes() {}
+
+type ReverseCreditLossRunUnprocessableEntity Problem
+
+func (*ReverseCreditLossRunUnprocessableEntity) reverseCreditLossRunRes() {}
+
 type ReverseCustomerDownPaymentBadRequest Problem
 
 func (*ReverseCustomerDownPaymentBadRequest) reverseCustomerDownPaymentRes() {}
@@ -140450,6 +146059,15 @@ type SalesOrder struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The party the goods go to (V251), as `ship_to_id` of `createSalesOrder` set it; the customer for an
+	// order created before V251.
+	ShipTo SalesOrderParty `json:"ship_to"`
+	// The party the invoices are addressed to (V251), as `bill_to_id` set it; the customer for an order
+	// created before V251. Not yet on the billing document, which is still addressed to the customer.
+	BillTo SalesOrderParty `json:"bill_to"`
+	// The party that pays (V251), as `payer_id` set it; the customer for an order created before V251. Not
+	// yet the billing document's, whose open item is still the customer's.
+	Payer SalesOrderParty `json:"payer"`
 	// The quotation the order was created from (`GET /v1/quotations/{id}`); absent for an order created
 	// directly.
 	QuotationID OptUUID `json:"quotation_id"`
@@ -140460,6 +146078,10 @@ type SalesOrder struct {
 	// The day the order's items are priced on (V275): its `order_date` until a change with `reprice`
 	// prices them again on the company's date then; every later change prices its items on it.
 	PricingDate OptDate `json:"pricing_date"`
+	// The number the order had in SAP (VBAK-VBELN, without its leading zeros) when a migration run took it
+	// over as an open order (V258): it was created confirmed, for what SAP had open of its items, at the
+	// prices SAP agreed. Absent for an order created here.
+	SourceDocumentNumber OptString `json:"source_document_number"`
 	// The order's currency (ISO 4217).
 	Currency string `json:"currency"`
 	// The payment term the order is billed with: the one given with it, else the customer's in the company
@@ -140613,6 +146235,21 @@ func (s *SalesOrder) GetCustomerName() string {
 	return s.CustomerName
 }
 
+// GetShipTo returns the value of ShipTo.
+func (s *SalesOrder) GetShipTo() SalesOrderParty {
+	return s.ShipTo
+}
+
+// GetBillTo returns the value of BillTo.
+func (s *SalesOrder) GetBillTo() SalesOrderParty {
+	return s.BillTo
+}
+
+// GetPayer returns the value of Payer.
+func (s *SalesOrder) GetPayer() SalesOrderParty {
+	return s.Payer
+}
+
 // GetQuotationID returns the value of QuotationID.
 func (s *SalesOrder) GetQuotationID() OptUUID {
 	return s.QuotationID
@@ -140631,6 +146268,11 @@ func (s *SalesOrder) GetOrderDate() time.Time {
 // GetPricingDate returns the value of PricingDate.
 func (s *SalesOrder) GetPricingDate() OptDate {
 	return s.PricingDate
+}
+
+// GetSourceDocumentNumber returns the value of SourceDocumentNumber.
+func (s *SalesOrder) GetSourceDocumentNumber() OptString {
+	return s.SourceDocumentNumber
 }
 
 // GetCurrency returns the value of Currency.
@@ -140818,6 +146460,21 @@ func (s *SalesOrder) SetCustomerName(val string) {
 	s.CustomerName = val
 }
 
+// SetShipTo sets the value of ShipTo.
+func (s *SalesOrder) SetShipTo(val SalesOrderParty) {
+	s.ShipTo = val
+}
+
+// SetBillTo sets the value of BillTo.
+func (s *SalesOrder) SetBillTo(val SalesOrderParty) {
+	s.BillTo = val
+}
+
+// SetPayer sets the value of Payer.
+func (s *SalesOrder) SetPayer(val SalesOrderParty) {
+	s.Payer = val
+}
+
 // SetQuotationID sets the value of QuotationID.
 func (s *SalesOrder) SetQuotationID(val OptUUID) {
 	s.QuotationID = val
@@ -140836,6 +146493,11 @@ func (s *SalesOrder) SetOrderDate(val time.Time) {
 // SetPricingDate sets the value of PricingDate.
 func (s *SalesOrder) SetPricingDate(val OptDate) {
 	s.PricingDate = val
+}
+
+// SetSourceDocumentNumber sets the value of SourceDocumentNumber.
+func (s *SalesOrder) SetSourceDocumentNumber(val OptString) {
+	s.SourceDocumentNumber = val
 }
 
 // SetCurrency sets the value of Currency.
@@ -141834,6 +147496,28 @@ type SalesOrderCreate struct {
 	// an order from a quotation takes the quotation's (422 `sales.quotation_or_items` naming
 	// `header_conditions`). Absent: none.
 	HeaderConditions []SalesHeaderConditionCreate `json:"header_conditions"`
+	// The party the goods go to (V251). The customer's sales data in the order's company
+	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `ship_to` parties,
+	// or the customer itself when they name none (422 `request.validation_failed`, field code
+	// `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the default ship-to
+	// party, else the customer itself, the default checked as a party named is and refused naming this
+	// field, with the party's number. Kept as created, with the order (V251).
+	ShipToID OptUUID `json:"ship_to_id"`
+	// The party the invoices are addressed to (V251). The customer's sales data in the order's company
+	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `bill_to` parties,
+	// or the customer itself when they name none (422 `request.validation_failed`, field code
+	// `not_a_party`). An active customer (422 `sales.customer_not_usable`). Absent: the bill-to party,
+	// else the customer itself, the default checked as a party named is and refused naming this field,
+	// with the party's number. Kept as created, with the order (V251).
+	BillToID OptUUID `json:"bill_to_id"`
+	// The party that pays the invoices (V251). The customer's sales data in the order's company
+	// (`GET /v1/customer-sales-data`, V230) say which parties may be named: one of its `payer` parties, or
+	// the customer itself when they name none (422 `request.validation_failed`, field code `not_a_party`).
+	// An active customer with data in the company, not blocked for posting there (422
+	// `sales.customer_not_usable`). Absent: the payer, else the customer itself, the default checked as a
+	// party named is and refused naming this field, with the party's number. Kept as created, with the
+	// order (V251).
+	PayerID OptUUID `json:"payer_id"`
 }
 
 // GetQuotationID returns the value of QuotationID.
@@ -141886,6 +147570,21 @@ func (s *SalesOrderCreate) GetHeaderConditions() []SalesHeaderConditionCreate {
 	return s.HeaderConditions
 }
 
+// GetShipToID returns the value of ShipToID.
+func (s *SalesOrderCreate) GetShipToID() OptUUID {
+	return s.ShipToID
+}
+
+// GetBillToID returns the value of BillToID.
+func (s *SalesOrderCreate) GetBillToID() OptUUID {
+	return s.BillToID
+}
+
+// GetPayerID returns the value of PayerID.
+func (s *SalesOrderCreate) GetPayerID() OptUUID {
+	return s.PayerID
+}
+
 // SetQuotationID sets the value of QuotationID.
 func (s *SalesOrderCreate) SetQuotationID(val OptUUID) {
 	s.QuotationID = val
@@ -141934,6 +147633,21 @@ func (s *SalesOrderCreate) SetItems(val []SalesItemCreate) {
 // SetHeaderConditions sets the value of HeaderConditions.
 func (s *SalesOrderCreate) SetHeaderConditions(val []SalesHeaderConditionCreate) {
 	s.HeaderConditions = val
+}
+
+// SetShipToID sets the value of ShipToID.
+func (s *SalesOrderCreate) SetShipToID(val OptUUID) {
+	s.ShipToID = val
+}
+
+// SetBillToID sets the value of BillToID.
+func (s *SalesOrderCreate) SetBillToID(val OptUUID) {
+	s.BillToID = val
+}
+
+// SetPayerID sets the value of PayerID.
+func (s *SalesOrderCreate) SetPayerID(val OptUUID) {
+	s.PayerID = val
 }
 
 // SalesOrderHeaders wraps SalesOrder with response headers.
@@ -142598,6 +148312,47 @@ func (s *SalesOrderPage) SetNextPageToken(val OptString) {
 }
 
 func (*SalesOrderPage) listSalesOrdersRes() {}
+
+// A party a sales order names for a partner function (V251).
+// Ref: #/components/schemas/SalesOrderParty
+type SalesOrderParty struct {
+	// The party (`GET /v1/business-partners/{id}`): the customer itself or another customer.
+	PartnerID uuid.UUID `json:"partner_id"`
+	// The party's business partner number.
+	PartnerNumber string `json:"partner_number"`
+	// The party's name, as it is now.
+	PartnerName string `json:"partner_name"`
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *SalesOrderParty) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *SalesOrderParty) GetPartnerNumber() string {
+	return s.PartnerNumber
+}
+
+// GetPartnerName returns the value of PartnerName.
+func (s *SalesOrderParty) GetPartnerName() string {
+	return s.PartnerName
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *SalesOrderParty) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *SalesOrderParty) SetPartnerNumber(val string) {
+	s.PartnerNumber = val
+}
+
+// SetPartnerName sets the value of PartnerName.
+func (s *SalesOrderParty) SetPartnerName(val string) {
+	s.PartnerName = val
+}
 
 // The item of a sales order whose rejection is withdrawn (`withdrawSalesOrderItemRejection`, T78g),
 // and why.
@@ -154863,6 +160618,7 @@ func (*TooManyRequestsHeaders) cancelApprovalRequestRes()                       
 func (*TooManyRequestsHeaders) cancelAssetRes()                                 {}
 func (*TooManyRequestsHeaders) cancelBillingDocumentRes()                       {}
 func (*TooManyRequestsHeaders) cancelContractRes()                              {}
+func (*TooManyRequestsHeaders) cancelCreditMemoRequestRes()                     {}
 func (*TooManyRequestsHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*TooManyRequestsHeaders) cancelCustomerInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) cancelCustomerRefundRes()                        {}
@@ -154927,6 +160683,7 @@ func (*TooManyRequestsHeaders) createCollectorAssignmentRes()                   
 func (*TooManyRequestsHeaders) createCompanyAccessRes()                         {}
 func (*TooManyRequestsHeaders) createConnectorRes()                             {}
 func (*TooManyRequestsHeaders) createConsolidationRunRes()                      {}
+func (*TooManyRequestsHeaders) createContactPersonRes()                         {}
 func (*TooManyRequestsHeaders) createContractRes()                              {}
 func (*TooManyRequestsHeaders) createControlLinkRes()                           {}
 func (*TooManyRequestsHeaders) createControlRes()                               {}
@@ -154934,6 +160691,8 @@ func (*TooManyRequestsHeaders) createControlSignOffRes()                        
 func (*TooManyRequestsHeaders) createControlTestRes()                           {}
 func (*TooManyRequestsHeaders) createCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) createCreditLimitRes()                           {}
+func (*TooManyRequestsHeaders) createCreditLossMatrixRes()                      {}
+func (*TooManyRequestsHeaders) createCreditLossRunRes()                         {}
 func (*TooManyRequestsHeaders) createCreditMemoRequestRes()                     {}
 func (*TooManyRequestsHeaders) createCustomerContactRes()                       {}
 func (*TooManyRequestsHeaders) createCustomerDownPaymentRes()                   {}
@@ -154966,12 +160725,14 @@ func (*TooManyRequestsHeaders) createLeaseRunRes()                              
 func (*TooManyRequestsHeaders) createLegalEntityRes()                           {}
 func (*TooManyRequestsHeaders) createLegalHoldRes()                             {}
 func (*TooManyRequestsHeaders) createMaterialDocumentRes()                      {}
+func (*TooManyRequestsHeaders) createMaterialMassChangeRes()                    {}
 func (*TooManyRequestsHeaders) createMaterialPlanRes()                          {}
 func (*TooManyRequestsHeaders) createMaterialRes()                              {}
 func (*TooManyRequestsHeaders) createMaterialValuationRes()                     {}
 func (*TooManyRequestsHeaders) createMemoRecordRes()                            {}
 func (*TooManyRequestsHeaders) createMetricWatcherRes()                         {}
 func (*TooManyRequestsHeaders) createMigrationRunRes()                          {}
+func (*TooManyRequestsHeaders) createNetRealizableValueRunRes()                 {}
 func (*TooManyRequestsHeaders) createOrgUnitRes()                               {}
 func (*TooManyRequestsHeaders) createOutboundDeliveryRes()                      {}
 func (*TooManyRequestsHeaders) createOutgoingEInvoiceRes()                      {}
@@ -155096,6 +160857,7 @@ func (*TooManyRequestsHeaders) getConsolidatedAssetHistorySheetRes()            
 func (*TooManyRequestsHeaders) getConsolidatedStatementRes()                    {}
 func (*TooManyRequestsHeaders) getConsolidationGroupRes()                       {}
 func (*TooManyRequestsHeaders) getConsolidationRunRes()                         {}
+func (*TooManyRequestsHeaders) getContactPersonRes()                            {}
 func (*TooManyRequestsHeaders) getContractRes()                                 {}
 func (*TooManyRequestsHeaders) getControlMatrixRes()                            {}
 func (*TooManyRequestsHeaders) getControlRes()                                  {}
@@ -155104,6 +160866,10 @@ func (*TooManyRequestsHeaders) getCreditBlockWorklistRes()                      
 func (*TooManyRequestsHeaders) getCreditExposureRes()                           {}
 func (*TooManyRequestsHeaders) getCreditLimitChangeRes()                        {}
 func (*TooManyRequestsHeaders) getCreditLimitRes()                              {}
+func (*TooManyRequestsHeaders) getCreditLossMatrixRes()                         {}
+func (*TooManyRequestsHeaders) getCreditLossRateProposalRes()                   {}
+func (*TooManyRequestsHeaders) getCreditLossRunReportRes()                      {}
+func (*TooManyRequestsHeaders) getCreditLossRunRes()                            {}
 func (*TooManyRequestsHeaders) getCreditMemoRequestRes()                        {}
 func (*TooManyRequestsHeaders) getCurrentPrincipalRes()                         {}
 func (*TooManyRequestsHeaders) getCustomerAccountStatementRes()                 {}
@@ -155157,6 +160923,7 @@ func (*TooManyRequestsHeaders) getMarginReportRes()                             
 func (*TooManyRequestsHeaders) getMatchResultRes()                              {}
 func (*TooManyRequestsHeaders) getMaterialChangeRes()                           {}
 func (*TooManyRequestsHeaders) getMaterialDocumentRes()                         {}
+func (*TooManyRequestsHeaders) getMaterialMassChangeRes()                       {}
 func (*TooManyRequestsHeaders) getMaterialPlanRes()                             {}
 func (*TooManyRequestsHeaders) getMaterialRes()                                 {}
 func (*TooManyRequestsHeaders) getMaterialValuationRes()                        {}
@@ -155166,6 +160933,7 @@ func (*TooManyRequestsHeaders) getMetricWatcherRes()                            
 func (*TooManyRequestsHeaders) getMigrationRunRes()                             {}
 func (*TooManyRequestsHeaders) getMrpRunRes()                                   {}
 func (*TooManyRequestsHeaders) getMyPreferencesRes()                            {}
+func (*TooManyRequestsHeaders) getNetRealizableValueRunRes()                    {}
 func (*TooManyRequestsHeaders) getNumberRangeRes()                              {}
 func (*TooManyRequestsHeaders) getOperationRes()                                {}
 func (*TooManyRequestsHeaders) getOrgUnitRes()                                  {}
@@ -155290,6 +161058,7 @@ func (*TooManyRequestsHeaders) listConsolidationBalancesRes()                   
 func (*TooManyRequestsHeaders) listConsolidationEntriesRes()                    {}
 func (*TooManyRequestsHeaders) listConsolidationGroupsRes()                     {}
 func (*TooManyRequestsHeaders) listConsolidationRunsRes()                       {}
+func (*TooManyRequestsHeaders) listContactPersonsRes()                          {}
 func (*TooManyRequestsHeaders) listContractsRes()                               {}
 func (*TooManyRequestsHeaders) listControlSignOffsRes()                         {}
 func (*TooManyRequestsHeaders) listControlTestsRes()                            {}
@@ -155302,6 +161071,8 @@ func (*TooManyRequestsHeaders) listCostCentersRes()                             
 func (*TooManyRequestsHeaders) listCountryPacksRes()                            {}
 func (*TooManyRequestsHeaders) listCreditLimitChangesRes()                      {}
 func (*TooManyRequestsHeaders) listCreditLimitsRes()                            {}
+func (*TooManyRequestsHeaders) listCreditLossRunCustomersRes()                  {}
+func (*TooManyRequestsHeaders) listCreditLossRunsRes()                          {}
 func (*TooManyRequestsHeaders) listCreditMemoRequestsRes()                      {}
 func (*TooManyRequestsHeaders) listCustomerContactsRes()                        {}
 func (*TooManyRequestsHeaders) listCustomerDownPaymentsRes()                    {}
@@ -155361,6 +161132,7 @@ func (*TooManyRequestsHeaders) listLiquidityForecastFlowsRes()                  
 func (*TooManyRequestsHeaders) listMatchResultsRes()                            {}
 func (*TooManyRequestsHeaders) listMaterialChangesRes()                         {}
 func (*TooManyRequestsHeaders) listMaterialDocumentsRes()                       {}
+func (*TooManyRequestsHeaders) listMaterialMassChangesRes()                     {}
 func (*TooManyRequestsHeaders) listMaterialPlansRes()                           {}
 func (*TooManyRequestsHeaders) listMaterialRevaluationsRes()                    {}
 func (*TooManyRequestsHeaders) listMaterialValuationsRes()                      {}
@@ -155371,6 +161143,9 @@ func (*TooManyRequestsHeaders) listMetricWatchersRes()                          
 func (*TooManyRequestsHeaders) listMigrationRunsRes()                           {}
 func (*TooManyRequestsHeaders) listMrpRunsRes()                                 {}
 func (*TooManyRequestsHeaders) listMyExpenseReportsRes()                        {}
+func (*TooManyRequestsHeaders) listNetRealizableValueRunLinesRes()              {}
+func (*TooManyRequestsHeaders) listNetRealizableValueRunsRes()                  {}
+func (*TooManyRequestsHeaders) listNetRealizableValuesRes()                     {}
 func (*TooManyRequestsHeaders) listNumberRangesRes()                            {}
 func (*TooManyRequestsHeaders) listOpenItemsRes()                               {}
 func (*TooManyRequestsHeaders) listOperationsRes()                              {}
@@ -155445,6 +161220,7 @@ func (*TooManyRequestsHeaders) listWMSMessagesRes()                             
 func (*TooManyRequestsHeaders) listWebhookDeliveriesRes()                       {}
 func (*TooManyRequestsHeaders) listWebhookSubscriptionsRes()                    {}
 func (*TooManyRequestsHeaders) listYearClosesRes()                              {}
+func (*TooManyRequestsHeaders) loadNetRealizableValuesRes()                     {}
 func (*TooManyRequestsHeaders) lockCostCenterRes()                              {}
 func (*TooManyRequestsHeaders) lockFiscalPeriodRes()                            {}
 func (*TooManyRequestsHeaders) lockPlanCategoryRes()                            {}
@@ -155466,12 +161242,14 @@ func (*TooManyRequestsHeaders) pingWebhookSubscriptionRes()                     
 func (*TooManyRequestsHeaders) placeInHierarchyRes()                            {}
 func (*TooManyRequestsHeaders) postBankStatementLineRes()                       {}
 func (*TooManyRequestsHeaders) postBillingDocumentRes()                         {}
+func (*TooManyRequestsHeaders) postCreditLossRunRes()                           {}
 func (*TooManyRequestsHeaders) postCreditMemoRequestRes()                       {}
 func (*TooManyRequestsHeaders) postCustomerInvoiceRes()                         {}
 func (*TooManyRequestsHeaders) postExpenseReportRes()                           {}
 func (*TooManyRequestsHeaders) postGoodsReceiptRes()                            {}
 func (*TooManyRequestsHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*TooManyRequestsHeaders) postJournalEntryRes()                            {}
+func (*TooManyRequestsHeaders) postNetRealizableValueRunRes()                   {}
 func (*TooManyRequestsHeaders) postOutboundDeliveryGoodsIssueRes()              {}
 func (*TooManyRequestsHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*TooManyRequestsHeaders) postParkedJournalEntryRes()                      {}
@@ -155554,6 +161332,7 @@ func (*TooManyRequestsHeaders) reverseAllocationRunRes()                        
 func (*TooManyRequestsHeaders) reverseAssetAcquisitionRes()                     {}
 func (*TooManyRequestsHeaders) reverseAssetRetirementRes()                      {}
 func (*TooManyRequestsHeaders) reverseAssetTransferRes()                        {}
+func (*TooManyRequestsHeaders) reverseCreditLossRunRes()                        {}
 func (*TooManyRequestsHeaders) reverseCustomerDownPaymentClearingRes()          {}
 func (*TooManyRequestsHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*TooManyRequestsHeaders) reverseCustomerInvoiceRes()                      {}
@@ -155609,10 +161388,12 @@ func (*TooManyRequestsHeaders) updateAssetRes()                                 
 func (*TooManyRequestsHeaders) updateChangeRequestRes()                         {}
 func (*TooManyRequestsHeaders) updateCloseTaskRes()                             {}
 func (*TooManyRequestsHeaders) updateConnectorRes()                             {}
+func (*TooManyRequestsHeaders) updateContactPersonRes()                         {}
 func (*TooManyRequestsHeaders) updateContractRes()                              {}
 func (*TooManyRequestsHeaders) updateControlRes()                               {}
 func (*TooManyRequestsHeaders) updateCostCenterRes()                            {}
 func (*TooManyRequestsHeaders) updateCreditLimitRes()                           {}
+func (*TooManyRequestsHeaders) updateCreditLossMatrixRes()                      {}
 func (*TooManyRequestsHeaders) updateCustomerInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) updateCustomerSalesDataRes()                     {}
 func (*TooManyRequestsHeaders) updateCycleCountIndicatorRes()                   {}
@@ -155993,6 +161774,7 @@ func (*UnauthorizedHeaders) cancelApprovalRequestRes()                       {}
 func (*UnauthorizedHeaders) cancelAssetRes()                                 {}
 func (*UnauthorizedHeaders) cancelBillingDocumentRes()                       {}
 func (*UnauthorizedHeaders) cancelContractRes()                              {}
+func (*UnauthorizedHeaders) cancelCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) cancelCustomerDownPaymentRes()                   {}
 func (*UnauthorizedHeaders) cancelCustomerInvoiceRes()                       {}
 func (*UnauthorizedHeaders) cancelCustomerRefundRes()                        {}
@@ -156057,6 +161839,7 @@ func (*UnauthorizedHeaders) createCollectorAssignmentRes()                   {}
 func (*UnauthorizedHeaders) createCompanyAccessRes()                         {}
 func (*UnauthorizedHeaders) createConnectorRes()                             {}
 func (*UnauthorizedHeaders) createConsolidationRunRes()                      {}
+func (*UnauthorizedHeaders) createContactPersonRes()                         {}
 func (*UnauthorizedHeaders) createContractRes()                              {}
 func (*UnauthorizedHeaders) createControlLinkRes()                           {}
 func (*UnauthorizedHeaders) createControlRes()                               {}
@@ -156064,6 +161847,8 @@ func (*UnauthorizedHeaders) createControlSignOffRes()                        {}
 func (*UnauthorizedHeaders) createControlTestRes()                           {}
 func (*UnauthorizedHeaders) createCostCenterRes()                            {}
 func (*UnauthorizedHeaders) createCreditLimitRes()                           {}
+func (*UnauthorizedHeaders) createCreditLossMatrixRes()                      {}
+func (*UnauthorizedHeaders) createCreditLossRunRes()                         {}
 func (*UnauthorizedHeaders) createCreditMemoRequestRes()                     {}
 func (*UnauthorizedHeaders) createCustomerContactRes()                       {}
 func (*UnauthorizedHeaders) createCustomerDownPaymentRes()                   {}
@@ -156096,12 +161881,14 @@ func (*UnauthorizedHeaders) createLeaseRunRes()                              {}
 func (*UnauthorizedHeaders) createLegalEntityRes()                           {}
 func (*UnauthorizedHeaders) createLegalHoldRes()                             {}
 func (*UnauthorizedHeaders) createMaterialDocumentRes()                      {}
+func (*UnauthorizedHeaders) createMaterialMassChangeRes()                    {}
 func (*UnauthorizedHeaders) createMaterialPlanRes()                          {}
 func (*UnauthorizedHeaders) createMaterialRes()                              {}
 func (*UnauthorizedHeaders) createMaterialValuationRes()                     {}
 func (*UnauthorizedHeaders) createMemoRecordRes()                            {}
 func (*UnauthorizedHeaders) createMetricWatcherRes()                         {}
 func (*UnauthorizedHeaders) createMigrationRunRes()                          {}
+func (*UnauthorizedHeaders) createNetRealizableValueRunRes()                 {}
 func (*UnauthorizedHeaders) createOrgUnitRes()                               {}
 func (*UnauthorizedHeaders) createOutboundDeliveryRes()                      {}
 func (*UnauthorizedHeaders) createOutgoingEInvoiceRes()                      {}
@@ -156226,6 +162013,7 @@ func (*UnauthorizedHeaders) getConsolidatedAssetHistorySheetRes()            {}
 func (*UnauthorizedHeaders) getConsolidatedStatementRes()                    {}
 func (*UnauthorizedHeaders) getConsolidationGroupRes()                       {}
 func (*UnauthorizedHeaders) getConsolidationRunRes()                         {}
+func (*UnauthorizedHeaders) getContactPersonRes()                            {}
 func (*UnauthorizedHeaders) getContractRes()                                 {}
 func (*UnauthorizedHeaders) getControlMatrixRes()                            {}
 func (*UnauthorizedHeaders) getControlRes()                                  {}
@@ -156234,6 +162022,10 @@ func (*UnauthorizedHeaders) getCreditBlockWorklistRes()                      {}
 func (*UnauthorizedHeaders) getCreditExposureRes()                           {}
 func (*UnauthorizedHeaders) getCreditLimitChangeRes()                        {}
 func (*UnauthorizedHeaders) getCreditLimitRes()                              {}
+func (*UnauthorizedHeaders) getCreditLossMatrixRes()                         {}
+func (*UnauthorizedHeaders) getCreditLossRateProposalRes()                   {}
+func (*UnauthorizedHeaders) getCreditLossRunReportRes()                      {}
+func (*UnauthorizedHeaders) getCreditLossRunRes()                            {}
 func (*UnauthorizedHeaders) getCreditMemoRequestRes()                        {}
 func (*UnauthorizedHeaders) getCurrentPrincipalRes()                         {}
 func (*UnauthorizedHeaders) getCustomerAccountStatementRes()                 {}
@@ -156287,6 +162079,7 @@ func (*UnauthorizedHeaders) getMarginReportRes()                             {}
 func (*UnauthorizedHeaders) getMatchResultRes()                              {}
 func (*UnauthorizedHeaders) getMaterialChangeRes()                           {}
 func (*UnauthorizedHeaders) getMaterialDocumentRes()                         {}
+func (*UnauthorizedHeaders) getMaterialMassChangeRes()                       {}
 func (*UnauthorizedHeaders) getMaterialPlanRes()                             {}
 func (*UnauthorizedHeaders) getMaterialRes()                                 {}
 func (*UnauthorizedHeaders) getMaterialValuationRes()                        {}
@@ -156296,6 +162089,7 @@ func (*UnauthorizedHeaders) getMetricWatcherRes()                            {}
 func (*UnauthorizedHeaders) getMigrationRunRes()                             {}
 func (*UnauthorizedHeaders) getMrpRunRes()                                   {}
 func (*UnauthorizedHeaders) getMyPreferencesRes()                            {}
+func (*UnauthorizedHeaders) getNetRealizableValueRunRes()                    {}
 func (*UnauthorizedHeaders) getNumberRangeRes()                              {}
 func (*UnauthorizedHeaders) getOperationRes()                                {}
 func (*UnauthorizedHeaders) getOrgUnitRes()                                  {}
@@ -156420,6 +162214,7 @@ func (*UnauthorizedHeaders) listConsolidationBalancesRes()                   {}
 func (*UnauthorizedHeaders) listConsolidationEntriesRes()                    {}
 func (*UnauthorizedHeaders) listConsolidationGroupsRes()                     {}
 func (*UnauthorizedHeaders) listConsolidationRunsRes()                       {}
+func (*UnauthorizedHeaders) listContactPersonsRes()                          {}
 func (*UnauthorizedHeaders) listContractsRes()                               {}
 func (*UnauthorizedHeaders) listControlSignOffsRes()                         {}
 func (*UnauthorizedHeaders) listControlTestsRes()                            {}
@@ -156432,6 +162227,8 @@ func (*UnauthorizedHeaders) listCostCentersRes()                             {}
 func (*UnauthorizedHeaders) listCountryPacksRes()                            {}
 func (*UnauthorizedHeaders) listCreditLimitChangesRes()                      {}
 func (*UnauthorizedHeaders) listCreditLimitsRes()                            {}
+func (*UnauthorizedHeaders) listCreditLossRunCustomersRes()                  {}
+func (*UnauthorizedHeaders) listCreditLossRunsRes()                          {}
 func (*UnauthorizedHeaders) listCreditMemoRequestsRes()                      {}
 func (*UnauthorizedHeaders) listCustomerContactsRes()                        {}
 func (*UnauthorizedHeaders) listCustomerDownPaymentsRes()                    {}
@@ -156491,6 +162288,7 @@ func (*UnauthorizedHeaders) listLiquidityForecastFlowsRes()                  {}
 func (*UnauthorizedHeaders) listMatchResultsRes()                            {}
 func (*UnauthorizedHeaders) listMaterialChangesRes()                         {}
 func (*UnauthorizedHeaders) listMaterialDocumentsRes()                       {}
+func (*UnauthorizedHeaders) listMaterialMassChangesRes()                     {}
 func (*UnauthorizedHeaders) listMaterialPlansRes()                           {}
 func (*UnauthorizedHeaders) listMaterialRevaluationsRes()                    {}
 func (*UnauthorizedHeaders) listMaterialValuationsRes()                      {}
@@ -156501,6 +162299,9 @@ func (*UnauthorizedHeaders) listMetricWatchersRes()                          {}
 func (*UnauthorizedHeaders) listMigrationRunsRes()                           {}
 func (*UnauthorizedHeaders) listMrpRunsRes()                                 {}
 func (*UnauthorizedHeaders) listMyExpenseReportsRes()                        {}
+func (*UnauthorizedHeaders) listNetRealizableValueRunLinesRes()              {}
+func (*UnauthorizedHeaders) listNetRealizableValueRunsRes()                  {}
+func (*UnauthorizedHeaders) listNetRealizableValuesRes()                     {}
 func (*UnauthorizedHeaders) listNumberRangesRes()                            {}
 func (*UnauthorizedHeaders) listOpenItemsRes()                               {}
 func (*UnauthorizedHeaders) listOperationsRes()                              {}
@@ -156575,6 +162376,7 @@ func (*UnauthorizedHeaders) listWMSMessagesRes()                             {}
 func (*UnauthorizedHeaders) listWebhookDeliveriesRes()                       {}
 func (*UnauthorizedHeaders) listWebhookSubscriptionsRes()                    {}
 func (*UnauthorizedHeaders) listYearClosesRes()                              {}
+func (*UnauthorizedHeaders) loadNetRealizableValuesRes()                     {}
 func (*UnauthorizedHeaders) lockCostCenterRes()                              {}
 func (*UnauthorizedHeaders) lockFiscalPeriodRes()                            {}
 func (*UnauthorizedHeaders) lockPlanCategoryRes()                            {}
@@ -156596,12 +162398,14 @@ func (*UnauthorizedHeaders) pingWebhookSubscriptionRes()                     {}
 func (*UnauthorizedHeaders) placeInHierarchyRes()                            {}
 func (*UnauthorizedHeaders) postBankStatementLineRes()                       {}
 func (*UnauthorizedHeaders) postBillingDocumentRes()                         {}
+func (*UnauthorizedHeaders) postCreditLossRunRes()                           {}
 func (*UnauthorizedHeaders) postCreditMemoRequestRes()                       {}
 func (*UnauthorizedHeaders) postCustomerInvoiceRes()                         {}
 func (*UnauthorizedHeaders) postExpenseReportRes()                           {}
 func (*UnauthorizedHeaders) postGoodsReceiptRes()                            {}
 func (*UnauthorizedHeaders) postIntercompanyGoodsIssueRes()                  {}
 func (*UnauthorizedHeaders) postJournalEntryRes()                            {}
+func (*UnauthorizedHeaders) postNetRealizableValueRunRes()                   {}
 func (*UnauthorizedHeaders) postOutboundDeliveryGoodsIssueRes()              {}
 func (*UnauthorizedHeaders) postOutboundDeliveryPartialGoodsIssueRes()       {}
 func (*UnauthorizedHeaders) postParkedJournalEntryRes()                      {}
@@ -156684,6 +162488,7 @@ func (*UnauthorizedHeaders) reverseAllocationRunRes()                        {}
 func (*UnauthorizedHeaders) reverseAssetAcquisitionRes()                     {}
 func (*UnauthorizedHeaders) reverseAssetRetirementRes()                      {}
 func (*UnauthorizedHeaders) reverseAssetTransferRes()                        {}
+func (*UnauthorizedHeaders) reverseCreditLossRunRes()                        {}
 func (*UnauthorizedHeaders) reverseCustomerDownPaymentClearingRes()          {}
 func (*UnauthorizedHeaders) reverseCustomerDownPaymentRes()                  {}
 func (*UnauthorizedHeaders) reverseCustomerInvoiceRes()                      {}
@@ -156739,10 +162544,12 @@ func (*UnauthorizedHeaders) updateAssetRes()                                 {}
 func (*UnauthorizedHeaders) updateChangeRequestRes()                         {}
 func (*UnauthorizedHeaders) updateCloseTaskRes()                             {}
 func (*UnauthorizedHeaders) updateConnectorRes()                             {}
+func (*UnauthorizedHeaders) updateContactPersonRes()                         {}
 func (*UnauthorizedHeaders) updateContractRes()                              {}
 func (*UnauthorizedHeaders) updateControlRes()                               {}
 func (*UnauthorizedHeaders) updateCostCenterRes()                            {}
 func (*UnauthorizedHeaders) updateCreditLimitRes()                           {}
+func (*UnauthorizedHeaders) updateCreditLossMatrixRes()                      {}
 func (*UnauthorizedHeaders) updateCustomerInvoiceRes()                       {}
 func (*UnauthorizedHeaders) updateCustomerSalesDataRes()                     {}
 func (*UnauthorizedHeaders) updateCycleCountIndicatorRes()                   {}
@@ -157569,6 +163376,69 @@ type UpdateConnectorUnprocessableEntity Problem
 
 func (*UpdateConnectorUnprocessableEntity) updateConnectorRes() {}
 
+type UpdateContactPersonBadRequest Problem
+
+func (*UpdateContactPersonBadRequest) updateContactPersonRes() {}
+
+type UpdateContactPersonForbidden Problem
+
+func (*UpdateContactPersonForbidden) updateContactPersonRes() {}
+
+type UpdateContactPersonNotFound Problem
+
+func (*UpdateContactPersonNotFound) updateContactPersonRes() {}
+
+// UpdateContactPersonOKHeaders wraps ContactPerson with response headers.
+type UpdateContactPersonOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ContactPerson
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateContactPersonOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateContactPersonOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateContactPersonOKHeaders) GetResponse() ContactPerson {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateContactPersonOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateContactPersonOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateContactPersonOKHeaders) SetResponse(val ContactPerson) {
+	s.Response = val
+}
+
+func (*UpdateContactPersonOKHeaders) updateContactPersonRes() {}
+
+type UpdateContactPersonPreconditionFailed Problem
+
+func (*UpdateContactPersonPreconditionFailed) updateContactPersonRes() {}
+
+type UpdateContactPersonPreconditionRequired Problem
+
+func (*UpdateContactPersonPreconditionRequired) updateContactPersonRes() {}
+
+type UpdateContactPersonUnprocessableEntity Problem
+
+func (*UpdateContactPersonUnprocessableEntity) updateContactPersonRes() {}
+
 type UpdateContractBadRequest Problem
 
 func (*UpdateContractBadRequest) updateContractRes() {}
@@ -157824,6 +163694,69 @@ func (*UpdateCreditLimitPreconditionRequired) updateCreditLimitRes() {}
 type UpdateCreditLimitUnprocessableEntity Problem
 
 func (*UpdateCreditLimitUnprocessableEntity) updateCreditLimitRes() {}
+
+type UpdateCreditLossMatrixBadRequest Problem
+
+func (*UpdateCreditLossMatrixBadRequest) updateCreditLossMatrixRes() {}
+
+type UpdateCreditLossMatrixForbidden Problem
+
+func (*UpdateCreditLossMatrixForbidden) updateCreditLossMatrixRes() {}
+
+type UpdateCreditLossMatrixNotFound Problem
+
+func (*UpdateCreditLossMatrixNotFound) updateCreditLossMatrixRes() {}
+
+// UpdateCreditLossMatrixOKHeaders wraps CreditLossMatrix with response headers.
+type UpdateCreditLossMatrixOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           CreditLossMatrix
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateCreditLossMatrixOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateCreditLossMatrixOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateCreditLossMatrixOKHeaders) GetResponse() CreditLossMatrix {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateCreditLossMatrixOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateCreditLossMatrixOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateCreditLossMatrixOKHeaders) SetResponse(val CreditLossMatrix) {
+	s.Response = val
+}
+
+func (*UpdateCreditLossMatrixOKHeaders) updateCreditLossMatrixRes() {}
+
+type UpdateCreditLossMatrixPreconditionFailed Problem
+
+func (*UpdateCreditLossMatrixPreconditionFailed) updateCreditLossMatrixRes() {}
+
+type UpdateCreditLossMatrixPreconditionRequired Problem
+
+func (*UpdateCreditLossMatrixPreconditionRequired) updateCreditLossMatrixRes() {}
+
+type UpdateCreditLossMatrixUnprocessableEntity Problem
+
+func (*UpdateCreditLossMatrixUnprocessableEntity) updateCreditLossMatrixRes() {}
 
 type UpdateCustomerInvoiceBadRequest Problem
 

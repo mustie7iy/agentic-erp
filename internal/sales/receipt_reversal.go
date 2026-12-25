@@ -98,9 +98,11 @@ func reversible(ctx context.Context, tx pgx.Tx, r ReturnsOrder, id uuid.UUID) (R
 }
 
 // notCredited refuses a reversal that would leave an item of the returns
-// order received less than the credit memo requests not rejected credit
-// of it by quantity (409 sales.receipt_credited naming the first such
-// item): a credit for goods no longer received is rejected first. The
+// order received less than the credit memo requests neither rejected nor
+// cancelled (freed, V307) credit of it by quantity (409
+// sales.receipt_credited naming the first such item): a credit for goods
+// no longer received is declined while open, or once posted cancelled,
+// first. The
 // requests read are those for this returns order, which take its lock.
 func notCredited(ctx context.Context, tx pgx.Tx, r ReturnsOrder, c ReturnReceipt) error {
 	var no int32
@@ -112,11 +114,11 @@ func notCredited(ctx context.Context, tx pgx.Tx, r ReturnsOrder, c ReturnReceipt
 		JOIN sales.sales_order_item t ON t.tenant_id = b.tenant_id AND t.sales_order_id = b.sales_order_id AND t.item_no = b.order_item_no
 		JOIN sales.credit_memo_request_item q ON q.tenant_id = ri.tenant_id AND q.returns_order_id = ri.returns_order_id
 			AND q.billing_item_no = ri.billing_item_no AND q.quantity IS NOT NULL
-		JOIN sales.credit_memo_request m ON m.tenant_id = q.tenant_id AND m.id = q.request_id AND m.status <> $2
+		JOIN sales.credit_memo_request m ON m.tenant_id = q.tenant_id AND m.id = q.request_id AND m.status <> ALL($2)
 		WHERE ci.receipt_id = $1
 		GROUP BY ri.item_no, ri.received_quantity, ci.quantity, t.uom_code
 		HAVING sum(q.quantity) > ri.received_quantity - ci.quantity
-		ORDER BY ri.item_no LIMIT 1`, c.ID, Rejected).Scan(&no, &left, &credited, &unit)
+		ORDER BY ri.item_no LIMIT 1`, c.ID, freed).Scan(&no, &left, &credited, &unit)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return nil
@@ -124,7 +126,7 @@ func notCredited(ctx context.Context, tx pgx.Tx, r ReturnsOrder, c ReturnReceipt
 		return fmt.Errorf("sales: what is credited of receipt %d of returns order %s: %w", c.No, r.DocumentNumber, err)
 	}
 	return problem.Conflict("sales.receipt_credited", fmt.Sprintf(
-		"Credit memo requests credit %s %s of item %d of returns order %s; reversing receipt %d leaves %s %s received. Decline the open requests first; an approved or posted credit stands.",
+		"Credit memo requests credit %s %s of item %d of returns order %s; reversing receipt %d leaves %s %s received. Decline the open requests, or cancel the posted ones (POST /v1/credit-memo-requests/{id}:cancel), first; an approved one is posted and then cancelled.",
 		credited, unit, no, r.DocumentNumber, c.No, left, unit))
 }
 

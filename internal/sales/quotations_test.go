@@ -63,10 +63,11 @@ func outputCodes(doc *config.Config) {
 		return config.TaxCode{Code: code, Description: "Output tax " + code, Direction: config.TaxOutput, Components: []config.TaxComponent{c}}
 	}
 	de.TaxCodes = append(de.TaxCodes, output("A1", false), output("AJ", true), output("AL", true, "DE-BY", "DE-BE"))
-	// The entries customer invoices post draw their numbers from journal_dr (T79b), credit memos' from journal_dg (T85d).
+	// The entries customer invoices post draw their numbers from journal_dr (T79b), credit memos' from journal_dg (T85d), debit memos' from journal_dd (V302).
 	for _, y := range fixture.Years() {
 		doc.NumberRanges = append(doc.NumberRanges, config.NumberRange{Company: "2000", DocumentType: "journal_dr", FiscalYear: y, First: 100000, Last: 999999},
-			config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999})
+			config.NumberRange{Company: "2000", DocumentType: "journal_dg", FiscalYear: y, First: 100000, Last: 999999},
+			config.NumberRange{Company: "2000", DocumentType: "journal_dd", FiscalYear: y, First: 100000, Last: 999999})
 	}
 }
 

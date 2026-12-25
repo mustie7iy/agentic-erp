@@ -124,10 +124,13 @@ func itemsOf(ois []OrderItem) []Item {
 // for; Changes counts the order's changes; a Cancelled order names its
 // reason, who cancelled it and when (T78d).
 type Order struct {
-	ID              uuid.UUID
-	DocumentNumber  string
-	LegalEntityID   uuid.UUID
-	CustomerID      uuid.UUID
+	ID             uuid.UUID
+	DocumentNumber string
+	LegalEntityID  uuid.UUID
+	CustomerID     uuid.UUID
+	// Parties are its ship-to, bill-to and payer parties (V251), each the
+	// customer on an order created before.
+	Parties         OrderParties
 	QuotationID     *uuid.UUID
 	QuotationNumber *string
 	OrderDate       time.Time
@@ -167,12 +170,15 @@ type Order struct {
 	PricingDate *time.Time
 	// Capture is what order capture read, nil for an order created by
 	// hand (T90a).
-	Capture   *Captured
-	Version   int32
-	CreatedAt time.Time
-	CreatedBy uuid.UUID
-	UpdatedAt time.Time
-	UpdatedBy uuid.UUID
+	Capture *Captured
+	// SourceNumber is the number the order had in the system it was taken
+	// over from (SAP's VBAK-VBELN; V258), nil for an order created here.
+	SourceNumber *string
+	Version      int32
+	CreatedAt    time.Time
+	CreatedBy    uuid.UUID
+	UpdatedAt    time.Time
+	UpdatedBy    uuid.UUID
 }
 
 // OrderInput is a sales order as a client sends it: QuotationID alone, or
@@ -190,7 +196,10 @@ type OrderInput struct {
 	// DeliveryBlockCode is a delivery block it is created with (V259),
 	// with either; nil for none.
 	DeliveryBlockCode *string
-	Items             []ItemInput
+	// ShipTo, BillTo and Payer are the parties the request names, nil
+	// for the default (orderParties; V251), with either.
+	ShipTo, BillTo, Payer *uuid.UUID
+	Items                 []ItemInput
 	// Headers are the header conditions entered with the items (V266).
 	Headers []HeaderInput
 }
@@ -200,7 +209,8 @@ type OrderInput struct {
 // subquery, not a join: the keyset of the list orders by an unqualified
 // id, which a second table with an id would make ambiguous.
 func orderQuery(extra string) string {
-	return `SELECT o.id, o.document_number, o.legal_entity_id, o.customer_id, o.quotation_id,
+	return `SELECT o.id, o.document_number, o.legal_entity_id, o.customer_id, COALESCE(o.ship_to_id, o.customer_id),
+		COALESCE(o.bill_to_id, o.customer_id), COALESCE(o.payer_id, o.customer_id), o.quotation_id,
 		(SELECT q.document_number FROM sales.quotation q WHERE q.tenant_id = o.tenant_id AND q.id = o.quotation_id), o.order_date, o.currency,
 		c.exponent, o.payment_term_code, o.requested_delivery_date, o.plant_id, o.net_amount, o.status, o.changes, o.cancellation_reason, o.cancelled_at,
 		o.cancelled_by, o.cancelled_by_name, o.credit_block, o.credit_released_by, o.credit_released_by_name, o.credit_released_at, o.delivery_block_code, o.delivery_block,
@@ -217,7 +227,7 @@ func orderQuery(extra string) string {
 				'rejection_withdrawal', CASE WHEN t.rejection_withdrawn_in_change IS NOT NULL THEN json_build_object('in_change', t.rejection_withdrawn_in_change,
 					'at', t.rejection_withdrawn_at, 'by', t.rejection_withdrawn_by, 'by_name', t.rejection_withdrawn_by_name,
 					'reason', t.rejection_withdrawal_reason) END`+extra) + `,
-		o.header_conditions, o.pricing_date, o.capture, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
+		o.header_conditions, o.pricing_date, o.capture, o.source_document_number, o.version, o.created_at, o.created_by, o.updated_at, o.updated_by
 	FROM sales.sales_order o JOIN ref.currency c ON c.code = o.currency`
 }
 
@@ -228,10 +238,11 @@ var orderSelect, publishedSelect = orderQuery(""), orderQuery(itemDeliveries + i
 
 func scanOrder(row pgx.Row) (Order, error) {
 	var o Order
-	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
+	header := []any{&o.ID, &o.DocumentNumber, &o.LegalEntityID, &o.CustomerID, &o.Parties.ShipTo, &o.Parties.BillTo, &o.Parties.Payer,
+		&o.QuotationID, &o.QuotationNumber, &o.OrderDate, &o.Currency,
 		&o.Exponent, &o.PaymentTermCode, &o.DeliveryDate, &o.PlantID, &o.Net, &o.Status, &o.Changes, &o.CancellationReason, &o.CancelledAt, &o.CancelledBy, &o.CancelledByName,
 		&o.CreditBlock, &o.CreditReleasedBy, &o.CreditReleasedByName, &o.CreditReleasedAt, &o.DeliveryBlockCode, &o.DeliveryBlock, &o.Partial}
-	err := row.Scan(append(header, &o.Items, &o.Headers, &o.PricingDate, &o.Capture, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
+	err := row.Scan(append(header, &o.Items, &o.Headers, &o.PricingDate, &o.Capture, &o.SourceNumber, &o.Version, &o.CreatedAt, &o.CreatedBy, &o.UpdatedAt, &o.UpdatedBy)...)
 	return o, errs.Wrapf(err, "scan sales order")
 }
 
@@ -377,35 +388,64 @@ func (e *Endpoints) makeOrder(ctx context.Context, in OrderInput, captured *Capt
 	if err != nil {
 		return Order{}, err
 	}
+	parties, err := e.orderParties(ctx, tx, src.doc.le, src.customer, in)
+	if err != nil {
+		return Order{}, err
+	}
 	if err := deliveryDateFrom(in.DeliveryDate, src.doc.date); err != nil {
 		return Order{}, err
 	}
+	o, err := e.insertOrder(ctx, tx, p, newOrder{src: src, term: term, delivery: in.DeliveryDate, captured: captured, block: block, parties: parties})
+	if err != nil {
+		return Order{}, err
+	}
+	return o, recordOrder(ctx, "sales.sales_order.create", o, src.doc.le, customer.Number, nil, nil, created(in, src))
+}
+
+// newOrder is a new draft order's row: what it is made of, its payment
+// term and requested delivery date, what capture read (nil: an order
+// not captured), its delivery block (V259), its parties (V251) and the
+// number it had in the system it was taken over from (nil: an order
+// created here; V258).
+type newOrder struct {
+	src      ordered
+	term     string
+	delivery *time.Time
+	captured *Captured
+	block    heldBlock
+	parties  OrderParties
+	source   *string
+}
+
+// insertOrder writes a new draft order with its items, numbered from the
+// company's sales_order range of the order date's fiscal year, and reads
+// it back.
+func (e *Endpoints) insertOrder(ctx context.Context, tx pgx.Tx, p reqctx.Principal, n newOrder) (Order, error) {
+	src := n.src
 	number, err := e.number(ctx, src.doc.le.ID, OrderRange, src.doc.date)
 	if err != nil {
 		return Order{}, err
 	}
 	id := uuid.Must(uuid.NewV7())
 	var upload *uuid.UUID
-	if captured != nil {
-		upload = &captured.UploadID
+	if n.captured != nil {
+		upload = &n.captured.UploadID
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO sales.sales_order (tenant_id, id, document_number, legal_entity_id, customer_id, quotation_id, order_date,
 			currency, payment_term_code, net_amount, status, capture_upload_id, capture, created_by, updated_by, requested_delivery_date, plant_id,
-			header_conditions, delivery_block_code, delivery_block, partial_delivery)
+			header_conditions, delivery_block_code, delivery_block, partial_delivery, ship_to_id, bill_to_id, payer_id, source_document_number)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18, $19,
-			coalesce((SELECT d.partial_delivery FROM sales.customer_sales_data d WHERE d.legal_entity_id = $4 AND d.customer_id = $5), 'allowed'))`,
-		p.TenantID, id, number, src.doc.le.ID, src.customer, src.quotation, src.doc.date, src.doc.currency, term, src.net, Draft, upload, captured,
-		p.ID, in.DeliveryDate, unitID(src.doc.plant), src.headers, block.code, block.description); err != nil {
+			coalesce((SELECT d.partial_delivery FROM sales.customer_sales_data d WHERE d.legal_entity_id = $4 AND d.customer_id = $5), 'allowed'),
+			$20, $21, $22, $23)`,
+		p.TenantID, id, number, src.doc.le.ID, src.customer, src.quotation, src.doc.date, src.doc.currency, n.term, src.net, Draft, upload, n.captured,
+		p.ID, n.delivery, unitID(src.doc.plant), src.headers, n.block.code, n.block.description, n.parties.ShipTo, n.parties.BillTo, n.parties.Payer,
+		n.source); err != nil {
 		return Order{}, fmt.Errorf("sales: insert sales order %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, "sales_order_item", "sales_order_id", p.TenantID, id, src.items); err != nil {
 		return Order{}, err
 	}
-	o, err := loadOrder(ctx, tx, id, false)
-	if err != nil {
-		return Order{}, err
-	}
-	return o, recordOrder(ctx, "sales.sales_order.create", o, src.doc.le, customer.Number, nil, nil, created(in, src))
+	return loadOrder(ctx, tx, id, false)
 }
 
 // created is the audit detail an order's creation adds: the plant it
@@ -657,10 +697,12 @@ func recordOrder(ctx context.Context, action string, o Order, le tenancy.Entity,
 		"legal_entity_code": le.Code, "customer_id": o.CustomerID, "customer_number": customerNumber, "quotation_id": o.QuotationID,
 		"order_date": o.OrderDate.Format(time.DateOnly), "payment_term_code": o.PaymentTermCode, "net_amount": net,
 		"status": o.Status, "status_before": before, "credit_block": o.CreditBlock, "version": o.Version, "changes": o.Changes,
-		"requested_delivery_date": delivery, "delivery_block_code": o.DeliveryBlockCode}
+		"requested_delivery_date": delivery, "delivery_block_code": o.DeliveryBlockCode, "ship_to_id": o.Parties.ShipTo, "bill_to_id": o.Parties.BillTo,
+		"payer_id": o.Parties.Payer}
 	detail := map[string]any{"document_number": o.DocumentNumber, "customer_id": o.CustomerID, "quotation_id": o.QuotationID, "status": o.Status,
 		"status_before": before, "payment_term_code": o.PaymentTermCode, "net_amount": net, "items": len(standing(o.Items)), "credit_block": o.CreditBlock,
-		"requested_delivery_date": delivery, "delivery_block_code": o.DeliveryBlockCode}
+		"requested_delivery_date": delivery, "delivery_block_code": o.DeliveryBlockCode, "ship_to_id": o.Parties.ShipTo, "bill_to_id": o.Parties.BillTo,
+		"payer_id": o.Parties.Payer}
 	for k, v := range extra {
 		detail[k] = v
 	}

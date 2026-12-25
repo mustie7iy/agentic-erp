@@ -67,6 +67,9 @@ func (s *Server) showCreditRequest(w http.ResponseWriter, r *http.Request, p *pe
 	c := got.Response
 	cp := memoRequestsPage(c, m)
 	cp.Done, cp.Refusal = memoRequestsDone[r.URL.Query().Get("done")], refused
+	if cp.Debit && cp.Done == i18n.MemoRequestsDonePosted {
+		cp.Done = i18n.MemoRequestsDonePostedDebit
+	}
 	memoRequestsForms(&cp, c, p, m, got.ETag.Or(etag.Format(c.Version)), t)
 	s.render(w, r, status, ui.CreditRequest(s.page(i18n.MemoRequestsDocTitle, ui.MemoRequestsPath, p, m), cp))
 }
@@ -74,19 +77,22 @@ func (s *Server) showCreditRequest(w http.ResponseWriter, r *http.Request, p *pe
 // memoRequestsPage is a request as its page shows it.
 func memoRequestsPage(c gen.CreditMemoRequest, m me) ui.MemoRequestsPage {
 	cp := ui.MemoRequestsPage{ID: c.ID.String(), Number: c.DocumentNumber, Company: codeName(c.CompanyCode, c.CompanyName),
-		Customer: codeName(c.CustomerNumber, c.CustomerName), BillingDoc: c.BillingDocumentNumber, Order: c.SalesOrderNumber,
+		Customer: codeName(c.CustomerNumber, c.CustomerName), BillingDoc: c.BillingDocumentNumber.Or(""), Order: c.SalesOrderNumber.Or(""),
 		Returns: c.ReturnsOrderNumber.Or(""), Date: c.RequestDate, Reason: c.Reason.Or(""), Rejection: c.RejectionReason.Or(""),
-		Amount: moneyOf(c.NetAmount), Status: labelOf(memoRequestsStatuses, c.Status), Memo: c.CustomerInvoiceNumber.Or(""),
+		Amount: moneyOf(c.NetAmount), Status: labelOf(memoRequestsStatuses, c.Status), Debit: c.Kind == memoRequestDebit, Memo: c.CustomerInvoiceNumber.Or(""),
 		EntryNumber: c.JournalEntryNumber.Or(""), Links: ui.MemoRequestsLinks{Audit: auditLink(m, c.ID)}}
 	if day, ok := c.PostingDate.Get(); ok {
 		cp.Posting = &day
 	}
 	for _, it := range c.Items {
-		item := ui.MemoRequestsItem{No: it.ItemNo, BillingItem: it.BillingItemNo, OrderItem: it.OrderItemNo, Key: it.ItemKey.Or(""), Description: it.Description,
-			Billed: moneyOf(it.BilledAmount), Amount: moneyOf(it.NetAmount), Account: codeName(it.AccountNumber, it.AccountName),
+		item := ui.MemoRequestsItem{No: it.ItemNo, BillingItem: it.BillingItemNo.Or(0), OrderItem: it.OrderItemNo.Or(0), Key: it.ItemKey.Or(""),
+			Description: it.Description, Amount: moneyOf(it.NetAmount), Account: codeName(it.AccountNumber, it.AccountName),
 			TaxCode: it.TaxCode.Or(""), Jurisdiction: it.TaxJurisdiction.Or("")}
 		if q, ok := it.Quantity.Get(); ok {
 			item.Quantity, item.Unit = q.Value, q.Unit
+		}
+		if b, ok := it.BilledAmount.Get(); ok { // absent on a request without a billing document (V303)
+			item.Billed = moneyOf(b)
 		}
 		cp.Items = append(cp.Items, item)
 	}
@@ -97,11 +103,11 @@ func memoRequestsPage(c gen.CreditMemoRequest, m me) ui.MemoRequestsPage {
 // memoRequestsLinks are the pages the request leads to, where the person may
 // open them.
 func memoRequestsLinks(l *ui.MemoRequestsLinks, c gen.CreditMemoRequest, m me) {
-	if m.may(permReadBilling) {
-		l.BillingDoc = billingDocumentPath(c.BillingDocumentID)
+	if id, ok := c.BillingDocumentID.Get(); ok && m.may(permReadBilling) {
+		l.BillingDoc = billingDocumentPath(id)
 	}
-	if m.may(permReadSalesOrders) {
-		l.Order = ui.SalesOrderPath(c.SalesOrderID.String())
+	if id, ok := c.SalesOrderID.Get(); ok && m.may(permReadSalesOrders) {
+		l.Order = ui.SalesOrderPath(id.String())
 	}
 	if id, ok := c.ReturnsOrderID.Get(); ok && m.may(permReadSalesReturns) {
 		l.Returns = returnsOrderPath(id)
@@ -110,7 +116,7 @@ func memoRequestsLinks(l *ui.MemoRequestsLinks, c gen.CreditMemoRequest, m me) {
 		l.Customer = ui.CustomerPath(c.CustomerID.String())
 	}
 	l.Memo, l.Entry = invoiceAndEntry(m, c.CustomerInvoiceID, c.JournalEntryID)
-	if c.Status == "posted" && m.may(permRequestRefunds) {
+	if c.Status == "posted" && c.Kind != memoRequestDebit && m.may(permRequestRefunds) { // a debit memo pays nothing out
 		l.Refund = ui.MemoRequestRefundFor(c.LegalEntityID.String(), c.DocumentNumber)
 	}
 }
@@ -165,7 +171,7 @@ func (s *Server) creditRequestAct(verb string) func(http.ResponseWriter, *http.R
 			return
 		}
 		res, err := s.sendMemoRequests(r.Context(), id, ifMatch, key, t, date)
-		if _, done := res.(*gen.DeclineCreditMemoRequestOKHeaders); done { // release, decline and post answer it alike
+		if _, done := res.(*gen.CancelCreditMemoRequestOKHeaders); done { // release, decline and post answer it alike
 			http.Redirect(w, r, creditRequestPath(id)+"?done="+memoRequestsDoneOf[verb], http.StatusSeeOther)
 			return
 		}

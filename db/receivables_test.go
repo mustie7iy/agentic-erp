@@ -10,9 +10,11 @@ import (
 )
 
 // TestReceivablesPermissions (T75a, migration 000265; T75c, migration
-// 000272; V005, migration 000562; ADR-0063 §8): the customer invoice
-// permissions, the one to apply incoming payments and the one to request
-// customer down payments are seeded and are no approval permissions.
+// 000272; V005, migration 000562; V020, migration 000666; ADR-0063 §8):
+// the customer invoice permissions, the one to apply incoming payments,
+// the one to request customer down payments and the one to set the
+// provision matrix and compute credit loss runs are seeded and are no
+// approval permissions.
 func TestReceivablesPermissions(t *testing.T) {
 	need(t)
 	rows, err := testDB.Query(context.Background(), `SELECT code FROM ref.permission WHERE code LIKE 'receivables.%' AND NOT is_approval ORDER BY code`)
@@ -23,7 +25,7 @@ func TestReceivablesPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply receivables.refund.request"; got != want {
+	if got, want := strings.Join(codes, " "), "receivables.credit_loss.write receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply receivables.refund.request"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }
@@ -926,12 +928,13 @@ func TestDebitMemoRevert(t *testing.T) {
 }
 
 // TestCustomerMemoReversal (T75k, migration 000381; V001, migration
-// 000615; ADR-0063 As built): a posted credit memo, debit memo or invoice
-// a person entered moves to reversed once, naming its reversal entry, the
-// date on or after it posted and a reason, all together, and keeping what
-// it posted with; an invoice or memo another context entered and a draft
-// are not reversed; nothing changes a reversed document; a reversal entry
-// is one document's.
+// 000615; V307, migration 000668; ADR-0063 As built): a posted credit
+// memo, debit memo or invoice a person entered moves to reversed once,
+// naming its reversal entry, the date on or after it posted and a reason,
+// all together, and keeping what it posted with; a memo another context
+// entered is reversed too (T76i a debit memo, V307 a credit memo), an
+// invoice another context entered and a draft are not; nothing changes a
+// reversed document; a reversal entry is one document's.
 func TestCustomerMemoReversal(t *testing.T) {
 	need(t)
 	const doc = `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
@@ -968,10 +971,10 @@ func TestCustomerMemoReversal(t *testing.T) {
 			source, number := id(), "BD1"
 			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "invoice", "posted", &source, &number), reversed(s))
 		}, "customer_invoice_reversed"},
-		{"a memo entered from another context's document reversed", func(tx pgx.Tx, s scene) error {
-			source, number := id(), "BC1"
+		{"a credit memo entered from another context's document reversed (V307, migration 000668)", func(tx pgx.Tx, s scene) error {
+			source, number := id(), "CR1"
 			return all(tx, step(doc, s.tenant, s.doc, "CI1", s.company, "credit_memo", "posted", &source, &number), reversed(s))
-		}, "customer_invoice_reversed"},
+		}, ""},
 		{"reversed before it posted", func(tx pgx.Tx, s scene) error {
 			return all(tx, posted(s, "debit_memo"), step(reverse, s.doc, &before, &year, &s.entry, &reason))
 		}, "customer_invoice_reversed"},

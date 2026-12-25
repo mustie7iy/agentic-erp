@@ -52,11 +52,11 @@ func stubReturnsOrder(rs *returnsStub, id uuid.UUID, number, status string) gen.
 func stubCredit(rs *returnsStub, id uuid.UUID, number, status string) gen.CreditMemoRequest {
 	eur := func(v string) gen.Money { return gen.Money{Amount: v, Currency: "EUR"} }
 	c := gen.CreditMemoRequest{ID: id, Version: 3, DocumentNumber: number, LegalEntityID: rs.company, CompanyCode: "2000", CompanyName: "Acme GmbH",
-		CustomerID: rs.order, CustomerNumber: "BP7", CustomerName: "Northwind", BillingDocumentID: rs.billing, BillingDocumentNumber: "BD1",
-		SalesOrderID: rs.order, SalesOrderNumber: "SO1", RequestDate: returnsDay, Reason: gen.NewOptString("Goodwill"), Status: status, Currency: "EUR",
-		NetAmount: eur("10.00"), Items: []gen.CreditMemoRequestItem{{ItemNo: 1, BillingItemNo: 1, OrderItemNo: 1, Description: "Bracket",
-			Quantity: gen.NewOptQuantity(gen.Quantity{Value: "1", Unit: "KG"}), BilledQuantity: gen.Quantity{Value: "2.5", Unit: "KG"},
-			BilledAmount: eur("25.03"), NetAmount: eur("10.00"), AccountID: id, AccountNumber: "400000", AccountName: "Revenue"}}}
+		CustomerID: rs.order, CustomerNumber: "BP7", CustomerName: "Northwind", Kind: "credit_memo", BillingDocumentID: gen.NewOptUUID(rs.billing), BillingDocumentNumber: gen.NewOptString("BD1"),
+		SalesOrderID: gen.NewOptUUID(rs.order), SalesOrderNumber: gen.NewOptString("SO1"), RequestDate: returnsDay, Reason: gen.NewOptString("Goodwill"), Status: status, Currency: "EUR",
+		NetAmount: eur("10.00"), Items: []gen.CreditMemoRequestItem{{ItemNo: 1, BillingItemNo: gen.NewOptInt32(1), OrderItemNo: gen.NewOptInt32(1), Description: "Bracket",
+			Quantity: gen.NewOptQuantity(gen.Quantity{Value: "1", Unit: "KG"}), BilledQuantity: gen.NewOptQuantity(gen.Quantity{Value: "2.5", Unit: "KG"}),
+			BilledAmount: gen.NewOptMoney(eur("25.03")), NetAmount: eur("10.00"), AccountID: id, AccountNumber: "400000", AccountName: "Revenue"}}}
 	if status == "posted" {
 		c.ReturnsOrderID, c.ReturnsOrderNumber, c.PostingDate = gen.NewOptUUID(rs.confirmed), gen.NewOptString("RO2"), gen.NewOptDate(returnsDay)
 		c.CustomerInvoiceID, c.CustomerInvoiceNumber, c.JournalEntryID = gen.NewOptUUID(id), gen.NewOptString("CI9"), gen.NewOptUUID(id)
@@ -137,6 +137,21 @@ func newReturnsStub(t *testing.T, perms ...string) (*returnsStub, *browser, stri
 	}}
 	_, b, token := stubStack(t, rs.st)
 	return rs, b, token
+}
+
+// TestDebitMemoRequestStubbed: a posted debit memo request is titled as
+// one, its notice names the debit memo, and it offers no payout even to a
+// person who may request refunds (a debit memo pays nothing out, V302).
+func TestDebitMemoRequestStubbed(t *testing.T) {
+	rs, b, _ := newReturnsStub(t, returnsPerms...)
+	debit := stubCredit(rs, rs.posted, "DR3", "posted")
+	debit.Kind = memoRequestDebit
+	rs.st.routes["GET /v1/credit-memo-requests/"+rs.posted.String()] = answerOf(t, &debit)
+	page := b.get(rs.postPath + "?done=posted")
+	holds(t, "the posted debit memo request", page.page(t).mainText(), "Debit memo request", "posted as a customer debit memo")
+	if strings.Contains(page.body, ui.MemoRequestRefundsPath) {
+		t.Error("a posted debit memo request: got a payout offered")
+	}
 }
 
 // TestReturnsStubbed: the list leads to each order and keeps its filters;

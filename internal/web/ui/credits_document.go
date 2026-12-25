@@ -20,6 +20,7 @@ type MemoRequestsPage struct {
 	Reason, Rejection                                         string
 	Amount                                                    Money
 	Status                                                    Label
+	Debit                                                     bool // a debit memo request (V302)
 	Memo, EntryNumber                                         string
 	Items                                                     []MemoRequestsItem
 	Links                                                     MemoRequestsLinks
@@ -82,7 +83,7 @@ func memoRequestsDocument(cp MemoRequestsPage) ds.DocumentPage {
 	}
 	p := ds.DocumentPage{
 		Header: ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.MemoRequestsNav), Href: MemoRequestsPath}, {Label: ds.Raw(cp.Number)}},
-			Title: ds.M(i18n.MemoRequestsDocTitle), Code: cp.Number, Status: memoRequestsStatus(cp.Status), Facts: ds.Facts{Items: facts}},
+			Title: ds.M(memoRequestsTitle(cp.Debit)), Code: cp.Number, Status: memoRequestsStatus(cp.Status), Facts: ds.Facts{Items: facts}},
 		Notice: doneOrRefused("credits-done", cp.Done, cp.Refusal),
 		Body:   ds.Group(memoRequestsCards(cp)...),
 		Lines:  memoRequestsLines(cp),
@@ -93,10 +94,35 @@ func memoRequestsDocument(cp MemoRequestsPage) ds.DocumentPage {
 	return p
 }
 
+// memoRequestsTitle is the page's title by the request's kind (V302).
+func memoRequestsTitle(debit bool) i18n.Key {
+	if debit {
+		return i18n.MemoRequestsDebitDocTitle
+	}
+	return i18n.MemoRequestsDocTitle
+}
+
+// memoRequestsWords are the texts that name what a request posts and how
+// its tax is reckoned.
+type memoRequestsWords struct{ postHint, postButton, memo i18n.Key }
+
+// memoRequestsWordsOf are a request's words: a debit memo request posts a
+// debit memo (V302), and a request without a billing document takes its
+// tax from its items' own codes (V303), not the billing document's.
+func memoRequestsWordsOf(cp MemoRequestsPage) memoRequestsWords {
+	switch {
+	case cp.Debit:
+		return memoRequestsWords{i18n.MemoRequestsPostHintDebit, i18n.MemoRequestsPostButtonDebit, i18n.MemoRequestsMemoDebit}
+	case cp.BillingDoc == "":
+		return memoRequestsWords{i18n.MemoRequestsPostHintOwn, i18n.MemoRequestsPostButton, i18n.MemoRequestsMemo}
+	}
+	return memoRequestsWords{i18n.MemoRequestsPostHint, i18n.MemoRequestsPostButton, i18n.MemoRequestsMemo}
+}
+
 // memoRequestsCards are the request's decisions or why there are none, where
 // it stands, and its links.
 func memoRequestsCards(cp MemoRequestsPage) []templ.Component {
-	d := ds.Decisions{Label: ds.M(i18n.BillingActionsTitle)}
+	d, words := ds.Decisions{Label: ds.M(i18n.BillingActionsTitle)}, memoRequestsWordsOf(cp)
 	if cp.Why != "" {
 		d.Note = ds.Note{Body: ds.M(cp.Why)}
 	}
@@ -112,9 +138,9 @@ func memoRequestsCards(cp MemoRequestsPage) []templ.Component {
 	}
 	if a := cp.Post; a != nil {
 		d.Forms = append(d.Forms, ds.ActionForm{ID: "credits-post", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key),
-			Help: ds.M(i18n.MemoRequestsPostHint), Fields: []ds.Field{msgError(ds.Field{Kind: ds.DateField, ID: "credits-post-date", Name: FieldDate,
+			Help: ds.M(words.postHint), Fields: []ds.Field{msgError(ds.Field{Kind: ds.DateField, ID: "credits-post-date", Name: FieldDate,
 				Label: ds.M(i18n.BillingPostingDate), Help: ds.M(i18n.BillingPostDateHint), Value: a.Date, Optional: true}, a.DateError)},
-			Submit: ds.Button{Label: ds.M(i18n.MemoRequestsPostButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "credits-post-button"}}})
+			Submit: ds.Button{Label: ds.M(words.postButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "credits-post-button"}}})
 	}
 	cards := []templ.Component{d, ds.Card{Title: ds.M(i18n.BillingNextTitle), Body: memoRequestsStanding(cp)}}
 	l := cp.Links
@@ -137,18 +163,27 @@ func memoRequestsStanding(cp MemoRequestsPage) templ.Component {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.BillingPostingDate), Value: ds.Date(*cp.Posting)})
 	}
 	if cp.Memo != "" {
-		facts = append(facts, ds.Fact{Label: ds.M(i18n.MemoRequestsMemo), Value: codeLink(cp.Memo, cp.Links.Memo)})
+		facts = append(facts, ds.Fact{Label: ds.M(memoRequestsWordsOf(cp).memo), Value: codeLink(cp.Memo, cp.Links.Memo)})
 	}
 	if cp.EntryNumber != "" {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.BillingEntry), Value: codeLink(cp.EntryNumber, cp.Links.Entry)})
 	}
-	return ds.Group(ds.Note{Body: ds.M(memoRequestsNext[cp.Status.Key])}, ds.Facts{Rows: true, Items: facts})
+	next := memoRequestsNext[cp.Status.Key]
+	if debit, ok := memoRequestsNextDebit[next]; ok && cp.Debit {
+		next = debit
+	}
+	return ds.Group(ds.Note{Body: ds.M(next)}, ds.Facts{Rows: true, Items: facts})
 }
 
 // memoRequestsNext says where a request in each status stands.
 var memoRequestsNext = map[i18n.Key]i18n.Key{"": i18n.MemoRequestsNextOther, i18n.MemoRequestsStatusOpen: i18n.MemoRequestsNextOpen,
 	i18n.MemoRequestsStatusApproved: i18n.MemoRequestsNextApproved, i18n.MemoRequestsStatusRejected: i18n.MemoRequestsNextRejected,
-	i18n.MemoRequestsStatusPosted: i18n.MemoRequestsNextPosted}
+	i18n.MemoRequestsStatusPosted: i18n.MemoRequestsNextPosted, i18n.MemoRequestsStatusCancelled: i18n.MemoRequestsNextCancelled}
+
+// memoRequestsNextDebit are the steps a debit memo request words its own
+// way (V302): it posts a debit memo.
+var memoRequestsNextDebit = map[i18n.Key]i18n.Key{i18n.MemoRequestsNextApproved: i18n.MemoRequestsNextApprovedDebit,
+	i18n.MemoRequestsNextPosted: i18n.MemoRequestsNextPostedDebit}
 
 // memoRequestsLines are the request's items with the API's net amount under
 // them.
@@ -163,8 +198,26 @@ func memoRequestsLines(cp MemoRequestsPage) *ds.LineItems {
 		if it.Quantity != "" {
 			qty = ds.Money(it.Quantity, it.Unit)
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(it.No), number(it.BillingItem), billingItemText(it.Key, it.Description), qty,
-			money(it.Billed), money(it.Amount), ds.Data(it.Account), billingTax(it.TaxCode, it.Jurisdiction)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(it.No), itemNoOrNone(it.BillingItem), billingItemText(it.Key, it.Description), qty,
+			moneyOrNone(it.Billed), money(it.Amount), ds.Data(it.Account), billingTax(it.TaxCode, it.Jurisdiction)}})
 	}
 	return &ds.LineItems{Table: t, Totals: []ds.Total{{Label: ds.M(i18n.BillingAmount), Value: money(cp.Amount), Grand: true}}}
+}
+
+// itemNoOrNone is an item number, or nothing for 0: an item of a credit
+// memo request without a billing document names no billing item (V303).
+func itemNoOrNone(n int32) templ.Component {
+	if n == 0 {
+		return none
+	}
+	return number(n)
+}
+
+// moneyOrNone is an amount, or nothing where there is none (an item's
+// billed amount on a request without a billing document, V303).
+func moneyOrNone(m Money) templ.Component {
+	if m.Amount == "" {
+		return none
+	}
+	return money(m)
 }

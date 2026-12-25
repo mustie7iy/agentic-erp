@@ -191,14 +191,35 @@ yet seen, as in a journal shared by more companies than the statistics
 keep values of), both scans cost one entry and the shallower ledger-less
 index still wins, reading about the page again per other ledger of the
 company (the rows stay right); dropping the ledger-less page indexes, the
-contract step below, closes it. **Decided by default** (for the
-product owner's review): no extended statistics object. The planner's
-misestimate of the ledger's selectivity (across every tenant's ledgers)
-is harmless once the ledger is a column of the index the page follows,
-and a cached statement's generic plan, the one a list ends up with,
-compares the ledger with a parameter, whose selectivity no statistics
-object can give; the tests measure that plan (each list run six times
-first, and `TestJournalEntryLedgerPageIndexes` forcing it).
+contract step below, closes it. As built (flaky, PR #248): a page of a
+company's ledger with no other condition, which a ledger page index
+serves in full, is planned for its first rows (pagination's
+`FirstRowsSQL`, the limit as a scalar subquery, so the planner plans for
+a tenth of the rows it expects). The planner estimates the page's filter
+as the product of the tenant's, the company's and the ledger's
+frequencies, which are not independent; in a journal many tenants share
+it put a company's ledger of 2,000 entries at 49, below a page, and then
+reading all of them along another ledger index and sorting them cost it
+less (96 against 99) than walking the page index: a page read 2,000
+entries (`TestListReadsOnlyItsLedgersPage` on GitHub's race run of PR
+#248; reproduced by `TestListReadsOnlyItsPageInASharedJournal`). A sort
+reads every row before its first, so planned for the first rows it loses
+to the walk unless it costs less than a tenth of the whole walk. A page
+with another condition (an account, a period, a date range and the like)
+is planned for the rows it expects, as before: there the walk tests the
+condition entry by entry, and a sort of the entries the condition picks
+is right when they are a small share of the walk, which first-rows
+planning would misjudge below one in ten (`TestJournalEntriesByAccountBudget`).
+**Decided by default** (for the product owner's review): no extended
+statistics object. A dependencies object would have to be made on every
+partition (statistics on the partitioned table are not used for its
+partitions' scans), the ones EnsurePartitions adds included, and would
+still multiply the company's frequency with the ledger's, which a
+company's ledger depends on only in part; first-rows planning makes the
+plain page right whatever the estimate. The tests measure each list as
+planned for its arguments, every call (PlanPerCall), after six runs, and
+`TestJournalEntryLedgerPageIndexes` forces the generic plan a cached
+statement would take.
 The ledger-less page indexes stay for reads across ledgers; dropping them
 is a contract step for when none uses them. Nothing
 is backfilled: a company is assigned its ledgers by the next activation, so

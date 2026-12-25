@@ -4826,7 +4826,8 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   weight). Measures are optional master data, so what the platform
   cannot hold is left out with a warning and never holds the material
   back: a quantity of more than three decimals or ten digits, a unit that
-  is none of the platform's of its kind (SAP's CM or MM, say), weights
+  is none of the platform's of its kind (SAP's CM and MM were, until
+  V329 made them standard), weights
   whose net is above the gross, an EAN that is no GTIN, a GTIN two units
   of the extract share (left out of both: which is right is SAP's to
   settle). Zero is SAP's none. A GTIN another material of the tenant
@@ -4851,7 +4852,7 @@ its dimensions, weights and GTIN, as SAP keeps them per unit in MARM
   remainder; `TestMeasuredBatchIssued`).
 
 **Later for dimensions, weights and GTINs:** units the tenant adds (cm,
-mm, lb; As built V336 since 2026-12-05) and conversion between units of one
+mm, lb; As built V336 since 2026-12-05; cm and mm standard since V329) and conversion between units of one
 kind; a delivery's or shipment's gross weight and volume computed from
 its items' units (shipping); GTINs on documents and e-invoice lines and
 the purchase order's or the sales order's item found by GTIN; GTIN types
@@ -5047,7 +5048,7 @@ itself; nothing per plant refused a document. Migration 000519.
   in code. No operation is added, so no never list changes; the material
   change stays human-only (`x-agent: false`).
 - **SAP.** MMSTA and MMSTD are not loaded yet (Later); the status is
-  the platform's own until then.
+  the platform's own until then. (Loaded since V335: As built V335.)
 - **Walkthrough:** step 122 (`step_material`) configures NP (refusing
   purchasing) and PH (refusing all three) with the material lists; step
   123 (`step_material_governance`) gives the bracket NP at Toronto,
@@ -5059,8 +5060,9 @@ itself; nothing per plant refused a document. Migration 000519.
 **Later for a material's status at a plant:** warnings beside refusals;
 a status across plants (MARA-MSTAE) and per distribution chain
 (MVKE-VMSTA); requisitions, RFQs and catalog items judged by it; the
-planning run naming a material it left out with the reason; the SAP load
-taking MMSTA and MMSTD. Its block of goods movements: As built V330.
+planning run naming a material it left out with the reason. Its block
+of goods movements: As built V330; the SAP load taking MMSTA and MMSTD:
+As built V335.
 
 ### V330 A material's plant status blocks goods movements (2026-12-05)
 
@@ -5120,7 +5122,10 @@ its return and their reversals, `writeOrder` through `lock`.
 - **The SAP migration's initial entry is judged (decided by default).**
   MMSTA is not loaded (S1a5, Later), so a migrated material has no status
   at its take-over unless someone gave it one; one that has a status
-  refusing movements is refused as a person's 561 is.
+  refusing movements is refused as a person's 561 is. (Since V335 the
+  load gives a material SAP's status at a plant, so one SAP itself
+  blocks for movements there, in force at the take-over, has its stock
+  refused alike.)
 - **Documents made before.** Unlike purchasing and sales, which judge a
   new item only, a status refusing goods movements refuses the receipts
   and issues of documents made before it (that is its purpose: nothing
@@ -5953,3 +5958,374 @@ check includes, purchase orders among them, and its cumulative ATP,
   than the lead time's end), requisitions and stock transport orders as
   receipts, back-order processing when a receipt moves, beside the items
   left before.
+
+### V373 Write-down of inventories to net realisable value, slice 1: values and a computed run (2026-12-21)
+
+An item of "later: valuation variants" (the lowest value principle) the
+product owner approved on 2026-12-02 and decided on 2026-12-21 (PO
+2026-12-21: "approved, raise the ceiling and proceed with all seven
+recommendations"; V373, lane nrv). **The decision is the product
+owner's:** an IAS 2 year-end run, item by item (material and valuation
+area), comparing the carrying value with a net realisable value a person
+enters or loads per item; the write-down posts to an inventory allowance
+account against expense; the material's price and stock value are NOT
+touched; the next run reverses the previous allowance and posts the new
+one. This slice builds the values and a computed run; posting and the
+reversal are slice 2. **The IAS 2 paragraphs below are cited from
+memory and are to be confirmed by the accounting specialist:** ¶6 (net
+realisable value is the estimated selling price in the ordinary course
+of business less the estimated costs of completion and the estimated
+costs necessary to make the sale), ¶9 (inventories are measured at the
+lower of cost and net realisable value), ¶29 (written down item by item,
+or by groups of similar items), ¶33 (a new assessment at each subsequent
+period end).
+
+- **An item is a valuation:** a material in a plant, the valuation area
+  (§7). Its net realisable value is entered per the valuation's price unit
+  of the base unit in its company's currency, as its price is, for a key
+  date (`inventory.net_realizable_value`, migration 000660), never derived
+  by the system: estimating the selling price and the costs to sell is the
+  person's (PO 2026-12-21). `POST /v1/net-realizable-values`
+  (`loadNetRealizableValues`, `inventory.valuation.write`, human-only)
+  enters one item or up to 1,000 at once, so a value is entered and a
+  list is loaded by the same operation; every item is checked first and
+  any wrong one refuses the whole load naming each field (422
+  `inventory.nrv_load_invalid`, at most 100 fields, as a plan batch names
+  its lines): the material and plant of a valuation of a company the
+  caller may act in, the company's currency, not negative, the currency's
+  decimals, each item once. A value entered again replaces the item's
+  value for the key date at a new version; one given unchanged is left at
+  its version and not audited. Values are kept, never deleted (04 §4.3).
+  `GET /v1/net-realizable-values` lists them by key date, company,
+  material and plant (`inventory.valuation.read`).
+- **The carrying value is the stock's value as at the end of the key
+  date** (decided by default, following ADR-0044 As built V549): the
+  valuation's quantity and value now less what its material documents'
+  lines posted after the key date moved and what its price changes and
+  invoice differences posted after it added; documents created before the
+  valuation, which it never held (S1c), are left out. So a run computed in
+  January for 31 December values the stock as it stood that evening, not
+  as later receipts and issues left it. The carrying value is the
+  valuation's whole stock, every stock type (S1c3) and stock in transit
+  (S2h) included, as the stock account carries it.
+- **A run** (`POST /v1/net-realizable-value-runs`, `createNetRealizableValueRun`,
+  `inventory.valuation.write`, human-only) is of one company the caller
+  may act in (422 `request.reference_not_found`) and a key date not after
+  the company's date today (422 `inventory.nrv_key_date_invalid`: a value
+  as at a day to come is not a carrying value yet). Decided by default:
+  any such day, not only a fiscal year's last, as IAS 2 ¶33 asks a new
+  assessment at every period end and interim reports (IAS 34) measure
+  inventories the same way; the year end is the run the product owner
+  named. A line for each of the company's valuations with stock as at the
+  key date, in the order they were created; the net realisable value of
+  the line's stock is its quantity at the value per price unit, rounded
+  half away from zero once (as `valuation_standard_value` values a
+  standard-priced stock), and its write-down is what the carrying value
+  exceeds it by, zero when it does not (IAS 2 ¶9: the lower of the two).
+  **An item without a value is not written down** and is counted
+  (`without_value`): a valuation the person gave no value is taken as
+  worth its cost, as nothing says otherwise (decided by default; the
+  person sees the count and the lines). A company with no stock as at the
+  key date had nothing to compute (422 `inventory.nrv_nothing_to_value`),
+  withdrawn by slice 2: it gets a run of no lines, which releases the
+  allowance when posted;
+  a value beyond the range of an amount is 422 `inventory.amount_too_large`.
+  **Stock at a price of zero** (a moving average may be zero) is computed
+  and worth nothing, and so may a whole run be. **Stock worth less than
+  nothing as at the key date** is kept as a line with its negative
+  carrying value, is not written down, and is counted (`negative_value`)
+  for the person to look into (decided by default): an invoice's price
+  difference posted on a day before the key date to stock received after
+  it can leave one so (V549: a revaluation applies to the stock as it
+  is). Refusing the run instead would block the company's run for that
+  key date for good, as no correction can be dated on or before a past
+  key date (a price change posts on the company's today); a write-down
+  needs a positive carrying value above the net realisable value, so
+  none is due on such a line. The run's carrying value is the sum of its
+  lines', of any sign.
+  The run keeps its lines and totals as computed (`inventory.nrv_run`,
+  `inventory.nrv_run_line`, insert-only in this slice) and is audited
+  (`inventory.nrv_run.create`); it changes no valuation and posts nothing,
+  so the material's price and stock value stay as they are (PO
+  2026-12-21). `GET /v1/net-realizable-value-runs` lists runs the latest
+  first, `GET /v1/net-realizable-value-runs/{id}` reads one and
+  `GET /v1/net-realizable-value-runs/{id}/lines` its lines in order,
+  filtered to those written down or not.
+- **Groups of similar items** (IAS 2 ¶29's alternative) are not built:
+  the product owner decided item by item.
+- **Locks.** A load locks the values it may change in the valuations'
+  order before it writes them (`FOR UPDATE`, then an insert that updates
+  on conflict, in the same order), so two loads of the same items wait for
+  each other; it locks no valuation, so it never waits on a goods movement.
+  A run reads the stock as at the key date in one statement, one snapshot,
+  and locks nothing: it writes only its own rows.
+- Six operations added (`loadNetRealizableValues`, `listNetRealizableValues`,
+  `createNetRealizableValueRun`, `listNetRealizableValueRuns`,
+  `getNetRealizableValueRun`, `listNetRealizableValueRunLines`), no event.
+- Tests: `TestNetRealizableValues`, `TestNetRealizableValuesRefused`,
+  `TestNetRealizableValueRun`, `TestNetRealizableValueRunAsAt` (a price
+  change after the key date, a document older than its valuation, stock
+  worth nothing and less than nothing), `TestNetRealizableValueRunsListed`,
+  `TestNetRealizableValueRunRefused`, `TestNetRealizableValueDatabaseFailures`,
+  `TestNRVTotalBeyondRange` (inventory); `TestNetRealizableValueRules`,
+  `TestNetRealizableValueDownRefused` (db). Walkthrough step 210
+  (`step_nrv`).
+
+### V373 Write-down of inventories to net realisable value, slice 2: posting and reversal (2026-12-23)
+
+The second slice of the product owner's decision of 2026-12-21 (PO
+2026-12-21): the write-down posts to an inventory allowance account
+against expense, the material's price and stock value untouched, and the
+next run reverses the previous allowance and posts the new one. IAS 2
+¶34 (a write-down an expense of the period it occurs in, its reversal
+recognised as a reduction of the expense) is cited from memory, **to be
+confirmed by the specialist**.
+
+- **Accounts.** A valuation class gains two account kinds,
+  `write_down` (an expense) and `write_down_allowance` (an asset: the
+  stock's contra account, which carries a credit balance), in
+  `companies[].account_determination.inventory[]` and as the keys
+  `inventory_write_down:<class>` and `inventory_write_down_allowance:<class>`
+  (migrations 000661, 000662 widen and validate
+  `account_determination_key_check`). Both are automatic accounts, as the
+  class's others are: nothing posts to them by hand. A class lacking one
+  refuses the post (422 `inventory.no_inventory_account`), as a movement
+  does. The allowance's account type, an asset, is **decided by default**
+  (SAP keeps it as a G/L adjustment to stock outside the material ledger,
+  from memory); the specialist confirms it.
+- **Posting.** `POST /v1/net-realizable-value-runs/{id}:post` at the
+  run's version (`If-Match`) posts one journal entry on the run's key date
+  (document date and posting date; document type SA, decided by default:
+  it is a general G/L adjustment, not a goods movement or a price change),
+  each valuation class with a write-down debiting its write-down account
+  and crediting its allowance by the class's write-down, in class order.
+  A run writing nothing down posts no entry and is posted still: it
+  replaces the run in force all the same. The run becomes `posted`, its
+  version moves on, and it names who posted it, when and its entry.
+- **Reverse and re-post.** The company's run in force (its one `posted`
+  run, read `FOR UPDATE`) is reversed in the same transaction: its entry,
+  if it had one, through the ledger's reversal on the **new run's key
+  date** (decided by default: the allowance on the books on any day is
+  the latest run's, and a period between the two key dates keeps the
+  earlier allowance), and the run marked `reversed`, naming the run that
+  reversed it and the reversal. A run as at a key date before the run in
+  force's is refused (409 `inventory.nrv_run_out_of_order`): the
+  allowance is never set back to an earlier year's; one as at the same
+  key date replaces it (a correction of the same year-end). A posted run
+  is not posted again (409 `inventory.nrv_run_not_computed`). There is no
+  separate reversal operation (decided by default): the allowance is
+  released by posting a run that writes nothing down. **A company with no
+  stock as at the key date gets a run of no lines** (`line_count` 0,
+  000661 widening `nrv_run_line_count_check`; slice 1's 422
+  `inventory.nrv_nothing_to_value` withdrawn, decided by default), so a
+  company that sold or scrapped all its stock releases its allowance by
+  computing and posting that run, as a company whose items carry no
+  write-down does. The posted run names the run it replaced
+  (`replaced_run_id`, read through `nrv_run_by_reversed_by`). Two runs of a company
+  posted at once: the second's update waits on `nrv_run_posted_once` (a
+  partial unique index) and fails once the first commits and is answered 409
+  `inventory.nrv_run_posted_meanwhile`; it is posted again.
+- **Locks.** The run, then the run in force, `FOR UPDATE`, then the
+  ledger's own locks; the caller's version is checked on the locked run,
+  and the database trigger moves each run one version at a time.
+- **The entry is the run's.** The ledger refuses a manual reversal of the
+  SA entry (409 `ledger.entry_owned_elsewhere`), naming the run and the
+  way its allowance is reversed: posting the company's next run.
+- **Audit, no event.** `inventory.nrv_run.post` names the entry and the
+  run replaced, `inventory.nrv_run.reverse` the run that reversed it and
+  the reversal; the ledger's entries publish what the ledger publishes. No
+  inventory event: nothing consumes one yet.
+- One operation added (`postNetRealizableValueRun`).
+- Tests: `TestNetRealizableValueRunPosted`, `TestNetRealizableValueRunPostRefused`,
+  `TestNetRealizableValuePostDatabaseFailures`, `TestNRVPostedMeanwhile`
+  (inventory); `TestNRVPostingRules`, `TestNRVPostingDownRefused`,
+  `TestInventoryKeys`, `TestDownsRevert` (db); `TestInventoryAccounts`
+  (config); `TestReversalBelongsToTheOwner`'s inventory SA row (ledger). Walkthrough
+  step 210 (`step_nrv`) posts the run, then a second, which reverses the
+  first; Maple's class 3100 names 5199 (write-down) and 1418 (allowance).
+
+### V342 Mass changes of materials (2026-12-21)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V342, lane matmaster). SAP
+changes many materials at once with MM17 (mass maintenance), and SAP MDG
+governs such a change as one change request for many objects under one
+approval (both from memory). Here a planner changed materials one by one,
+each with its own approval request.
+
+- **What a mass change sets (decided by default).** The same material
+  group, the same status at one plant (with its valid-from day, or none,
+  removing it), or both, on up to 500 materials
+  (`materials.MaxMassMaterials`: a planner's selection of a group or a
+  plant's range, and what one transaction locks and writes). These are
+  the fields a range decision changes together. Descriptions, units and
+  measures are a material's own and stay single changes. A price is a
+  valuation's (S1d) and not changed here: a mass price change revalues
+  stock and posts, a money rule (listed for the product owner). A block
+  or unblock of many materials stays per material (backlog).
+- **Governed as a single change is.** `POST /v1/material-mass-changes`
+  (`createMaterialMassChange`, `materials.material.write`, human-only)
+  checks the fields once, as `updateMaterial` does. It then locks each
+  material in id order (ADR-0008: two mass changes of the same materials
+  take their locks in one order) and checks each as `updateMaterial`
+  checks a change of it. A refusal names the material by its index:
+  `material_ids[i]` as the field of an unknown material
+  (`request.reference_not_found`), or leading the detail of a pending
+  one, one with a pending change, or one not at the plant
+  (`materials.not_at_plant`). The plant's other fields and the
+  material's other plants are kept (`PlantInput`'s Keep fields). A
+  material already as asked is left out and listed in `unchanged`; when
+  every one is, it is refused (422 `materials.nothing_to_change`). The
+  request is all or nothing otherwise, as a single request is.
+- **One approval, a change per material.** Each material it changes gets
+  a pending `update` material change naming it (`mass_change_id`), as
+  `updateMaterial` opens one, so that the material takes no other change
+  but a block meanwhile (`material_change_one_pending`) and its history
+  reads as before. One approval request of the new object type
+  `material_mass_change` decides them all. It is decided by
+  `materials.change.approve` and the role `process_owner`, as a single
+  change is. Approved, each change is applied to its material as it is
+  then; rejected or withdrawn, each is closed alike. The decision locks
+  the materials in id order, then the mass change, then each change:
+  material before change, as everywhere (ADR-0008).
+- **Records and events.** `materials.material_mass_change` (migration
+  000664), numbered `MM` and eight digits. Its request and decision are
+  audited (`materials.mass_change.request`, `.apply`, `.reject`,
+  `.cancel`). It publishes no event of its own: each material change
+  publishes MaterialChangeChanged, and each material changed publishes
+  MaterialChanged. Those are what consumers act on, and a new event would
+  repeat them. MaterialChangeChanged gains `mass_change_id` (additive,
+  ADR-0041), so a consumer finds the approval request that decides a
+  member change, whose own `workflow_request_id` stays null.
+- **Known limits (listed).** Each member is checked as its single change
+  is, over all of its plants in the caller's companies: a material whose
+  other plant no longer passes the plant checks (a storage location
+  deactivated since) refuses the request, as its single change would.
+  The approval applies up to 500 members in one request; no budget test
+  measures it at the ceiling yet (backlog). The workspace shows the
+  mass change's approval request with a summary but no page of its own
+  (screens, January).
+- **Reads.** `getMaterialMassChange` and `listMaterialMassChanges`
+  (newest first, by status). `MaterialChange.mass_change_id` and
+  `listMaterialChanges?mass_change_id=` give its material changes. A
+  plant of a company the caller may not act in is not shown.
+- Tests: `TestMassChange`, `TestMassChangeRejected`,
+  `TestMassChangeRefusals`, `TestMassChangeRemovesStatus`,
+  `TestMassChangesConcurrent`, `TestMassChangeFailures` (materials);
+  `TestMaterialMassChangeRules`, `TestMaterialMassChangeDownRefused` (db). Walkthrough step 123
+  (`material_mass_change`).
+
+### V329 Dimensions in centimetres and millimetres (2026-12-23)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V329, lane matmaster). SAP
+keeps a unit's length, width and height (MARM's LAENG, BREIT and HOEHE)
+in the unit of dimension MEABM, very often CM or MM (T006's commercial
+codes; ISO CMT and MMT; from memory). The standard list had the metre
+alone as a unit of length, so S2o's load left such dimensions out with a
+warning (S1a3 above), and a request had to convert them to metres.
+
+- **Two standard units (decided by default).** `CM` (Centimetre) and
+  `MM` (Millimetre) join `ref.unit_of_measure`, of dimension `length`
+  (migration 000665). Every tenant names them as it names the metre,
+  without a unit of its own; T006's codes are kept as SAP writes them,
+  so the load needs no mapping. A dimension is kept in the unit given,
+  unconverted, as a request's is: the load leaves 120 CM as 120 CM.
+- **A tenant's own CM or MM.** Since V336 a tenant may have made a unit
+  of its own under either code. The migration then fails rather than
+  give two units one code or recode the tenant's: the trigger
+  `standard_unit_fixed` (000584) raises `unit_of_measure_not_standard`,
+  "unit CM is a unit of a tenant's own". The operator finds such tenants
+  before the migration runs with `SELECT tenant_id, code FROM
+  materials.unit_of_measure WHERE code IN ('CM', 'MM')` (as the owner,
+  row security off) and settles each with the tenant: a unit no row
+  names is removed (`removeUnitOfMeasure`); one in use cannot be recoded
+  (a unit's code stays as created), so its documents keep it and the
+  migration waits until the platform renames the standard unit, a
+  decision for the product owner. No tenant on the platform has one
+  (units of its own came with V336, on 2026-12-19).
+- **Units a tenant adds (V336) beside them.** V336 let a tenant add cm
+  and mm itself, which the load then keeps. Standard ones spare every
+  tenant that set-up, as SAP's T006 ships them, and a tenant's own of
+  either code stops the migration as above rather than be recoded.
+- **Down.** Refused (`standard_units_of_length_down`, `object_in_use`)
+  while any column that names a unit (those `materials.unit_known`
+  guards, read from its triggers) names CM or MM in any tenant's row, so
+  nothing is left naming a unit the list no longer has (06 §6.4); it
+  reads with row-level security off, so a migrating role held to it
+  fails rather than finding none. Otherwise it deletes the two rows with
+  `standard_unit_fixed` set aside for that delete alone.
+- **Locks (ADR-0008, as 000585 locks what its guard reads).** The up
+  holds the tenants' own units `SHARE` from the guard to the insert, so
+  a tenant's CM or MM written meanwhile cannot slip past both triggers;
+  the down locks the two rows `FOR UPDATE` before its guard, so a
+  request naming either (which holds it `FOR KEY SHARE`) commits first
+  and is seen, and one after fails on the unit gone. Both wait at most
+  5 s (`lock_timeout`).
+- **Contract.** No change: units are named by code, read from
+  `listUnitsOfMeasure`, and both are units of the list a client reads.
+- Tests: `TestStandardUnitsOfLength`,
+  `TestStandardUnitsOfLengthDownRefused`,
+  `TestStandardUnitsOfLengthRevert` (db); `TestUnitsOfMeasure`
+  (materials); `TestMigratedMeasures` (integration: the box's 120 CM
+  kept). Walkthrough step 122 (the bracket box's dimensions given as
+  30 by 20 by 20 CM).
+
+### V335 The SAP load takes a material's plant status (2026-12-23)
+
+An item of "later: material master variants" the product owner approved
+on 2026-12-02 and released on 2026-12-20 (V335, lane matmaster). SAP
+keeps a material's plant-specific status in MARC-MMSTA (a code of T141)
+and the day it is valid from in MARC-MMSTD (both from memory; to be
+confirmed with the pilot's extract, `docs/migration.md`). S2o's load
+extended a material to its plants without them (As built S1a5: "the
+status is the platform's own until then").
+
+- **What the load takes (decided by default).** Each plant the load
+  extends a material to takes MMSTA as its `status` and MMSTD as its
+  `status_valid_from` (YYYYMMDD as YYYY-MM-DD; empty or SAP's zeros for
+  none), as a request gives a plant's (S1a5), on a material the run
+  creates and on a plant a later run adds. A plant an earlier run
+  already extended the material to keeps its status (Known limits).
+- **Left out, not held back.** A status is optional master data, as the
+  measures are (S1a3). A code the tenant's configuration does not list
+  (`materials.plant_statuses`), or a day that is no date, is a warning
+  naming MARC's key, and the material is extended to the plant without
+  the status. The material is not held back: which of SAP's statuses the
+  platform keeps, and what each refuses, is the tenant's to configure
+  before the run; SAP's T141 codes are not mapped or created by the load.
+- **What follows.** A status refusing goods movements in force at the
+  take-over refuses the material's initial stock entry there, as a
+  person's is (As built V330). One refusing purchasing, sales or
+  planning acts from its day as any status does.
+- **Reconciliation.** Each plant of a material shows its status and day
+  beside its storage locations, on both sides: a status changed on the
+  platform since, or a later SAP status the configuration lists that a
+  plant an earlier run extended does not carry, is a difference. A
+  status the load left out with a warning is left out on SAP's side too:
+  it is reported in the run's quality, not as a difference, as a MAKT
+  text left out is.
+- **Known limits (listed).** A later run does not change the status of
+  a plant an earlier run extended the material to (as with measures and
+  descriptions: SAP's later changes are a later slice); its
+  reconciliation then shows the difference when the configuration lists
+  SAP's later status. MARA-MSTAE (across plants)
+  and MVKE-VMSTA stay Later.
+- **Contract.** No change: `plants[].status` and `status_valid_from`
+  are S1a5's; the extract's MARC gains two optional fields.
+- Tests: `TestMigratedPlantStatuses` (integration: a listed status with
+  its day loaded; one not listed and a day that is no date left out with
+  their warnings; reconciled without differences; a second run gives the
+  plant it adds its status, keeps the first run's plant's, and its
+  reconciliation shows that one difference); `TestPlantStatusOfSAP`
+  (each case of MMSTA and MMSTD, and the plant as a difference shows
+  it). Walkthrough step 3 (`cutover_plant_status`, `migrated_materials`):
+  SAP's status 02 of the steel sheet at Mississauga, which the go-live
+  configuration does not list yet, is left out with its warning. The
+  walkthrough shows only that path: it runs the go-live migration once,
+  at step 3, before Maple configures its plant statuses at step 122, and
+  the story has no second go-live run. A listed status taken over, with its day,
+  is proven by `TestMigratedPlantStatuses` through the public API (the
+  run started, its materials read with `getMaterial`, reconciled).
+  docs/migration.md warns the operator that a listed status refusing
+  goods movements holds back the plant's initial stock.

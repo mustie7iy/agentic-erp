@@ -538,6 +538,7 @@ func approvalHandlers(cfg Config) map[string]approvals.Handler {
 		approvals.GRIRClearing:        procurement.GRIRClearings{Endpoints: Procurement(cfg)},
 		approvals.TaxReturn:           taxfiling.TaxReturns{Endpoints: &taxfiling.Endpoints{Items: ledger.TaxItems{}}},
 		approvals.MaterialChange:      materials.Approvals{Endpoints: Materials(cfg)},
+		approvals.MaterialMassChange:  materials.MassApprovals{Endpoints: Materials(cfg)},
 		approvals.CreditLimitChange:   credit.Approvals{Endpoints: Credit(cfg)},
 		approvals.InventoryDifference: inventory.Approvals{Endpoints: Inventory(cfg)},
 		approvals.SopPlan:             mrp.SopApprovals{},
@@ -556,8 +557,9 @@ func Integration(cfg Config) *integration.Endpoints {
 		Dunning: collections.Migration{Endpoints: Collections(cfg)}, Orders: Procurement(cfg), OrderLocks: procurement.Orders{}, OrderValues: procurement.Orders{},
 		Invoices: payablesEndpoints(cfg, uploads(cfg)), InvoiceCounts: payables.Invoices{}, Invoiced: payables.Invoices{}, Postings: postings(), Reports: ledger.Reports{}, Centers: ledger.CenterMigration{}, Actuals: ledger.AssignmentBalances{},
 		Materials: materials.Migration{Endpoints: Materials(cfg)}, OrgUnits: tenancy.OrgUnitMigration{}, Stock: Inventory(cfg),
-		Prices:  priceMigration{sales.PriceMigration{Endpoints: Sales(cfg)}},
-		Secrets: resolver(cfg.Secrets), Requesters: identity.Actors{}, Keys: cfg.FieldKeys, Resolver: net.DefaultResolver, Receiver: cfg.WebhookReceiver, ExtractDir: cfg.ExtractDir, SAP: sapClient(cfg.SAP), Workflows: cfg.Workflows != nil, RefuseEBICS: cfg.RefuseEBICS,
+		Prices:      priceMigration{sales.PriceMigration{Endpoints: Sales(cfg)}},
+		SalesOrders: orderMigration{sales.OrderMigration{Endpoints: Sales(cfg)}},
+		Secrets:     resolver(cfg.Secrets), Requesters: identity.Actors{}, Keys: cfg.FieldKeys, Resolver: net.DefaultResolver, Receiver: cfg.WebhookReceiver, ExtractDir: cfg.ExtractDir, SAP: sapClient(cfg.SAP), Workflows: cfg.Workflows != nil, RefuseEBICS: cfg.RefuseEBICS,
 		Now: cfg.Now} // the clock a migration run's day is read from (the company's date, review:batch63)
 }
 
@@ -605,15 +607,16 @@ func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoint
 // through its ports, as payables reads them. The payment terms are the
 // tenant's, for customers as for suppliers: partner.Suppliers is their one
 // reader. Bad debt relief reads a dispute case's write-off through
-// collections (ADR-0049 As built), which imports receivables, so the port
-// is wired here, as is whether a document's e-invoice was issued
-// (einvoicing, a leaf, ADR-0063 As built V001).
+// collections (ADR-0049 As built), and the loss rates a provision matrix
+// is proposed read its write-offs (V020), collections importing
+// receivables, so the ports are wired here, as is whether a document's
+// e-invoice was issued (einvoicing, a leaf, ADR-0063 As built V001).
 func Receivables(cfg Config) *receivables.Endpoints {
 	return &receivables.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
 		Postings: postings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(), Settings: configuration.Settings{}, WriteOffs: collections.WriteOffs{},
-		TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, Runs: payments.Reservations{}, Now: cfg.Now}
+		LossHistory: collections.WriteOffs{}, TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, Runs: payments.Reservations{}, Now: cfg.Now}
 }
 
 // Sales is the sales context as the API wires it (ADR-0067 §1): the

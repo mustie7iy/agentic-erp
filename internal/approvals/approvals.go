@@ -78,6 +78,10 @@ const (
 	// MaterialChange is the creation or change of a material, applied when
 	// approved (ADR-0082 §9, S1b).
 	MaterialChange = "material_change"
+	// MaterialMassChange is a change of many materials at once, each of
+	// its material changes applied when it is approved (ADR-0082 As built
+	// V342).
+	MaterialMassChange = "material_mass_change"
 	// CreditLimitChange is a new credit limit, or a change raising one or
 	// changing its validity, applied when approved (ADR-0066, As built
 	// T77d).
@@ -178,6 +182,7 @@ var ObjectPermissions = map[string]string{
 	PaymentRunRelease:   "payments.run.release",
 	TaxReturn:           "tax.return.approve",
 	MaterialChange:      "materials.change.approve",
+	MaterialMassChange:  "materials.change.approve",
 	CreditLimitChange:   "credit.limit.approve",
 	InventoryDifference: "inventory.difference.approve",
 	SopPlan:             "mrp.sop.approve",
@@ -559,7 +564,7 @@ func steps(ctx context.Context, rates Rates, doc *config.Config, in NewRequest) 
 		out = append(out, policyStep{DefaultGRIRClearingRole, 1})
 	case TaxReturn:
 		out = append(out, policyStep{DefaultTaxReturnRole, 1})
-	case MaterialChange:
+	case MaterialChange, MaterialMassChange:
 		out = append(out, policyStep{DefaultMaterialChangeRole, 1})
 	case CreditLimitChange:
 		out = append(out, policyStep{DefaultCreditLimitRole, 1})

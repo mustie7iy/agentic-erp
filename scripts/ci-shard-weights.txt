@@ -82,7 +82,19 @@
 # laptop, where the whole of the part's other 37 tests took 233 s, so its
 # three runs alone are the part. At 750 it runs as three pieces on three
 # shards, like TestCustomerCreditDatabaseFailures.
-6000 internal/integration
+# 2026-12-24, batch 145: on PR #248's run race (11) and race (12), parts
+# 2/6 and 3/6, ran into go test's 45 minutes with no test failed, where
+# the other parts took 10 to 16 minutes. Each holds one of V258's two
+# database-failure tests, which nothing named: one race run took 843 s
+# (TestSalesOrderDatabaseFailures) and 938 s
+# (TestSalesOrderExposureDatabaseFailures) on the loaded laptop. At 900
+# and 1000 each runs as pieces on shards of its own, like
+# TestPriceDatabaseFailures. The package's total goes from 6000 to 8000
+# with them, so the tests outside the named ones stay in six parts as on
+# that run (10 to 16 minutes each), not two.
+8000 internal/integration
+1000 internal/integration TestSalesOrderExposureDatabaseFailures
+900 internal/integration TestSalesOrderDatabaseFailures
 750 internal/integration TestPriceDatabaseFailures
 700 internal/integration TestCustomerCreditDatabaseFailures
 492 internal/integration TestCustomerItemDatabaseFailures

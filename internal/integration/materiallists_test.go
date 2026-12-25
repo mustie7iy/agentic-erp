@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/sap"
 )
 
@@ -20,12 +19,7 @@ func TestMaterialListsAfterARun(t *testing.T) {
 	if _, got := e.act(t, e.run(t, e.connector(t, "materials.json"), "documents", false, e.DE.String()), "start"); got["status"] != "loaded" {
 		t.Fatalf("run 1: got %v (%v), want loaded", got["status"], quality(got))
 	}
-	pgtest.Exec(t, `INSERT INTO config.config_version (tenant_id, id, number, document, hash, source, restored_from, activated_by)
-		SELECT v.tenant_id, gen_random_uuid(), v.number + 1, v.document || jsonb_build_object('materials', $2::jsonb),
-			v.hash, 'rollback', v.number, v.activated_by
-		FROM config.config_version v JOIN config.active_version a ON a.tenant_id = v.tenant_id AND a.number = v.number WHERE v.tenant_id = $1`,
-		e.Tenant.ID, `{"material_types": [{"code": "raw_material", "name": "Raw materials"}], "material_groups": [{"code": "STEEL", "name": "Steel"}]}`)
-	pgtest.Exec(t, `UPDATE config.active_version SET number = number + 1, version = version + 1 WHERE tenant_id = $1`, e.Tenant.ID)
+	e.configureMaterials(t, `{"material_types": [{"code": "raw_material", "name": "Raw materials"}], "material_groups": [{"code": "STEEL", "name": "Steel"}]}`)
 	more := withMaterials()
 	more.T001W = append(more.T001W, sap.T001W{WERKS: "P3", NAME1: "Plant three", BUKRS: "2000"})
 	more.T001L = append(more.T001L, sap.T001L{WERKS: "P3", LGORT: "S4", LGOBE: "Store four"})

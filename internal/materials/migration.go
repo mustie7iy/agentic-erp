@@ -109,7 +109,7 @@ func (m Migration) CreateMaterial(ctx context.Context, in MigratedMaterial) (uui
 	if err != nil {
 		return uuid.Nil, err
 	}
-	c, err := insertChange(ctx, tx, p, KindCreate, mat.ID, requestedOf(mat, input, companies), in.Reason, nil, true)
+	c, err := insertChange(ctx, tx, p, KindCreate, mat.ID, requestedOf(mat, input, companies), in.Reason, nil, true, nil)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -186,7 +186,7 @@ func (m Migration) ExtendMaterial(ctx context.Context, id uuid.UUID, plants []Pl
 	if err != nil {
 		return false, err
 	}
-	c, err := insertChange(ctx, tx, p, KindUpdate, id, extended(after, companies), reason, nil, true)
+	c, err := insertChange(ctx, tx, p, KindUpdate, id, extended(after, companies), reason, nil, true, nil)
 	if err != nil {
 		return false, err
 	}

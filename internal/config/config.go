@@ -676,6 +676,15 @@ type AccountDetermination struct {
 	// (validator.dunningAccounts).
 	DunningCharges  string `yaml:"dunning_charges,omitempty" json:"dunning_charges,omitempty"`
 	DunningInterest string `yaml:"dunning_interest,omitempty" json:"dunning_interest,omitempty"`
+	// CreditLossAllowance and CreditLossExpense are the accounts a credit
+	// loss run posts the change in the allowance for expected credit
+	// losses to (ADR-0063 As built V020): the allowance, an asset account
+	// that reconciles nothing (a contra account to trade receivables, its
+	// balance a credit), against the impairment loss, an expense. A
+	// company names both or neither; one naming neither posts no run
+	// (validator.creditLossAccounts).
+	CreditLossAllowance string `yaml:"credit_loss_allowance,omitempty" json:"credit_loss_allowance,omitempty"`
+	CreditLossExpense   string `yaml:"credit_loss_expense,omitempty" json:"credit_loss_expense,omitempty"`
 	// Inventory are the accounts goods movements and price changes of
 	// materials post to, per valuation class (ADR-0082 §8, S1d; SAP's
 	// T030 keys BSX, GBB, PRD and UMB by valuation class, from memory).
@@ -714,6 +723,12 @@ type InventoryAccounts struct {
 	// CostOfGoodsSold takes an outbound delivery's goods issue (601, GBB
 	// VAX, from memory; ADR-0083 §5): an expense.
 	CostOfGoodsSold string `yaml:"cost_of_goods_sold,omitempty" json:"cost_of_goods_sold,omitempty"`
+	// WriteDown takes a write-down of the class's stock to its net
+	// realisable value (IAS 2 ¶9, V373): an expense; WriteDownAllowance
+	// holds it, the stock's contra account: an asset. The material's
+	// price and stock value stay as they are.
+	WriteDown          string `yaml:"write_down,omitempty" json:"write_down,omitempty"`
+	WriteDownAllowance string `yaml:"write_down_allowance,omitempty" json:"write_down_allowance,omitempty"`
 }
 
 // The kinds of a valuation class's accounts (InventoryAccounts.Accounts).
@@ -727,6 +742,10 @@ const (
 	InventoryRevaluation     = "revaluation"
 	InventoryDifference      = "difference"
 	InventoryCostOfGoodsSold = "cost_of_goods_sold"
+	InventoryWriteDown       = "write_down"
+	// InventoryWriteDownAllowance is the stock's contra account a
+	// write-down is held on.
+	InventoryWriteDownAllowance = "write_down_allowance"
 )
 
 // InventoryKey is the account determination key of a valuation class's
@@ -737,12 +756,13 @@ func InventoryKey(kind, valuationClass string) string {
 
 // Accounts are the class's accounts by kind (stock, receipt,
 // initial_entry, consumption, scrapping, price_difference, revaluation,
-// difference, cost_of_goods_sold), in that order, the empty ones too.
+// difference, cost_of_goods_sold, write_down, write_down_allowance), in
+// that order, the empty ones too.
 func (a InventoryAccounts) Accounts() [][2]string {
 	return [][2]string{{InventoryStock, a.Stock}, {InventoryReceipt, a.Receipt}, {InventoryInitialEntry, a.InitialEntry},
 		{InventoryConsumption, a.Consumption}, {InventoryScrapping, a.Scrapping}, {InventoryPriceDifference, a.PriceDifference},
 		{InventoryRevaluation, a.Revaluation}, {InventoryDifference, a.Difference},
-		{InventoryCostOfGoodsSold, a.CostOfGoodsSold}}
+		{InventoryCostOfGoodsSold, a.CostOfGoodsSold}, {InventoryWriteDown, a.WriteDown}, {InventoryWriteDownAllowance, a.WriteDownAllowance}}
 }
 
 // InventoryClass is the company's valuation class with the code, ok =

@@ -391,6 +391,17 @@ func TestSalesDataDatabaseFailures(t *testing.T) {
 			_, err := h.ListCustomerSalesData(ctx, gen.ListCustomerSalesDataParams{PriceGroup: gen.NewOptString("01")})
 			return err
 		},
+		"set up with partner functions": func(ctx context.Context) error {
+			_, err := h.CreateCustomerSalesData(ctx, &gen.CustomerSalesDataCreate{LegalEntityID: e.DE, CustomerID: other,
+				PartnerFunctions: []gen.CustomerPartnerFunctionInput{{Function: "ship_to", PartnerID: e.customer}, {Function: "payer", PartnerID: e.customer}}},
+				gen.CreateCustomerSalesDataParams{})
+			return err
+		},
+		"change the partner functions": func(ctx context.Context) error {
+			_, err := h.UpdateCustomerSalesData(ctx, &gen.CustomerSalesDataUpdate{PartnerFunctions: []gen.CustomerPartnerFunctionInput{
+				{Function: "bill_to", PartnerID: other}}}, gen.UpdateCustomerSalesDataParams{ID: id, IfMatch: `"1"`})
+			return err
+		},
 		"record a group's price": func(ctx context.Context) error {
 			_, err := h.CreateSalesPrice(ctx, &gen.SalesPriceCreate{LegalEntityID: e.DE, ItemKey: "BRACKET-M8", PriceGroup: gen.NewOptString("01"),
 				Unit: gen.NewOptString("EA"), UnitPrice: gen.NewOptMoney(gen.Money{Amount: "9.00", Currency: "EUR"}), ValidFrom: from}, gen.CreateSalesPriceParams{})

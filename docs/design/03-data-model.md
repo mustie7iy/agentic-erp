@@ -92,7 +92,7 @@ references; `_at` for instants, `_date` for dates; `is_` for booleans;
 |---|---|---|
 | `currency` | `code` (ISO 4217) | Name, minor-unit exponent |
 | `country` | `code` (ISO 3166-1 alpha-2) | Name, IBAN length if any |
-| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336) |
+| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336); CM and MM of length since V329 (migration 000665: refused while a tenant has its own of either code; its down refused while a row names either, `standard_units_of_length_down`) |
 | `permission` | `code` | Platform permission catalog; `is_approval` marks permissions agents may never hold |
 
 ## 3.3 Tenancy and organization (`tenancy`)
@@ -656,6 +656,7 @@ erDiagram
   business_partner ||--o{ bank_account : has
   business_partner ||--o{ tax_identifier : has
   business_partner ||--o| legal_registration : "registered by"
+  business_partner ||--o{ contact_person : "customer's contacts"
   business_partner ||--o{ partner_change : "changed by"
   payment_term ||--o{ supplier_company : used_by
   payment_term ||--o{ customer_company : used_by
@@ -705,6 +706,14 @@ erDiagram
     text identifier_last4
     text authority "a trade licence's"
     text passport_country "a passport's" }
+  contact_person { uuid id PK
+    uuid partner_id "a customer; V231"
+    text name
+    text function
+    text department
+    text email
+    text phone
+    text status "active | inactive" }
   partner_change { uuid id PK
     text kind "create | update | bank_change | block | unblock"
     jsonb payload
@@ -865,9 +874,25 @@ receivables accounts must be flagged by the reviewer before the first
 activation, because an activated account's kind cannot change.
 
 Not built in the first version (plan-breadth-week1, "Later"): sales-area
-data and partner functions, contact persons, customer payment methods and
-direct debit mandates, a planning group, custom fields on the company
-data, and taking customers over from SAP.
+data and partner functions, customer payment methods and direct debit
+mandates, a planning group, custom fields on the company data, and taking
+customers over from SAP (since built: V235; contact persons, V231 below).
+
+**Contact persons (V231, migration 000656; ADR-0063 As built V231; as
+built).** `partner.contact_person` holds a customer's contact persons: a
+name of 1 to 200 characters, a function and a department of 1 to 100, an
+e-mail address of 1 to 320 and a telephone number of 1 to 40, each but
+the name optional, and a status `active` or `inactive`
+(`contact_person_*_check`). The row requires the customer role (the
+foreign key `contact_person_customer` to `partner_role` through
+`role_customer`). Its customer and role never change and it is never
+deleted (column grants). Rows are changed in place by
+`updateContactPerson`, with the version as the ETag; they are listed by
+`created_at` and id (`contact_person_by_partner`). The personal columns
+are in the personal data inventory; once the partner's personal data is
+deleted, no row is added and a row changes only to its blanked form
+(`contact_person_personal_data_deleted`, a trigger), which the deletion
+run writes.
 
 **Duplicate check when a partner is created (T89a, migration 000330; as
 built).** Creating a business partner, of any role, checks the existing
@@ -2942,6 +2967,43 @@ payment. It is `active`, then `reset`, naming the reversal of its entry
 than the down payment or its tax, nor more than the invoice's gross
 (`down_payment_clearing_exceeds`; `down_payment_clearing_invoice` for an
 invoice that is not the down payment's).
+
+`receivables.credit_loss_matrix` (V020, ADR-0063 As built V020; migration
+000666) is a company's provision matrix for expected credit losses, one
+per company: its buckets' last days (`aging_days`, one to six ascending,
+as the aging's) and a loss rate per bucket in percent with three places,
+0 to 100 (`rates numeric(6,3)[]`: not due, each overdue bucket, past the
+last day; `credit_loss_matrix_buckets`), the tenant's own, none shipped.
+It changes one version at a time and is never deleted
+(`credit_loss_matrix_versioned`). `receivables.credit_loss_group` holds a
+group of customers with rates of its own at a version of the matrix
+(`credit_loss_group_current`) and `receivables.credit_loss_group_customer`
+its customers, one group per customer and version; both are insert-only.
+`receivables.credit_loss_run` is a computation of the allowance on a key date: the
+matrix version and buckets used, the company's currency, the customers
+and items counted, the open debit amount, the credit set against it, the
+base and the allowance (`credit_loss_run_amounts`), status `computed`,
+`posted` (the company's run in force, at most one:
+`credit_loss_run_in_force`), `superseded` or `reversed` (migration 000667,
+V020 slice 2); only its status moves (`credit_loss_run_fixed`), each move
+with its posting or reversal (`credit_loss_run_status_moves`).
+`receivables.credit_loss_run_line` is a run's customer in a bucket: items, open amount, credit applied,
+base, the rate applied (the customer's group's, else the matrix's; the
+group's code kept) and the allowance, the base times the rate rounded
+half away from zero (`credit_loss_run_line_amounts`); insert-only, the
+run's totals their sums (deferred `credit_loss_run_totals`).
+`receivables.credit_loss_posting` is a run's posting: on its key date, the
+run in force it was posted against (`previous_run_id`, none for the
+company's first) at that run's allowance, the run's allowance and the
+change between them (`credit_loss_posting_amounts`), the journal entry
+for a change other than zero and none for zero
+(`credit_loss_posting_entry`); the trigger holds it to a computed run
+(`credit_loss_posting_run`) and to the company's run in force
+(`credit_loss_posting_previous`). `receivables.credit_loss_reversal` is a
+posted run's reversal: the entry reversing its posting's, when it had
+one, the reason, who and when (`credit_loss_reversal_run`). Both are
+insert-only and written only with their run's move (deferred
+`credit_loss_run_moved`).
 
 `expense_report` (T87a, ADR-0074; migration 000329) is an employee's
 expense report: a document number from the company's `expense_report`
@@ -5335,9 +5397,10 @@ erDiagram
   reversal of its entry by year and id, the date it posted on and a
   reason of 1 to 200 characters, all together exactly when reversed; only
   a document without a source document (an invoice too since V001,
-  migration 000615), or a debit memo with one (a dunning notice's,
-  reversed for collections, T76i, migration 000401), is reversed, on or
-  after its posting date
+  migration 000615), or a memo with one reversed for the context that
+  entered it (a dunning notice's debit memo for collections, T76i,
+  migration 000401; a credit memo request's credit memo for sales, V307,
+  migration 000668), is reversed, on or after its posting date
   (`customer_invoice_reversed`); a reversal entry
   is one document's (`customer_invoice_reversal_once`); the trigger
   `customer_invoice_posted_once` admits posted → reversed, keeping what
@@ -6171,6 +6234,7 @@ erDiagram
     text cancellation_reason "when cancelled (T78d)"
     jsonb header_conditions "list, as entered or the quotation's (V266)"
     date pricing_date "optional: the day a repricing priced its items on (V275)"
+    text source_document_number "optional, fixed: its number in SAP when taken over (V258), unique per company"
     int version
   }
   sales_order ||--o{ sales_order_change : "is changed by"
@@ -6319,19 +6383,26 @@ erDiagram
   billing_document_item ||--o{ credit_memo_request_item : "is credited by"
   credit_memo_request { uuid id PK
     text document_number "credit_memo_request range, unique per company"
-    uuid billing_document_id "a posted billing document"
-    uuid sales_order_id "the billing document's order"
+    uuid billing_document_id "optional: a posted billing document (V303)"
+    uuid sales_order_id "the billing document's order, with it"
+    char currency "without a billing document only (V303)"
+    text kind "credit_memo or debit_memo (V302)"
     uuid returns_order_id "optional: a returns order of that document"
     date request_date "the company's date when created"
     text reason "required without a returns order"
-    text status "open, approved, rejected, posted"
+    text status "open, approved, rejected, posted, cancelled"
     text rejection_reason "only when rejected"
     uuid customer_invoice_id "receivables: the credit memo, once posted (T85d)"
+    uuid reversal_entry_id "ledger: its credit memo's reversal, once cancelled (V307)"
     int version
   }
   credit_memo_request_item { uuid request_id PK
     int item_no PK
-    int billing_item_no "once per request"
+    int billing_item_no "once per request; none without a billing document"
+    text description "without a billing document only (V303)"
+    uuid account_id "without a billing document only: ledger"
+    text tax_code "optional, without a billing document only"
+    text tax_jurisdiction "optional, with a tax code"
     uuid returns_order_id "the request's"
     numeric quantity "with a returns order only"
     bigint net_amount "above zero, minor units"
@@ -6506,6 +6577,12 @@ erDiagram
   `complete_item`, `sales_order_partial_delivery_check`,
   `allowed` by default): the customer's sales data's rule in the company
   when the order was created. The application does not update it.
+  V251 (migration 000658; ADR-0067 As built V251) adds the order's
+  ship-to, bill-to and payer parties, `ship_to_id`, `bill_to_id` and
+  `payer_id` (the partner context's, no foreign key, as `customer_id`
+  has none): all three or, on an order created before V251, none, each
+  of whose parties is then its customer (`sales_order_parties_check`).
+  They are set when the order is created and never updated.
 - `sales.sales_order_item`: a quotation item's columns and rules, with
   `delivered_quantity` and `billed_quantity`, 0 when created:
   `0 <= billed_quantity <= delivered_quantity <= quantity`
@@ -6853,7 +6930,25 @@ erDiagram
   `customer_invoice_number`, `journal_entry_year` and `journal_entry_id`,
   all of them once posted and none before (`credit_memo_request_posted`),
   a credit memo one request's (`credit_memo_request_invoice_once`), and
-  the change rule admits an approved request posted once.
+  the change rule admits an approved request posted once. V307
+  (migrations 000668, 000669) adds the status `cancelled`: a posted
+  request cancelled once, keeping what it posted with, its credit memo
+  reversed, with `cancellation_reason` (1 to 200 characters, not white
+  space alone), `cancellation_date` (not before `posting_date`),
+  `reversal_entry_year` and `reversal_entry_id`, all of them when
+  cancelled and none otherwise (`credit_memo_request_cancelled`;
+  `credit_memo_request_posted` holds for a cancelled request too); a
+  cancelled request never changes. V303 (migrations 000670, 000671) adds
+  a request without a billing document: neither `billing_document_id`
+  nor `sales_order_id` nor a returns order, and its own `currency`
+  (`credit_memo_request_currency_fkey`), a request with a billing
+  document having none (`credit_memo_request_document`); the insert
+  trigger asks a posted billing document only of a request that names
+  one. V302 (migrations 000672, 000673) adds `kind`, `credit_memo` by
+  default or `debit_memo` (`credit_memo_request_kind`), a debit memo
+  request for no returns order (`credit_memo_request_debit`); the item
+  trigger counts credit memo requests alone against a billing item's
+  amount and holds a debit memo request's items to nothing billed.
 - `sales.credit_memo_request_item`: an amount above zero in minor units
   (`credit_memo_request_item_amount_positive`) credited of an item of
   the request's own billing document (`credit_memo_request_item_request_fkey`,
@@ -6864,10 +6959,18 @@ erDiagram
   with a quantity above zero, else without a quantity
   (`credit_memo_request_item_quantity`, and the trigger
   `credit_memo_request_item_amounts`: the item names its request's
-  returns order; the requests of the billing document not rejected never
+  returns order; the requests of the billing document not rejected or
+  cancelled (V307) never
   ask for more of an item than it billed, nor credit more of a returns
   order's item than was received). Insert-only
-  (`platform.forbid_mutation`).
+  (`platform.forbid_mutation`). V303: an item of a request without a
+  billing document names no billing item but its `description` (1 to 200
+  characters, not white space alone), `account_id`, and optionally a
+  `tax_code` and, with it, a `tax_jurisdiction`; an item of a billing
+  document names none of these (`credit_memo_request_item_basis`). An
+  item names its request by id (`credit_memo_request_item_request_id_fkey`)
+  and its request's billing document or none, as its request does
+  (`credit_memo_request_item_of_document`, the trigger).
 - `sales.price` (T80a, migration 000294; ADR-0067 §10): the net price of
   an item key (`price_item_key_check`) in a company, for every customer
   (`customer_id` null) or for one, above zero (`price_positive`) per a
@@ -6949,6 +7052,22 @@ erDiagram
   delivery rule in the company (`allowed` or `complete_item`,
   `customer_sales_data_partial_delivery_check`,
   `allowed` by default), which the application may change too.
+- `sales.customer_partner_function` (V230, migration 000657; ADR-0067 As
+  built V230): the customer's partner functions in the company its sales
+  data holds (`customer_partner_function_sales_data`): `ship_to`,
+  `bill_to` or `payer` (`customer_partner_function_function_check`), the
+  party by id (the partner context's, no foreign key) and its number when
+  named (`customer_partner_function_partner_number_check`), whether it is
+  the function's default, and the sales data's versions it holds from
+  (`customer_partner_function_from_version_check`) and until, null while
+  current (`customer_partner_function_until_check`). Of the current rows
+  a party is named once per function (`customer_partner_function_once`)
+  and each function has one default
+  (`customer_partner_function_one_default`), a bill-to party and a payer
+  always being their function's (`customer_partner_function_single_default`),
+  so there is one of each at most. A change replaces the set as a whole:
+  the application ends the current rows (`until_version`, the one column
+  it may update) and inserts the new set; nothing is deleted.
 - `conditions` on `sales.quotation_item` and `sales.sales_order_item`
   (T80b): a JSON array (`quotation_item_conditions_array`,
   `sales_order_item_conditions_array`), empty by default, of the
@@ -6982,6 +7101,14 @@ erDiagram
   for the document's own date; never before it
   (`quotation_pricing_date_check`, `sales_order_pricing_date_check`) and
   changed only with a kept revision or change (`pricing_date_kept`).
+- `source_document_number` on `sales.sales_order` (V258, migration
+  000659; ADR-0067 As built V258): the number an open order had in SAP
+  (VBAK-VBELN without its leading zeros) when a migration run took it
+  over, null for an order created here; not blank and at most 35
+  characters (`sales_order_source_document_number_check`), one order per
+  number and company (`sales_order_one_per_source_document`), written on
+  insert and never updated; the down is refused while one is kept
+  (`sales_order_source_numbers_kept`).
 - `price_conversion` on `sales.quotation_item` and `sales.sales_order_item`
   (V274, migration 000613; ADR-0067 As built V274): for an item priced
   from a record in the company's currency converted into the document's,
@@ -7957,6 +8084,22 @@ erDiagram
   materials' default descriptions and `material_description_text_similar`
   on their further descriptions by language, not removed. The down
   refuses while a change requires a confirmation.
+- `materials.material_mass_change` (V342, migration 000664): one change
+  of up to 500 materials at once under one approval (ADR-0082 As built
+  V342), numbered `MM` and eight digits
+  (`material_mass_change_number_check`) once in the tenant
+  (`material_mass_change_number_once`), of status `pending`, `applied`,
+  `rejected` or `cancelled` (`material_mass_change_status_check`),
+  applied exactly when it has `applied_at`
+  (`material_mass_change_applied_check`). Its payload is an object
+  (`material_mass_change_payload_object`) holding what it sets and the
+  materials it left out. Its reason is at most 500 characters
+  (`material_mass_change_reason_check`), and it changes 1 to 500
+  materials (`material_mass_change_materials_changed_check`). The
+  tenant's are read by `material_mass_change_by_created`. Each material
+  change it opened names it (`material_change.mass_change_id`,
+  `material_change_mass_change_fkey`), read by
+  `material_change_by_mass_change`. The application deletes none.
 - `materials.unit_of_measure` (V336, migration 000584): a unit of
   measure of the tenant's own beyond the standard list (SAP T006 kept in
   CUNI, from memory), by `code` once in the tenant
@@ -8481,6 +8624,48 @@ erDiagram
   `GET /v1/material-revaluations` lists the price changes that revalued
   stock and the invoice differences by `invoice_difference_by_created_at`
   and `price_change_by_created_at`.
+- V373 (migration 000660; ADR-0082 As built V373): the write-down of
+  inventories to net realisable value (IAS 2). `inventory.net_realizable_value`,
+  an item's net realisable value for a key date: a valuation's
+  (`net_realizable_value_valuation_fkey`) value per its price unit in its
+  currency, not negative (`net_realizable_value_price_check`), once per
+  valuation and key date (`net_realizable_value_once`); its valuation and
+  key date never change (`net_realizable_value_fixed`, a trigger; the
+  application may update its price, version and `updated_by` alone) and it
+  is never deleted (`net_realizable_value_no_delete`); the list reads by
+  `net_realizable_value_by_created_at`. `inventory.nrv_run`, a company's
+  run as at a key date in its currency, `computed`, with the carrying value
+  of its lines (of any sign: stock at a price of zero is worth nothing, and
+  a line may be worth less), their write-down, how many lines (at least
+  one; none since 000661, a company with no stock as at the key date),
+  how many without a value, how many written down and how many worth
+  less than nothing (`nrv_run_counts`: none written down,
+  `nrv_run_written`); what it computed never changes. Slice 2 (migrations
+  000661, 000662): it moves from `computed` to `posted` and from `posted`
+  to `reversed` alone, one `version` at a time (`nrv_run_transition`, a
+  trigger; the application may update only the posting's columns) and is
+  never deleted (`nrv_run_no_delete`); a posted run names who posted it
+  and when (`nrv_run_posted`) and its journal entry by id, fiscal year
+  and document number exactly when it wrote something down
+  (`nrv_run_entry`); a reversed run names the company's run posted after
+  it (`reversed_by_run_id`, `nrv_run_reversed_by_fkey`; the run it
+  replaced is read back through `nrv_run_by_reversed_by`) and its entry's
+  reversal exactly when it had an entry (`nrv_run_reversed`); one run of
+  a company is posted at a time (`nrv_run_posted_once`, a partial unique
+  index); `ledger.account_determination` takes the keys
+  `inventory_write_down:<class>` and `inventory_write_down_allowance:<class>`
+  (`account_determination_key_check`). Runs are listed by
+  `nrv_run_by_created_at`.
+  `inventory.nrv_run_line`, a run's line, once per valuation
+  (`nrv_run_line_valuation_once`): its quantity as at the key date (above
+  zero), carrying value (of any sign), the value entered (its id and price, with the
+  stock's net realisable value, all three or none: `nrv_run_line_valued`),
+  that value as the quantity at the price per price unit rounded half away
+  from zero (`nrv_run_line_value`) and the write-down the carrying value
+  exceeds it by, zero without a value (`nrv_run_line_write_down`);
+  insert-only. The down refuses while a value or a run exists; 000661's
+  while a run is posted or has no lines or a company names a write-down
+  account.
 - `inventory.outbox`, `inventory.inbox`: the context's events
   (`MaterialDocumentPosted`, `MaterialPriceChanged`,
   `PhysicalInventoryRecountRequested`, S2d2).
@@ -8964,6 +9149,9 @@ erDiagram
   `first_requirement`, the default, or `period_start`
   (`material_plan_period_lot_date_check`), the latter with `daily`,
   `weekly` or `monthly` alone (`material_plan_period_lot_date_fields`).
+  A material's read shows its plans at its plants (V311), read for a page
+  of materials by `material_plan_by_material` (000663, built
+  concurrently), without a lock.
 - `mrp.run`: a planning run of a plant with its Operation, `queued`,
   `completed` or `failed` (`run_status_check`), one queued per plant
   (`run_one_at_a_time`); a completed run names its day and counts, not

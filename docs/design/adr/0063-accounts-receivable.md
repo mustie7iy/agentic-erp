@@ -2062,8 +2062,9 @@ shows all of it. docs/migration.md §Customers has the mapping.
 - **Not taken over, reported**: dunning blocks (the platform's need an
   end date; taken over since A008, below), payment methods, central and
   sales-area blocks, currency, Incoterms, sales-area payment terms,
-  partner functions, contact persons, e-mail addresses, further bank
-  accounts; credit limits (not in V235; A008, below); the legal
+  partner functions (but ship-to, bill-to and payer parties naming
+  customers, taken over since V230, ADR-0067 As built V230), contact
+  persons, e-mail addresses, further bank accounts; credit limits (not in V235; A008, below); the legal
   registration (A002, `partner.legal_registration`), which KNA1 holds in
   no standard field: a UAE commercial invoice or credit note (480, 81) to
   such a customer is refused naming it
@@ -2717,3 +2718,284 @@ from memory), a receivables document of its own (migration 000627,
   countrypack's `TestDifferenceTaxPacks`;
   db's `TestIncomingPaymentCreditMemoRules`. Walkthrough
   `step_difference_tax`.
+
+
+### As built V231: contact persons on customers (po:2026-12-02, migration 000656)
+
+- **What.** A customer's contact persons: the people at the customer that
+  sales and collections speak to, each with a name and, when known, a
+  function (job title), a department, an e-mail address and a telephone
+  number, and a status (`active`, `inactive` once the person no longer
+  works with the customer, kept and settable `active` again).
+  `partner.contact_person` (03-data-model §3.6), read and kept through
+  `listContactPersons`, `createContactPerson`, `getContactPerson` and
+  `updateContactPerson` (JSON Merge Patch with `If-Match`) under
+  `/v1/business-partners/{id}/contact-persons`. Four operations.
+- **Customers only** (decided by default: the item names customers, and
+  SAP keeps KNVK per customer): the row's foreign key to `partner_role`
+  through `role_customer`, as `customer_company` has it; another partner
+  is refused 422 `partner.not_customer` (`contact_person_customer`).
+- **Kept at once, without approval** (decided by default, following the
+  customer's sales data, ADR-0067 §13, which is master data kept by its
+  own requests): a contact person is master data that nothing posts,
+  pays, prints or determines tax by, unlike the company data, bank
+  accounts and names a partner change governs (03 §3.6). The permissions
+  are the partner's own: `partner.supplier.change` to keep and
+  `partner.supplier.read` to read, as every partner operation uses them;
+  human-only (`x-agent: false`) for the writes, as the partner's writes
+  are not open to agents beyond proposing.
+- **Concurrency** (ADR-0008): adding or changing a contact person holds
+  the partner `FOR NO KEY UPDATE` first (`openForChange`, as a bank
+  change does), then the contact person `FOR UPDATE`, and compares its
+  version (`If-Match`, 412). A personal data block and a deletion run take
+  the partner `FOR UPDATE` first and the contact persons after it, so
+  each waits for the other in the same order and the later one finds the
+  earlier's result. A change that leaves the person as it is is refused
+  (422 `partner.no_changes`).
+- **Personal data** (ADR-0079; product owner 2026-11-05: no names in
+  events): the name, function, department, e-mail address and telephone
+  number are in the personal data inventory (`records.Inventory`, subject
+  the partner by `partner_id`), so `getPersonalDataSubject` counts them.
+  The audit records (`partner.contact_person.create`, `.change`) carry
+  ids, the names of the fields given or changed (and on a change the
+  status before and after), never their values; no event is published.
+  While the partner's personal data is blocked a contact person is
+  neither added nor changed (409
+  `partner.personal_data_blocked`) and its reads answer every personal
+  field `[blocked]` to a caller without `partner.privacy.read_blocked`;
+  the list is ordered by `created_at` and id, so a page token holds no
+  name. A deletion run blanks the partner's contact persons with its
+  other rows (each personal field `[deleted]`, an empty one left empty,
+  the status kept); once the partner's personal data is deleted the
+  database refuses a new contact person and any change but that blanking
+  (`contact_person_personal_data_deleted`). Erasing or blocking one
+  contact person alone, while the customer stays, is the "later"
+  leaf of personal data blocking ("blocking of contact persons"), not
+  built: a person who leaves is set `inactive`.
+- **Not built** (reported): contact persons taken over from SAP (the
+  customer takeover still warns per KNVK row; the extract carries no
+  names), a collector's contact (`createCustomerContact`) naming a
+  contact person by id instead of `contact_name`, contact persons of
+  suppliers, and a contact person on sales documents or output.
+- **Sources.** SAP's ABAP dictionary as leanx.eu shows it (secondary,
+  as V235's): KNVK "Customer Master Contact Partner" (PARNR, KUNNR,
+  NAME1, NAMEV, ABTNR "Contact person department", PAFKT "Contact
+  person function", TELF1); the field texts are from memory, flagged, to
+  confirm on the pilot's system.
+- Tests: partner's `TestContactPersons`, `TestContactPersonsMasked`,
+  `TestContactPersonsBlanked`, `TestContactPersonWaitsForBlock` and
+  `TestContactPersonDatabaseFailures`; db's
+  `TestContactPersonRules`, `TestContactPersonDownRefused` and
+  `TestDownsRevert`. Walkthrough step 207 `step_contact_persons`.
+
+### As built V020: the allowance for expected credit losses, a provision matrix (PO 2026-12-21; po:2026-12-02 · po:2026-12-20; migration 000666)
+
+The product owner decided on 2026-12-21: the allowance for expected
+credit losses on trade receivables follows IFRS 9's simplified approach
+with a provision matrix; loss rates per ageing bucket, and optionally per
+customer group, are set by the tenant and **no rate ships with the
+product**; the system proposes historical loss rates from the tenant's
+own write-offs, as a proposal a person accepts or changes; a period-end
+run computes the allowance per company and posts only the change against
+the previous allowance (allowance account against impairment expense,
+both configured), repeatable and reversible, within the period locks.
+Two slices: the matrix, the proposal and a computed run with its lines
+(this one); posting, reversal and the run's report (the next). The
+standard's paragraphs are cited from memory and are **to be confirmed by
+the tax adviser / IFRS specialist**: the simplified approach for trade
+receivables (IFRS 9 §5.5.15) and the provision matrix as a practical
+expedient (§B5.5.35). Decided by default, for the product owner to
+overrule in the batch digest:
+
+- **One matrix per company** (`/v1/credit-loss-matrices/{legal_entity_id}`):
+  its buckets are the aging's (`aging_days`, one to six ascending last
+  days, default 30, 60, 90; T75e), so a rate is set for not due, each
+  overdue bucket and past the last day (`len(aging_days) + 2` rates). The
+  items without a due date, which the aging puts apart, are in none: a
+  customer item always has one (T75c), and a migrated item without one
+  carries none of its own to age.
+- **Rates** are percents with up to three places, 0 to 100, strings in
+  the contract and `numeric(6,3)` in the database: never floats
+  (ADR-0005); an allowance is `base × rate / 100` rounded half away from
+  zero to the minor unit (`money.Scale`), per line.
+- **Customer groups** are defined in the matrix (code, name, a rate per
+  bucket, up to 1,000 customers each, up to 20 groups): the partner
+  context has no customer group of its own to reuse. A customer is in at
+  most one group; a customer in none takes the matrix's rates. A
+  customer is checked to exist only, so a blocked customer can be
+  grouped: its items still need an allowance.
+- **Versions:** a change writes the matrix at the next version with its
+  groups at that version (`If-Match`, 412 `request.version_mismatch`);
+  groups and their customers are never changed, so a run names the
+  version it used and keeps it.
+- **The run's base** is the customer items open on the key date as the
+  aging as at a key date reads them (`ledger.OpenItems.ReceivableOn`,
+  T75l), in the company's currency as booked: special G/L items (down
+  payments, V005) are not trade receivables and are left out. A
+  customer's credit items (credit memos, payments on account) are set
+  against its debit items oldest bucket first, before the rates, and a
+  credit beyond the debits is left out: an allowance is never negative.
+  Whether credits should be netted, and in which order, is a question for
+  the IFRS specialist (below).
+- **The proposal** (`GET /v1/credit-loss-rate-proposal`): the items open
+  on a cohort date fall in the buckets of their days past due that day,
+  each at what write-offs had not taken of it by then (a write-off
+  leaves the item open beside its credit, T86d; one written off whole is
+  not in the cohort); a bucket's rate is what write-offs posted after the cohort date, up to
+  `observed_until` (default the company's today), wrote off of those
+  items, over their amount, in percent to three places rounded half
+  away from zero (a write-off counts at most what was left of the item on the cohort date). Write-offs are the
+  dispute cases resolved by a write-off (T86d, collections, read through
+  the `LossHistory` port, wired in `internal/app`, as bad debt relief
+  reads them); a tolerance or payment-difference write-off at payment
+  (T75f) is not a credit loss and is not counted. One cohort only: an
+  average over several cohorts, and the forward-looking adjustment
+  IFRS 9 asks for, are the person's to apply when accepting the rates.
+  A bucket that held nothing proposes no rate. The proposal is read
+  only; accepting it is `createCreditLossMatrix` or
+  `updateCreditLossMatrix` with the rates chosen.
+- **A run** (`POST /v1/credit-loss-runs`) is `computed` and posts
+  nothing in this slice; it keeps its buckets, its matrix version and
+  one line per customer and bucket with the items, the open amount, the
+  credit applied, the base, the rate and the allowance. Runs are listed
+  per company, the latest key date first; a run's customers are paged by
+  customer, each with its lines, so a customer's lines are never split.
+  A key date before 1900 or after 2999 is refused as the aging refuses
+  it.
+- **Permission:** `receivables.credit_loss.write` (new) sets the matrix
+  and computes runs, an accounting estimate the company owns; reading
+  takes `receivables.invoice.read`, as the aging does. Writes are
+  human-only (`x-agent: false`).
+- **Events and audit:** CreditLossMatrixChanged and CreditLossRunChanged
+  (no webhook), with the audit records
+  `receivables.credit_loss_matrix.create`/`.update` and
+  `receivables.credit_loss_run.create`, in the same transaction
+  (ADR-0007, ADR-0011).
+- **Problem codes:** `receivables.credit_loss_matrix_exists` (409),
+  `receivables.invalid_aging_days`, `receivables.invalid_loss_rate`,
+  `receivables.duplicate_loss_group`, `receivables.no_credit_loss_matrix`,
+  `receivables.invalid_observation` (422).
+- **Migration 000666** (expand): `credit_loss_matrix` (one per company,
+  `credit_loss_matrix_versioned`: one version at a time, never deleted),
+  `credit_loss_group` and `credit_loss_group_customer` (insert-only,
+  `credit_loss_group_current`: at the matrix's current version with a
+  rate per bucket), `credit_loss_run` (`credit_loss_run_amounts`,
+  `credit_loss_run_fixed`: only its status moves) and
+  `credit_loss_run_line` (insert-only, `credit_loss_run_line_amounts`:
+  the allowance is the base times the rate rounded, the quotient kept
+  exact so the database rounds as `money.Scale` does), with the deferred
+  `credit_loss_run_totals` (a run's totals are its lines' sums and each
+  line's bucket one of the run's, a line added later refused too); the
+  permission. Its down is refused once a
+  matrix or a run exists. Schema tests `TestCreditLossMatrixRules`,
+  `TestCreditLossRunRules`.
+- **Questions for the IFRS specialist** (in the batch digest, not in
+  code): whether credits are set against debits before the rates and
+  oldest bucket first; whether the proposal should average several
+  cohorts; whether dispute cases' write-offs alone are the loss
+  history; whether the proposal, whose denominator is each debit item
+  gross of the customer's open credits, should net them as the run does.
+- **A run's customers show the group's code**, not its name: the name at
+  the run's matrix version is not read back after the matrix changes
+  (a later slice may add it).
+- Tests: `TestCreditLossMatrix`, `TestCreditLossMatrixRefusals`,
+  `TestCreditLossRun`, `TestCreditLossRunRefusals`,
+  `TestCreditLossRateProposal`, `TestCreditLossProposalToday`,
+  `TestCreditLossDatabaseFailures`, `TestCreditLossThroughThePort`,
+  `TestLossRunArithmetic`, `TestLossRunNetting`,
+  `TestProposalAfterEarlierWriteOffs`, collections `TestWrittenOffItems`.
+  Walkthrough `step_credit_loss`.
+
+### As built V020 slice 2: the run posted, reversed and reported (migration 000667)
+
+The decision above settles that only the change is posted, against
+configured accounts, repeatably, reversibly and within the period locks.
+Decided by default, for the product owner to overrule:
+
+- **The run in force.** A company's ledger holds the allowance of its run
+  in force: the run posted last and not reversed (`posted`; at most one,
+  `credit_loss_run_in_force`). `POST /v1/credit-loss-runs/{id}:post`
+  posts a computed run's allowance less the run in force's (zero for the
+  company's first run) on the run's key date, in the company's currency,
+  and the run it was posted against becomes `superseded`. An increase
+  debits the impairment loss account and credits the allowance account,
+  a decrease the other way round (an impairment gain on the same
+  account, IFRS 9 §5.5.8 as recalled, to be confirmed by the IFRS
+  specialist); a change of zero posts no entry. A run whose key date is
+  before the run in force's is refused (409
+  `receivables.credit_loss_run_out_of_order`); one on the same day is
+  posted against it, which is how a run is repeated after a change of
+  the matrix. A run is posted as computed: an item posted afterwards
+  with an earlier date is in the next run, not in this one.
+- **The accounts** are two settings of the company's account
+  determination, `credit_loss_allowance` (an asset account, a contra
+  account to trade receivables, not a reconciliation account) and
+  `credit_loss_expense` (an expense account), both or neither
+  (`validator.creditLossAccounts`), read by number as the dunning
+  accounts are (no `ledger.account_determination` key, so no migration
+  of the ledger's key check), and listed among the automatic accounts,
+  so the controlling and asset checks see them. A company naming neither
+  computes runs but posts none (409
+  `receivables.no_credit_loss_accounts`). No country pack ships them,
+  as no pack ships rates.
+- **Reversal.** `POST /v1/credit-loss-runs/{id}:reverse` reverses the
+  run in force only (409 `receivables.credit_loss_run_not_in_force`
+  otherwise: later runs first, as a recognition run's reversal, ADR-0068
+  As built V047), with a reason kept with it and not in the event; its
+  entry is reversed on its key date through the ledger, so a closed
+  period refuses it (`ledger.period_not_open`), and the run it
+  superseded is back in force (`posted`), so the next run is posted
+  against that one, as if the reversed run had not been posted.
+- **Locks:** the company's runs (`receivables.credit_loss_run` advisory
+  lock), then the run's row and the run in force's `FOR UPDATE`
+  (ADR-0008); a posting or a reversal is at the version the client read
+  (`If-Match`). A superseded run's version moves too, as its status does.
+- **The report** (`GET /v1/credit-loss-runs/{id}/report`), computed on
+  read: a row per bucket and rate group (customers in no group first)
+  with its customers, items, credit, base, rate and allowance, the rows
+  adding up to the run; and the allowance's movement from the run it
+  was posted against to its own, or, for a computed run, what posting it
+  now would post against the run in force. It is the matrix disclosure
+  an auditor asks for (IFRS 7 §35N as recalled, to be confirmed); it names
+  the company by code and name and carries the run's matrix version,
+  buckets and totals beside the rows.
+- **Permission:** posting and reversing take
+  `receivables.credit_loss.write`, as computing does: the same
+  accountant's duty; its description says so. Human-only.
+- **Events and audit:** CreditLossRunChanged for each status a run takes
+  (`receivables.credit_loss_run.post`, `.supersede`, `.reverse`,
+  `.restore`), carrying the change posted and the entries
+  (`allowance_change`, `journal_entry_id`, `reversal_journal_entry_id`).
+- **Problem codes:** `receivables.credit_loss_run_not_computed`,
+  `receivables.credit_loss_run_out_of_order`,
+  `receivables.credit_loss_run_not_in_force`,
+  `receivables.no_credit_loss_accounts` (409), with the ledger's.
+- **Migration 000667** (expand): the run's status check widened to
+  `posted`, `superseded`, `reversed`; `credit_loss_run_in_force`;
+  `credit_loss_posting` (insert-only; `credit_loss_posting_amounts`,
+  `credit_loss_posting_entry`, and the trigger's
+  `credit_loss_posting_run`: a computed run on its key date at its
+  allowance, and `credit_loss_posting_previous`: against its company's
+  run in force at its allowance, of a key date not later);
+  `credit_loss_reversal` (insert-only; `credit_loss_reversal_run`: the
+  run in force, an entry exactly when its posting has one); and
+  `credit_loss_run_status_moves` (computed → posted → superseded →
+  posted → reversed, each with its posting or reversal), and the deferred
+  `credit_loss_run_moved` (a posting or a reversal is written only with
+  its run's move). Its down is
+  refused once a run is posted. Schema test
+  `TestCreditLossPostingRules`.
+- **Questions for the IFRS specialist and the tax adviser** (in the
+  batch digest, not in code): whether a decrease of the allowance is
+  posted to the impairment loss account or to a gain account of its
+  own; whether the allowance is posted per customer group or segment
+  for the notes; whether a reversed period-end run should instead be
+  corrected by a later run alone; and the allowance's tax treatment
+  (deductibility) in each country, which this slice does not touch.
+- Tests: `TestCreditLossRunPosting`, `TestCreditLossRunReport`,
+  `TestCreditLossRunPostingRefusals`, `TestCreditLossFirstRunReversed`,
+  `TestCreditLossPostingDatabaseFailures`, config `TestCreditLossAccounts`,
+  db `TestCreditLossPostingRules`. Walkthrough `step_credit_loss`
+  (extended): Maple's first run posted, a second posting only the change,
+  reported, refused twice and reversed, and account 1290's balance read
+  back as the first run's allowance.

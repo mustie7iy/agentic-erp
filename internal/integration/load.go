@@ -155,6 +155,12 @@ type loader struct {
 	lines lineCenterIndex
 	// priceBatches are the price batches the load recorded (V277).
 	priceBatches []PriceBatchRef
+	// ordersRemaining are the open sales orders left for the next run,
+	// waiting them by company code, and exposures the credit exposures read
+	// after the orders (V258).
+	ordersRemaining int
+	waiting         map[string]int
+	exposures       []CustomerExposure
 }
 
 type loadedEntry struct {
@@ -171,6 +177,20 @@ func (l *loader) issue(table, key, message string) {
 // answer with (a refused record) is reported and rolled back; any other
 // error stops the load.
 func (l *loader) step(ctx context.Context, table, key string, fn func() error) (bool, error) {
+	return l.stepAs(ctx, SevError, "", table, key, fn)
+}
+
+// warnStep is step for a record the run loads without
+// (customerFunctions): its refusal is a warning, its message followed by
+// what follows from it, and the run still loads.
+func (l *loader) warnStep(ctx context.Context, table, key, consequence string, fn func() error) error {
+	_, err := l.stepAs(ctx, SevWarning, "; "+consequence, table, key, fn)
+	return err
+}
+
+// stepAs is step with the severity a refusal is reported with, its
+// message followed by then.
+func (l *loader) stepAs(ctx context.Context, sev, then, table, key string, fn func() error) (bool, error) {
 	if _, err := l.tx.Exec(ctx, `SAVEPOINT item`); err != nil {
 		return false, fmt.Errorf("integration: open the savepoint for %s %s: %w", table, key, err)
 	}
@@ -182,7 +202,7 @@ func (l *loader) step(ctx context.Context, table, key string, fn func() error) (
 		if _, err := l.tx.Exec(ctx, `ROLLBACK TO SAVEPOINT item`); err != nil {
 			return false, fmt.Errorf("integration: roll back the refused %s %s: %w", table, key, err)
 		}
-		l.issue(table, key, refusal(p))
+		l.issues = append(l.issues, Issue{Severity: sev, Table: table, Key: key, Message: refusal(p) + then})
 		return false, nil
 	}
 	if _, err := l.tx.Exec(ctx, `RELEASE SAVEPOINT item`); err != nil {
@@ -218,8 +238,10 @@ func (l *loader) plain(minor money.Minor, currency string) string {
 // posting blocks, which would refuse the postings before them, and last
 // the customers' credit limits and dunning blocks (A008), whose credit
 // key a customer's order check takes too, held so for the least time,
-// and the sales prices of SAP's condition records (V277), which name the
-// customers and materials and take no lock.
+// the sales prices of SAP's condition records (V277), which name the
+// customers and materials and take no lock, and last the open sales
+// orders (V258), whose availability check reads the stock taken over and
+// takes the materials' availability locks.
 //
 // The load is one transaction that posts every document and then clears
 // them one clearing at a time, so it would take the ledger's entry locks
@@ -252,7 +274,9 @@ func (l *loader) plain(minor money.Minor, currency string) string {
 // reversal posts a new entry, an invoice's reversal locks no item).
 // Customers follow the suppliers, which they may join (V235): they take
 // the partner range and change numbers the suppliers took and insert sales
-// data, which nothing that locks order items takes.
+// data, which nothing that locks order items takes; then their partner
+// functions (customerFunctions) lock sales data, earlier runs' too, which
+// a change of sales data locks alone, before any range.
 // Suppliers given payment methods take the partner context's method lock
 // before the load draws from any configuration range, the reverse of an
 // activation's order; the run holds the active configuration from before
@@ -265,8 +289,8 @@ func (l *loader) load(ctx context.Context) error {
 	l.foreign, _ = foreignDocuments(l.ext, l.t) // the quality gate refused the conflicts
 	l.grir, l.viaGRIR = grirPositions(l.ext, l.t), map[string]bool{}
 	l.lines = lineCentersOf(l.ext)
-	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.customers, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
-		l.blocked, l.blockCustomers, l.customerCredit, l.prices} {
+	for _, fn := range []func(context.Context) error{l.centers, l.partners, l.customers, l.customerFunctions, l.materialMaster, l.orders, l.lockOrderItems, l.invoiced, l.receipts, l.lockStock, l.lockGRIR, l.stock, l.takeOverGRIR, l.invoices, l.journal, l.clearings,
+		l.blocked, l.blockCustomers, l.customerCredit, l.prices, l.salesOrders} {
 		if err := fn(ctx); err != nil {
 			return err
 		}

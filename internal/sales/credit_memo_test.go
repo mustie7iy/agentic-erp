@@ -120,13 +120,16 @@ func TestCreditMemoRequestForReturns(t *testing.T) {
 		if n := e.audits(t, "sales.credit_memo_request.create", id); n != 1 {
 			t.Errorf("audit records: got %d, want 1", n)
 		}
-		want := map[string]any{"credit_memo_request_id": id, "document_number": cr(0), "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
+		want := map[string]any{"credit_memo_request_id": id, "document_number": cr(0), "kind": "credit_memo", "legal_entity_id": e.DE.String(), "legal_entity_code": "2000",
 			"customer_id": e.customer.String(), "customer_number": "BP70000001", "billing_document_id": doc,
 			"billing_document_number": billing["document_number"], "sales_order_id": order, "sales_order_number": sold["document_number"],
 			"returns_order_id": returns, "returns_order_number": ro(0), "request_date": today,
 			"net_amount": map[string]any{"amount": "5.83", "currency": "EUR"}, "status": "open", "status_before": nil, "version": float64(1)}
 		if a, b := mustJSON(t, e.events(t, "credit_memo_request_changed", "credit_memo_request_id", id)), mustJSON(t, []map[string]any{want}); a != b {
 			t.Errorf("CreditMemoRequestChanged: got %s, want %s", a, b)
+		}
+		if a, b := mustJSON(t, e.eventsAt(t, "credit_memo_request_changed", 2, "credit_memo_request_id", id)), mustJSON(t, []map[string]any{want}); a != b {
+			t.Errorf("CreditMemoRequestChanged.v2 (V303): got %s, want %s, as .v1", a, b)
 		}
 		apitest.NeverPublished(t, e.Tenant, "sales", "Northwind Traders")
 	})

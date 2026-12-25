@@ -39,6 +39,7 @@ func returnsComponents() map[string]templ.Component {
 		"CreditRequest":           CreditRequest(signedIn(), memoRequestsPageOf(true)),
 		"credit request plain":    memoRequestsDocument(memoRequestsPageOf(false)),
 		"credit request rejected": memoRequestsDocument(MemoRequestsPage{Status: Label{Key: i18n.MemoRequestsStatusRejected}, Rejection: "Not ours"}),
+		"debit request cancelled": memoRequestsDocument(debitRequestPage()),
 		"returns receive, no locations": returnsReceiveForm(ReturnsReceiveForm{Action: "/r", CSRF: "c", Key: "k", WithoutLocations: true,
 			Lines: []ReturnsReceiveLine{{No: 1, Description: "Bracket", Unit: "KG", Open: "1"}}}),
 		"credit request refused": memoRequestsDocument(MemoRequestsPage{Refusal: &r, Why: i18n.MemoRequestsNotApprover, Status: Label{Raw: "odd"}}),
@@ -149,11 +150,15 @@ func returnsFormOf(full bool) ReturnsForm {
 func memoRequestsList() MemoRequestsList {
 	row := func(number, memo string, status Label) MemoRequestsRow {
 		return MemoRequestsRow{Path: CreditRequestPath(number), Number: number, Company: "2000 Acme GmbH", BillingDoc: "BD1", Memo: memo,
-			Customer: PartyName{Number: "BP7", Name: "Northwind"}, Date: day, Amount: Money{Amount: "10.00", Currency: "EUR"}, Status: status}
+			Customer: PartyName{Number: "BP7", Name: "Northwind"}, Date: day, Amount: Money{Amount: "10.00", Currency: "EUR"}, Status: status,
+			Kind: Label{Key: i18n.MemoRequestsKindCM}}
 	}
 	rows := []MemoRequestsRow{row("CR1", "", Label{Key: i18n.MemoRequestsStatusOpen}), row("CR2", "", Label{Key: i18n.MemoRequestsStatusApproved}),
-		row("CR3", "", Label{Key: i18n.MemoRequestsStatusRejected}), row("CR4", "CI9", Label{Key: i18n.MemoRequestsStatusPosted}), row("CR5", "", Label{Raw: "frozen"})}
+		row("CR3", "", Label{Key: i18n.MemoRequestsStatusRejected}), row("CR4", "CI9", Label{Key: i18n.MemoRequestsStatusPosted}), row("CR5", "", Label{Raw: "frozen"}),
+		row("DR6", "DM1", Label{Key: i18n.MemoRequestsStatusCancelled})}
 	rows[1].Returns = "RO1"
+	rows[4].Kind = Label{Raw: "barter"}
+	rows[5].Kind, rows[5].BillingDoc = Label{Key: i18n.MemoRequestsKindDM}, ""
 	return MemoRequestsList{Tabs: []StatusTab{{Label: i18n.InvoicesStatusAll, Path: MemoRequestsPath, Current: true}}, Companies: []Option{{Value: "c1", Text: "Acme"}},
 		More: MemoRequestsPath + "?page=t2", Billing: "/sales/billing?status=posted", Rows: rows}
 }
@@ -178,6 +183,14 @@ func memoRequestsPageOf(open bool) MemoRequestsPage {
 	return cp
 }
 
+// debitRequestPage is a cancelled debit memo request without a billing
+// document (V302, V303): its item names no billed item and no billed amount.
+func debitRequestPage() MemoRequestsPage {
+	return MemoRequestsPage{ID: "d1", Number: "DR6", Company: "2000 Acme GmbH", Customer: "BP7 Northwind", Date: day, Debit: true,
+		Amount: Money{Amount: "40.00", Currency: "EUR"}, Status: Label{Key: i18n.MemoRequestsStatusCancelled}, Reason: "Late fee",
+		Items: []MemoRequestsItem{{No: 1, Description: "Late fee", Amount: Money{Amount: "40.00", Currency: "EUR"}, Account: "480000 Other income"}}}
+}
+
 // memoRequestsFormOf is the form by amount with a value in error and a
 // refusal, or by a returns order.
 func memoRequestsFormOf(byAmount bool) MemoRequestsForm {
@@ -191,6 +204,58 @@ func memoRequestsFormOf(byAmount bool) MemoRequestsForm {
 	f.Lines = []ReturnsFormLine{{No: 1, Key: "BRACKET-M8", Description: "Bracket", Unit: "EUR", Amount: "25.03", Credited: "5.00", CreditedCurrency: "USD", Quantity: "x",
 		Error: i18n.ReturnsQuantityInvalid}}
 	return f
+}
+
+// TestMemoRequestDebit: a debit memo request is named as one on its page
+// and in the list, and a cancelled request says so in words.
+func TestMemoRequestDebit(t *testing.T) {
+	page := markupOf(t, locale(t), CreditRequest(signedIn(), debitRequestPage()))
+	for _, want := range []string{"Debit memo request", "Cancelled", "its posted memo was reversed"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the debit memo request's page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "Credit memo request</h1>") {
+		t.Error("the debit memo request's page is titled a credit memo request")
+	}
+	list := markupOf(t, locale(t), Credits(signedIn(), memoRequestsList()))
+	for _, want := range []string{"Debit memo", "Credit memo", "barter"} {
+		if !strings.Contains(list, want) {
+			t.Errorf("the list lacks the kind %q", want)
+		}
+	}
+}
+
+// TestMemoRequestWords: an approved debit memo request posts a debit memo
+// and says so, a posted one names its debit memo, and a credit without a
+// billing document takes its tax from its items' codes (V302, V303).
+func TestMemoRequestWords(t *testing.T) {
+	approved := debitRequestPage()
+	approved.Status = Label{Key: i18n.MemoRequestsStatusApproved}
+	approved.Post = &MemoRequestsAction{Action: "/p", CSRF: "c", ETag: `"2"`, Key: "k"}
+	got := markupOf(t, locale(t), CreditRequest(signedIn(), approved))
+	for _, want := range []string{"Post the debit memo", "posts the customer debit memo", "posting it enters the customer debit memo"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("an approved debit memo request: lacks %q", want)
+		}
+	}
+	posted := debitRequestPage()
+	posted.Status, posted.Memo = Label{Key: i18n.MemoRequestsStatusPosted}, "DM1"
+	got = markupOf(t, locale(t), CreditRequest(signedIn(), posted))
+	for _, want := range []string{"Posted as the debit memo below", "Debit memo"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a posted debit memo request: lacks %q", want)
+		}
+	}
+	if strings.Contains(got, "credit memo") {
+		t.Error("a posted debit memo request: names a credit memo")
+	}
+	own := debitRequestPage()
+	own.Debit, own.Status, own.Post = false, Label{Key: i18n.MemoRequestsStatusApproved}, approved.Post
+	got = markupOf(t, locale(t), CreditRequest(signedIn(), own))
+	if !strings.Contains(got, "at each item&#39;s tax code") || strings.Contains(got, "billing document&#39;s codes") {
+		t.Error("a credit without a billing document: its posting hint does not take the tax from the items' codes")
+	}
 }
 
 // TestMemoRequestLineCredited: a line of the request's form names what

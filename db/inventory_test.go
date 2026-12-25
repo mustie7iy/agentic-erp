@@ -464,15 +464,16 @@ func TestValuationTriggersAsOwner(t *testing.T) {
 	}
 }
 
-// TestInventoryKeys (S1d, migrations 000377 and 000378): the account
-// determination takes the keys of valuation classes, and the journal the
-// source context inventory.
+// TestInventoryKeys (S1d, migrations 000377 and 000378; V373's write-down
+// keys, 000661): the account determination takes the keys of valuation
+// classes, and the journal the source context inventory. 000661 keeps the
+// keys 000632 added for lease modifications (batch 145's integration).
 func TestInventoryKeys(t *testing.T) {
 	need(t)
 	ctx := context.Background()
 	for _, c := range []struct{ key, want string }{{"inventory_stock:3000", ""}, {"inventory_revaluation:A1", ""}, {"inventory_difference:3000", ""},
-		{"inventory_cost_of_goods_sold:3000", ""},
-		{"inventory_bogus:3000", "account_determination_key_check"}, {"inventory_stock:30000", "account_determination_key_check"}} {
+		{"inventory_cost_of_goods_sold:3000", ""}, {"inventory_write_down:3000", ""}, {"inventory_write_down_allowance:3000", ""},
+		{"lease_modification_gain", ""}, {"lease_modification_loss", ""}, {"inventory_bogus:3000", "account_determination_key_check"}, {"inventory_stock:30000", "account_determination_key_check"}} {
 		t.Run(c.key, func(t *testing.T) {
 			tx, err := testDB.Begin(ctx)
 			if err != nil {
