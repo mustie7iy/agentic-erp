@@ -95,6 +95,9 @@ func TestKeyset(t *testing.T) {
 	if args[2] != 3 {
 		t.Errorf("first page limit: got %v, want 3", args[2])
 	}
+	if q, _ := k.FirstRowsSQL("SELECT * FROM t WHERE a = $1", []any{"x"}); q != "SELECT * FROM t WHERE a = $1 ORDER BY created_at DESC, id DESC LIMIT (SELECT $2::int)" {
+		t.Errorf("first page SQL planned for its first rows: got %s, want the limit as a scalar subquery", q)
+	}
 	type row struct {
 		v  string
 		id uuid.UUID

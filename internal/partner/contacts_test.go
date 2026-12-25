@@ -174,7 +174,7 @@ func TestContactPersons(t *testing.T) {
 			}
 		}
 		for _, d := range append(created, changed...) {
-			for _, personal := range []string{"Dana", "lakeshore.example", "555"} {
+			for _, personal := range []string{"Dana", "lakeshore.example", "416 555"} { // the phone number's middle with its space: an id may hold 555, never a space
 				if strings.Contains(d, personal) {
 					t.Errorf("audit detail: got %s, want it without %s", d, personal)
 				}
