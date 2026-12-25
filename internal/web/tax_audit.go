@@ -1,9 +1,11 @@
 package web
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -19,9 +21,9 @@ import (
 // (an operation: the person goes on to the file's page, where it stands
 // queued until the writer is done), one file's page and its download,
 // byte for byte as the API gives it. The registration's page links to
-// its files for a person who may read them; a registration that is not
-// the FTA's is refused by the API (tax.audit_file_not_fta), which the
-// list says.
+// its files for a person who may read them where it is the FTA's; any
+// other is refused by the API (tax.audit_file_not_fta), which the list
+// says to a person who goes there by its address.
 
 // The permissions the audit files hide by, each an operation's
 // x-permission.
@@ -29,6 +31,28 @@ const (
 	permReadAuditFiles     = "tax.audit_file.read"
 	permGenerateAuditFiles = "tax.audit_file.generate"
 )
+
+// ftaAuthority is the authority whose registrations have audit files
+// (the API refuses any other's: tax.audit_file_not_fta); ftaPageSize is the API's largest page.
+const (
+	ftaAuthority = "FTA"
+	ftaPageSize  = 500
+)
+
+// ftaRegistration is whether the registration is the FTA's, so that its
+// page links to audit files only where they exist: one page of the FTA's
+// registrations, the API's largest (500), holds it. Any other answer
+// hides the link and nothing else, so it is not shown: the files' page
+// still says the API's refusal to a person who goes there by its address.
+func (s *Server) ftaRegistration(ctx context.Context, id uuid.UUID) bool {
+	res, err := s.API.ListTaxRegistrations(ctx, gen.ListTaxRegistrationsParams{Authority: gen.NewOptString(ftaAuthority),
+		PageSize: gen.NewOptInt32(ftaPageSize)})
+	page, listed := res.(*gen.TaxRegistrationPage)
+	if err != nil || !listed {
+		return false
+	}
+	return slices.ContainsFunc(page.Items, func(reg gen.TaxRegistration) bool { return reg.ID == id })
+}
 
 // The file statuses the catalog names, and the notice of a file asked
 // for.

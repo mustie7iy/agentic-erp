@@ -1187,7 +1187,7 @@ An operation without a screen is in one of four categories:
 | `generateTaxAuditFile` | Generate an FTA VAT Audit File | `POST /tax/registrations/{id}/audit-files` |
 | `getTaxAuditFile` | Get an FTA VAT Audit File | `GET /tax/audit-files/{id}` |
 | `getTaxAuditFileContent` | Download an FTA VAT Audit File | `GET /tax/audit-files/{id}/content` |
-| `listTaxRegistrations` | List tax registrations | `GET /tax` |
+| `listTaxRegistrations` | List tax registrations | `GET /tax`, `GET /tax/registrations/{id}` |
 | `getTaxReturnDraft` | Compute a draft tax return | `GET /tax/registrations/{id}/draft`, `POST /tax/registrations/{id}/prepare` |
 | `listTaxReturnDraftItems` | List the tax items a draft return's box sums | `GET /tax/registrations/{id}/draft`, `POST /tax/registrations/{id}/prepare` |
 | `listTaxPeriods` | List a tax registration's filing periods | `GET /tax/registrations/{id}` |

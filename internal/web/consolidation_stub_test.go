@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -206,6 +207,14 @@ func TestConsolidationStubbed(t *testing.T) {
 	if f := l.form("/consolidation/new"); field(f, "idempotency_key") == "" || field(f, "csrf_token") == "" {
 		t.Error("the new run's form: no key or no token")
 	}
+	// The group's asset history sheet reads the journals and the assets
+	// too: its link is for a person who may read both.
+	if strings.Contains(l.raw, `href="`+ui.ConsolAssetSheetPath+`"`) {
+		t.Error("the list of a person who may not read the journals and assets: got the asset history sheet linked, want it hidden")
+	}
+	st.routes["GET /v1/me"] = answer(200, meJSON(append(slices.Clone(consolPerms), permReadEntries, permReadAssets)...))
+	holds(t, "the list of a person who may read the sheet", b.get("/consolidation").page(t).raw, `href="`+ui.ConsolAssetSheetPath+`"`)
+	st.routes["GET /v1/me"] = answer(200, meJSON(consolPerms...))
 	bad := b.get("/consolidation?fiscal_year=26&period=13")
 	status(t, "filters that are no year and no period", bad, http.StatusBadRequest)
 	holds(t, "the filters", bad.page(t).mainText(), "Enter a fiscal year of four digits", "Enter a period from 1 to 12", "A filter in the address is not valid")
