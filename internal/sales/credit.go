@@ -343,8 +343,9 @@ const (
 // checked is the credit check of an order: the block it gives, what
 // checked it (occasion), the order's gross value in its own currency and
 // in the company's (local), the amount checked in the company's (the
-// whole value at a confirmation and of an order blocked already, the
-// increase at a change, what is open of the order at a delivery), whose
+// whole value at a confirmation, what is open of an order blocked
+// already, the increase of what is open of it at a change, what is open
+// of the order at a delivery), whose
 // minor-unit digits are exp, and credit's answer, its exposure without
 // the order. again marks the check of an order blocked already, which a
 // change makes (V063): within the limit it lifts the block, over it the

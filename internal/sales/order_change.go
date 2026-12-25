@@ -201,8 +201,9 @@ type changed struct {
 // read; a cancelled one is refused (409 sales.invalid_status). Each item
 // changed is checked and priced again (changeItems); a request that
 // changes nothing is refused (422 sales.nothing_changed). A confirmed
-// order whose value rises is checked for credit on the increase
-// (increaseCheck) and blocked again over the limit; a blocked one whose
+// order whose value rises is checked for credit on the increase of what
+// is open of it with its tax (increaseCheck) and blocked again over the
+// limit; a blocked one whose
 // value moves is checked again whole and its block lifted within the
 // limit (blockedCheck, V063). The change is kept
 // with its values before and after, the order's change count and version
@@ -413,7 +414,8 @@ func (e *Endpoints) changedBlock(ctx context.Context, o Order, in OrderChangeInp
 // valued sets the order's net value after the change c, its items' that
 // stand added up, and the credit check the change takes (ADR-0066, As
 // built T78d and V063): for a confirmed order not blocked whose value the
-// change raises, the check of the increase (increaseCheck); for a
+// change raises, the check of the increase of what is open of it with
+// its tax (increaseCheck); for a
 // confirmed order blocked for credit whose value the change moves either
 // way, the check of its whole value again (blockedCheck), which lifts the
 // block when the order now fits within the limit. A change that leaves
@@ -421,7 +423,7 @@ func (e *Endpoints) changedBlock(ctx context.Context, o Order, in OrderChangeInp
 // date moves the day the order's tax is valued on (T77g), so it is
 // valued again like a change of its net value: the order as the change
 // prices it (to) against the order as it was, and an order not blocked
-// whose value with its tax does not rise takes no check.
+// of which what is open, with its tax, does not rise takes no check.
 func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *changed) error {
 	kept := itemsOf(standing(c.items))
 	nets := make([]money.Minor, len(kept))
@@ -452,7 +454,7 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 		return err
 	}
 	if moved && !check.again && check.amount <= 0 {
-		return nil // the day moved and the value with its tax did not rise, whatever its net value did
+		return nil // the day moved and what is open of the order, with its tax, did not rise, whatever its net value did
 	}
 	c.check = &check
 	return nil

@@ -132,6 +132,16 @@ func (p *pricingDates) state(t *testing.T, o sales.Order) string {
 	return fmt.Sprintf("%s (%s), open %d, asked %q", o.CreditBlock, day(o.PricingDate), open, asked)
 }
 
+// changeCheck is the credit check in the audit record of the order's one
+// change, nil when it holds none.
+func (p *pricingDates) changeCheck(t *testing.T, o sales.Order) *string {
+	t.Helper()
+	var check *string
+	pgtest.Scan(t, `SELECT (detail -> 'credit_check')::text FROM audit.audit_event WHERE tenant_id = $1 AND object_id = $2
+		AND action = 'sales.sales_order.change'`, []any{p.Tenant.ID, o.ID}, &check)
+	return check
+}
+
 // unchecked is an If-Match that accepts any version.
 func unchecked(int32) error { return nil }
 
@@ -220,10 +230,7 @@ func TestRepricingRevaluesCredit(t *testing.T) {
 		if got, want := p.state(t, o), `none (2026-03-20), open 11600, asked ""`; got != want {
 			t.Errorf("repriced: got %s, want %s", got, want)
 		}
-		var check *string
-		pgtest.Scan(t, `SELECT (detail -> 'credit_check')::text FROM audit.audit_event WHERE tenant_id = $1 AND object_id = $2
-			AND action = 'sales.sales_order.change'`, []any{p.Tenant.ID, o.ID}, &check)
-		if check != nil {
+		if check := p.changeCheck(t, o); check != nil {
 			t.Errorf("the change's audit record: got the credit check %s, want none", *check)
 		}
 	})
@@ -252,6 +259,9 @@ func TestRepricingRevaluesCredit(t *testing.T) {
 		// 100.00 at 19% is 119.00; 102.00 at 16% is 118.32.
 		if got, want := fmt.Sprintf("net %d, ", o.Net)+p.state(t, o), `net 10200, none (2026-03-20), open 11832, asked "11900 on 0"`; got != want {
 			t.Errorf("got %s, want %s", got, want)
+		}
+		if check := p.changeCheck(t, o); check != nil {
+			t.Errorf("the change's audit record: got the credit check %s, want none", *check)
 		}
 	})
 	for _, c := range []struct {

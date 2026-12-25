@@ -993,9 +993,10 @@ type Handler interface {
 	// fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
 	// whatever an earlier release; a lower value leaves the block as it is. A repricing that moves a
 	// confirmed order's `pricing_date` moves the day its output tax is valued on for the customer's credit
-	// (T77g), so it is checked like a change of its value though its net value stays: an increase of its
-	// value with its tax is checked, an order blocked for credit is checked again whole, and an item whose
-	// tax code is no output tax code with a rate on the new day refuses the repricing (422
+	// (T77g), so it is checked like a change of its value though its net value stays: an increase of what
+	// is open of it (not yet billed) with its tax is checked, as at every change, though the whole order's
+	// value may fall when part of it is billed, an order blocked for credit is checked again whole, and an
+	// item whose tax code is no output tax code with a rate on the new day refuses the repricing (422
 	// `sales.unknown_tax_code`). A change that moves the value of an order blocked for credit, up or down,
 	// checks the order again whole, as its confirmation did (V063): within the limit the block is lifted
 	// (`credit_block` `none`, the change kept with `credit_block_before` `blocked`), over it the order

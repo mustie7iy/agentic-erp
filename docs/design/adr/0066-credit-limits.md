@@ -950,7 +950,10 @@ statement of tax law and cites no regulation.
   item too, whose value is the customer's open item and not the
   order's, so the whole order's difference would no longer be what the
   exposure moves by (review round 1); the value a block records stays
-  the whole order's. An order
+  the whole order's. A change that does not move the day and raises the
+  net value without raising what is open in the company's currency
+  still records its check with an amount of zero or less and no limit asked, as
+  before T77g. An order
   blocked for credit is checked again whole, lifted within the limit. A
   tax code of an item that is no output tax code of the company with a
   rate on the new day refuses the repricing of a confirmed order (422
