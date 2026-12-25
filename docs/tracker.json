@@ -3529,6 +3529,13 @@
        },
        {
         "s": "D",
+        "t": "T77g: the output tax in a sales order's value for its customer's credit is the one its tax codes give on the order's pricing date, the day its prices and tax codes are determined on, else its date, whatever day the check runs: at the confirmation, a change, a blocked order's check again, an outbound delivery's creation and in the exposure; a repricing that moves the pricing date values the order again; unsigned, to be confirmed by the tax adviser",
+        "r": "T77g · ADR-0066 As built T77g · no migration · internal/sales/credit.go (openOrder.TaxDate, linesOf, openOrders), order_change.go (valued) · descriptions of getCreditExposure, confirmSalesOrder, changeSalesOrder, SalesOrder.pricing_date, SalesOrderCreditBlocked.gross_amount · TestCreditValueOnThePricingDate, TestRepricingRevaluesCredit · no walkthrough step (the story's order date and pricing date are one day)",
+        "src": "po:2026-12-25 · adr:ADR-0066",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "A credit manager reads a company's worklist of the sales orders blocked for credit, the longest blocked first, each with its gross value as its block recorded it in the order's and the company's currency, when it was blocked and its age in days on the company's dates, filtered by customer",
         "r": "T77e · docs/design/adr/0066-credit-limits.md As built T77e · migrations 000538, 000539 · sales.sales_order.credit_blocked_at, credit_block_gross, credit_block_gross_local · GET /v1/credit-block-worklist · internal/sales/credit_worklist.go · TestCreditBlockWorklist, TestCreditBlockWorklistRecords, TestSalesOrderCreditBlockRecord, TestSalesOrderCreditBlockBackfilled · walkthrough step_credit_block",
         "src": "split:T77b · adr:ADR-0066",

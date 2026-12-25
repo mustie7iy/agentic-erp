@@ -417,7 +417,11 @@ func (e *Endpoints) changedBlock(ctx context.Context, o Order, in OrderChangeInp
 // confirmed order blocked for credit whose value the change moves either
 // way, the check of its whole value again (blockedCheck), which lifts the
 // block when the order now fits within the limit. A change that leaves
-// the value as it is takes no check.
+// the value as it is takes no check. A repricing that moves the pricing
+// date moves the day the order's tax is valued on (T77g), so it is
+// valued again like a change of its net value: the order as the change
+// prices it (to) against the order as it was, and an order not blocked
+// whose value with its tax does not rise takes no check.
 func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.Entity, c *changed) error {
 	kept := itemsOf(standing(c.items))
 	nets := make([]money.Minor, len(kept))
@@ -432,18 +436,23 @@ func (e *Endpoints) valued(ctx context.Context, tx pgx.Tx, o Order, le tenancy.E
 		return err
 	}
 	var check checked
+	to, moved := o, !clock.SameDay(c.pricing, o.PricingDate)
+	to.PricingDate = c.pricing
 	switch {
 	case o.Status != Confirmed:
 		return nil
-	case o.CreditBlock == Blocked && c.net != o.Net:
-		check, err = e.blockedCheck(ctx, tx, o, c.items, le, onChange)
-	case o.CreditBlock != Blocked && c.net > o.Net:
-		check, err = e.increaseCheck(ctx, tx, o, c.items, le)
+	case o.CreditBlock == Blocked && (c.net != o.Net || moved):
+		check, err = e.blockedCheck(ctx, tx, to, c.items, le, onChange)
+	case o.CreditBlock != Blocked && (c.net > o.Net || moved):
+		check, err = e.increaseCheck(ctx, tx, o, to, c.items, le)
 	default:
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if !check.again && c.net <= o.Net && check.amount <= 0 {
+		return nil // the day moved and the value with its tax did not rise
 	}
 	c.check = &check
 	return nil

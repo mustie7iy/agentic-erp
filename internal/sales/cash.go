@@ -109,7 +109,7 @@ func readCashOrders(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID) ([]ca
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (cashOrder, error) {
 		var o cashOrder
 		err := r.Scan(&o.ID, &o.Number, &o.Customer, &o.OrderDate, &o.DeliveryDate, &o.Currency, &o.PaymentTermCode, &o.open.Lines)
-		o.open.Number, o.open.Date, o.open.Currency = o.Number, o.OrderDate, o.Currency
+		o.open.Number, o.open.Date, o.open.TaxDate, o.open.Currency = o.Number, o.OrderDate, o.OrderDate, o.Currency
 		return o, errs.Wrapf(err, "scan a sales order's open part")
 	})
 	if err != nil {

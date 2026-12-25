@@ -74,20 +74,24 @@ type openLine struct {
 	TaxCode *string     `json:"tax_code"`
 }
 
-// openOrder is an order as its value is calculated: its number, the date
-// its tax and its rate are taken on, its currency and its open lines.
-// Kind names another document valued the same way, a quotation's items
-// for the tax shown on it (V244); "" is a sales order.
+// openOrder is an order as its value is calculated: its number, its
+// date, on which its rate into the company's currency is taken, the day
+// its tax is taken on (TaxDate: the day its items are priced and their
+// tax codes checked, its pricing date, else its date; T77g), its
+// currency and its open lines. Kind names another document valued the
+// same way, a quotation's items for the tax shown on it (V244); "" is a
+// sales order.
 type openOrder struct {
 	Number   string
 	Date     time.Time
+	TaxDate  time.Time
 	Currency string
 	Lines    []openLine
 	Kind     string
 }
 
 // kind names the document valued in full and in short, the short name
-// for "the order's date" and "the order's value" in a refusal: "sales
+// for "the order's pricing date" and "the order's value" in a refusal: "sales
 // order" and "order", or its Kind twice.
 func (o openOrder) kind() (string, string) {
 	if o.Kind == "" {
@@ -105,8 +109,10 @@ func (o openOrder) kind() (string, string) {
 // `posted` and enters its customer invoice in the same transaction: from
 // then on the part posted is the customer's open item and is no longer
 // counted here, so nothing counts twice. A removed item (T78e) is not
-// open. Orders with nothing open are left out. By order date, then id.
-const openOrders = `SELECT o.document_number, o.order_date, o.currency, x.lines` + openOrdersOf +
+// open. Orders with nothing open are left out. Each is read with the day
+// its tax is valued on, its pricing date, else its date (pricedOn's rule,
+// T77g). By order date, then id.
+const openOrders = `SELECT o.document_number, o.order_date, coalesce(o.pricing_date, o.order_date), o.currency, x.lines` + openOrdersOf +
 	` AND coalesce(o.payer_id, o.customer_id) = $2 ORDER BY o.order_date, o.id`
 
 // openOrdersOf is the company's ($1) confirmed orders not blocked for
@@ -169,7 +175,7 @@ func (e *Endpoints) OpenOrders(ctx context.Context, legalEntity, customer uuid.U
 	rows, _ := tx.Query(ctx, openOrders, legalEntity, customer)
 	orders, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (openOrder, error) {
 		var o openOrder
-		return o, r.Scan(&o.Number, &o.Date, &o.Currency, &o.Lines)
+		return o, r.Scan(&o.Number, &o.Date, &o.TaxDate, &o.Currency, &o.Lines)
 	})
 	if err != nil {
 		return 0, 0, fmt.Errorf("sales: read the open orders of customer %s in legal entity %s: %w", customer, legalEntity, err)
@@ -200,11 +206,16 @@ func (e *Endpoints) OpenOrders(ctx context.Context, legalEntity, customer uuid.U
 
 // valuation values the orders of one company for the customer's credit:
 // an order's net value plus its output tax, in the company's currency.
-// The tax is the calculator's (internal/tax) on the order's date over
-// the items that carry a code, rounded as the company's tax settings say,
-// which is how receivables calculates an invoice's (ADR-0063 §4); the
-// order's date stands in for the invoice date billing will have. Each
-// tax code is read once per date.
+// The tax is the calculator's (internal/tax) over the items that carry a
+// code, rounded as the company's tax settings say, which is how
+// receivables calculates an invoice's (ADR-0063 §4), at the rates of the
+// order's pricing date, the day its prices and its tax codes are
+// determined on, else its date (product owner 2026-12-25, T77g;
+// unsigned, to be confirmed by the tax adviser): that day stands in for
+// the tax date billing will have, and the order's value is the same
+// whatever day it is calculated on. The rate into the company's currency
+// stays the order date's (ADR-0066 As built T77b). Each tax code is read
+// once per date.
 type valuation struct {
 	e        *Endpoints
 	le       tenancy.Entity
@@ -242,7 +253,7 @@ func (v *valuation) value(ctx context.Context, o openOrder) (gross, inCompany mo
 
 // gross adds the lines' output tax to their net values, exactly.
 func (v *valuation) gross(ctx context.Context, o openOrder) (money.Minor, error) {
-	doc := tax.Document{Company: v.le.Code, TaxDate: o.Date, Currency: o.Currency, Codes: map[string]tax.Code{}, Rounding: v.rounding}
+	doc := tax.Document{Company: v.le.Code, TaxDate: o.TaxDate, Currency: o.Currency, Codes: map[string]tax.Code{}, Rounding: v.rounding}
 	amounts := make([]money.Minor, 0, 2*len(o.Lines))
 	for _, l := range o.Lines {
 		amounts = append(amounts, l.Net)
@@ -260,7 +271,7 @@ func (v *valuation) gross(ctx context.Context, o openOrder) (money.Minor, error)
 		res, err := tax.Calculate(doc)
 		if err != nil { // the codes were read on the date with their rates: only the range is expected
 			kind, _ := o.kind()
-			return 0, fmt.Errorf("sales: output tax of %s %s on %s: %w", kind, o.Number, o.Date.Format(time.DateOnly), err)
+			return 0, fmt.Errorf("sales: output tax of %s %s on %s: %w", kind, o.Number, o.TaxDate.Format(time.DateOnly), err)
 		}
 		for _, it := range res.Items {
 			amounts = append(amounts, it.Tax)
@@ -274,25 +285,26 @@ func (v *valuation) gross(ctx context.Context, o openOrder) (money.Minor, error)
 	return sum, nil
 }
 
-// code reads the line's tax code on the order's date: an output tax code
-// of the company with a rate in force then, as the order's creation
-// required. One that no longer is refuses the valuation (422
+// code reads the line's tax code on the day the order's tax is taken on
+// (openOrder.TaxDate): an output tax code of the company with a rate in
+// force then, as the order's creation or its repricing required of the
+// items it priced. One that is none then refuses the valuation (422
 // sales.unknown_tax_code naming the order and the item): the order's
 // value is not guessed.
 func (v *valuation) code(ctx context.Context, o openOrder, l openLine) (ledger.TaxCode, error) {
-	day := o.Date.Format(time.DateOnly)
+	day := o.TaxDate.Format(time.DateOnly)
 	kind, short := o.kind()
 	key := *l.TaxCode + " " + day
 	if t, ok := v.codes[key]; ok {
 		return t, nil
 	}
-	t, ok, err := v.e.Accounts.TaxCode(ctx, v.le.ID, *l.TaxCode, o.Date)
+	t, ok, err := v.e.Accounts.TaxCode(ctx, v.le.ID, *l.TaxCode, o.TaxDate)
 	if err != nil {
 		return ledger.TaxCode{}, fmt.Errorf("sales: tax code %s of %s %s: %w", *l.TaxCode, kind, o.Number, err)
 	}
 	if !ok || t.Direction != config.TaxOutput {
 		return ledger.TaxCode{}, problem.Unprocessable("sales.unknown_tax_code", fmt.Sprintf(
-			"Tax code %s of item %d of %s %s is not an output tax code of the legal entity on the %s's date %s; the %s's value with its tax cannot be calculated.",
+			"Tax code %s of item %d of %s %s is not an output tax code of the legal entity on the %s's pricing date %s; the %s's value with its tax cannot be calculated.",
 			*l.TaxCode, l.ItemNo, kind, o.Number, short, day, short))
 	}
 	v.codes[key] = t
@@ -433,13 +445,14 @@ func (e *Endpoints) valueOpen(ctx context.Context, tx pgx.Tx, o Order, items []O
 	return err
 }
 
-// linesOf is the order with items as its value is calculated.
+// linesOf is the order with items as its value is calculated, its tax on
+// the day its items are priced (pricedOn).
 func linesOf(o Order, items []OrderItem) openOrder {
 	lines := make([]openLine, len(items))
 	for i, it := range items {
 		lines[i] = openLine{ItemNo: it.ItemNo, Net: it.Net, TaxCode: it.TaxCode}
 	}
-	return openOrder{Number: o.DocumentNumber, Date: o.OrderDate, Currency: o.Currency, Lines: lines}
+	return openOrder{Number: o.DocumentNumber, Date: o.OrderDate, TaxDate: pricedOn(o.PricingDate, o.OrderDate), Currency: o.Currency, Lines: lines}
 }
 
 // askCredit asks credit whether c's amount is within the order's payer's
@@ -472,18 +485,21 @@ func companyExponent(ctx context.Context, tx pgx.Tx, le tenancy.Entity, c *check
 // against its customer's credit limit (ADR-0066; ADR-0067, As built
 // T78d): the increase of the order's gross value in the company's
 // currency, the items after the change valued as the items before it
-// are, with the customer's exposure, which holds the order's open part
+// are, each with its tax on the pricing date the order has then (to is
+// the order as the change prices it: a repricing moves the day, T77g),
+// with the customer's exposure, which holds the order's open part
 // before the change already. An increase that is not within the limit
 // blocks the order again; a customer without a limit is never blocked.
-func (e *Endpoints) increaseCheck(ctx context.Context, tx pgx.Tx, o Order, after []OrderItem, le tenancy.Entity) (checked, error) {
+func (e *Endpoints) increaseCheck(ctx context.Context, tx pgx.Tx, o, to Order, after []OrderItem, le tenancy.Entity) (checked, error) {
 	v, err := e.valuation(ctx, le)
 	if err != nil {
 		return checked{}, err
 	}
 	c := checked{block: NoBlock, occasion: onChange}
-	var inCompany [2]money.Minor                                              // before and after the change
-	for i, items := range [][]OrderItem{standing(o.Items), standing(after)} { // a removed item is out of the order's value (T78e)
-		if c.gross, inCompany[i], err = v.value(ctx, linesOf(o, items)); err != nil {
+	var inCompany [2]money.Minor // before and after the change
+	// A removed item is out of the order's value (T78e).
+	for i, lines := range []openOrder{linesOf(o, standing(o.Items)), linesOf(to, standing(after))} {
+		if c.gross, inCompany[i], err = v.value(ctx, lines); err != nil {
 			return checked{}, err
 		}
 	}

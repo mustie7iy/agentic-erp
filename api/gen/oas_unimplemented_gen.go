@@ -1161,46 +1161,51 @@ func (UnimplementedHandler) ChangeQuotation(ctx context.Context, req *QuotationC
 // that stand again. A change that raises a confirmed order's net value checks the customer's credit
 // for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
 // fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
-// whatever an earlier release; a lower value leaves the block as it is. A change that moves the value
-// of an order blocked for credit, up or down, checks the order again whole, as its confirmation did
-// (V063): within the limit the block is lifted (`credit_block` `none`, the change kept with
-// `credit_block_before` `blocked`), over it the order stays blocked, its block keeping the day it
-// began and taking the value checked (`getCreditBlockWorklist`). A confirmed order without a plant
-// takes no item of a material kept in stock that the change adds or whose quantity it changes (422
-// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
-// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
-// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
-// later line (its part on the lead time) first; only the rest, the quantity added with what its last
-// check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's
-// promise, or in full on the material's replenishment lead time when the order, as changed, asks for
-// delivery on or after the company's date today plus that lead time (S2j2), or, where its company
-// confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from
-// the change's day, a later schedule line. That rest joins the item's part on the lead time where the
-// item has one in time (both on the requested date's line) or one confirmed later for the same day,
-// and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at
-// most two schedule lines. A change of quantity and requested date together keeps the promise so too,
-// and never moves a part on the lead time later. A change of the requested delivery date checks again,
-// by the same rules, the items of a material with a replenishment lead time at the order's plant,
-// whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
-// delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
-// while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the
-// new date reaches it, or in a later schedule line where the company confirms later); an item of a
-// material without a lead time keeps what it has, and a cleared date checks nothing. An item a change
-// does not check again keeps its later line on its day, and a date asked for on or after that day
-// takes the line onto the requested date's. The change is kept, numbered within the order, with its
-// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
-// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as
-// ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it
-// is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422
-// `sales.order_item_not_rejectable`) until its billing documents are cancelled. `delivery_block_code`
-// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
-// null, removes the order's block (V259); the change keeps the block before and after. Of an order
-// delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
-// (422 `sales.partial_delivery_not_allowed`). An item's own requested delivery date (V253) is set,
-// changed or cleared by `items[i].requested_delivery_date`, the order's date or later (422
+// whatever an earlier release; a lower value leaves the block as it is. A repricing that moves a
+// confirmed order's `pricing_date` moves the day its output tax is valued on for the customer's credit
+// (T77g), so it is checked like a change of its value though its net value stays: an increase of its
+// value with its tax is checked, an order blocked for credit is checked again whole, and an item whose
+// tax code is no output tax code with a rate on the new day refuses the repricing (422
+// `sales.unknown_tax_code`). A change that moves the value of an order blocked for credit, up or down,
+// checks the order again whole, as its confirmation did (V063): within the limit the block is lifted
+// (`credit_block` `none`, the change kept with `credit_block_before` `blocked`), over it the order
+// stays blocked, its block keeping the day it began and taking the value checked
+// (`getCreditBlockWorklist`). A confirmed order without a plant takes no item of a material kept in
+// stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming
+// `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with
+// a plant has the items the change adds, and those whose quantity it changes, checked for availability
+// again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised
+// (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each
+// schedule line on its day, a lower quantity taken off its later line (its part on the lead time)
+// first; only the rest, the quantity added with what its last check left unconfirmed, is checked:
+// confirmed as far as the plant has it available beyond the item's promise, or in full on the
+// material's replenishment lead time when the order, as changed, asks for delivery on or after the
+// company's date today plus that lead time (S2j2), or, where its company confirms on a later date than
+// asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later
+// schedule line. That rest joins the item's part on the lead time where the item has one in time (both
+// on the requested date's line) or one confirmed later for the same day, and is otherwise left
+// unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule
+// lines. A change of quantity and requested date together keeps the promise so too, and never moves a
+// part on the lead time later. A change of the requested delivery date checks again, by the same
+// rules, the items of a material with a replenishment lead time at the order's plant, whose
+// confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or
+// in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not
+// grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches
+// it, or in a later schedule line where the company confirms later); an item of a material without a
+// lead time keeps what it has, and a cleared date checks nothing. An item a change does not check
+// again keeps its later line on its day, and a date asked for on or after that day takes the line onto
+// the requested date's. The change is kept, numbered within the order, with its reason and its values
+// before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted.
+// Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the
+// changed order. Human-only (`x-agent: false`). An item billed as ordered (`billing_basis` `order`,
+// V287) with more billed than delivered holds as a delivery does: it is not removed (422
+// `sales.order_item_delivered`) and its rest is not rejected (422 `sales.order_item_not_rejectable`)
+// until its billing documents are cancelled. `delivery_block_code` sets one of the configuration's
+// delivery blocks (422 `sales.unknown_delivery_block` otherwise) or, null, removes the order's block
+// (V259); the change keeps the block before and after. Of an order delivered `complete_item` (V260) an
+// item something of which is delivered or held keeps its quantity (422
+// `sales.partial_delivery_not_allowed`). An item's own requested delivery date (V253) is set, changed
+// or cleared by `items[i].requested_delivery_date`, the order's date or later (422
 // `sales.invalid_requested_delivery_date` naming it): sent alone it changes nothing else of the item,
 // which is not priced again and may have something billed, and the change keeps it as `redated` with
 // the date before and after; a removed item, or one whose rest is rejected, is refused as for any
@@ -1773,23 +1778,24 @@ func (UnimplementedHandler) ConfirmSalesDelivery(ctx context.Context, req *Sales
 // (409 `sales.invalid_status`). Confirming is by permission, without an approval; a confirmed order is
 // changed (`changeSalesOrder`) and cancelled (`cancelSalesOrder`) as a draft is. Nothing is posted.
 // The confirmation checks the customer's credit (ADR-0066, T77b), once: the order's gross value, its
-// net value plus the output tax its items' tax codes give on the order's date, in the company's
-// currency (an order in another currency at the average rate valid on its date), is compared with the
-// credit limit in the company of the order's payer (V251 billing: the customer itself unless the order
-// names another payer, whose open items its invoices become) less the payer's exposure, its open items
-// and the other confirmed orders not yet billed it pays for, as `getCreditExposure` gives them. An
-// order that is within the limit, and every order of a customer without a limit, is confirmed with
+// net value plus the output tax its items' tax codes give on the order's pricing date (`pricing_date`,
+// the day its items are priced, its date until a repricing moves it; T77g), in the company's currency
+// (an order in another currency at the average rate valid on its date), is compared with the credit
+// limit in the company of the order's payer (V251 billing: the customer itself unless the order names
+// another payer, whose open items its invoices become) less the payer's exposure, its open items and
+// the other confirmed orders not yet billed it pays for, as `getCreditExposure` gives them. An order
+// that is within the limit, and every order of a customer without a limit, is confirmed with
 // `credit_block` `none`. One that is not is confirmed all the same, with `credit_block` `blocked`: it
 // takes no delivery, and so no billing, until a person holding `sales.order.credit_release` releases
 // it (`releaseSalesOrderCreditBlock`). Two orders of one customer confirmed at once are checked one
 // after the other, so they cannot both take the room only one fits. The order is checked again when an
 // outbound delivery of it is created and when a change moves its value (V063), and a blocked order
 // when a payment of its customer is applied (V064). The value must be calculable: a tax code that is
-// no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), an order in another
-// currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`) or a value
-// with its tax too large for an amount (422 `sales.amount_too_large`) refuses the confirmation,
-// whether the customer has a limit or not, since a confirmed order counts in its exposure. An exposure
-// that adds up, with the order, to more than an amount holds is refused too (422
+// no output tax code with a rate on the order's pricing date (422 `sales.unknown_tax_code`), an order
+// in another currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`) or
+// a value with its tax too large for an amount (422 `sales.amount_too_large`) refuses the
+// confirmation, whether the customer has a limit or not, since a confirmed order counts in its
+// exposure. An exposure that adds up, with the order, to more than an amount holds is refused too (422
 // `credit.amount_too_large`). An order with a plant (`plant_id`) has the availability of its items of
 // a material kept in stock checked there (S2j, available-to-promise): each item is confirmed as far as
 // the plant has the material available, its unrestricted stock at the plant's storage locations (stock
@@ -6712,29 +6718,31 @@ func (UnimplementedHandler) GetCreditBlockWorklist(ctx context.Context, params G
 // that the customer pays for (V251 billing: those whose payer it is, its own unless they name another
 // payer, and other customers' naming it as their payer): of each order of the company that is
 // confirmed and not blocked for credit, the part not yet posted as a customer invoice, at its net
-// value plus the output tax its items' tax codes give on the order's date, converted into the
-// company's currency at the average rate valid on the order's date when the order is in another; what
-// is posted as an invoice counts as an open item from then on, never twice. `exposure` is the two
-// together. With a credit limit of the customer in the company that is valid on the company's day
-// (`day`, in its time zone; T77c), `has_limit` is true, `limit` is the limit and `available` the limit
-// less the exposure, negative when the exposure exceeds it. `amount` is an amount to check, zero or
-// more, in the company's currency; without it nothing is added. `is_within_limit` says whether the
-// exposure and the amount together are no more than the limit. A customer without a limit is not
-// restricted: `has_limit` is false, `limit` and `available` are absent and `is_within_limit` is true;
-// so is a customer whose limit is not valid on `day` or still `pending` its approval (T77d), which
-// `credit_limit_id` still names. The check changes nothing and blocks nothing: what a consumer does
-// with the answer is its own; confirming a sales order makes the same check on the order's gross value
-// and blocks the order when it is not within the limit (`confirmSalesOrder`). It is computed at the
-// read from one database state (a repeatable-read snapshot) and stores nothing. Any business partner
-// can be asked about; one without open items or orders in the company has an exposure of zero. An open
-// order whose value cannot be calculated refuses the read rather than being left out: one whose tax
-// code is no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), one in
-// another currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`), one
-// too large for an amount (422 `sales.amount_too_large`). An amount below zero is refused (422
-// `credit.invalid_amount`, naming `amount`), and one without exactly the currency's minor-unit digits
-// is 400 `request.invalid_amount`. Open items and orders that add up, alone or with the limit or the
-// amount, to more than an amount holds are refused too (422 `credit.amount_too_large`). A legal entity
-// the caller cannot act in is 404, as a business partner that does not exist.
+// value plus the output tax its items' tax codes give on the order's pricing date (`pricing_date`, the
+// day its items are priced: its date until a repricing moves it; T77g), whatever day the exposure is
+// read, converted into the company's currency at the average rate valid on the order's date when the
+// order is in another; what is posted as an invoice counts as an open item from then on, never twice.
+// `exposure` is the two together. With a credit limit of the customer in the company that is valid on
+// the company's day (`day`, in its time zone; T77c), `has_limit` is true, `limit` is the limit and
+// `available` the limit less the exposure, negative when the exposure exceeds it. `amount` is an
+// amount to check, zero or more, in the company's currency; without it nothing is added.
+// `is_within_limit` says whether the exposure and the amount together are no more than the limit. A
+// customer without a limit is not restricted: `has_limit` is false, `limit` and `available` are absent
+// and `is_within_limit` is true; so is a customer whose limit is not valid on `day` or still `pending`
+// its approval (T77d), which `credit_limit_id` still names. The check changes nothing and blocks
+// nothing: what a consumer does with the answer is its own; confirming a sales order makes the same
+// check on the order's gross value and blocks the order when it is not within the limit
+// (`confirmSalesOrder`). It is computed at the read from one database state (a repeatable-read
+// snapshot) and stores nothing. Any business partner can be asked about; one without open items or
+// orders in the company has an exposure of zero. An open order whose value cannot be calculated
+// refuses the read rather than being left out: one whose tax code is no output tax code with a rate on
+// the order's pricing date (422 `sales.unknown_tax_code`), one in another currency without a rate into
+// the company's on its date (422 `ledger.no_exchange_rate`), one too large for an amount (422
+// `sales.amount_too_large`). An amount below zero is refused (422 `credit.invalid_amount`, naming
+// `amount`), and one without exactly the currency's minor-unit digits is 400 `request.invalid_amount`.
+// Open items and orders that add up, alone or with the limit or the amount, to more than an amount
+// holds are refused too (422 `credit.amount_too_large`). A legal entity the caller cannot act in is
+// 404, as a business partner that does not exist.
 //
 // GET /v1/credit-exposure
 func (UnimplementedHandler) GetCreditExposure(ctx context.Context, params GetCreditExposureParams) (r GetCreditExposureRes, _ error) {
