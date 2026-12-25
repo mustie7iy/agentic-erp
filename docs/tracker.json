@@ -3530,7 +3530,7 @@
        {
         "s": "D",
         "t": "T77g: the output tax in a sales order's value for its customer's credit is the one its tax codes give on the order's pricing date, the day its prices and tax codes are determined on, else its date, whatever day the check runs: at the confirmation, a change, a blocked order's check again, an outbound delivery's creation and in the exposure; a repricing that moves the pricing date values the order again; unsigned, to be confirmed by the tax adviser",
-        "r": "T77g · ADR-0066 As built T77g · no migration · internal/sales/credit.go (openOrder.TaxDate, linesOf, openOrders), order_change.go (valued) · descriptions of getCreditExposure, confirmSalesOrder, changeSalesOrder, SalesOrder.pricing_date, SalesOrderCreditBlocked.gross_amount · TestCreditValueOnThePricingDate, TestRepricingRevaluesCredit · no walkthrough step (the story's order date and pricing date are one day)",
+        "r": "T77g · ADR-0066 As built T77g · no migration · internal/sales/credit.go (openOrder.TaxDate, linesOf, openOrders), order_change.go (valued) · internal/sales/credit.go increaseCheck (the increase of the open part) · descriptions of getCreditExposure, confirmSalesOrder, changeSalesOrder, getLiquidityForecast, SalesOrder.pricing_date, SalesOrderCreditBlocked.gross_amount and checked_amount · TestCreditValueOnThePricingDate, TestRepricingRevaluesCredit, TestRepricingABilledOrder, TestRepricedOrderRateDate, TestRepricingAnOrderNotValuedBefore · no walkthrough step (the story's order date and pricing date are one day)",
         "src": "po:2026-12-25 · adr:ADR-0066",
         "c": []
        },

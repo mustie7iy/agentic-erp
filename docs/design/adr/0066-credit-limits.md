@@ -973,7 +973,10 @@ statement of tax law and cites no regulation.
 - **Contract.** No operation, field or problem code is new; the
   descriptions of `getCreditExposure`, `CreditExposure.open_orders`,
   `confirmSalesOrder`, `changeSalesOrder`, `SalesOrder.pricing_date` and
-  SalesOrderCreditBlocked's `gross_amount` name the pricing date. The
+  SalesOrderCreditBlocked's `gross_amount` name the pricing date;
+  `checked_amount` and `changeSalesOrder` say a change checks the
+  increase of what is open of the order; `getLiquidityForecast` says its
+  tax stays the order date's. The
   refusal's detail reads "on the order's pricing date" (a quotation's:
   "on the quotation's pricing date").
 - **Decided by default:** (1) the exchange rate stays on the order's
@@ -995,8 +998,10 @@ statement of tax law and cites no regulation.
   of the repriced order; a released order kept or blocked again; a
   blocked order that now fits is lifted; a code without a rate on the new
   day refuses the repricing), `TestRepricingABilledOrder` (the increase
-  is the open part's, both ways) and `TestRepricedOrderRateDate` (the
-  exchange rate stays the order date's). The database error paths are
+  is the open part's, both ways), `TestRepricedOrderRateDate` (the
+  exchange rate stays the order date's) and
+  `TestRepricingAnOrderNotValuedBefore` (a code without a rate on the
+  former day refuses the repricing). The database error paths are
   those of the existing failure tests, which fail each statement of a
   change in turn: the step adds no statement of a new kind.
 - **For the tax adviser:** is the pricing date an acceptable day to
