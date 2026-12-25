@@ -21,12 +21,14 @@ import (
 
 // expenseCalculation is a report's tax as the calculator gives it, in
 // the report's currency: the coded lines' indexes in the report's lines,
-// each line's tax in that order, and the items of each of the lines'
-// dates and, on a date, of each currency its lines were paid in.
+// each line's tax in that order with what it is charged, and the items
+// of each of the lines' dates and, on a date, of each currency its lines
+// were paid in.
 type expenseCalculation struct {
-	coded []int
-	lines []tax.LineTax
-	days  []expenseDay
+	coded   []int
+	lines   []tax.LineTax
+	charged []money.Minor
+	days    []expenseDay
 }
 
 // expenseDay is the tax items of the coded lines of one expense date,
@@ -82,10 +84,7 @@ func (e *Endpoints) calculateExpenses(ctx context.Context, r ExpenseReport) (exp
 		}
 		out.days = append(out.days, expenseDay{day: g.day, items: res.Items})
 	}
-	for _, i := range out.coded {
-		out.lines = append(out.lines, lines[i])
-	}
-	return out, nil
+	return out, out.charge(r, lines)
 }
 
 // calculateExpenseDay calculates the tax of a group of a report's coded
@@ -121,7 +120,7 @@ func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, g 
 		return tax.Result{}, calculationFailed(r.ID, err)
 	}
 	if g.currency != r.Currency {
-		res = inReportCurrency(res, r, g)
+		res = inReportCurrency(res)
 	}
 	return res, nil
 }
@@ -135,9 +134,7 @@ func (e *Endpoints) expenseTax(ctx context.Context, r ExpenseReport, lines []Exp
 		return err
 	}
 	for j, i := range c.coded {
-		// Within the line's gross, which is in range: the calculator
-		// checked its sums.
-		lines[i].TaxAmount, _ = c.lines[j].Charged()
+		lines[i].TaxAmount = c.charged[j]
 	}
 	return nil
 }
@@ -258,8 +255,7 @@ func (e *Endpoints) expenseTaxPostings(ctx context.Context, r ExpenseReport, c e
 func requireSameTax(r ExpenseReport, c expenseCalculation) error {
 	for j, i := range c.coded {
 		l := r.Lines[i]
-		now, _ := c.lines[j].Charged() // within the line's gross, as expenseTax took it
-		if now != l.TaxAmount {
+		if now := c.charged[j]; now != l.TaxAmount {
 			return problem.Conflict("payables.tax_changed", fmt.Sprintf("Line %d's tax code %s now gives %s %s of tax on its date %s; it was "+
 				"entered with %s. Enter the report again.", l.LineNo, *l.TaxCode, now.Plain(r.Exponent), r.Currency, l.ExpenseDate.Format(time.DateOnly),
 				l.TaxAmount.Plain(r.Exponent)))

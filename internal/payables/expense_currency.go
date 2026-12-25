@@ -161,17 +161,13 @@ func (e *Endpoints) taxConversionOf(ctx context.Context, r ExpenseReport, g expe
 
 // inReportCurrency is the tax of a group paid in another currency as the
 // report keeps and posts it, in the company's: each component's amounts
-// its converted ones (tax.ComponentTax.Local), and each line's base its
-// gross in the company's currency less the tax charged in it, so that
-// the line's debit and its tax add up to that gross whatever rate type
-// converted the tax.
-func inReportCurrency(res tax.Result, r ExpenseReport, g expenseGroup) tax.Result {
+// its converted ones (tax.ComponentTax.Local). The lines' bases follow
+// from them (expenseCalculation.charge).
+func inReportCurrency(res tax.Result) tax.Result {
 	for j := range res.Lines {
 		for k := range res.Lines[j].Components {
 			res.Lines[j].Components[k].Amounts = res.Lines[j].Components[k].Local
 		}
-		charged, _ := res.Lines[j].Charged() // the converted parts of one line's tax: in range, as the calculator summed them
-		res.Lines[j].Base = r.Lines[g.lines[j]].Amount - charged
 	}
 	for k := range res.Items {
 		res.Items[k].Amounts = res.Items[k].Local
@@ -179,19 +175,42 @@ func inReportCurrency(res tax.Result, r ExpenseReport, g expenseGroup) tax.Resul
 	return res
 }
 
+// charge sets the calculation's lines, in the coded lines' order, and
+// the tax each is charged (tax.LineTax.Charged, the self-assessed
+// aside). A line paid in another currency has its base set to its gross
+// in the company's currency less that tax, so that the line's debit and
+// its tax add up to the gross whatever rate type converted the tax. Its
+// converted components are each in range but, at a rate type far from
+// the average, need not add up to an amount: 422
+// payables.amount_too_large then, as for an invoice's tax.
+func (c *expenseCalculation) charge(r ExpenseReport, lines map[int]tax.LineTax) error {
+	for _, i := range c.coded {
+		l := lines[i]
+		charged, err := l.Charged()
+		if err != nil {
+			return calculationFailed(r.ID, err)
+		}
+		if r.Lines[i].PaidCurrency != nil {
+			l.Base = r.Lines[i].Amount - charged
+		}
+		c.lines, c.charged = append(c.lines, l), append(c.charged, charged)
+	}
+	return nil
+}
+
 // requireTaxBelowGross refuses a report a line of which holds, in the
 // company's currency, as much tax as its gross or more (422
 // payables.invalid_amount naming the line's amount): the tax of a line
 // paid in another currency is converted at the tax settings' rate type
-// and its gross at the average rate, and rates that far apart leave
-// nothing to post as the expense. A line paid in the company's currency
-// never does: its tax is taken out of its gross.
+// and its gross at the average rate, and rates far apart, or a gross of
+// a minor unit or two, leave nothing to post as the expense. A line paid
+// in the company's currency never does: its tax is taken out of its
+// gross.
 func requireTaxBelowGross(r ExpenseReport, lines []ExpenseLine) error {
 	for i, l := range lines {
 		if l.TaxCode != nil && l.TaxAmount >= l.Amount {
 			return problem.Unprocessable("payables.invalid_amount",
-				fmt.Sprintf("Line %d's tax converts to %s %s, not less than its gross of %s %s: the rate its tax is converted at and the average rate "+
-					"of its expense date are too far apart.", l.LineNo, l.TaxAmount.Plain(r.Exponent), r.Currency, l.Amount.Plain(r.Exponent), r.Currency),
+				fmt.Sprintf("Line %d's tax converts to %s %s, not less than its gross of %s %s: nothing is left to post as the expense.", l.LineNo, l.TaxAmount.Plain(r.Exponent), r.Currency, l.Amount.Plain(r.Exponent), r.Currency),
 				problem.FieldError{Field: fmt.Sprintf("lines[%d].amount.amount", i), Code: "tax_not_below_amount", Message: "an amount above its tax"})
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/config"
+	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -190,6 +191,86 @@ func TestExpenseForeignTaxAtTheTaxSettingsRateType(t *testing.T) {
 	if got := fmt.Sprint(p["errors"].([]any)[0].(map[string]any)["field"], " ", p["errors"].([]any)[0].(map[string]any)["code"]); got != "lines[0].amount.amount tax_not_below_amount" {
 		t.Errorf("tax not below the gross: got %s, want lines[0].amount.amount tax_not_below_amount", got)
 	}
+}
+
+// TestExpenseTaxPerCurrencyOfADate: the coded lines of one date are
+// taxed per currency paid in: the line in the company's currency has its
+// tax taken out of its gross as it is, the dollar line's is taken out of
+// the dollars and converted, and the entry carries a tax item of the
+// code and date for each.
+func TestExpenseTaxPerCurrencyOfADate(t *testing.T) {
+	e := setupExpenses(t)
+	inputCodes(t, e.env)
+	e.exchangeRate(t, "average", "USD", "EUR", "2026-01-01", "0.9")
+	r, tag := e.Must(201, "POST", "/v1/expense-reports", e.report(e.Supplier, expenseLine("2026-03-20", "TRAVEL", "110.00", `, "tax_code": "R9"`),
+		paidLine("USD", "2026-03-20", "TRAVEL", "110.00", `, "tax_code": "R9"`)), "")
+	if got, want := paidLines(r), "110.00 EUR 10.00 100.00 -, 99.00 EUR 9.00 90.00 110.00 USD at 0.9"; got != want {
+		t.Errorf("lines: got %s, want %s", got, want)
+	}
+	posted, _ := e.Must(200, "POST", "/v1/expense-reports/"+id(r)+":post", "", tag)
+	var items string
+	pgtest.Scan(t, `SELECT string_agg(code || ' ' || tax_date || ' ' || base_lc || '/' || tax_lc, ', ' ORDER BY base_lc) FROM ledger.tax_item
+		WHERE journal_entry_id = $1`, []any{posted["journal_entry_id"]}, &items)
+	if want := "R9 2026-03-20 9000/900, R9 2026-03-20 10000/1000"; items != want {
+		t.Errorf("tax items: got %s, want %s", items, want)
+	}
+}
+
+// TestExpenseAtTheReciprocalRate: with only the reverse pair recorded,
+// EUR to USD at 1.1, a dollar line's gross is converted at the exact
+// reciprocal (100.00 / 1.1 = 90.91), the line shows the reciprocal to
+// twelve decimals, its tax is converted at the rate kept on the line,
+// and the report posts with the tax it was entered with.
+func TestExpenseAtTheReciprocalRate(t *testing.T) {
+	e := setupExpenses(t)
+	inputCodes(t, e.env)
+	e.exchangeRate(t, "average", "EUR", "USD", "2026-01-01", "1.1")
+	r, tag := e.Must(201, "POST", "/v1/expense-reports", e.report(e.Supplier, paidLine("USD", "2026-03-20", "TRAVEL", "100.00", `, "tax_code": "R9"`)), "")
+	if got, want := paidLines(r), "90.91 EUR 8.26 82.65 100.00 USD at 0.909090909091"; got != want {
+		t.Errorf("entered: got %s, want %s", got, want)
+	}
+	posted, _ := e.Must(200, "POST", "/v1/expense-reports/"+id(r)+":post", "", tag)
+	want := []string{fmt.Sprintf("%s 82.65 R9 - -", e.expense), fmt.Sprintf("%s 8.26 R9 - -", e.tax), fmt.Sprintf("%s -90.91 - - %s", e.ap, e.Supplier)}
+	slices.Sort(want)
+	if got := e.entryLines(t, posted["journal_entry_id"]); !slices.Equal(got, want) {
+		t.Errorf("entry lines: got %v, want %v", got, want)
+	}
+}
+
+// TestExpenseSubmittedInAnotherCurrency: an employee's own report is
+// converted as an accountant's is, and its approval is asked for the
+// gross in the company's currency.
+func TestExpenseSubmittedInAnotherCurrency(t *testing.T) {
+	e := setupExpenses(t)
+	e.exchangeRate(t, "average", "USD", "EUR", "2026-01-01", "0.9")
+	ben := e.Person(t, "Ben Buyer")
+	e.name(t, ben.ID)
+	r, _ := e.As(ben).Must(201, "POST", "/v1/me/expense-reports", e.own(paidLine("USD", e.today, "TRAVEL", "119.00", `, "tax_code": "V1"`)), "")
+	if got, want := paidLines(r), "107.10 EUR 17.10 90.00 119.00 USD at 0.9"; got != want || r["status"] != "submitted" {
+		t.Errorf("submitted: got %s %v, want %s submitted", got, r["status"], want)
+	}
+	if title := fmt.Sprint(e.Pending(t, id(r))["title"]); !strings.HasSuffix(title, ": 107.10 EUR") {
+		t.Errorf("the approval request: got %q, want it for 107.10 EUR", title)
+	}
+}
+
+// TestExpenseForeignTaxOutOfRange: a code of two components whose
+// converted parts are each an amount but do not add up to one is refused
+// (422 payables.amount_too_large), not entered with a tax of nothing:
+// of 5.2e18 minor units at two parts of 80%, the base is 2e18 and each
+// part 1.6e18, which at the bank selling rate 3 are 6e18 and 4.8e18
+// each, in range, while the two parts together are not.
+func TestExpenseForeignTaxOutOfRange(t *testing.T) {
+	e := setupExpenses(t)
+	doc := inputCodes(t, e.env)
+	fixture.TaxCodes(t, e.Tenant, doc, config.TaxCode{Code: "V8", Description: "Two parts", Components: []config.TaxComponent{
+		{Key: "federal", AccountKey: config.KeyInput, Account: "140000", Rates: []config.TaxRate{rate("80", "2026-01-01", "")}},
+		{Key: "provincial", AccountKey: config.KeyInput, Account: "140000", Rates: []config.TaxRate{rate("80", "2026-01-01", "")}}}})
+	e.withTaxSettings(t, config.TaxSettings{RateType: "bank_selling"})
+	e.exchangeRate(t, "average", "USD", "EUR", "2026-01-01", "1")
+	e.exchangeRate(t, "bank_selling", "USD", "EUR", "2026-01-01", "3")
+	e.Problem(422, "payables.amount_too_large", "POST", "/v1/expense-reports",
+		e.report(e.Supplier, paidLine("USD", "2026-03-20", "TRAVEL", "52000000000000000.00", `, "tax_code": "V8"`)), "")
 }
 
 // TestExpenseCurrencyDatabaseFailures enters and posts a report with a

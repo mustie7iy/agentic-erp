@@ -9,10 +9,14 @@
 -- the three.
 -- Expand only (06 §6.4): three nullable columns the previous version
 -- neither reads nor writes; the lines stay written once with their report
--- and never changed (000329).
+-- and never changed (000329). The check and the foreign key are added
+-- valid at once, as 000583's and 000675's were: they hold for every
+-- existing row, whose three new columns are null, and the table is the
+-- expense lines', small beside the documents', so the scan under the
+-- lock is short.
 ALTER TABLE payables.expense_report_line
   ADD COLUMN paid_amount   bigint,
-  ADD COLUMN paid_currency char(3) REFERENCES ref.currency,
+  ADD COLUMN paid_currency char(3) CONSTRAINT expense_report_line_paid_currency_fkey REFERENCES ref.currency,
   ADD COLUMN exchange_rate numeric(28,12),
   -- What was paid in another currency is above zero, in a currency, at a rate above zero: all three or none.
   ADD CONSTRAINT expense_report_line_paid CHECK (CASE WHEN paid_currency IS NULL THEN paid_amount IS NULL AND exchange_rate IS NULL
