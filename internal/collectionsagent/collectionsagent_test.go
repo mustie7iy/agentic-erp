@@ -332,6 +332,20 @@ func TestNever(t *testing.T) {
 			t.Errorf("never list: got %v, want it to hold %s", collectionsagent.Never, id)
 		}
 	}
+	// A document that changes a customer's tax is a person's (V307b, the
+	// product owner's rule of 2026-12-23): every write of credit and debit
+	// memo requests and of customer invoices and memos but their reads.
+	for id, op := range ops {
+		memo := strings.Contains(id, "CreditMemoRequest") || strings.HasSuffix(id, "CustomerInvoice")
+		if memo && op.Method != http.MethodGet && !slices.Contains(collectionsagent.Never, id) && op.AgentAllowed {
+			t.Errorf("%s: open to agents and not on the never list; want it a person's", id)
+		}
+	}
+	for _, id := range []string{"createCreditMemoRequest", "postCreditMemoRequest", "cancelCreditMemoRequest", "createCustomerInvoice", "postCustomerInvoice"} {
+		if !slices.Contains(collectionsagent.Never, id) {
+			t.Errorf("never list: got %v, want it to hold %s", collectionsagent.Never, id)
+		}
+	}
 	for _, id := range collectionsagent.Never {
 		t.Run(id, func(t *testing.T) {
 			if slices.Contains(tools, id) {

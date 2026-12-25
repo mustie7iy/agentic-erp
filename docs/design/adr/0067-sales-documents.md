@@ -3683,7 +3683,8 @@ Decisions by default (for the product owner's digest):
    order's customer and its open item is the customer's. Billing the
    bill-to party and posting the open item to the payer change
    receivables, the credit exposure and dunning, so they are a slice of
-   their own (tracker), which the credit lane's work touches.
+   their own (tracker), which the credit lane's work touches (since
+   built: As built V251 billing, below).
 
 The customer's sales data are read without a lock: an order created
 while the set changes takes the set before or after the change, and its
@@ -3926,9 +3927,11 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   `db/receivables_test.go`'s `TestCustomerMemoReversal`.
 - Tax: the reversal takes back the output tax the credit memo gave back,
   on the memo's own tax date, as every memo reversal does; no tax document
-  of its own is issued. Whether a cancelled tax credit note needs a
-  document of its own (for example a UAE tax credit note's cancellation,
-  or its e-invoice) is a question for the tax specialist, not built.
+  of its own is issued. The product owner answered on 2026-12-23 (to be
+  confirmed by the tax adviser) that a tax credit note issued or reported
+  is kept and an additional tax invoice gives its tax back: built as
+  V307b, under a company's memo rules (UAE 2026.18, Canada 2026.17). A
+  company whose pack version carries no memo rules is cancelled as here.
 - Tests: sales' `TestCreditMemoRequestCancelled`,
   `TestCreditMemoRequestCancelRefusals`, `TestCreditMemoRequestCancelInClosedPeriod`,
   `TestCancelledCreditFreesItsDocument`, `TestCreditMemoRequestCancelsRacing`,
@@ -3996,11 +3999,13 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   billed amounts and received quantities only of a billing request. The
   down is refused while a request without a billing document exists.
   Schema tests `db/sales_credit_free_test.go`.
-- Tax: nothing new; the credit memo's tax is the code's, as for a credit
-  memo a person enters. Whether a goodwill credit naming no invoice
-  may reduce output tax, and whether it needs a tax credit note naming
-  the supply it corrects, are questions for the tax specialist, not
-  built.
+- Tax: without memo rules the credit memo's tax is the code's, as for a
+  credit memo a person enters. The product owner answered on 2026-12-23
+  (to be confirmed by the tax adviser) that a goodwill credit naming no
+  invoice has no tax effect: built as V303b, under a company's memo rules
+  (UAE 2026.18, Canada 2026.17), where a tax code is refused and the
+  goodwill expense account is the default. Walkthrough step 213 runs under
+  Canada 2026.17's rules.
 - Tests: sales' `TestCreditMemoRequestWithoutBillingDocument`,
   `TestCreditMemoRequestKinds`, `TestCreditMemoRequestWithoutBillingDocumentFailures`.
   Walkthrough step 213 (`step_credit_memo_request_goodwill`).
@@ -4029,12 +4034,13 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   DD, T75j), naming no invoice, which receivables refuses on a debit memo;
   its tax is calculated from each item's code, the billing item's or its
   own, at its rate on the memo's date, and the customer's payment term
-  applies, as for a debit memo a person enters (T75j): the behaviour
-  already settled for a customer debit memo, applied unchanged. No new
-  tax rule is made here; whether an upward price correction instead
-  takes the rate of the supply it corrects (the original invoice's tax
-  date) is a question for the tax specialist. The customer's open item
-  is a debit.
+  applies, as for a debit memo a person enters (T75j), where the
+  company's pack version carries no memo rules. The product owner
+  answered on 2026-12-23 (to be confirmed by the tax adviser) which date
+  sets an upward correction's rate and that it is an additional (tax)
+  invoice naming the original: built as V302b, under a company's memo
+  rules (UAE 2026.18, Canada 2026.17). The customer's open item is a
+  debit.
 - Cancelling (V307) reverses the debit memo as it does a credit memo, the
   reversal's own rules unchanged; receivables names a debit memo entered
   from a sales request by that request in its refusal (`sourceOf`, the
@@ -4052,10 +4058,10 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   CreditMemoRequestPosted `.v2` (V303, not yet released) and on
   CreditMemoRequestCancelled, optional on the `.v1`s, which are published
   for credit memo requests against a billing document alone.
-- Tax: nothing new is decided. Questions for the tax specialist (UAE:
-  Musto), not built: the rate date of an upward correction (above);
-  whether a UAE debit memo needs a tax document of its own (a tax invoice
-  for the additional consideration) and its e-invoice.
+- Tax: nothing new is decided here; the product owner's answers of
+  2026-12-23 on the rate date of an upward correction and on a UAE debit
+  memo's tax invoice and e-invoice are built as V302b (unsigned).
+  Walkthrough step 214 runs under Canada 2026.17's rules.
 - Migration 000672 (expand): `kind`, `credit_memo` by default, with
   `credit_memo_request_kind` and `credit_memo_request_debit` NOT VALID,
   validated by 000673, and the item trigger counting credit memo requests
@@ -4063,3 +4069,448 @@ credit memo, as T79c cancels a billing document and reverses its invoice.
   request exists. Schema tests `db/sales_credit_debit_test.go`.
 - Tests: sales' `TestDebitMemoRequest`, `TestDebitMemoRequestKinds`.
   Walkthrough step 214 (`step_debit_memo_request`).
+
+### V253 Requested delivery date per order item (migration 000674)
+
+Approved list V253 (product owner 2026-12-02, 2026-12-20; "later: sales
+order variants", requested delivery date and schedule lines per item).
+SAP keeps a requested delivery date on each item's schedule line
+(VBEP-EDATU), which VA01 proposes from the header's (VBAK-VDATU) and a
+person may change per item (from memory, for the specialist).
+
+- `internal/sales/item_dates.go` (`itemDates`, `noItemDates`,
+  `ItemChangeInput.datesOnly`, `redateItems`, `redatedRecord`,
+  `writeItemDates`, `dateMoved`, `ItemRedated`); `orders.go`
+  (`OrderItem.Requested`, `Order.requestedOf`, `makeOrder` writes the
+  items' dates); `items.go` (`ItemInput.Requested`, `insertItems` writes
+  an order's items' dates); `order_items.go` (`addItems`,
+  `writeItemsAddedRemoved`: an item added asks for its own);
+  `order_change.go` (`ItemChangeInput.DateSet` and `Date`,
+  `ItemChange.DateChanged`, `RequestedBefore`, `RequestedAfter`;
+  `planItems` and `itemChangeable`: a date alone is no pricing;
+  `writeChange` writes the dates; `recheck` and `rechecked` check again
+  the items whose day changes); `leadtime.go` (`leadDays`, `leadDays.of`:
+  a lead time judged per item); `availability.go` (`allocate` per item);
+  `schedule.go`, `deliveries.go`, `shipments.go` (an item's later line on
+  its own day); `demand.go` (the planning run's demand due on the item's
+  day); `quotations.go`, `quotation_revision.go` (a quotation's item asks
+  for none). Outside the context, the readers that date an order's item
+  date it by its own day too: the demand agent's forecast
+  (`internal/demandagent/forecast.go`, the week an item is due in) and
+  the open orders of analytics, on the API path
+  (`internal/analytics/sales.go`) and in the store's extract
+  (`internal/analytics/extract/openorders.go`, `due_date` and
+  `past_due`); the fixture's `SalesItem.Requested` writes one.
+- Migration 000674: `sales.sales_order_item.requested_delivery_date`; the
+  trigger `sales_order_item_requested_delivery` (the order's date or
+  later, `sales_order_item_requested_delivery`; changed only with the
+  order's next change kept, of an order not cancelled,
+  `sales_order_item_requested_delivery_changed`, for the tables' owner
+  too); the grant of its update (03-data-model §3.29). Schema tests in
+  `db/sales_item_requested_delivery_test.go`; the down refuses while an
+  item has its own date.
+- Contract, additive, no new operation: `requested_delivery_date` on
+  `SalesItemCreate` (a sales order's item, on `createSalesOrder` and
+  `changeSalesOrder`'s `new_items`), on `SalesOrderItem` (read-only) and,
+  nullable, on `SalesOrderItemChange`; `SalesOrderChangeItem`'s
+  `requested_delivery_date_changed`, `_before` and `_after`, and the kind
+  `redated` (open enumeration). Refusals: 422
+  `sales.invalid_requested_delivery_date` naming
+  `items[i].requested_delivery_date` or `new_items[i]...` on
+  `createSalesOrder` and `changeSalesOrder`, and on `createQuotation` and
+  `changeQuotation`, whose items ask for none (the code added to both).
+- Walkthrough step 215 (`step_order_item_dates`).
+- **Decided by default:** (1) an item asks for one day of its own, or
+  takes the order's (`Order.requestedOf`); the order's
+  `requested_delivery_date` stays, and a change of it moves the items
+  without a day of their own. Items wanted on different days are items of
+  their own; several requested days for one item (SAP's several schedule
+  lines asked for, each with its quantity) is remainder: the schedule
+  lines stay the availability check's, at most two, read from the item
+  (S2j3), now on the item's day; (2) the item's day is the one its
+  availability check, its schedule lines, what its outbound deliveries
+  take of a later line and the planning run's demand go by, by the
+  existing rules (S2j2-S2j5): nothing else reads a requested date to
+  refuse or allow a delivery, as before; (3) set when the order is created
+  directly or a change adds the item; an order from a quotation, or
+  captured (T90a), has items without, and a quotation's item asks for
+  none (refused rather than ignored): dates on quotation items copied to
+  the order are remainder; (4) changed or cleared by `changeSalesOrder`
+  per item, kept in the change's items with the date before and after; a
+  date alone is no pricing (the item is not priced again, its price
+  record not re-read) and is taken by an item something of which is
+  billed or delivered, while a removed item and one whose rest is
+  rejected are refused as for any change of them; a date the item has
+  already changes nothing (422 `sales.nothing_changed` when it is all the
+  change does); (5) a confirmed order with a plant checks again, by the
+  rules of a change of the order's date (S2j4), the items whose day
+  changes, their own or the order's: those of a material with a lead
+  time at the plant; (6) the database holds the day to the order's date
+  and to a kept change, as it holds the order's own date and the
+  delivery block (V259); (7) `SalesOrderChanged` carries no items and is
+  unchanged; the change's audit record counts the items it changed,
+  `redated` ones included; (8) the liquidity forecast (ADR-0051, As built
+  T53l1) still dates an open order's receipt from the order's requested
+  delivery date, one flow per order: splitting it by the items' own days
+  is remainder (listed for the product owner); (9) no web screen (January).
+- **Fixes after the batch 145 review (review:batch145):** (a) a
+  repricing (V275) prices again an item the same change names for its
+  date alone, as it prices one the change does not name: the item's
+  change is marked (`ItemChangeInput.repriced`, set by `orderRepriced`)
+  rather than skipped as no pricing; its refusal names `reprice`
+  (`TestOrderRepriced`, items named for their date alone).
+  (b) where the company counts planned receipts (V445, ADR-0082 As
+  built V445), each item counts those due by its own day, its own date
+  or its order's, not by its order's: `addReceipts` reads them once per
+  day the checked items are asked for (`receiptDays`), and
+  `stockLeft.free` adds to what is left of the stock those due by the
+  item's day, its audit record naming that day; before, an item asked
+  for sooner than its order's date counted receipts due after its day
+  and was promised more than the plant could deliver on it
+  (`TestPlannedReceiptsByItemDay`).
+
+### V244 Output tax shown on a quotation (migration 000675)
+
+Approved list V244 (product owner 2026-12-02, 2026-12-20; "later:
+quotation variants", the tax shown on it). SAP's VA21 shows a quotation's
+tax beside its net value, from the pricing procedure's tax condition
+(from memory, for the specialist).
+
+- `internal/sales/quotation_tax.go` (`quotationTax`); `credit.go`
+  (`openOrder.Kind`, `openOrder.kind`: the valuation's refusals and
+  errors name a quotation as they name a sales order); `quotations.go`
+  (`Quotation.Tax`, `MakeQuotation` writes it, the audit detail's
+  `tax_amount`, `eventAmount`); `quotation_revision.go` (`revised.tax`,
+  `revise` calculates it again, `writeRevision` writes it, the audit
+  detail's `tax_amount_before`); `quotation_api.go` (`tax_amount`,
+  `gross_amount`).
+- Migration 000675: `sales.quotation.tax_amount` (none or not negative,
+  `quotation_tax_not_negative`) and `tax_revision`, the revision it was
+  calculated at (set with it, not after `revision`,
+  `quotation_tax_revision`); the tax is read only while `tax_revision` is
+  the quotation's `revision` (`quotationSelect`), so a revision the
+  previous version writes during a rolling release, which leaves the tax
+  as it was, hides it until the next revision rather than showing it
+  beside a net value it was not calculated on (review:V244 round 1);
+  `check_quotation_change` re-created so
+  the customer's answer leaves it as it was (`quotation_answered_once`,
+  for the tables' owner too) while a revision kept may calculate it
+  again; the grant of its update (03-data-model §3.29). Schema tests in
+  `db/sales_quotation_tax_test.go`; the down refuses while a quotation
+  shows its tax and restores 000551's rule.
+- Contract, additive, no new operation and no new code:
+  `Quotation.tax_amount` and `gross_amount` (read-only, absent together);
+  `createQuotation` and `changeQuotation` say how they are calculated and
+  that `sales.amount_too_large` and `sales.unknown_tax_code` (both listed
+  already) refuse a value with its tax out of range and a code no longer
+  an output code on the quotation's date.
+- Walkthrough `step_quotation` (Step 62) extended: the GST of the
+  quotation as made (86.88 on 1,737.53 at GO5) and as revised (37.50 on
+  750.00).
+- **Decided by default (no tax rule, rate or legal reference of its
+  own):** (1) the tax is the one the product already calculates for a
+  sales order's value with its tax (`valuation.gross`, ADR-0066 As built
+  T77b): the calculator's (`internal/tax`) over the items that carry an
+  output tax code, on the day its items are priced and their codes
+  checked (its pricing date, V275, else its date; fix below), rounded as
+  the company's tax settings say, which is how receivables calculates an
+  invoice's (ADR-0063 §4); that day stands in for the invoice date as
+  the order's date does for the credit check, and the invoice calculates
+  its tax again at its own date; (2) kept on the quotation as calculated
+  when it was made and at each revision (a revision of the validity alone
+  included), not calculated on each read: the quotation shows what the
+  customer was given even after a tax code's configuration changes, and a
+  list reads no tax codes; (3) a quotation made before V244 shows none
+  (`tax_amount` and `gross_amount` absent) until a revision calculates it;
+  no backfill, and none either after a revision of the previous version
+  until the next; (4) one tax amount for the quotation, in its currency,
+  never converted; the tax per item and per tax code, and the tax in
+  `QuotationChanged` (whose contract is unchanged), are remainder, listed
+  in the quotation variants' later leaf; the audit records carry it; (5)
+  a revision does not keep the tax before and after in
+  `quotation_revision` (its net values do): the revision's audit record
+  has `tax_amount_before`; (6) no web screen (January).
+- **Fix after the batch 145 review (review:batch145):** the tax is
+  calculated on the day the quotation's items are priced and their tax
+  codes checked, its pricing date (V275) else its date
+  (`doc.date`, `pricedOn`), where a revision calculated it on the
+  quotation's date while it checked the codes on the pricing date, so a
+  repricing across a rate change showed the old rate. **Decided by
+  default, to be confirmed by the tax adviser:** no tax rule of its own;
+  the quotation is checked and taxed on one day, as main's V275 already
+  checks its codes, and default (1) reads "on that day" for "on the
+  quotation's date" (`TestQuotationTaxOnThePricingDate`). The invoice's
+  tax date stays the billing document's (V294).
+
+### As built V307b: a cancelled tax credit note given its tax back by an additional tax invoice (migrations 000676, 000677; po:2026-12-23)
+
+The product owner's direction of 2026-12-23 (UAE VAT and federal GST/HST),
+to be confirmed by the tax adviser: unsigned behaviour, in unsigned pack
+versions only (UAE 2026.18, Canada 2026.17; `packs/ae/TAX-PENDING-memos.md`,
+`packs/ca/TAX-PENDING-memos.md`). No legal text was read for it and none
+is cited. A tax credit note only reduces output tax; cancelling one raises
+it again, which a new tax invoice does, reported in the period of the
+cancellation, the credit note never deleted or changed.
+
+- The rules are a country pack setting, `tax_settings.memos`
+  (`config.MemoTax`: `price_reduction` mandatory or optional,
+  `credit_note_days`, `increase_rate_date` original_supply or paid_or_due,
+  `additional_document` tax_invoice or additional_invoice, `manual_review`
+  jurisdictions, `source`, `pending_sign_off`), merged into the company
+  as `down_payments` is (V005); a signed pack refuses one pending sign-off.
+  A company without them is unchanged: V307 as built.
+- `cancelCreditMemoRequest` (`CancelCredit`, `takeBack`, `restores`,
+  `restore` in `internal/sales/credit_restore.go`): under the rules a
+  credit memo request's credit memo that bore tax and was issued or
+  reported is kept, and an additional tax invoice gives its tax back: a
+  customer debit memo (document type DD) entered from the request (a fresh
+  source id, the request's number), naming the credit memo
+  (`reference_invoice_id`), its items the credit memo's one for one
+  (description, account, code, jurisdiction, goods type, GTIN, centers),
+  each with the net and the tax the credit memo's item bore (given tax),
+  dated and posted on `posting_date`, else the company's date today, never
+  before the credit memo posted (422 `sales.cancellation_before_posting`).
+  Its tax date is its posting date, so the tax is reported in the period of
+  the cancellation at the credit's rate. Its open item and the credit
+  memo's then clear each other (`receivables.ClearLinked`, through the new
+  `ledger.Postings.ClearItems`, a person's clearing held by the clearing
+  guard), so the credit is neither paid out nor cleared again. The request
+  shows `cancellation_document` (`reversal` or `tax_invoice`),
+  `cancellation_invoice_id` and `_number`; `reversal_journal_entry_*` name
+  the tax invoice's entry in that case. The event and audit record carry
+  the same three fields.
+- Decided: "issued" is a valid e-invoice rendered for the credit memo
+  (`einvoicing.Documents.Rendered`), or the canceller saying it was given to
+  the customer otherwise (`issued_to_customer`; the ERP records no other
+  issue). "Reported" is a tax return prepared, approved or filed claiming
+  one of its tax items (`ledger.tax_item.reported_in`, released when a
+  return is withdrawn or rejected; `ledger.TaxItemReports.Reported`). A
+  credit memo neither issued nor reported is reversed with its audit
+  record, and one that bore no tax is reversed without a tax document.
+  A debit memo request's cancellation stays a reversal (a question below).
+- A credit issued or reported and taxed in a jurisdiction the rules leave
+  to a person (Canada: CA-QC, CA-BC, CA-SK, CA-MB), by an item's
+  jurisdiction or a component of its code, is refused for a person to
+  handle (409 `sales.memo_tax_manual_review`); never issued nor reported
+  it is reversed as V307 built, a reversal needing no memo rule.
+- The credit memo is read under its row lock before the decision, and
+  e-invoicing reads a document it renders under a share lock, so a
+  rendering and a cancellation run one after the other (ADR-0008): a
+  credit note is never reversed beside a valid e-invoice of it.
+- Receivables: a debit memo another context enters from its document may
+  name the posted invoice or credit memo it corrects (`documentKind`;
+  migration 000676 widens `customer_invoice_reference_on_credit`), gives
+  every coded item's tax (`givenTax`, `given`), and credits nothing
+  against the referenced document's limit (`creditedInvoice`). The API's
+  request still cannot name a reference on a debit memo.
+- E-invoicing (ADR-0061): a posted debit memo naming the document it
+  corrects renders as a PINT AE tax invoice (380) citing it (IBT-025); one
+  naming none stays refused (`einvoicing.unsupported_document`).
+- Limits, decided by default and listed for the product owner: the ledger
+  couples a tax date's rate and its reporting period, so a cancellation
+  after the rate changed is refused (422 `ledger.output_tax_mismatch`);
+  the clearing of a foreign-currency pair whose rates moved is refused
+  (422 `ledger.clearing_not_balanced`); the credited invoice's credit limit
+  still counts the restored credit.
+- Migration 000676 (expand): `cancellation_invoice_id` and
+  `cancellation_invoice_number` with `credit_memo_request_cancellation_invoice`
+  (both or neither, a cancelled request alone) and the widened reference
+  check, NOT VALID; 000677 validates. The down is refused while a request
+  names such an invoice or a debit memo names a reference. Schema tests
+  `TestCreditMemoRequestCancellationInvoice`,
+  `TestCreditMemoRequestCancellationInvoiceRevert`, `TestCustomerCreditMemoRules`.
+- Tests: sales' `TestCreditCancelledByTaxInvoice`,
+  `TestCreditCancelIssuedOrReported`, `TestCreditCancelLeftToAPerson`,
+  `TestCreditRestoreFailures`; receivables' `TestClearLinked`,
+  `TestCreditMemoWithGivenTax`; einvoicing's `TestRenderAdditionalTaxInvoice`;
+  countrypack's `TestMemoPacks`, `TestValidateMemoRules`; config's
+  `TestMemoTax`. Walkthrough step 216 (`step_credit_memo_tax_invoice`).
+- Questions for the tax adviser: whether a credit note given outside the
+  e-invoicing system counts as issued; the rate when it changed between
+  the credit and its cancellation; whether a cancelled debit (an additional
+  tax invoice already issued) needs a tax credit note.
+
+### As built V303b: a goodwill credit without tax, a credit's tax optional where the rules say so, and the tax credit note's date (migrations 000678, 000679; po:2026-12-23)
+
+The product owner's direction of 2026-12-23, to be confirmed by the tax
+adviser (packs/ae/TAX-PENDING-memos.md, packs/ca/TAX-PENDING-memos.md);
+no legal text was read and none is cited. It applies only where the
+company's tax settings carry memo rules (`tax_settings.memos`, V307b).
+
+- A credit memo request naming no billing document is a goodwill credit:
+  an item naming a tax code is refused (422 `sales.goodwill_without_tax`
+  naming `items[n].tax_code`), and one naming no account takes the
+  company's goodwill expense account, the new account determination key
+  `goodwill_expense`, which configuration requires with memo rules
+  (`config` `accountDetermination`, an expense account) and the packs
+  name (6850 Goodwill and customer relations, added to ae/2026.18 and
+  ca/2026.17). A credit that reduces the price of a supply names its
+  billing document and is a tax credit note, as before. Without memo
+  rules the account stays required.
+- `credit_tax` (`with_tax`, the default, or `without_tax`) is the
+  supplier's choice on a credit memo request against a billing document
+  where the rules leave the tax of a price reduction optional (Canada,
+  `price_reduction: optional`); `without_tax` posts the credit memo's items
+  naming no tax code. Elsewhere it is refused (422
+  `sales.credit_tax_not_optional`), and on a request without a billing
+  document as the basis's (422 `sales.credit_memo_request_basis`).
+  Interpretation: the default for a linked credit is with tax in both
+  countries; "without tax" is the default only of the unlinked goodwill
+  credit.
+- `event_date` (not after the request date, 422
+  `sales.event_after_request`) dates the event a request answers. Posted
+  under rules with a day count (UAE: 14) a request bearing tax names
+  `tax_document_deadline`, its event date or else its request date plus
+  the days, and `tax_document_late` when it posted after it: a warning,
+  never a refusal. Canada counts no days (a reasonable time); the
+  two- and four-year limits are recorded in Canada's TAX-PENDING file only.
+- Migration 000678 (expand): the key check widened by `goodwill_expense`;
+  `credit_tax`, `event_date`, `tax_document_deadline` with their checks
+  (`credit_memo_request_credit_tax`, `_event_date`,
+  `_tax_document_deadline`), NOT VALID; 000679 validates. The down is
+  refused while a company names the key or a request the columns. Schema
+  tests `TestMemoTaxRules`, `TestMemoTaxRevert`.
+- Tests: sales' `TestGoodwillCreditUnderMemoRules`, `TestCreditTaxChoice`,
+  `TestTaxDocumentDeadline`, `TestGoodwillAccountMissing`; config's
+  `TestMemoTax`; countrypack's `TestMemoPacks`. Walkthrough steps 217
+  (`step_goodwill_without_tax`, UAE) and 213
+  (`step_credit_memo_request_goodwill`, Canada 2026.17 applied there; its
+  6850 meets the walkthrough company's own 6850, which is kept, with a
+  note, and named as the goodwill expense account).
+
+### As built V302b: a debit memo's tax dates and the UAE additional tax invoice (migrations 000680, 000681; po:2026-12-23)
+
+The product owner's direction of 2026-12-23, to be confirmed by the tax
+adviser; unsigned, as V303b.
+
+- Under memo rules a debit memo request against a billing document posts
+  a debit memo naming that document's invoice (`reference_invoice_id`),
+  each coded item bearing the tax of its code at the rate date, which
+  sales calculates (`taxesOn`, the calculator and the company's rounding)
+  and gives to receivables. The rate date is the original supply's, the
+  billing document's posting date, where the rules say
+  `increase_rate_date: original_supply` (UAE), and the debit's own
+  document date where they say `paid_or_due` (Canada). Interpretation:
+  the date the extra amount is paid or falls due, whichever is earlier,
+  is taken as the debit's document date, since its due date is never
+  earlier and its payment is unknown when it posts.
+- The request records, once posted, `original_supply_date`,
+  `tax_rate_date` and `tax_reporting_period` (the month of its posting
+  date, whose return reports it), and returns `document_date`, its posting
+  date. A debit naming no billing document is a new supply: its own date,
+  no original supply, no reference, receivables calculating its tax as
+  before.
+- The ledger holds output tax to the rate on the posting date, so a debit
+  whose original rate differs from today's is refused (422
+  `ledger.output_tax_mismatch`): an accepted limit, listed for the
+  product owner.
+- E-invoicing: a linked debit memo bearing VAT renders as a PINT AE tax
+  invoice (380) citing the invoice (V307b); one adding no VAT is no tax
+  invoice and is refused (`einvoicing.unsupported_document`). Canada
+  renders nothing, and calls it an additional invoice. No e-invoicing
+  start date is coded (the UAE dates are recorded in its TAX-PENDING file).
+- A linked debit dated before the supply it corrects is refused (422
+  `sales.debit_before_supply` naming `posting_date`).
+- Debits carry the 14-day date and warning of V303b.
+- A linked debit, and a credit choosing `without_tax`, taxed in a
+  jurisdiction the rules leave to a person (Canada: CA-QC, CA-BC, CA-SK,
+  CA-MB) is refused at posting (409 `sales.memo_tax_manual_review`), as a
+  cancellation is (V307b).
+- Migration 000680 (expand): the three columns with
+  `credit_memo_request_tax_dates`, NOT VALID; 000681 validates; the down is
+  refused while a request names them (`TestMemoTaxRules`,
+  `TestMemoTaxRevert`).
+- Tests: sales' `TestDebitTaxDates`; einvoicing's
+  `TestRenderAdditionalTaxInvoice`. Walkthrough steps 218
+  (`step_debit_memo_tax_invoice`, UAE) and 214 (`step_debit_memo_request`,
+  Canada: the rate of the debit's own date, the invoice named).
+
+### As built: no agent touches memos (po:2026-12-23)
+
+No agent creates, posts or cancels a credit or debit memo request or a
+customer invoice, credit or debit memo: the collections agent's Never list
+names `createCreditMemoRequest`, `postCreditMemoRequest`,
+`cancelCreditMemoRequest`, `createCustomerInvoice` and
+`postCustomerInvoice` (`TestNever`), and the operations are `x-agent:
+false` in the contract.
+
+### As built V251 billing: addressed to the bill-to party, posted to the payer (migrations 000682, 000683; po:2026-12-02 · po:2026-12-20 · po:2026-12-24)
+
+The product owner's decision of 2026-12-24: "the invoice is addressed to
+the order's bill-to party, and the open item (and so the credit limit
+used) sits on the payer". It closes V251's decision 7 above.
+
+- A billing document records its order's bill-to party and payer when it
+  is created (`bill_to_id`, `payer_id`), and the response names them
+  (`bill_to`, `payer`, `SalesOrderParty`) beside the customer, who stays
+  the party sold to. Posting enters the customer invoice to the payer
+  (`receivables.Input.CustomerID`): its open item, and so the payer's
+  receivables, statements, dunning, promises, disputes, clearing and
+  refunds, are the payer's with no special case. The invoice keeps the
+  customer as its sold-to party (`receivables.customer_invoice.sold_to_id`,
+  `Invoice.SoldTo`), null when the payer is the customer.
+- Follow-on documents go to the same parties: a cancellation's credit
+  memo reverses to the customer and sold-to party of the invoice it
+  reverses (a document posted before this slice reverses to its
+  customer); a credit or debit memo request reads its billing document's
+  bill-to party and payer (`bill_to`, `payer` on `CreditMemoRequest`) and
+  posts its memo to the customer and sold-to party of the document's
+  invoice (`againstInvoice`), which are the payer and the customer unless
+  an old server posted the document during the rolling deploy. Receivables'
+  own credit memos of an invoice (a payment difference's, V012) and a
+  dispute's credit memo (collections, T86d) keep its sold-to party too,
+  as does the additional tax invoice that gives a cancelled credit memo's
+  tax back (V307b; `restore`, `TestTaxInvoiceKeepsTheParties`, integration
+  batch 146). A request without a billing document
+  (V303) has no order: its payer is its customer. No order-related down
+  payment exists to clear (down payments are receivables' own, ADR-0063).
+- Credit (ADR-0066): an order's credit check at confirmation, change,
+  release and after a payment (V064) asks for the limit and exposure of
+  its payer; the exposure's open orders are the confirmed orders the
+  partner pays (`coalesce(payer_id, customer_id)`, index
+  `sales_order_by_payer`), its open items the payer's, which billing now
+  posts there. A payment by the payer checks again the blocked orders it
+  pays for; the lifted order's SalesOrderChanged names its own customer.
+  An order whose payer is its customer behaves as before.
+- Decided by default: the credit block worklist shows each order's payer
+  (`payer_id`, `payer_number`, `payer_name`) beside its customer and is
+  filtered by payer (`payer_id`, its page token bound to it); SalesOrderCreditBlocked adds `payer_id` (ids only, as
+  SalesOrderChanged, decision 6 above); BillingDocumentChanged, Posted and
+  Cancelled add `bill_to_id`, `bill_to_number`, `payer_id`,
+  `payer_number` (numbers, never names: PO 2026-11-05), all optional.
+  The liquidity forecast's open orders (`cashOrders`) stay by customer:
+  cash planning is not credit, and it is left for the product owner.
+  Intercompany billing (S2i2) is unchanged: its documents have
+  no order parties.
+- Tax, kept as it was (no tax rule changes): the recipient whose UAE TRN
+  a supply under the reverse charge needs, the e-invoice's buyer, the FTA
+  audit file's customer and the e-invoice worklist's customer are the
+  party sold to, and revenue is analysed by it (the profitability
+  segment's customer), so every tax result is today's. To be confirmed
+  by the tax adviser: whose registration counts for the reverse charge,
+  and which party the tax invoice and e-invoice name as buyer (sold-to,
+  bill-to or payer), when they differ. The bill-to party is not yet on
+  the customer invoice or its e-invoice: its address is the billing
+  document's. A customer invoice shows its sold-to party (`sold_to_id`,
+  `sold_to_number`, `sold_to_name` on `CustomerInvoice`), its
+  `customer_id` being the payer. Bad debt relief (ADR-0049 As built batch
+  90) stays on the invoice's customer, the debtor that did not pay;
+  whether its notice goes to the party sold to is also the tax adviser's
+  question.
+- Migration 000682 (expand): `sales.billing_document.bill_to_id`,
+  `payer_id`, both or neither (`billing_document_parties`), the order's
+  when set (`billing_document_parties_of_order`, an insert trigger);
+  `receivables.customer_invoice.sold_to_id`, another than the customer
+  and only on an invoice from a source document
+  (`customer_invoice_sold_to`); the backfill gives a created document its
+  order's parties and a posted or cancelled one its customer, to whom its
+  invoice posted. A row written without parties during a rolling deploy
+  reads as its customer's. The down is refused while a document names
+  another party or an invoice a sold-to party. 000683 validates the two
+  checks. Schema tests `db/billing_parties_test.go`.
+- Tests: sales' `TestBillingToBillToAndPayer`,
+  `TestBillingOfAnOrderWithoutOtherParties`, `TestCreditFollowsThePayer`,
+  `TestPayerPaymentLiftsTheBlock`; receivables' `TestInvoiceSoldTo`,
+  `TestReverseChargeToTheSoldToParty`, `TestDifferenceMemoKeepsTheSoldToParty`;
+  collections' `TestResolveKeepsTheSoldToParty`. Walkthrough step 219
+  (`step_bill_to_payer`).

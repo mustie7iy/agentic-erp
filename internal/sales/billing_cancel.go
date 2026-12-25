@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/money"
+	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 	"github.com/mustie7iy/agentic-erp/internal/receivables"
@@ -42,16 +43,17 @@ type CancellationInput struct {
 }
 
 // cancelling is a cancellation being made: its id and number, its date,
-// the document's company and customer's number, and the credit memo that
-// reversed a posted document's invoice (nil for a created document).
+// the document's company, its customer's, bill-to party's and payer's
+// numbers (names), and the credit memo that reversed a posted document's
+// invoice (nil for a created document).
 type cancelling struct {
-	id             uuid.UUID
-	number         string
-	date           time.Time
-	le             tenancy.Entity
-	customerNumber string
-	memo           *receivables.Invoice
-	entryNumber    string
+	id          uuid.UUID
+	number      string
+	date        time.Time
+	le          tenancy.Entity
+	names       map[uuid.UUID]partner.Named
+	memo        *receivables.Invoice
+	entryNumber string
 }
 
 // CancelBilling cancels a created or posted billing document, once
@@ -162,30 +164,35 @@ func (e *Endpoints) cancellation(ctx context.Context, b BillingDocument, given *
 	if err != nil {
 		return cancelling{}, err
 	}
-	names, err := e.Partners.Names(ctx, []uuid.UUID{b.CustomerID})
+	names, err := e.Partners.Names(ctx, b.partyIDs())
 	if err != nil {
-		return cancelling{}, fmt.Errorf("sales: customer of billing document %s: %w", b.ID, err)
+		return cancelling{}, fmt.Errorf("sales: customer and parties of billing document %s: %w", b.ID, err)
 	}
-	return cancelling{id: uuid.Must(uuid.NewV7()), number: number, date: date, le: le, customerNumber: names[b.CustomerID].Number}, nil
+	return cancelling{id: uuid.Must(uuid.NewV7()), number: number, date: date, le: le, names: names}, nil
 }
 
 // reversal enters and posts the customer credit memo that reverses the
-// posted document's invoice (ADR-0063 §7): the document's company,
-// customer and currency, the cancellation's date as its date and posting
+// posted document's invoice (ADR-0063 §7): the document's company, the
+// invoice's customer, the payer it posted to, and the party it was sold
+// to (V251 billing), so the credit memo clears the payer's open item and
+// is taxed as the invoice was, the document's currency, the cancellation's date as its date and posting
 // date, the invoice as the one it credits (it keeps the invoice's payment
 // term), the invoice's items one for one, each with the billing item's
 // description, account, amount and tax code and the tax and jurisdiction
 // the invoice's item bore, so the credit memo's net, tax and gross are the invoice's to
 // the minor unit; the cancellation is its source. Receivables posts Cr the
 // customer's reconciliation account, Dr each item's account and output
-// tax. A refusal names the document and its fields (asPosting).
+// tax. A refusal names the document and its fields (asPosting). The
+// invoice's customer is the document's payer (b.Payer): a document is
+// posted to its payer, and one stored without parties to its customer.
 func (e *Endpoints) reversal(ctx context.Context, c *cancelling, b BillingDocument) error {
 	invoice, err := e.Invoices.Invoice(ctx, *b.InvoiceID) // a posted billing document names its invoice (billing_document_posted)
 	if err != nil {
 		return fmt.Errorf("sales: customer invoice of billing document %s: %w", b.DocumentNumber, err)
 	}
-	in := receivables.Input{LegalEntityID: b.LegalEntityID, CustomerID: b.CustomerID, Kind: receivables.KindCreditMemo, ReferenceInvoiceID: b.InvoiceID,
-		InvoiceDate: c.date, PostingDate: &c.date, Currency: b.Currency, Items: make([]receivables.ItemInput, len(b.Items)),
+	in := receivables.Input{LegalEntityID: b.LegalEntityID, CustomerID: invoice.CustomerID, SoldToID: invoice.SoldToID, Kind: receivables.KindCreditMemo,
+		ReferenceInvoiceID: b.InvoiceID,
+		InvoiceDate:        c.date, PostingDate: &c.date, Currency: b.Currency, Items: make([]receivables.ItemInput, len(b.Items)),
 		Source: &receivables.Source{ID: c.id, Number: c.number}}
 	for i, it := range b.Items {
 		tax := invoice.Items[i].Tax // the invoice's items are the document's one for one (T79b)
@@ -233,8 +240,9 @@ func insertCancellation(ctx context.Context, tx pgx.Tx, p reqctx.Principal, b Bi
 
 // recordCancellation adds the audit record of a document's cancellation
 // and publishes BillingDocumentCancelled in the same transaction
-// (ADR-0007, ADR-0011). The event names the customer by id and number,
-// never by name (product owner, 2026-11-05), and carries the totals: the
+// (ADR-0007, ADR-0011). The event names the customer, the bill-to party
+// and the payer by id and number, never by name (product owner,
+// 2026-11-05), and carries the totals: the
 // document's net value and, for a posted one, the credit memo's tax and
 // gross, with the credit memo, the invoice it credits and its entry,
 // null for a document cancelled before it was posted.
@@ -246,12 +254,12 @@ func recordCancellation(ctx context.Context, b BillingDocument, before string, c
 			v.EntryYear, v.EntryID, c.entryNumber, b.InvoiceID, b.InvoiceNumber
 	}
 	on := c.date.Format(time.DateOnly)
-	payload := map[string]any{"billing_document_id": b.ID, "document_number": b.DocumentNumber, "legal_entity_id": b.LegalEntityID,
-		"legal_entity_code": c.le.Code, "customer_id": b.CustomerID, "customer_number": c.customerNumber, "sales_order_id": b.OrderID,
+	payload := b.parties(c.names, map[string]any{"billing_document_id": b.ID, "document_number": b.DocumentNumber, "legal_entity_id": b.LegalEntityID,
+		"legal_entity_code": c.le.Code, "sales_order_id": b.OrderID,
 		"sales_order_number": b.OrderNumber, "cancellation_id": c.id, "cancellation_number": c.number, "cancellation_date": on,
 		"reason": b.Cancellation.Reason, "net_amount": amount(b.Net), "tax_amount": tax, "gross_amount": gross, "customer_invoice_id": memo,
 		"customer_invoice_number": memoNumber, "reference_invoice_id": reference, "reference_invoice_number": referenceNumber, "journal_entry_id": entry, "journal_entry_year": year,
-		"journal_entry_number": entryNumber, "status": b.Status, "status_before": before, "version": b.Version}
+		"journal_entry_number": entryNumber, "status": b.Status, "status_before": before, "version": b.Version})
 	detail := map[string]any{"document_number": b.DocumentNumber, "customer_id": b.CustomerID, "sales_order_id": b.OrderID, "status": b.Status,
 		"status_before": before, "cancellation_id": c.id, "cancellation_number": c.number, "cancellation_date": on, "reason": b.Cancellation.Reason,
 		"net_amount": amount(b.Net), "gross_amount": gross, "customer_invoice_id": memo, "journal_entry_number": entryNumber}

@@ -132,6 +132,23 @@ func (e *Endpoints) postableCustomer(ctx context.Context, v Invoice) (partner.Cu
 	return c, nil
 }
 
+// recipient is the party the document's supply is made to, whose tax
+// registration a supply under the reverse charge needs: its sold-to
+// party when another pays it, else its customer, as before the payer was
+// split off (ADR-0067 As built V251 billing: whose registration counts
+// when the two differ is the tax adviser's to confirm). A stored
+// document's sold-to party exists: business partners are never deleted.
+func (e *Endpoints) recipient(ctx context.Context, v Invoice, customer partner.Customer) (partner.Customer, error) {
+	if v.SoldToID == nil {
+		return customer, nil
+	}
+	c, _, err := e.CustomerData.Customer(ctx, *v.SoldToID, v.LegalEntityID)
+	if err != nil {
+		return partner.Customer{}, fmt.Errorf("receivables: sold-to party %s of invoice %s: %w", *v.SoldToID, v.DocumentNumber, err)
+	}
+	return c, nil
+}
+
 // posting is the entry the document posts on the date, with the terms its
 // open item keeps: every amount in its kind's direction (signed), so a
 // credit memo credits the customer and debits its items' accounts and
@@ -151,10 +168,11 @@ func (e *Endpoints) posting(ctx context.Context, le tenancy.Entity, v Invoice, c
 	text, documentType := types.text+v.DocumentNumber, types.journal
 	lines := make([]ledger.PostingLine, 0, 1+len(v.Items)+len(taxLines))
 	lines = append(lines, ledger.PostingLine{AccountID: customer.ReconciliationID, Amount: signed(v, v.Gross), PartnerID: &v.CustomerID, Text: &text})
+	soldTo := v.SoldTo() // revenue is analysed by the party sold to, the payer's being the open item (ADR-0067 As built V251 billing)
 	for _, it := range v.Items {
 		lines = append(lines, ledger.PostingLine{AccountID: it.AccountID, Amount: -signed(v, it.Net), TaxCode: it.TaxCode,
 			TaxJurisdiction: it.TaxJurisdiction, Text: it.Description, CostCenterID: it.CostCenterID, ProfitCenterID: it.ProfitCenterID,
-			Profitability: &ledger.Characteristics{CustomerID: &v.CustomerID, ItemKey: it.ItemKey}})
+			Profitability: &ledger.Characteristics{CustomerID: &soldTo, ItemKey: it.ItemKey}})
 	}
 	// The tax date, the invoice date unless its source document gave a
 	// date of supply (ADR-0063 §4, ADR-0067 As built V294): the ledger
@@ -209,13 +227,18 @@ func (e *Endpoints) invoiceTerms(ctx context.Context, v Invoice, customer partne
 // with, shared out among the components (given, shareGiven); the ledger
 // holds it to its codes' rates within a minor unit per line (ADR-0049 §7).
 // A reverse-charge supply posts only to a registered customer
-// (registeredRecipient), checked on the codes read here.
+// (registeredRecipient), checked on the codes read here: the party sold
+// to, which is the customer unless another pays (recipient).
 func (e *Endpoints) taxLines(ctx context.Context, le tenancy.Entity, v Invoice, customer partner.Customer) ([]ledger.PostingLine, error) {
 	c, err := e.calculate(ctx, le, v.Currency, v.TaxDate, v.Items)
 	if err != nil {
 		return nil, err
 	}
-	if err := registeredRecipient(v, customer, c.codes); err != nil {
+	to, err := e.recipient(ctx, v, customer)
+	if err != nil {
+		return nil, err
+	}
+	if err := registeredRecipient(v, to, c.codes); err != nil {
 		return nil, err
 	}
 	if given(v) {

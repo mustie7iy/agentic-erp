@@ -71,8 +71,10 @@ func (e *Endpoints) CreateOutgoingEInvoice(ctx context.Context, req *gen.Outgoin
 // renderable reads the customer document and refuses one the format does
 // not render: not found, a down payment whose company issues no tax
 // invoice for an advance, not posted (a down payment not received), not
-// an invoice, credit memo or down payment, not of a UAE company in AED,
-// or a credit memo without its reason (an invoice with one).
+// an invoice, an additional tax invoice (a debit memo naming the document
+// it corrects and bearing tax, V307b), a credit memo or a down payment,
+// not of a UAE company in AED, or a credit memo without its reason (an
+// invoice with one).
 func (e *Endpoints) renderable(ctx context.Context, req *gen.OutgoingEInvoiceRender) (Sale, *Reason, error) {
 	s, ok, err := e.Sales.Sale(ctx, req.CustomerInvoiceID)
 	switch {
@@ -85,10 +87,11 @@ func (e *Endpoints) renderable(ctx context.Context, req *gen.OutgoingEInvoiceRen
 			"customer down payment "+s.Number+"'s company issues no tax invoice for an advance (its country pack's tax_settings.down_payments.tax_invoice)")
 	case s.Status != salePosted:
 		return Sale{}, nil, problem.Conflict("einvoicing.document_not_posted", "Customer document "+s.Number+" is "+s.Status+
-			"; only a posted invoice or credit memo, or a received down payment, is rendered as an e-invoice.")
-	case s.Kind != saleInvoice && s.Kind != saleCreditMemo && s.Kind != SaleDownPayment:
+			"; only a posted invoice, additional tax invoice or credit memo, or a received down payment, is rendered as an e-invoice.")
+	case s.Kind != saleInvoice && s.Kind != saleCreditMemo && s.Kind != SaleDownPayment && (s.Kind != saleDebitMemo || s.ReferenceNumber == nil || s.Tax == 0):
 		return Sale{}, nil, problem.Invalid("einvoicing.unsupported_document", "customer_invoice_id",
-			"a "+s.Kind+" is not rendered: PINT AE renders tax invoices and tax credit notes")
+			"a "+s.Kind+" is not rendered: PINT AE renders tax invoices, among them the additional tax invoice a debit memo naming the document it "+
+				"corrects and adding VAT is, and tax credit notes")
 	case s.Location != "AE" || s.LocalCurrency != accountingCurrency:
 		return Sale{}, nil, problem.Invalid("einvoicing.not_a_uae_company", "customer_invoice_id",
 			"the customer document's company is not a UAE company in AED, which PINT AE e-invoices are issued by")

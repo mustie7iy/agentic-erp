@@ -2999,3 +2999,20 @@ Decided by default, for the product owner to overrule:
   (extended): Maple's first run posted, a second posting only the change,
   reported, refused twice and reversed, and account 1290's balance read
   back as the first run's allowance.
+
+### As built V307b: a debit memo naming the document it corrects (migration 000676; po:2026-12-23)
+
+ADR-0067 As built V307b holds the rule (the product owner's direction of
+2026-12-23, to be confirmed by the tax adviser). Receivables' part: a
+debit memo another context enters from its document (`Input.Source`) may
+name the posted invoice or credit memo of the same company, customer and
+currency it corrects (`documentKind`; the API's request still cannot,
+422 `receivables.reference_not_allowed`). Such a memo bears the tax its
+items are given (`givenTax`, `given`), every coded item giving one, and
+credits nothing against the referenced document (`creditedInvoice` reads
+credit memos alone). `ClearLinked` clears a posted one against the credit
+memo it names, both customer lines, on its posting date, through
+`ledger.Postings.ClearItems` held by the clearing guard (`Clearings`),
+which the receivables posting port is now wired with
+(`receivablesPostings` in `internal/app`). Tests `TestClearLinked`,
+`TestCreditMemoWithGivenTax`.

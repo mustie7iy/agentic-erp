@@ -52,6 +52,10 @@ type ItemInput struct {
 	// Kept is an order item an order change keeps (changedInput): its
 	// material stays, whatever its status since.
 	Kept bool
+	// Requested is the day a sales order's item asks to be delivered on
+	// (V253), nil for its order's; a quotation's item asks for none
+	// (noItemDates).
+	Requested *time.Time
 }
 
 // The billing bases of an item (V287; ADR-0067, As built V287): billed as
@@ -391,7 +395,10 @@ func (e *Endpoints) outputCodeOn(ctx context.Context, codes map[string]ledger.Ta
 // the sales schema and column its document's id. The items' conditions go
 // as one JSON array of arrays, each item's picked by its place; an item
 // priced without a procedure has none and is stored with an empty array.
-func insertItems(ctx context.Context, tx pgx.Tx, table, column string, tenant, doc uuid.UUID, items []Item) error {
+// dates are the days a sales order's items ask to be delivered on (V253),
+// by place, nil for an item that asks for none; a quotation's items, and
+// an order's taken from a quotation, are written without (nil).
+func insertItems(ctx context.Context, tx pgx.Tx, table, column string, tenant, doc uuid.UUID, items []Item, dates []*time.Time) error {
 	n := len(items)
 	nos, keys, descriptions, quantities, units := make([]int32, n), make([]*string, n), make([]string, n), make([]string, n), make([]string, n)
 	mats := make([]*uuid.UUID, n)
@@ -404,15 +411,21 @@ func insertItems(ctx context.Context, tx pgx.Tx, table, column string, tenant, d
 		sources[i], conditions[i], mats[i], jurisdictions[i], conversions[i], bases[i] = it.PriceSource, it.Conditions, it.MaterialID, it.TaxJurisdiction,
 			it.Conversion, it.BillingBasis
 	}
+	args := []any{tenant, doc, nos, keys, descriptions, quantities, units, prices, priceUnits, nets, accounts, codes, sources, conditions, mats, jurisdictions,
+		conversions, bases}
+	dated := [4]string{} // the date's column, value, array and alias, for an order's items
+	if dates != nil {
+		dated = [4]string{", requested_delivery_date", ", rd", ", $19::date[]", " rd,"}
+		args = append(args, dates)
+	}
 	if _, err := tx.Exec(ctx, `INSERT INTO `+pgx.Identifier{"sales", table}.Sanitize()+` (tenant_id, `+pgx.Identifier{column}.Sanitize()+`, item_no, item_key,
 			description, quantity, uom_code, unit_price, price_unit, net_amount, account_id, tax_code, price_source, conditions, material_id, tax_jurisdiction,
-			price_conversion, billing_basis)
+			price_conversion, billing_basis`+dated[0]+`)
 		SELECT $1, $2, n, k, d, q::numeric, u, p, pu, na, ac, tc, ps, coalesce(nullif($14::jsonb -> (ord::int - 1), 'null'), '[]'), m, tj,
-			nullif($17::jsonb -> (ord::int - 1), 'null'), bb
+			nullif($17::jsonb -> (ord::int - 1), 'null'), bb`+dated[1]+`
 		FROM unnest($3::int[], $4::text[], $5::text[], $6::text[], $7::text[], $8::bigint[], $9::int[], $10::bigint[], $11::uuid[], $12::text[],
-			$13::text[], $15::uuid[], $16::text[], $18::text[]) WITH ORDINALITY AS x(n, k, d, q, u, p, pu, na, ac, tc, ps, m, tj, bb, ord)`,
-		tenant, doc, nos, keys, descriptions, quantities, units, prices, priceUnits, nets, accounts, codes, sources, conditions, mats, jurisdictions,
-		conversions, bases); err != nil {
+			$13::text[], $15::uuid[], $16::text[], $18::text[]`+dated[2]+`) WITH ORDINALITY AS x(n, k, d, q, u, p, pu, na, ac, tc, ps, m, tj, bb,`+dated[3]+` ord)`,
+		args...); err != nil {
 		return fmt.Errorf("sales: write items of sales.%s %s: %w", table, doc, err)
 	}
 	return nil

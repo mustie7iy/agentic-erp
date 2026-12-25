@@ -17,7 +17,8 @@ import (
 )
 
 // billingRefs reads what the billing documents name by id: what every
-// sales document names and, for the posted ones and the cancellations
+// sales document names, their bill-to parties and payers (V251 billing),
+// and, for the posted ones and the cancellations
 // that posted a credit memo, their journal entries by number.
 func (e *Endpoints) billingRefs(ctx context.Context, docs []BillingDocument) (references, error) {
 	out := make([]named, len(docs))
@@ -27,7 +28,7 @@ func (e *Endpoints) billingRefs(ctx context.Context, docs []BillingDocument) (re
 		for j, it := range b.Items {
 			items[j] = it.Item
 		}
-		out[i] = named{legalEntity: b.LegalEntityID, customer: b.CustomerID, items: items}
+		out[i] = named{legalEntity: b.LegalEntityID, customer: b.CustomerID, items: items, parties: []uuid.UUID{b.BillTo, b.Payer}}
 		if b.EntryID != nil {
 			entries = append(entries, *b.EntryID)
 		}
@@ -68,6 +69,7 @@ func billingAPI(b BillingDocument, refs references) gen.BillingDocument {
 	out := gen.BillingDocument{ID: b.ID, Version: b.Version, CreatedAt: b.CreatedAt, CreatedBy: b.CreatedBy, UpdatedAt: b.UpdatedAt,
 		UpdatedBy: gen.NewOptUUID(b.UpdatedBy), DocumentNumber: b.DocumentNumber, LegalEntityID: b.LegalEntityID, CompanyCode: le.Code,
 		CompanyName: le.Name, CustomerID: b.CustomerID, CustomerNumber: customer.Number, CustomerName: customer.Name,
+		BillTo: gen.NewOptSalesOrderParty(orderParty(b.BillTo, refs)), Payer: gen.NewOptSalesOrderParty(orderParty(b.Payer, refs)),
 		SalesOrderID: b.OrderID, SalesOrderNumber: b.OrderNumber, PaymentTermCode: b.PaymentTermCode, BillingDate: b.BillingDate,
 		TaxDate: b.TaxDate, SupplyDate: apitypes.OptDate(b.SupplyDate), TaxDateWarnings: taxDateWarningsAPI(b), Currency: b.Currency, NetAmount: apitypes.Money(b.Net, b.Currency, b.Exponent), Status: b.Status,
 		PostingDate: apitypes.OptDate(b.PostingDate), CustomerInvoiceID: apitypes.OptUUID(b.InvoiceID),

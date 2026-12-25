@@ -19460,6 +19460,17 @@ type BillingDocument struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The party the document is addressed to: its sales order's bill-to party (V251 billing), the customer
+	// itself unless the order names another. Its address is the party's
+	// (`GET /v1/business-partners/{id}`). Always sent from V251 billing; optional, as a client of an
+	// earlier version may not read it.
+	BillTo OptSalesOrderParty `json:"bill_to"`
+	// The party that pays the document: its sales order's payer (V251 billing), the customer itself unless
+	// the order names another. Its customer invoice, the open item, is posted to the payer (`customer_id`
+	// of `GET /v1/customer-invoices/{id}`), so clearing, dunning, statements and the credit exposure are
+	// the payer's. A document posted before V251 billing names the customer, to whom it posted. Always
+	// sent from V251 billing; optional, as a client of an earlier version may not read it.
+	Payer OptSalesOrderParty `json:"payer"`
 	// The sales order billed (`GET /v1/sales-orders/{id}`).
 	SalesOrderID uuid.UUID `json:"sales_order_id"`
 	// The sales order's document number.
@@ -19575,6 +19586,16 @@ func (s *BillingDocument) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *BillingDocument) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetBillTo returns the value of BillTo.
+func (s *BillingDocument) GetBillTo() OptSalesOrderParty {
+	return s.BillTo
+}
+
+// GetPayer returns the value of Payer.
+func (s *BillingDocument) GetPayer() OptSalesOrderParty {
+	return s.Payer
 }
 
 // GetSalesOrderID returns the value of SalesOrderID.
@@ -19730,6 +19751,16 @@ func (s *BillingDocument) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *BillingDocument) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetBillTo sets the value of BillTo.
+func (s *BillingDocument) SetBillTo(val OptSalesOrderParty) {
+	s.BillTo = val
+}
+
+// SetPayer sets the value of Payer.
+func (s *BillingDocument) SetPayer(val OptSalesOrderParty) {
+	s.Payer = val
 }
 
 // SetSalesOrderID sets the value of SalesOrderID.
@@ -42807,6 +42838,14 @@ type CreditBlockedSalesOrder struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The order's payer (business partner id; V251 billing), whose credit limit and exposure the order is
+	// checked against: the customer itself unless the order names another payer. Always sent from V251
+	// billing; optional, as a client of an earlier version may not read it.
+	PayerID OptUUID `json:"payer_id"`
+	// The payer's business partner number.
+	PayerNumber OptString `json:"payer_number"`
+	// The payer's name, as it is now.
+	PayerName OptString `json:"payer_name"`
 	// The order's gross value in its own currency when it was blocked: its items' net values plus their
 	// output tax, as the confirmation, the change or the outbound delivery's creation that blocked it
 	// valued it, or the latest change that kept it blocked (V063). Absent for an order blocked before the
@@ -42858,6 +42897,21 @@ func (s *CreditBlockedSalesOrder) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *CreditBlockedSalesOrder) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetPayerID returns the value of PayerID.
+func (s *CreditBlockedSalesOrder) GetPayerID() OptUUID {
+	return s.PayerID
+}
+
+// GetPayerNumber returns the value of PayerNumber.
+func (s *CreditBlockedSalesOrder) GetPayerNumber() OptString {
+	return s.PayerNumber
+}
+
+// GetPayerName returns the value of PayerName.
+func (s *CreditBlockedSalesOrder) GetPayerName() OptString {
+	return s.PayerName
 }
 
 // GetGrossAmount returns the value of GrossAmount.
@@ -42918,6 +42972,21 @@ func (s *CreditBlockedSalesOrder) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *CreditBlockedSalesOrder) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetPayerID sets the value of PayerID.
+func (s *CreditBlockedSalesOrder) SetPayerID(val OptUUID) {
+	s.PayerID = val
+}
+
+// SetPayerNumber sets the value of PayerNumber.
+func (s *CreditBlockedSalesOrder) SetPayerNumber(val OptString) {
+	s.PayerNumber = val
+}
+
+// SetPayerName sets the value of PayerName.
+func (s *CreditBlockedSalesOrder) SetPayerName(val OptString) {
+	s.PayerName = val
 }
 
 // SetGrossAmount sets the value of GrossAmount.
@@ -45792,6 +45861,15 @@ type CreditMemoRequest struct {
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The billing document's bill-to party (V251 billing), to whom the memo is addressed; the customer
+	// itself on a request without a billing document. Always sent from V251 billing; optional, as a client
+	// of an earlier version may not read it.
+	BillTo OptSalesOrderParty `json:"bill_to"`
+	// The billing document's payer (V251 billing), whose open item the posted memo corrects: the customer
+	// credit or debit memo (`customer_invoice_id`) is posted to it. The customer itself on a request
+	// without a billing document. Always sent from V251 billing; optional, as a client of an earlier
+	// version may not read it.
+	Payer OptSalesOrderParty `json:"payer"`
 	// The posted billing document whose items are credited (`GET /v1/billing-documents/{id}`). Absent on a
 	// request without a billing document (V303).
 	BillingDocumentID OptUUID `json:"billing_document_id"`
@@ -45834,16 +45912,63 @@ type CreditMemoRequest struct {
 	JournalEntryNumber OptString `json:"journal_entry_number"`
 	// Why the posted request was cancelled (V307). Absent unless it is `cancelled`.
 	CancellationReason OptString `json:"cancellation_reason"`
-	// The date the reversal of its credit memo posted on: the date the credit is taken back. Absent unless
-	// it is `cancelled`.
+	// The date the credit is taken back: the date the reversal of its credit memo posted on, or, where
+	// memo rules gave the tax back by an additional tax invoice instead (V307b), that invoice's date.
+	// Absent unless it is `cancelled`.
 	CancellationDate OptDate `json:"cancellation_date"`
-	// The journal entry that reversed its credit memo's entry (`GET /v1/journal-entries/{id}`). Absent
-	// unless it is `cancelled`.
+	// The journal entry that took the credit back (`GET /v1/journal-entries/{id}`): the reversal of its
+	// credit memo's entry, or the additional tax invoice's entry where memo rules gave the tax back by one
+	// (V307b; `cancellation_document`). Absent unless it is `cancelled`.
 	ReversalJournalEntryID OptUUID `json:"reversal_journal_entry_id"`
 	// That entry's fiscal year. Absent unless it is `cancelled`.
 	ReversalJournalEntryYear OptInt32 `json:"reversal_journal_entry_year"`
 	// That entry's document number. Absent unless it is `cancelled`.
 	ReversalJournalEntryNumber OptString `json:"reversal_journal_entry_number"`
+	// The supplier's choice to credit the tax or not, where the company's memo rules leave it optional
+	// (V303b); absent: the default, with tax. Open enumeration: clients must accept and preserve values
+	// not listed here; values may be added within /v1.
+	CreditTax OptString `json:"credit_tax"`
+	// The date of the event the request answers, as created (V303b); absent: its request date.
+	EventDate OptDate `json:"event_date"`
+	// Under the company's memo rules with a day count (V303b, V302b: UAE 2026.18, 14 days), the date the
+	// request's tax document (its tax credit note, or a debit's additional tax invoice) was due by:
+	// `event_date`, else the request date, plus the days. Absent before posting, without such rules, and
+	// for a document that bore no tax.
+	TaxDocumentDeadline OptDate `json:"tax_document_deadline"`
+	// Whether the request posted after `tax_document_deadline`: a warning shown, never a refusal. Absent
+	// without a deadline.
+	TaxDocumentLate OptBool `json:"tax_document_late"`
+	// A debit memo request posted under the company's memo rules (V302b): the date of the supply it
+	// corrects, its billing document's posting date. Absent for a new supply naming no billing document,
+	// and otherwise.
+	OriginalSupplyDate OptDate `json:"original_supply_date"`
+	// A debit memo request posted under memo rules (V302b): the date its tax codes' rates were read on. A
+	// price increase on an earlier supply takes the original supply's date where the rules say so (UAE
+	// 2026.18) and its own document date otherwise (Canada 2026.17: the date the extra amount is paid or
+	// falls due, whichever is earlier, which is never after the debit's date); a new supply its own date.
+	// Its tax is the codes' at that rate, posted on `document_date`; the ledger holds it to the rate on
+	// that date, so a rate changed since the supply refuses the posting (422
+	// `ledger.output_tax_mismatch`).
+	TaxRateDate OptDate `json:"tax_rate_date"`
+	// A debit memo request posted under memo rules (V302b): its debit memo's date, the posting date.
+	DocumentDate OptDate `json:"document_date"`
+	// A debit memo request posted under memo rules (V302b): the month of its document date, whose tax
+	// return reports its tax (a company filing quarterly reports it in the return of the quarter holding
+	// that month), separate from the rate date.
+	TaxReportingPeriod OptString `json:"tax_reporting_period"`
+	// How the credit was taken back (V307b): `reversal`, its credit memo reversed
+	// (`reversal_journal_entry_id` the reversal's entry); `tax_invoice`, by the company's memo rules a tax
+	// credit note issued or reported is kept and an additional tax invoice (`cancellation_invoice_id`)
+	// gives its tax back (`reversal_journal_entry_id` that invoice's entry). Absent unless it is
+	// `cancelled`. Open enumeration: clients must accept and preserve values not listed here; values may
+	// be added within /v1.
+	CancellationDocument OptString `json:"cancellation_document"`
+	// The additional tax invoice that gave the credit's tax back (`GET /v1/customer-invoices/{id}`: a
+	// customer debit memo naming the credit memo in `reference_invoice_id`; V307b). Absent unless
+	// `cancellation_document` is `tax_invoice`.
+	CancellationInvoiceID OptUUID `json:"cancellation_invoice_id"`
+	// That document's number. Absent unless `cancellation_document` is `tax_invoice`.
+	CancellationInvoiceNumber OptString `json:"cancellation_invoice_number"`
 	// The request's currency (ISO 4217): the billing document's, or the one a request without a billing
 	// document named.
 	Currency string `json:"currency"`
@@ -45921,6 +46046,16 @@ func (s *CreditMemoRequest) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *CreditMemoRequest) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetBillTo returns the value of BillTo.
+func (s *CreditMemoRequest) GetBillTo() OptSalesOrderParty {
+	return s.BillTo
+}
+
+// GetPayer returns the value of Payer.
+func (s *CreditMemoRequest) GetPayer() OptSalesOrderParty {
+	return s.Payer
 }
 
 // GetBillingDocumentID returns the value of BillingDocumentID.
@@ -46028,6 +46163,61 @@ func (s *CreditMemoRequest) GetReversalJournalEntryNumber() OptString {
 	return s.ReversalJournalEntryNumber
 }
 
+// GetCreditTax returns the value of CreditTax.
+func (s *CreditMemoRequest) GetCreditTax() OptString {
+	return s.CreditTax
+}
+
+// GetEventDate returns the value of EventDate.
+func (s *CreditMemoRequest) GetEventDate() OptDate {
+	return s.EventDate
+}
+
+// GetTaxDocumentDeadline returns the value of TaxDocumentDeadline.
+func (s *CreditMemoRequest) GetTaxDocumentDeadline() OptDate {
+	return s.TaxDocumentDeadline
+}
+
+// GetTaxDocumentLate returns the value of TaxDocumentLate.
+func (s *CreditMemoRequest) GetTaxDocumentLate() OptBool {
+	return s.TaxDocumentLate
+}
+
+// GetOriginalSupplyDate returns the value of OriginalSupplyDate.
+func (s *CreditMemoRequest) GetOriginalSupplyDate() OptDate {
+	return s.OriginalSupplyDate
+}
+
+// GetTaxRateDate returns the value of TaxRateDate.
+func (s *CreditMemoRequest) GetTaxRateDate() OptDate {
+	return s.TaxRateDate
+}
+
+// GetDocumentDate returns the value of DocumentDate.
+func (s *CreditMemoRequest) GetDocumentDate() OptDate {
+	return s.DocumentDate
+}
+
+// GetTaxReportingPeriod returns the value of TaxReportingPeriod.
+func (s *CreditMemoRequest) GetTaxReportingPeriod() OptString {
+	return s.TaxReportingPeriod
+}
+
+// GetCancellationDocument returns the value of CancellationDocument.
+func (s *CreditMemoRequest) GetCancellationDocument() OptString {
+	return s.CancellationDocument
+}
+
+// GetCancellationInvoiceID returns the value of CancellationInvoiceID.
+func (s *CreditMemoRequest) GetCancellationInvoiceID() OptUUID {
+	return s.CancellationInvoiceID
+}
+
+// GetCancellationInvoiceNumber returns the value of CancellationInvoiceNumber.
+func (s *CreditMemoRequest) GetCancellationInvoiceNumber() OptString {
+	return s.CancellationInvoiceNumber
+}
+
 // GetCurrency returns the value of Currency.
 func (s *CreditMemoRequest) GetCurrency() string {
 	return s.Currency
@@ -46111,6 +46301,16 @@ func (s *CreditMemoRequest) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *CreditMemoRequest) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetBillTo sets the value of BillTo.
+func (s *CreditMemoRequest) SetBillTo(val OptSalesOrderParty) {
+	s.BillTo = val
+}
+
+// SetPayer sets the value of Payer.
+func (s *CreditMemoRequest) SetPayer(val OptSalesOrderParty) {
+	s.Payer = val
 }
 
 // SetBillingDocumentID sets the value of BillingDocumentID.
@@ -46218,6 +46418,61 @@ func (s *CreditMemoRequest) SetReversalJournalEntryNumber(val OptString) {
 	s.ReversalJournalEntryNumber = val
 }
 
+// SetCreditTax sets the value of CreditTax.
+func (s *CreditMemoRequest) SetCreditTax(val OptString) {
+	s.CreditTax = val
+}
+
+// SetEventDate sets the value of EventDate.
+func (s *CreditMemoRequest) SetEventDate(val OptDate) {
+	s.EventDate = val
+}
+
+// SetTaxDocumentDeadline sets the value of TaxDocumentDeadline.
+func (s *CreditMemoRequest) SetTaxDocumentDeadline(val OptDate) {
+	s.TaxDocumentDeadline = val
+}
+
+// SetTaxDocumentLate sets the value of TaxDocumentLate.
+func (s *CreditMemoRequest) SetTaxDocumentLate(val OptBool) {
+	s.TaxDocumentLate = val
+}
+
+// SetOriginalSupplyDate sets the value of OriginalSupplyDate.
+func (s *CreditMemoRequest) SetOriginalSupplyDate(val OptDate) {
+	s.OriginalSupplyDate = val
+}
+
+// SetTaxRateDate sets the value of TaxRateDate.
+func (s *CreditMemoRequest) SetTaxRateDate(val OptDate) {
+	s.TaxRateDate = val
+}
+
+// SetDocumentDate sets the value of DocumentDate.
+func (s *CreditMemoRequest) SetDocumentDate(val OptDate) {
+	s.DocumentDate = val
+}
+
+// SetTaxReportingPeriod sets the value of TaxReportingPeriod.
+func (s *CreditMemoRequest) SetTaxReportingPeriod(val OptString) {
+	s.TaxReportingPeriod = val
+}
+
+// SetCancellationDocument sets the value of CancellationDocument.
+func (s *CreditMemoRequest) SetCancellationDocument(val OptString) {
+	s.CancellationDocument = val
+}
+
+// SetCancellationInvoiceID sets the value of CancellationInvoiceID.
+func (s *CreditMemoRequest) SetCancellationInvoiceID(val OptUUID) {
+	s.CancellationInvoiceID = val
+}
+
+// SetCancellationInvoiceNumber sets the value of CancellationInvoiceNumber.
+func (s *CreditMemoRequest) SetCancellationInvoiceNumber(val OptString) {
+	s.CancellationInvoiceNumber = val
+}
+
 // SetCurrency sets the value of Currency.
 func (s *CreditMemoRequest) SetCurrency(val string) {
 	s.Currency = val
@@ -46238,9 +46493,15 @@ func (s *CreditMemoRequest) SetItems(val []CreditMemoRequestItem) {
 type CreditMemoRequestCancel struct {
 	// Why the request is cancelled; never white space alone. The credit memo's reversal keeps it too.
 	Reason string `json:"reason"`
-	// The date the credit memo's reversal posts on: not before the credit memo posted, in an open period;
-	// absent: the credit memo's own posting date.
+	// The date the credit is taken back on, not before the credit memo posted, in an open period: the
+	// reversal's posting date (absent: the credit memo's own posting date), or the additional tax
+	// invoice's date and posting date (V307b; absent: the company's date today).
 	PostingDate OptDate `json:"posting_date"`
+	// The credit memo was given to the customer outside the ERP (V307b): under the company's memo rules
+	// (its country pack's `tax_settings.memos`), it counts as issued, as one whose e-invoice was rendered
+	// does, so a credit memo that bore tax is not reversed but given its tax back by an additional tax
+	// invoice. Absent: false. Without memo rules it changes nothing.
+	IssuedToCustomer OptBool `json:"issued_to_customer"`
 }
 
 // GetReason returns the value of Reason.
@@ -46253,6 +46514,11 @@ func (s *CreditMemoRequestCancel) GetPostingDate() OptDate {
 	return s.PostingDate
 }
 
+// GetIssuedToCustomer returns the value of IssuedToCustomer.
+func (s *CreditMemoRequestCancel) GetIssuedToCustomer() OptBool {
+	return s.IssuedToCustomer
+}
+
 // SetReason sets the value of Reason.
 func (s *CreditMemoRequestCancel) SetReason(val string) {
 	s.Reason = val
@@ -46261,6 +46527,11 @@ func (s *CreditMemoRequestCancel) SetReason(val string) {
 // SetPostingDate sets the value of PostingDate.
 func (s *CreditMemoRequestCancel) SetPostingDate(val OptDate) {
 	s.PostingDate = val
+}
+
+// SetIssuedToCustomer sets the value of IssuedToCustomer.
+func (s *CreditMemoRequestCancel) SetIssuedToCustomer(val OptBool) {
+	s.IssuedToCustomer = val
 }
 
 // Create a credit memo request against a posted billing document: either for a returns order's
@@ -46297,6 +46568,20 @@ type CreditMemoRequestCreate struct {
 	// Why the customer is credited. Required with `items`; optional with `returns_order_id`, the returns
 	// order carrying its own reason.
 	Reason OptString `json:"reason"`
+	// Whether the credit takes the tax the invoice bore (V303b): `with_tax`, the default, credits each
+	// billing item's share of it; `without_tax` credits the net amount alone, the credit memo's items
+	// naming no tax code. Only on a credit memo request against a billing document (422
+	// `sales.credit_memo_request_basis` without one) of a company whose memo rules (its country pack's
+	// `tax_settings.memos`) leave the tax of a price reduction to the supplier, as Canada 2026.17's do;
+	// elsewhere refused (422 `sales.credit_tax_not_optional`). The product owner's direction of
+	// 2026-12-23, to be confirmed by the tax adviser. Open enumeration: clients must accept and preserve
+	// values not listed here; values may be added within /v1.
+	CreditTax OptString `json:"credit_tax"`
+	// The date of the event the request answers: the price agreed lower or higher, the goodwill given
+	// (V303b). Not after the request's date (422 `sales.event_after_request`). Absent: the request date.
+	// Under memo rules with a day count (UAE 2026.18: 14 days) the tax credit note, or the additional tax
+	// invoice of a debit, is due within that many days of it (`tax_document_deadline`).
+	EventDate OptDate `json:"event_date"`
 	// The amounts credited of the billing document's items, each item at most once, or without a billing
 	// document the amounts credited with what each is for, numbered in this order from 1. Not with
 	// `returns_order_id`.
@@ -46338,6 +46623,16 @@ func (s *CreditMemoRequestCreate) GetReason() OptString {
 	return s.Reason
 }
 
+// GetCreditTax returns the value of CreditTax.
+func (s *CreditMemoRequestCreate) GetCreditTax() OptString {
+	return s.CreditTax
+}
+
+// GetEventDate returns the value of EventDate.
+func (s *CreditMemoRequestCreate) GetEventDate() OptDate {
+	return s.EventDate
+}
+
 // GetItems returns the value of Items.
 func (s *CreditMemoRequestCreate) GetItems() []CreditMemoRequestItemCreate {
 	return s.Items
@@ -46376,6 +46671,16 @@ func (s *CreditMemoRequestCreate) SetReturnsOrderID(val OptUUID) {
 // SetReason sets the value of Reason.
 func (s *CreditMemoRequestCreate) SetReason(val OptString) {
 	s.Reason = val
+}
+
+// SetCreditTax sets the value of CreditTax.
+func (s *CreditMemoRequestCreate) SetCreditTax(val OptString) {
+	s.CreditTax = val
+}
+
+// SetEventDate sets the value of EventDate.
+func (s *CreditMemoRequestCreate) SetEventDate(val OptDate) {
+	s.EventDate = val
 }
 
 // SetItems sets the value of Items.
@@ -46627,10 +46932,15 @@ type CreditMemoRequestItemCreate struct {
 	// (the billing item's is the credit's).
 	Description OptString `json:"description"`
 	// The revenue account the credit memo debits: one that can be posted in the company. Required without
-	// `billing_document_id`, refused with it.
+	// `billing_document_id`, refused with it; but under the company's memo rules (V303b) a credit memo
+	// request's item naming none takes the company's goodwill expense account (account determination key
+	// `goodwill_expense`).
 	AccountID OptUUID `json:"account_id"`
 	// The output tax code the credit memo's tax is calculated with; absent: untaxed. Only without
-	// `billing_document_id`.
+	// `billing_document_id`. Under the company's memo rules (V303b) a credit memo request without a
+	// billing document is a goodwill credit, which bears no tax: a tax code is refused (422
+	// `sales.goodwill_without_tax`), a credit that reduces the price of a supply naming its billing
+	// document instead.
 	TaxCode OptString `json:"tax_code"`
 	// The province or emirate (ISO 3166-2, `AE-DU`) the tax code levies, as a sales order item's. Only
 	// without `billing_document_id`.
@@ -49405,12 +49715,23 @@ type CustomerInvoice struct {
 	CompanyCode string `json:"company_code"`
 	// The company's name, as it is now.
 	CompanyName string `json:"company_name"`
-	// The customer (`GET /v1/business-partners/{id}`).
+	// The customer (`GET /v1/business-partners/{id}`), whose open item the document is: for one a billing
+	// document or a credit memo request posted, the payer of the sales order (V251 billing), the party
+	// sold to being `sold_to_id` when another.
 	CustomerID uuid.UUID `json:"customer_id"`
 	// The customer's business partner number.
 	CustomerNumber string `json:"customer_number"`
 	// The customer's name, as it is now.
 	CustomerName string `json:"customer_name"`
+	// The party the source document sold to when another, the customer, pays it
+	// (`GET /v1/business-partners/{id}`; V251 billing): the ordering customer of a billing document posted
+	// to its order's payer. The reverse charge's registration, the e-invoice's buyer and the tax audit
+	// file's customer are this party's. Absent when the customer is the party sold to.
+	SoldToID OptUUID `json:"sold_to_id"`
+	// The sold-to party's business partner number; absent with `sold_to_id`.
+	SoldToNumber OptString `json:"sold_to_number"`
+	// The sold-to party's name, as it is now; absent with `sold_to_id`.
+	SoldToName OptString `json:"sold_to_name"`
 	// What the document is: `invoice`, `credit_memo`, which credits the customer what was invoiced (Cr
 	// customer when posted), or `debit_memo`, which charges the customer more (Dr customer when posted, as
 	// an invoice). Its amounts are never negative; the kind gives their direction. Open enumeration:
@@ -49554,6 +49875,21 @@ func (s *CustomerInvoice) GetCustomerNumber() string {
 // GetCustomerName returns the value of CustomerName.
 func (s *CustomerInvoice) GetCustomerName() string {
 	return s.CustomerName
+}
+
+// GetSoldToID returns the value of SoldToID.
+func (s *CustomerInvoice) GetSoldToID() OptUUID {
+	return s.SoldToID
+}
+
+// GetSoldToNumber returns the value of SoldToNumber.
+func (s *CustomerInvoice) GetSoldToNumber() OptString {
+	return s.SoldToNumber
+}
+
+// GetSoldToName returns the value of SoldToName.
+func (s *CustomerInvoice) GetSoldToName() OptString {
+	return s.SoldToName
 }
 
 // GetKind returns the value of Kind.
@@ -49744,6 +50080,21 @@ func (s *CustomerInvoice) SetCustomerNumber(val string) {
 // SetCustomerName sets the value of CustomerName.
 func (s *CustomerInvoice) SetCustomerName(val string) {
 	s.CustomerName = val
+}
+
+// SetSoldToID sets the value of SoldToID.
+func (s *CustomerInvoice) SetSoldToID(val OptUUID) {
+	s.SoldToID = val
+}
+
+// SetSoldToNumber sets the value of SoldToNumber.
+func (s *CustomerInvoice) SetSoldToNumber(val OptString) {
+	s.SoldToNumber = val
+}
+
+// SetSoldToName sets the value of SoldToName.
+func (s *CustomerInvoice) SetSoldToName(val OptString) {
+	s.SoldToName = val
 }
 
 // SetKind sets the value of Kind.
@@ -60575,13 +60926,14 @@ func (s *EInvoice) SetVersion(val int32) {
 // A posted customer document whose e-invoice is not yet transmitted, with its deadline.
 // Ref: #/components/schemas/EInvoiceDeadline
 type EInvoiceDeadline struct {
-	// The customer invoice or credit memo (`getCustomerInvoice`), or, of kind down_payment, the customer
-	// down payment (`getCustomerDownPayment`; ADR-0061 As built A005).
+	// The customer invoice, credit memo or additional tax invoice (`getCustomerInvoice`), or, of kind
+	// down_payment, the customer down payment (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID     uuid.UUID `json:"customer_invoice_id"`
 	CustomerInvoiceNumber string    `json:"customer_invoice_number"`
-	// Invoice, credit_memo, or down_payment: a customer's advance received, listed by its receipt's date
-	// where the company's down payment rule issues it a tax invoice (ADR-0061 As built A005). Open
-	// enumeration.
+	// Invoice, credit_memo, debit_memo: an additional tax invoice, a debit memo naming the document it
+	// corrects and bearing VAT (ADR-0061 As built V307b), or down_payment: a customer's advance received,
+	// listed by its receipt's date where the company's down payment rule issues it a tax invoice (ADR-0061
+	// As built A005). Open enumeration.
 	Kind string `json:"kind"`
 	// Its invoice date, the transaction date its deadline counts from.
 	IssueDate time.Time `json:"issue_date"`
@@ -111936,6 +112288,52 @@ func (o OptSalesOrderCaptured) Or(d SalesOrderCaptured) SalesOrderCaptured {
 	return d
 }
 
+// NewOptSalesOrderParty returns new OptSalesOrderParty with value set to v.
+func NewOptSalesOrderParty(v SalesOrderParty) OptSalesOrderParty {
+	return OptSalesOrderParty{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSalesOrderParty is optional SalesOrderParty.
+type OptSalesOrderParty struct {
+	Value SalesOrderParty
+	Set   bool
+}
+
+// IsSet returns true if OptSalesOrderParty was set.
+func (o OptSalesOrderParty) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSalesOrderParty) Reset() {
+	var v SalesOrderParty
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSalesOrderParty) SetTo(v SalesOrderParty) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSalesOrderParty) Get() (v SalesOrderParty, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSalesOrderParty) Or(d SalesOrderParty) SalesOrderParty {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptSalesPriceChangeSource returns new OptSalesPriceChangeSource with value set to v.
 func NewOptSalesPriceChangeSource(v SalesPriceChangeSource) OptSalesPriceChangeSource {
 	return OptSalesPriceChangeSource{
@@ -114898,11 +115296,13 @@ func (s *OutboundDeliveryTradeCompliance) SetReleasedAt(val OptDateTime) {
 // Ref: #/components/schemas/OutgoingEInvoice
 type OutgoingEInvoice struct {
 	ID uuid.UUID `json:"id"`
-	// The customer document it renders, as `customer_document` says: a customer invoice or credit memo
-	// (`getCustomerInvoice`), or a customer down payment whose tax invoice it is
+	// The customer document it renders, as `customer_document` says: a customer invoice, credit memo or an
+	// additional tax invoice (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As
+	// built V307b) (`getCustomerInvoice`), or a customer down payment whose tax invoice it is
 	// (`getCustomerDownPayment`; ADR-0061 As built A005).
 	CustomerInvoiceID uuid.UUID `json:"customer_invoice_id"`
-	// What `customer_invoice_id` names: customer_invoice (a customer invoice or credit memo,
+	// What `customer_invoice_id` names: customer_invoice (a customer invoice, credit memo or an additional
+	// tax invoice (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As built V307b),
 	// `getCustomerInvoice`) or customer_down_payment (a customer down payment received, rendered as the
 	// tax invoice of the advance, `getCustomerDownPayment`; ADR-0061 As built A005). Open enumeration:
 	// clients must accept and preserve values not listed here; values may be added within /v1.
@@ -129870,6 +130270,13 @@ type Quotation struct {
 	Currency string `json:"currency"`
 	// The sum of the items' net values.
 	NetAmount Money `json:"net_amount"`
+	// The output tax of the items (V244): what their tax codes give on the day they are priced (the
+	// quotation's `pricing_date`, else its date), rounded as the company's tax settings say, as when it
+	// was made or last revised; an item without a tax code bears none. The invoice calculates its tax
+	// again at its own date. Absent for a quotation made before V244 and not revised since.
+	TaxAmount OptMoney `json:"tax_amount"`
+	// The net value plus the output tax (`tax_amount`, V244); absent with it.
+	GrossAmount OptMoney `json:"gross_amount"`
 	// `open`: made, the customer has not answered; `accepted` or `rejected`: the customer's answer,
 	// recorded once (`:accept`, `:decline`). Open enumeration: clients must accept and preserve values not
 	// listed here; values may be added within /v1.
@@ -129977,6 +130384,16 @@ func (s *Quotation) GetCurrency() string {
 // GetNetAmount returns the value of NetAmount.
 func (s *Quotation) GetNetAmount() Money {
 	return s.NetAmount
+}
+
+// GetTaxAmount returns the value of TaxAmount.
+func (s *Quotation) GetTaxAmount() OptMoney {
+	return s.TaxAmount
+}
+
+// GetGrossAmount returns the value of GrossAmount.
+func (s *Quotation) GetGrossAmount() OptMoney {
+	return s.GrossAmount
 }
 
 // GetStatus returns the value of Status.
@@ -130087,6 +130504,16 @@ func (s *Quotation) SetCurrency(val string) {
 // SetNetAmount sets the value of NetAmount.
 func (s *Quotation) SetNetAmount(val Money) {
 	s.NetAmount = val
+}
+
+// SetTaxAmount sets the value of TaxAmount.
+func (s *Quotation) SetTaxAmount(val OptMoney) {
+	s.TaxAmount = val
+}
+
+// SetGrossAmount sets the value of GrossAmount.
+func (s *Quotation) SetGrossAmount(val OptMoney) {
+	s.GrossAmount = val
 }
 
 // SetStatus sets the value of Status.
@@ -145920,6 +146347,14 @@ type SalesItemCreate struct {
 	// item's default and whether the item differs from it. The customer invoice its billing posts names it
 	// on the item.
 	TaxJurisdiction OptString `json:"tax_jurisdiction"`
+	// The day this item is asked to be delivered on (V253; SAP's requested delivery date of the item's
+	// schedule line, from memory), for a sales order's item alone: the order's date or later (422
+	// `sales.invalid_requested_delivery_date` naming `items[i].requested_delivery_date`, or
+	// `new_items[i].requested_delivery_date` in a change). Its availability check, its schedule lines and
+	// what its outbound deliveries take of a later line go by this day, and the planning run counts it due
+	// then. Absent: the item takes the order's `requested_delivery_date`, as every item did before V253. A
+	// quotation's item asks for none (422 `sales.invalid_requested_delivery_date` naming it).
+	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
 	// What a billing document bills of the item (V287; ADR-0067, As built V287): `delivery`, what is
 	// delivered of it and not yet billed; `order`, what is ordered and not yet billed, with no delivery: a
 	// service or a charge, billed once its order is confirmed (`createBillingDocument`). Absent:
@@ -145975,6 +146410,11 @@ func (s *SalesItemCreate) GetTaxJurisdiction() OptString {
 	return s.TaxJurisdiction
 }
 
+// GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
+func (s *SalesItemCreate) GetRequestedDeliveryDate() OptDate {
+	return s.RequestedDeliveryDate
+}
+
 // GetBillingBasis returns the value of BillingBasis.
 func (s *SalesItemCreate) GetBillingBasis() OptString {
 	return s.BillingBasis
@@ -146023,6 +146463,11 @@ func (s *SalesItemCreate) SetTaxCode(val OptString) {
 // SetTaxJurisdiction sets the value of TaxJurisdiction.
 func (s *SalesItemCreate) SetTaxJurisdiction(val OptString) {
 	s.TaxJurisdiction = val
+}
+
+// SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
+func (s *SalesItemCreate) SetRequestedDeliveryDate(val OptDate) {
+	s.RequestedDeliveryDate = val
 }
 
 // SetBillingBasis sets the value of BillingBasis.
@@ -147125,10 +147570,12 @@ type SalesOrderChangeItem struct {
 	ItemNo int32 `json:"item_no"`
 	// What the change did to the item: `changed` its quantity or price, `added` it or `removed` it (T78e),
 	// `rejected` its undelivered rest (T78f: its quantity after is what was delivered, its net value after
-	// the value of that), or `rejection_withdrawn`: withdrew that rejection (T78g,
-	// `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before).
-	// Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// the value of that), `rejection_withdrawn`: withdrew that rejection (T78g,
+	// `withdrawSalesOrderItemRejection`: its quantity and net value after are the rejection's before), or
+	// `redated`: changed its requested delivery date alone (V253: its quantity, price and net value after
+	// are those before; `requested_delivery_date_before` and `_after` say how). A `changed` item whose
+	// date changed with its quantity or price says so too. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
 	Change string `json:"change"`
 	// Its quantity before.
 	QuantityBefore Quantity `json:"quantity_before"`
@@ -147151,6 +147598,15 @@ type SalesOrderChangeItem struct {
 	RejectionReasonCode OptString `json:"rejection_reason_code"`
 	// That reason's description as the configuration gave it then; absent for any other change.
 	RejectionReason OptString `json:"rejection_reason"`
+	// Whether the change set, changed or cleared the item's own requested delivery date (V253); absent for
+	// a change that kept it, and for an item added, whose date is its `requested_delivery_date`.
+	RequestedDeliveryDateChanged OptBool `json:"requested_delivery_date_changed"`
+	// The item's own requested delivery date before the change; absent when it had none, and while
+	// `requested_delivery_date_changed` is absent.
+	RequestedDeliveryDateBefore OptDate `json:"requested_delivery_date_before"`
+	// The item's own requested delivery date after the change; absent when it has none (it takes the
+	// order's), and while `requested_delivery_date_changed` is absent.
+	RequestedDeliveryDateAfter OptDate `json:"requested_delivery_date_after"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -147213,6 +147669,21 @@ func (s *SalesOrderChangeItem) GetRejectionReason() OptString {
 	return s.RejectionReason
 }
 
+// GetRequestedDeliveryDateChanged returns the value of RequestedDeliveryDateChanged.
+func (s *SalesOrderChangeItem) GetRequestedDeliveryDateChanged() OptBool {
+	return s.RequestedDeliveryDateChanged
+}
+
+// GetRequestedDeliveryDateBefore returns the value of RequestedDeliveryDateBefore.
+func (s *SalesOrderChangeItem) GetRequestedDeliveryDateBefore() OptDate {
+	return s.RequestedDeliveryDateBefore
+}
+
+// GetRequestedDeliveryDateAfter returns the value of RequestedDeliveryDateAfter.
+func (s *SalesOrderChangeItem) GetRequestedDeliveryDateAfter() OptDate {
+	return s.RequestedDeliveryDateAfter
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderChangeItem) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -147271,6 +147742,21 @@ func (s *SalesOrderChangeItem) SetRejectionReasonCode(val OptString) {
 // SetRejectionReason sets the value of RejectionReason.
 func (s *SalesOrderChangeItem) SetRejectionReason(val OptString) {
 	s.RejectionReason = val
+}
+
+// SetRequestedDeliveryDateChanged sets the value of RequestedDeliveryDateChanged.
+func (s *SalesOrderChangeItem) SetRequestedDeliveryDateChanged(val OptBool) {
+	s.RequestedDeliveryDateChanged = val
+}
+
+// SetRequestedDeliveryDateBefore sets the value of RequestedDeliveryDateBefore.
+func (s *SalesOrderChangeItem) SetRequestedDeliveryDateBefore(val OptDate) {
+	s.RequestedDeliveryDateBefore = val
+}
+
+// SetRequestedDeliveryDateAfter sets the value of RequestedDeliveryDateAfter.
+func (s *SalesOrderChangeItem) SetRequestedDeliveryDateAfter(val OptDate) {
+	s.RequestedDeliveryDateAfter = val
 }
 
 // One page of a sales order's changes.
@@ -147786,18 +148272,23 @@ type SalesOrderItem struct {
 	// schedule line (`schedule_lines`). Absent with `lead_time_quantity`.
 	LeadTimeDate OptDate `json:"lead_time_date"`
 	// What the availability check confirmed of the item by day (S2j3; SAP's schedule lines, from memory),
-	// the earlier first: `confirmed_quantity` less a part confirmed later on the requested delivery date,
-	// and that part, if any, on the day the replenishment lead time ends (`lead_time_date`), later than
-	// asked for, which only a company that confirms on a later date than asked for gives (its
-	// configuration's `companies[].availability.later_confirmation`). Each line is more than zero, and the
-	// lines add up to `confirmed_quantity`. A part on the lead time that is not confirmed later (S2j2's,
-	// in time for the date the check was for) is on the requested date's line even where a change has
-	// since asked for an earlier date than `lead_time_date`: it is delivered at once, as S2j2 delivers it.
-	// A change of the item's quantity keeps each line on its day, a lower quantity taken off the later
-	// line first (S2j5; `changeSalesOrder`). An outbound delivery takes a later line from its day
-	// (`createOutboundDelivery`), and the planning run counts it due then. Absent with
-	// `confirmed_quantity`, and empty for an item confirmed nothing.
+	// the earlier first: `confirmed_quantity` less a part confirmed later on the item's requested delivery
+	// date (its own, V253, else the order's), and that part, if any, on the day the replenishment lead
+	// time ends (`lead_time_date`), later than asked for, which only a company that confirms on a later
+	// date than asked for gives (its configuration's `companies[].availability.later_confirmation`). Each
+	// line is more than zero, and the lines add up to `confirmed_quantity`. A part on the lead time that
+	// is not confirmed later (S2j2's, in time for the date the check was for) is on the requested date's
+	// line even where a change has since asked for an earlier date than `lead_time_date`: it is delivered
+	// at once, as S2j2 delivers it. A change of the item's quantity keeps each line on its day, a lower
+	// quantity taken off the later line first (S2j5; `changeSalesOrder`). An outbound delivery takes a
+	// later line from its day (`createOutboundDelivery`), and the planning run counts it due then. Absent
+	// with `confirmed_quantity`, and empty for an item confirmed nothing.
 	ScheduleLines []SalesOrderScheduleLine `json:"schedule_lines"`
+	// The day the item itself is asked to be delivered on (V253), set when it was entered or by a change
+	// (`changeSalesOrder`'s `items[i].requested_delivery_date`). Absent: the item takes the order's
+	// `requested_delivery_date`. Its schedule lines, its availability check and its outbound deliveries go
+	// by the day that applies to it.
+	RequestedDeliveryDate OptDate `json:"requested_delivery_date"`
 	// The quantity billed so far by the order's billing documents (`createBillingDocument`), in the item's
 	// unit; at most `delivered_quantity`.
 	BilledQuantity Quantity `json:"billed_quantity"`
@@ -147953,6 +148444,11 @@ func (s *SalesOrderItem) GetLeadTimeDate() OptDate {
 // GetScheduleLines returns the value of ScheduleLines.
 func (s *SalesOrderItem) GetScheduleLines() []SalesOrderScheduleLine {
 	return s.ScheduleLines
+}
+
+// GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
+func (s *SalesOrderItem) GetRequestedDeliveryDate() OptDate {
+	return s.RequestedDeliveryDate
 }
 
 // GetBilledQuantity returns the value of BilledQuantity.
@@ -148130,6 +148626,11 @@ func (s *SalesOrderItem) SetScheduleLines(val []SalesOrderScheduleLine) {
 	s.ScheduleLines = val
 }
 
+// SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
+func (s *SalesOrderItem) SetRequestedDeliveryDate(val OptDate) {
+	s.RequestedDeliveryDate = val
+}
+
 // SetBilledQuantity sets the value of BilledQuantity.
 func (s *SalesOrderItem) SetBilledQuantity(val Quantity) {
 	s.BilledQuantity = val
@@ -148190,7 +148691,8 @@ func (s *SalesOrderItem) SetRejectionWithdrawalReason(val OptString) {
 	s.RejectionWithdrawalReason = val
 }
 
-// A change of one item of a sales order: its new quantity, its new unit price, or both.
+// A change of one item of a sales order: its new quantity, its new unit price, its requested delivery
+// date (V253), or any of them.
 // Ref: #/components/schemas/SalesOrderItemChange
 type SalesOrderItemChange struct {
 	// The order's item that changes.
@@ -148207,6 +148709,13 @@ type SalesOrderItemChange struct {
 	// The quantity the new unit price refers to; 1 when absent. It is sent with `unit_price` alone (422
 	// `request.validation_failed` naming `items[i].price_unit`).
 	PriceUnit OptInt32 `json:"price_unit"`
+	// The day the item is asked to be delivered on from now on (V253): the order's date or later (422
+	// `sales.invalid_requested_delivery_date` naming `items[i].requested_delivery_date`); `null` clears
+	// it, and the item takes the order's date again. Sent alone, it changes the date and nothing else: the
+	// item is not priced again, and an item something of which is billed takes it too. A removed item, or
+	// one whose rest is rejected, is not changed (422 `sales.order_item_removed`,
+	// `sales.order_item_rejected`). Absent: the item's date stays.
+	RequestedDeliveryDate OptNilDate `json:"requested_delivery_date"`
 }
 
 // GetItemNo returns the value of ItemNo.
@@ -148229,6 +148738,11 @@ func (s *SalesOrderItemChange) GetPriceUnit() OptInt32 {
 	return s.PriceUnit
 }
 
+// GetRequestedDeliveryDate returns the value of RequestedDeliveryDate.
+func (s *SalesOrderItemChange) GetRequestedDeliveryDate() OptNilDate {
+	return s.RequestedDeliveryDate
+}
+
 // SetItemNo sets the value of ItemNo.
 func (s *SalesOrderItemChange) SetItemNo(val int32) {
 	s.ItemNo = val
@@ -148247,6 +148761,11 @@ func (s *SalesOrderItemChange) SetUnitPrice(val OptMoney) {
 // SetPriceUnit sets the value of PriceUnit.
 func (s *SalesOrderItemChange) SetPriceUnit(val OptInt32) {
 	s.PriceUnit = val
+}
+
+// SetRequestedDeliveryDate sets the value of RequestedDeliveryDate.
+func (s *SalesOrderItemChange) SetRequestedDeliveryDate(val OptNilDate) {
+	s.RequestedDeliveryDate = val
 }
 
 // The rejection of an item's undelivered rest (T78f; SAP's reason for rejection, VBAP-ABGRU, from
@@ -148313,7 +148832,8 @@ func (s *SalesOrderPage) SetNextPageToken(val OptString) {
 
 func (*SalesOrderPage) listSalesOrdersRes() {}
 
-// A party a sales order names for a partner function (V251).
+// A party a sales order names for a partner function (V251), and the bill-to party and payer a billing
+// document and a credit memo request take from it (V251 billing).
 // Ref: #/components/schemas/SalesOrderParty
 type SalesOrderParty struct {
 	// The party (`GET /v1/business-partners/{id}`): the customer itself or another customer.
@@ -148390,8 +148910,8 @@ func (s *SalesOrderRejectionWithdrawal) SetReason(val string) {
 type SalesOrderScheduleLine struct {
 	// The line's number within the item, the earlier day first.
 	LineNo int32 `json:"line_no"`
-	// The day it is confirmed for: the order's requested delivery date, or a later line's day. Absent on
-	// the first line of an order asked for no date.
+	// The day it is confirmed for: the item's requested delivery date (its own, V253, else the order's),
+	// or a later line's day. Absent on the first line of an item asked for no date.
 	Date OptDate `json:"date"`
 	// What is confirmed for that day, in the item's unit.
 	ConfirmedQuantity Quantity `json:"confirmed_quantity"`

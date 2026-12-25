@@ -112,6 +112,7 @@ func TestBillingCreated(t *testing.T) {
 		}
 		want := map[string]any{"billing_document_id": doc, "document_number": got["document_number"], "legal_entity_id": e.DE.String(),
 			"legal_entity_code": "2000", "customer_id": e.customer.String(), "customer_number": "BP70000001", "sales_order_id": id,
+			"bill_to_id": e.customer.String(), "bill_to_number": "BP70000001", "payer_id": e.customer.String(), "payer_number": "BP70000001",
 			"sales_order_number": order["document_number"], "billing_date": today, "net_amount": map[string]any{"amount": "28.03", "currency": "EUR"},
 			"status": "created", "status_before": nil, "version": float64(1)}
 		if a, b := mustJSON(t, e.events(t, "billing_document_changed", "billing_document_id", doc)), mustJSON(t, []map[string]any{want}); a != b {

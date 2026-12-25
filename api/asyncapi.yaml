@@ -5990,7 +5990,7 @@ components:
     CreditMemoRequestCancelled:
       name: CreditMemoRequestCancelled
       title: Credit memo request cancelled
-      summary: A posted credit memo request was cancelled and its credit memo reversed.
+      summary: A posted credit memo request was cancelled and its credit taken back.
       description: |
         Emitted when a posted credit memo request is cancelled (V307;
         ADR-0067, As built V307): its customer credit memo was reversed in
@@ -6001,8 +6001,13 @@ components:
         the customer by id and number, never by name, the billing document
         and the sales order when the request is against one (null on a
         request without one, V303), the returns order when the request is
-        for one, the credit memo, its journal entry and the reversal's entry by id and
-        number, and the date the reversal posted on. The reason, free text
+        for one, the credit memo, its journal entry and the entry that took
+        the credit back by id and number, and the date that entry posted on.
+        Under the company's
+        memo rules (V307b) a tax credit note issued or reported is kept and
+        an additional tax invoice gives its tax back instead
+        (`cancellation_document` `tax_invoice`, naming that document; its
+        own CustomerInvoicePosted is written beside). The reason, free text
         a person wrote, is not carried: the request keeps it. It is not
         offered as a webhook event. Subject is the request id.
       traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
@@ -6015,7 +6020,7 @@ components:
       examples:
         - name: cancelled
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001110, source: /erp/eu-1/sales, type: com.example.erp.sales.credit_memo_request_cancelled.v1, subject: 0192a000-0000-7000-8000-000000001611, time: '2026-12-03T11:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000101}
-          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', cancellation_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', reversal_journal_entry_id: 0192a000-0000-7000-8000-000000001731, reversal_journal_entry_year: 2026, reversal_journal_entry_number: '1600000002', status: cancelled, status_before: posted, version: 4}
+          payload: {credit_memo_request_id: 0192a000-0000-7000-8000-000000001611, document_number: CR100001, kind: credit_memo, legal_entity_id: 0192a000-0000-7000-8000-000000000201, legal_entity_code: '3000', customer_id: 0192a000-0000-7000-8000-000000000f21, customer_number: BP100042, billing_document_id: 0192a000-0000-7000-8000-000000001311, billing_document_number: BD100001, sales_order_id: 0192a000-0000-7000-8000-000000001211, sales_order_number: SO100001, returns_order_id: 0192a000-0000-7000-8000-000000001411, returns_order_number: RO100001, posting_date: '2026-12-02', cancellation_date: '2026-12-02', net_amount: {amount: '289.59', currency: CAD}, tax_amount: {amount: '14.48', currency: CAD}, gross_amount: {amount: '304.07', currency: CAD}, customer_invoice_id: 0192a000-0000-7000-8000-000000001711, customer_invoice_number: CI100002, journal_entry_id: 0192a000-0000-7000-8000-000000001721, journal_entry_year: 2026, journal_entry_number: '1600000001', reversal_journal_entry_id: 0192a000-0000-7000-8000-000000001731, reversal_journal_entry_year: 2026, reversal_journal_entry_number: '1600000002', cancellation_document: reversal, cancellation_invoice_id: null, cancellation_invoice_number: null, status: cancelled, status_before: posted, version: 4}
     CreditMemoRequestChangedV2:
       name: CreditMemoRequestChangedV2
       title: Credit memo request changed (v2)
@@ -6754,7 +6759,7 @@ components:
       required: [outgoing_einvoice_id, customer_invoice_id, customer_invoice_number, legal_entity_id, legal_entity_code, customer_id, customer_number, kind, type_code, status, status_before, problem_rules, sha256, version]
       properties:
         outgoing_einvoice_id: {$ref: '#/components/schemas/Uuid', description: '`einvoicing.outgoing_einvoice.id`.'}
-        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: "The customer document it renders, as `customer_document` says: a customer invoice or credit memo, or a customer down payment whose tax invoice it is (ADR-0061 As built A005)."}
+        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: "The customer document it renders, as `customer_document` says: a customer invoice, credit memo or an additional tax invoice (a debit memo naming the document it corrects and bearing VAT, ADR-0061 As built V307b), or a customer down payment whose tax invoice it is (ADR-0061 As built A005)."}
         customer_document: {type: string, description: "What `customer_invoice_id` names. Open enum: customer_invoice (`GET /v1/customer-invoices/{id}`), customer_down_payment (`GET /v1/customer-down-payments/{id}`; ADR-0061 As built A005). Added within v1, so not required (ADR-0041); every event carries it."}
         customer_invoice_number: {type: string, description: "That document's number, the e-invoice's (IBT-001)."}
         legal_entity_id: {$ref: '#/components/schemas/Uuid', description: The company that issues it.}
@@ -7211,11 +7216,12 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The order's payer (V251 billing), whose credit limit and exposure `limit` and `exposure` are: `partner.business_partner.id`, the customer unless the order names another payer; its number is the order's (`GET /v1/sales-orders/{id}`, `payer`). Always sent from V251 billing; optional, as events published before it lack it."}
         occasion: {type: string, description: "What checked the order (V063). Open enum: confirmation (its confirmation), change (a change raising its value), delivery (the creation of an outbound delivery of it). The check after a payment of the customer (`payment`, V064) only lifts a block and is never sent here. Always sent from V063; optional, as events published before it lack it."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The order's gross value in its own currency: its net value plus the output tax on the order's date."}
         checked_amount: {$ref: '#/components/schemas/Money', description: "The amount checked, in the company's currency, converted at the average rate valid on the order's date when the order is in another: `gross_amount` at a confirmation, the increase of the gross value at a change, what is open of the order (not yet billed) at a delivery."}
-        limit: {$ref: '#/components/schemas/Money', description: "The customer's credit limit in the company when the order was checked."}
-        exposure: {$ref: '#/components/schemas/Money', description: "The customer's exposure when the order was checked, without this order's amount checked: its open items and its confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
+        limit: {$ref: '#/components/schemas/Money', description: "The payer's credit limit in the company when the order was checked (the customer's, unless the order names another payer)."}
+        exposure: {$ref: '#/components/schemas/Money', description: "The payer's exposure when the order was checked, without this order's amount checked: its open items and its confirmed orders not yet billed, in the company's currency. With `checked_amount` it is more than `limit`."}
         version: {type: integer, description: "The order's version after what checked it."}
     SalesOrderCreditReleasedV1:
       type: object
@@ -7368,6 +7374,10 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        bill_to_id: {$ref: '#/components/schemas/Uuid', description: "The party the document is addressed to, its sales order's bill-to party (V251 billing): `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        bill_to_number: {type: string, description: "The bill-to party's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The party that pays the document, its sales order's payer (V251 billing), to whom its customer invoice is posted: `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        payer_number: {type: string, description: "The payer's business partner number."}
         sales_order_id: {$ref: '#/components/schemas/Uuid', description: 'The sales order billed: `sales.sales_order.id`.'}
         sales_order_number: {type: string, description: "The sales order's document number."}
         billing_date: {$ref: '#/components/schemas/Date', description: 'The billing date.'}
@@ -8056,6 +8066,10 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        bill_to_id: {$ref: '#/components/schemas/Uuid', description: "The party the document is addressed to, its sales order's bill-to party (V251 billing): `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        bill_to_number: {type: string, description: "The bill-to party's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The party that pays the document, its sales order's payer (V251 billing), to whom its customer invoice is posted: `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        payer_number: {type: string, description: "The payer's business partner number."}
         sales_order_id: {$ref: '#/components/schemas/Uuid', description: 'The sales order billed: `sales.sales_order.id`.'}
         sales_order_number: {type: string, description: "The sales order's document number."}
         billing_date: {$ref: '#/components/schemas/Date', description: "The billing date: the customer invoice's invoice and tax date."}
@@ -8081,6 +8095,10 @@ components:
         legal_entity_code: {type: string, description: 'The company code of `legal_entity_id`, as LegalEntityCreated gives it.'}
         customer_id: {$ref: '#/components/schemas/Uuid', description: 'The customer: `partner.business_partner.id`.'}
         customer_number: {type: string, description: "The customer's business partner number."}
+        bill_to_id: {$ref: '#/components/schemas/Uuid', description: "The party the document is addressed to, its sales order's bill-to party (V251 billing): `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        bill_to_number: {type: string, description: "The bill-to party's business partner number."}
+        payer_id: {$ref: '#/components/schemas/Uuid', description: "The party that pays the document, its sales order's payer (V251 billing), to whom its customer invoice is posted: `partner.business_partner.id`, the customer unless the order names another. Always sent from V251 billing; optional, as events published before it lack it."}
+        payer_number: {type: string, description: "The payer's business partner number."}
         sales_order_id: {$ref: '#/components/schemas/Uuid', description: 'The sales order billed: `sales.sales_order.id`.'}
         sales_order_number: {type: string, description: "The sales order's document number."}
         cancellation_id: {$ref: '#/components/schemas/Uuid', description: '`sales.billing_cancellation.id`: the credit memo names it as its source.'}
@@ -8253,18 +8271,21 @@ components:
         returns_order_id: {type: [string, 'null'], format: uuid, description: 'The returns order whose received quantities were credited; null for a request by amount.'}
         returns_order_number: {type: [string, 'null'], description: "The returns order's document number; null for a request by amount."}
         posting_date: {$ref: '#/components/schemas/Date', description: "The date the credit memo posted on."}
-        cancellation_date: {$ref: '#/components/schemas/Date', description: "The date its reversal posted on."}
+        cancellation_date: {$ref: '#/components/schemas/Date', description: "The date the credit was taken back on: its reversal's or its additional tax invoice's posting date."}
         net_amount: {$ref: '#/components/schemas/Money', description: "The request's net value, the credit memo's net amount, taken back."}
         tax_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's output tax, positive, taken back."}
         gross_amount: {$ref: '#/components/schemas/Money', description: "The credit memo's gross amount, positive: what the customer's open items rose by."}
-        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The customer credit memo reversed: `receivables.customer_invoice.id`.'}
+        customer_invoice_id: {$ref: '#/components/schemas/Uuid', description: 'The customer credit memo taken back, by its reversal or an additional tax invoice naming it (V307b): `receivables.customer_invoice.id`.'}
         customer_invoice_number: {type: string, description: "The credit memo's document number."}
         journal_entry_id: {$ref: '#/components/schemas/Uuid', description: 'The journal entry the credit memo posted.'}
         journal_entry_year: {type: integer, description: "That entry's fiscal year."}
         journal_entry_number: {type: string, description: "That entry's document number."}
-        reversal_journal_entry_id: {$ref: '#/components/schemas/Uuid', description: "The journal entry that reversed it."}
-        reversal_journal_entry_year: {type: integer, description: "The reversal's fiscal year."}
-        reversal_journal_entry_number: {type: string, description: "The reversal's document number."}
+        reversal_journal_entry_id: {$ref: '#/components/schemas/Uuid', description: "The journal entry that took the credit back: the reversal's, or the additional tax invoice's (V307b)."}
+        reversal_journal_entry_year: {type: integer, description: "That entry's fiscal year."}
+        reversal_journal_entry_number: {type: string, description: "That entry's document number."}
+        cancellation_document: {type: string, x-extensible-enum: [reversal, tax_invoice], description: "How the credit was taken back (V307b): `reversal`, the credit memo reversed (`reversal_journal_entry_id` the reversal); `tax_invoice`, by the company's memo rules a tax credit note issued or reported kept and an additional tax invoice giving its tax back (`reversal_journal_entry_id` that invoice's entry). Open enumeration: consumers must accept values not listed here."}
+        cancellation_invoice_id: {type: [string, 'null'], format: uuid, description: 'The additional tax invoice, a customer debit memo naming the credit memo: `receivables.customer_invoice.id`; null for a reversal.'}
+        cancellation_invoice_number: {type: [string, 'null'], description: "That document's number; null for a reversal."}
         status: {type: string, description: "The request's status after the change: cancelled."}
         status_before: {type: string, description: 'Its status before: posted.'}
         version: {type: integer, description: "The request's version after the change."}

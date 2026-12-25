@@ -142,7 +142,11 @@
 789 internal/inventory
 611 internal/ledger
 513 internal/procurement
-474 internal/sales
+# internal/sales, 2026-12-25 (b146): its three runs took 2340 s on main's run
+# after batch 145 and were stopped at go test's 45 minutes on PR #249's race
+# (27), which adds the bill-to and payer tests: no test failed. At 950 a run
+# its three runs pass SPLIT, so the plan runs it in parts by test function.
+950 internal/sales
 460 internal/assets
 447 internal/payments
 411 internal/cash

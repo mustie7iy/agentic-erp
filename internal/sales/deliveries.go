@@ -248,7 +248,7 @@ func takeable(o Order, in []ItemQuantity, document, noField string, day *time.Ti
 			if !ok {
 				return "", nil, false
 			}
-			return it.Unit, it.openOn(o.DeliveryDate, day), true
+			return it.Unit, it.openOn(o.requestedOf(it), day), true
 		},
 		otherUnit: func(no int32, unit string) string {
 			return fmt.Sprintf("Item %d of sales order %s is in %s; its delivery is in that unit.", no, o.DocumentNumber, unit)
@@ -267,7 +267,7 @@ func takeable(o Order, in []ItemQuantity, document, noField string, day *time.Ti
 	if it.Confirmed != nil {
 		confirmed = ", " + *it.Confirmed + " confirmed as available"
 	}
-	if l := it.notYet(o.DeliveryDate, day); l != nil {
+	if l := it.notYet(o.requestedOf(it), day); l != nil {
 		confirmed += fmt.Sprintf(", %s of it for %s", l.Quantity, l.Date.Format(time.DateOnly))
 	}
 	return problem.Invalid("sales.exceeds_open_quantity", short.quantityField, fmt.Sprintf(

@@ -77,6 +77,23 @@ type Input struct {
 	// (§4). Only an invoice entered from a source document gives one: the
 	// API's request cannot.
 	TaxDate *time.Time
+	// SoldToID is the party the source document sold to when another,
+	// CustomerID, pays it: a billing document's order's customer when the
+	// order names another payer (ADR-0067 As built V251 billing). The
+	// invoice's tax checks, its e-invoice buyer and the customer its
+	// revenue is analysed by stay that party's (Invoice.SoldTo); its open
+	// item is the payer's. nil, or CustomerID itself: the customer. Only
+	// an invoice entered from a source document gives one.
+	SoldToID *uuid.UUID
+}
+
+// soldTo is the sold-to party the invoice's row keeps: the one given when
+// it is another than the customer, else none (customer_invoice_sold_to).
+func (in Input) soldTo() *uuid.UUID {
+	if in.SoldToID == nil || *in.SoldToID == in.CustomerID {
+		return nil
+	}
+	return in.SoldToID
 }
 
 // taxDay is the input's tax date: the one given, else its invoice date.
@@ -91,6 +108,9 @@ func (in Input) taxDay() time.Time {
 // without a source document, or after the invoice date
 // (customer_invoice_tax_date). It is a caller's error, not a client's.
 func givenTaxDate(in Input) error {
+	if in.soldTo() != nil && in.Source == nil {
+		return fmt.Errorf("receivables: sold-to party %s given for an invoice without a source document, which only a source document's invoice names", *in.SoldToID)
+	}
 	if in.TaxDate != nil && (in.Source == nil || in.TaxDate.After(in.InvoiceDate)) {
 		return fmt.Errorf("receivables: tax date %s given for an invoice dated %s, which only a source document's invoice on or after it gives",
 			in.TaxDate.Format(time.DateOnly), in.InvoiceDate.Format(time.DateOnly))
@@ -158,10 +178,10 @@ func (e *Endpoints) CreateInvoice(ctx context.Context, in Input) (Invoice, error
 	sourceID, sourceNumber := in.Source.columns()
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.customer_invoice (tenant_id, id, document_number, legal_entity_id, customer_id, kind, invoice_date,
 			posting_date, currency, net_amount, tax_amount, gross_amount, status, created_by, updated_by, payment_term_code, reference_invoice_id,
-			source_document_id, source_document_number, tax_date)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18, $19)`,
+			source_document_id, source_document_number, tax_date, sold_to_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17, $18, $19, $20)`,
 		p.TenantID, id, number, in.LegalEntityID, in.CustomerID, c.kind, in.InvoiceDate, in.PostingDate, in.Currency, c.net, c.tax, c.gross,
-		Draft, p.ID, in.PaymentTermCode, in.ReferenceInvoiceID, sourceID, sourceNumber, in.TaxDate); err != nil {
+		Draft, p.ID, in.PaymentTermCode, in.ReferenceInvoiceID, sourceID, sourceNumber, in.TaxDate, in.soldTo()); err != nil {
 		return Invoice{}, fmt.Errorf("receivables: insert customer invoice %s: %w", id, err)
 	}
 	if err := insertItems(ctx, tx, p.TenantID, id, c.items); err != nil {
@@ -396,18 +416,25 @@ func (e *Endpoints) assignments(ctx context.Context, in Input, c checked) error 
 
 // givenTax sets the tax of each item whose tax its input gives
 // (ItemInput.Tax), in place of what its code gives. Only a credit memo
-// entered from a source document and naming the invoice it credits gives
-// a tax (sales' credit memo request, T85d): its items' taxes are shares
-// of the tax that invoice bore. The tax is zero or more, and zero on an
-// item without a tax code. Anything else is a caller's error, not a
+// or debit memo entered from a source document and naming the document it
+// corrects gives a tax: a credit memo request's credit (T85d), whose
+// items' taxes are shares of the tax that invoice bore, and the
+// additional tax invoice restoring a cancelled credit (V307b), which
+// gives back the tax the credit memo took off, at its rate. The tax is
+// zero or more, and zero on an item without a tax code; such a debit memo
+// gives every coded item's tax. Anything else is a caller's error, not a
 // client's: the API's request cannot give a tax.
 func givenTax(in Input, items []Item) error {
+	linked := in.Source != nil && in.Kind == KindDebitMemo && in.ReferenceInvoiceID != nil
 	for i, it := range in.Items {
 		if it.Tax == nil {
+			if linked && it.TaxCode != nil { // such a memo bears what it is given (given), never a tax left at zero unasked
+				return fmt.Errorf("receivables: item %d of a debit memo entered from a source document for the document it corrects gives no tax", i+1)
+			}
 			continue
 		}
-		if in.Source == nil || in.Kind != KindCreditMemo || in.ReferenceInvoiceID == nil {
-			return fmt.Errorf("receivables: item %d gives its tax, which only a credit memo entered from a source document for an invoice does", i+1)
+		if in.Source == nil || in.Kind == KindInvoice || in.Kind == "" || in.ReferenceInvoiceID == nil {
+			return fmt.Errorf("receivables: item %d gives its tax, which only a memo entered from a source document for the document it corrects does", i+1)
 		}
 		if *it.Tax < 0 || it.TaxCode == nil && *it.Tax != 0 {
 			return fmt.Errorf("receivables: item %d gives a tax of %d minor units, which its tax code cannot bear", i+1, *it.Tax)
