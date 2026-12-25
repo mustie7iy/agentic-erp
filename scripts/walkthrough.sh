@@ -4382,8 +4382,10 @@ step_cash() {
   # weekend day (a run started on a Friday evening that passed midnight),
   # WT-1043 moves to Monday, WT-1042's day, and the two are one flow of
   # 26000.00. So the memo flows' total shows WT-1043 counted beside WT-1042.
-  counted=$(field '[.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo") | .amount.amount | tonumber] | add')
-  [ "$(field .read_date)" != "$toronto" ] || expect "the record listed active and counted in the position on Toronto's date" "$listed $counted" "1 26000"
+  # Summed in minor units: jq keeps a lone flow's literal (26000.00), so a
+  # float comparison passed only when two flows were added.
+  counted=$(field '[.banks[] | select(.house_bank_code == "RBC") | .days[].flows[]? | select(.source == "memo") | .amount.amount | tonumber * 100 | round] | add')
+  [ "$(field .read_date)" != "$toronto" ] || expect "the record listed active and counted in the position on Toronto's date (minor units)" "$listed $counted" "1 2600000"
   forecast
   forecast_sources
   passed
