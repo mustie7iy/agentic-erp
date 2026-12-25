@@ -131,6 +131,9 @@ func valuationPage(v gen.MaterialValuation, m me) ui.ValuationPage {
 		Company: v.CompanyCode, Class: v.ValuationClass, Control: labelOf(valuationControls, v.PriceControl), Price: moneyOf(v.Price),
 		PriceUnit: v.PriceUnit, Quantity: v.Quantity.Value, Unit: v.Quantity.Unit, Value: moneyOf(v.Value), DocumentsShown: m.may(permReadStock),
 		Links: ui.ValuationLinks{Audit: auditLink(m, v.ID)}}
+	if m.may(permValuationWrite) {
+		vp.Links.NRV = ui.NewNRVFor(v.ID.String())
+	}
 	if m.may(permReadMaterials) {
 		vp.Links.Material = ui.MaterialPath(v.MaterialID.String())
 	}

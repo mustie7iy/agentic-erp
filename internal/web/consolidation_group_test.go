@@ -19,7 +19,9 @@ import (
 // sheet.
 func TestGroupAccountsStubbed(t *testing.T) {
 	st := &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":                   answer(200, meJSON(permReadConsolidation)),
+		// The asset history sheet's link needs the journals' and the
+		// assets' reads too (x-also-permissions).
+		"GET /v1/me":                   answer(200, meJSON(permReadConsolidation, permReadEntries, permReadAssets)),
 		"GET /v1/consolidation-groups": answer(200, consolGroupsJSON),
 		"GET /v1/consolidation-runs":   answer(200, `{"items":[]}`),
 		"GET /v1/group-accounts": answerOf(t, &gen.GroupAccountPage{Items: []gen.GroupAccount{
@@ -75,7 +77,9 @@ func TestConsolAssetSheetStubbed(t *testing.T) {
 			{LegalEntityID: uuid.New(), CompanyCode: "3000", CompanyName: "Acme Inc", Role: "member", LocalCurrency: "USD", OpeningRate: gen.NewOptString("0.91"),
 				ClosingRate: "0.93", Totals: consolSheetValuesOf("49.99")}}}
 	st := &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":                   answer(200, meJSON(permReadConsolidation)),
+		// The asset history sheet's link needs the journals' and the
+		// assets' reads too (x-also-permissions).
+		"GET /v1/me":                   answer(200, meJSON(permReadConsolidation, permReadEntries, permReadAssets)),
 		"GET /v1/consolidation-groups": answer(200, consolGroupsJSON),
 		"GET /v1/consolidation-groups/ACME/asset-history-sheet": answerOf(t, &sheet),
 	}}

@@ -185,7 +185,11 @@ func (s *Server) showConsolidationRuns(w http.ResponseWriter, r *http.Request, p
 	q := r.URL.Query()
 	f := ui.ConsolFilters{Status: q.Get(ui.FieldStatus), Year: strings.TrimSpace(q.Get(ui.FieldYear)), Period: strings.TrimSpace(q.Get(ui.FieldPeriod)),
 		Groups: s.groupOptions(r, q.Get(ui.FieldGroup))}
-	l := ui.ConsolList{Tabs: consolStatusTabs(q), StartRefusal: st.refusal}
+	// The group's asset history sheet also reads the companies' journals
+	// and assets (x-also-permissions): its link is for a person who may
+	// read all three, as the API decides.
+	l := ui.ConsolList{Tabs: consolStatusTabs(q), StartRefusal: st.refusal,
+		AssetSheet: m.may(permReadEntries) && m.may(permReadAssets)}
 	if m.may(permManageRuns) && len(f.Groups) > 0 {
 		groups := make([]ui.Option, 0, len(f.Groups))
 		for _, g := range f.Groups {

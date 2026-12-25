@@ -124,8 +124,8 @@ func TestNavPruning(t *testing.T) {
 			}
 		}
 	}
-	if moved != 44 {
-		t.Errorf("moved: got %d rows, want the 33 ADR-0085 lists, screens batch 144's 3 and batch 145's 8", moved)
+	if moved != 48 {
+		t.Errorf("moved: got %d rows, want the 33 ADR-0085 lists, screens batch 144's 3, batch 145's 8 and lane scr147's 4", moved)
 	}
 }
 

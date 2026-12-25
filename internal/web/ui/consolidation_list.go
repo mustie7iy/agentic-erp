@@ -18,12 +18,15 @@ func ConsolidationRuns(s Shell, l ConsolList) templ.Component {
 // consolListPage fills the list: the new run and the refusals are its
 // notices.
 func consolListPage(l ConsolList) ds.ListPage {
+	// The group's reads (lane scrclose): its chart and, for a person who
+	// may read it, its asset history sheet.
+	reads := []templ.Component{ds.Button{Label: ds.M(i18n.GroupAccountsTitle), Href: GroupAccountsPath}}
+	if l.AssetSheet {
+		reads = append(reads, ds.Button{Label: ds.M(i18n.ConsolSheetTitle), Href: ConsolAssetSheetPath})
+	}
 	p := ds.ListPage{
 		Header: ds.PageHeader{Title: ds.M(i18n.ConsolTitle), Sub: ds.M(i18n.ConsolLead), Tabs: statusTabs(i18n.ConsolStatusNav, l.Tabs),
-			// The group's reads (lane scrclose): its chart and its asset
-			// history sheet.
-			Actions: ds.Group(ds.Button{Label: ds.M(i18n.GroupAccountsTitle), Href: GroupAccountsPath},
-				ds.Button{Label: ds.M(i18n.ConsolSheetTitle), Href: ConsolAssetSheetPath})},
+			Actions: ds.Group(reads...)},
 		Filters: consolFilters(l.Filters),
 	}
 	notices := consolStartNotices(l)

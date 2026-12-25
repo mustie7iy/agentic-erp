@@ -3,7 +3,8 @@ package i18n
 // ValuationProblems are the codes the valuation screens (batch 120, lane
 // valuation) explain in their own words, looked up before Problems: what
 // createMaterialValuation, updateMaterialValuation and changeMaterialPrice
-// refuse a material's valuation, its class or its price for.
+// refuse a material's valuation, its class or its price for, and what the
+// write-down to net realisable value refuses (V373, lane scr147).
 var ValuationProblems = map[string]Key{
 	"inventory.valuation_exists":           ValuationProblemExists,
 	"inventory.material_not_stocked":       ValuationProblemNotStocked,
@@ -23,4 +24,9 @@ var ValuationProblems = map[string]Key{
 	"request.version_mismatch":             ValuationProblemVersion,
 	"request.invalid_amount":               ValuationProblemAmount,
 	"config.no_number_range":               ValuationProblemNumberRange,
+	"inventory.nrv_load_invalid":           NRVProblemInvalid,
+	"inventory.nrv_key_date_invalid":       WriteDownProblemKeyDate,
+	"inventory.nrv_run_not_computed":       WriteDownProblemNotComputed,
+	"inventory.nrv_run_out_of_order":       WriteDownProblemOrder,
+	"inventory.nrv_run_posted_meanwhile":   WriteDownProblemMeanwhile,
 }

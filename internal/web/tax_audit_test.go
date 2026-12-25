@@ -28,7 +28,9 @@ func stubbedAuditFile(id, registration uuid.UUID, status string) gen.TaxAuditFil
 }
 
 // TestTaxAuditFilesStubbed: the registration's page leads to its files
-// for a person who may read them; the files are listed newest first as
+// for a person who may read them where the registration is the FTA's
+// (the API has no files of another's, and the link is not shown where
+// the FTA's registrations cannot be read); the files are listed newest first as
 // the API gives them; a period typed wrong is said at its field with what
 // was typed kept, and a period sent is the API's operation, after which
 // the person goes to the file's page; the file's page shows its tables'
@@ -40,6 +42,7 @@ func TestTaxAuditFilesStubbed(t *testing.T) {
 	st := &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me": answer(200, meJSON(permReadRegistrations, permReadAuditFiles, permGenerateAuditFiles)),
 		"GET /v1/tax-registrations/" + registration.String() + "/periods": answer(200, periodsJSON(registration)),
+		"GET /v1/tax-registrations":                                       answer(200, registrationsJSON(registration, uuid.New(), uuid.New())),
 		"GET /v1/tax-audit-files": answerOf(t, &gen.TaxAuditFilePage{Items: []gen.TaxAuditFile{stubbedAuditFile(ready, registration, "ready"),
 			stubbedAuditFile(queued, registration, "queued")}, NextPageToken: gen.NewOptString("f2")}),
 		"GET /v1/tax-audit-files/": func(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +62,20 @@ func TestTaxAuditFilesStubbed(t *testing.T) {
 	_, b, token := stubStack(t, st)
 	list := auditFilesPath(registration)
 	holds(t, "the registration", b.get(registrationPath(registration)).page(t).raw, `href="`+list+`"`)
+	if asked := st.queriesWith("authority", "FTA"); len(asked) != 1 || asked[0].Get("page_size") != "500" {
+		t.Errorf("the FTA's registrations: got %v asked, want one page of 500", asked)
+	}
+	for name, answered := range map[string]http.HandlerFunc{"another authority's": answer(200, registrationsJSON(uuid.New(), uuid.New(), uuid.New())),
+		"the FTA's unread": answer(403, problemJSON(403, "auth.forbidden"))} {
+		t.Run(name, func(t *testing.T) {
+			st.routes["GET /v1/tax-registrations"] = answered
+			r := b.get(registrationPath(registration))
+			status(t, name, r, http.StatusOK)
+			if strings.Contains(r.body, list) {
+				t.Errorf("%s registration: got a link to %s, want none", name, list)
+			}
+		})
+	}
 	page := b.get(list).page(t)
 	holds(t, "the files", page.mainText(), "VAT audit files", "AE-VAT", "Ready", "Being written", "Tariq Tax", "20,480", "Generate the file")
 	holds(t, "the files", page.raw, `href="`+auditFilePath(ready)+`"`, "page=f2")

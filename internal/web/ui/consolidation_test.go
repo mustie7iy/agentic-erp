@@ -66,7 +66,7 @@ func consolList(full bool) ConsolList {
 		ConsolRunRow{Status: Label{Raw: "frozen"}})
 	return ConsolList{Tabs: []StatusTab{{Label: i18n.ConsolStatusAll, Path: "/consolidation", Current: true}},
 		Filters: ConsolFilters{Status: "final", Groups: groups, Year: "2026", Period: "13", PeriodError: i18n.ConsolPeriodInvalid}, Rows: rows,
-		More: "/consolidation?page=t", StartRefusal: &r,
+		More: "/consolidation?page=t", StartRefusal: &r, AssetSheet: true,
 		Start: &ConsolStartForm{CSRF: "c", Key: "k", Groups: groups, Year: "2026", Period: "11", GroupError: i18n.ConsolGroupNeeded}}
 }
 

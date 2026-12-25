@@ -120,6 +120,7 @@ type ConsolList struct {
 	Refusal      *Refusal
 	StartRefusal *Refusal
 	Invalid      bool
+	AssetSheet   bool // the group's asset history sheet is linked: the person may read it
 }
 
 // ConsolCount is how many of a run's intercompany differences have a

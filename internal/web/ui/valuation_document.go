@@ -57,7 +57,7 @@ func valuationCards(vp ValuationPage) []templ.Component {
 	}
 	l := vp.Links
 	return append(cards, journalLinks(journalLink{l.Material, i18n.ValuationMaterialLink}, journalLink{l.Stock, i18n.ValuationStockLink},
-		journalLink{l.Movements, i18n.ValuationMovementsLink})...)
+		journalLink{l.Movements, i18n.ValuationMovementsLink}, journalLink{l.NRV, i18n.NRVLink})...)
 }
 
 // valuationFacts are what the valuation holds: its class, its price per

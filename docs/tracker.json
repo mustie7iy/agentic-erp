@@ -1408,9 +1408,9 @@
         "c": []
        },
        {
-        "s": "T",
+        "s": "D",
         "t": "V020 screens: the provision matrix set and changed, its proposed rates read beside it, and the credit loss runs computed, listed, read with their customers and report, posted and reversed, in the receivables workspace (createCreditLossMatrix, getCreditLossMatrix, updateCreditLossMatrix, getCreditLossRateProposal, listCreditLossRuns, createCreditLossRun, getCreditLossRun, listCreditLossRunCustomers, postCreditLossRun, reverseCreditLossRun, getCreditLossRunReport)",
-        "r": "V020 · ADR-0063 As built V020 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+        "r": "V020 · ADR-0063 As built V020 · ADR-0052 §2 · lane scr147: internal/web/creditlosses.go, creditlosses_matrix.go, creditlosses_run.go, ui/creditlosses.go, creditlosses_views.go, creditlosses_run.go · /credit-losses (listed, computed), /credit-losses/{id} (movement and rows from the report, customers, posted, reversed with a reason), /credit-loss-matrix (a company's rates; set up at /new, buckets and rates changed at /edit, groups' customers kept as they are), /credit-loss-proposal (rates from write-offs, taken into the form) · nav row under Customer invoices · TestCreditLossRunsStubbed, TestCreditLossMatrixStubbed, TestCreditLossesRefused, TestCreditLossRunAsReader, ui TestCreditLossPaths · e2e TestCreditLossesInTheBrowser, TestCreditLossesInPseudoLocalesInTheBrowser, TestRoundTripsOfCreditLosses",
         "src": "po:2026-12-22 · adr:ADR-0063",
         "c": []
        },
@@ -6671,9 +6671,9 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "V342 screens: a mass change of materials requested and the mass changes listed, in the materials workspace; its approval request's page already summarises one (createMaterialMassChange, listMaterialMassChanges)",
-      "r": "V342 · ADR-0082 As built V342 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+      "r": "V342 · ADR-0082 As built V342 · ADR-0052 §2 · lane scr147: internal/web/masschanges.go, ui/masschanges.go · /material-mass-changes (by status, each linked to its approval request; nav row under Materials) and /material-mass-changes/new (materials by number, at most 100, each looked up; a group, a plant status from a day or removed, a reason) · TestMassChangesStubbed, TestMassChangesRefused, TestMassChangesForAReader · e2e TestMassChangesInTheBrowser, TestMassChangesInPseudoLocalesInTheBrowser, TestRoundTripsOfMassChanges",
       "src": "po:2026-12-22 · adr:ADR-0082",
       "c": []
      },
@@ -6916,9 +6916,9 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "V373 screens: net realisable values entered, loaded and listed, and the write-down runs computed, listed, read with their lines and posted, in the stock valuation workspace (loadNetRealizableValues, listNetRealizableValues, createNetRealizableValueRun, listNetRealizableValueRuns, getNetRealizableValueRun, listNetRealizableValueRunLines, postNetRealizableValueRun)",
-      "r": "V373 · ADR-0082 As built V373 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+      "r": "V373 · ADR-0082 As built V373 · ADR-0052 §2 · lane scr147: internal/web/writedowns.go, writedowns_run.go, ui/writedowns.go, writedowns_views.go, writedowns_run.go · /net-realizable-values (listed by key date and company; one value entered from a valuation's page through loadNetRealizableValues), /write-downs (listed, computed), /write-downs/{id} (lines by tab, posted) · nav rows under Valuations · TestWriteDownsStubbed, TestWriteDownsRefused, TestWriteDownRunAsReader, ui TestWriteDownPaths · e2e TestWriteDownsInTheBrowser, TestWriteDownsInPseudoLocalesInTheBrowser, TestRoundTripsOfWriteDowns",
       "src": "po:2026-12-22 · adr:ADR-0082",
       "c": []
      },

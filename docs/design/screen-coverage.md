@@ -30,10 +30,10 @@ An operation without a screen is in one of four categories:
 | grc | 20 | 20 | 0 | 0 | 0 | 0 |
 | identity | 34 | 34 | 0 | 0 | 0 | 0 |
 | integration | 27 | 22 | 0 | 5 | 0 | 0 |
-| inventory | 47 | 24 | 0 | 0 | 7 | 16 |
+| inventory | 47 | 31 | 0 | 0 | 0 | 16 |
 | leases | 12 | 12 | 0 | 0 | 0 | 0 |
 | ledger | 80 | 79 | 1 | 0 | 0 | 0 |
-| materials | 15 | 9 | 1 | 0 | 2 | 3 |
+| materials | 15 | 11 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 18 | 14 | 0 | 0 | 4 | 0 |
 | payables | 31 | 25 | 1 | 0 | 0 | 5 |
@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 45 | 0 | 0 | 9 | 12 |
-| receivables | 43 | 32 | 0 | 0 | 11 | 0 |
+| receivables | 43 | 43 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 57 | 53 | 2 | 0 | 1 | 1 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 743 | 20 | 5 | 35 | 49 |
+| **All** | 852 | 763 | 20 | 5 | 15 | 49 |
 
 ## agents
 
@@ -492,11 +492,11 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 847 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 868 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 171 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 175 more |
 | `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 28 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -563,7 +563,7 @@ An operation without a screen is in one of four categories:
 
 ## inventory
 
-### With a screen (24)
+### With a screen (31)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -578,9 +578,16 @@ An operation without a screen is in one of four categories:
 | `listMaterialRevaluations` | List material revaluations | `GET /valuations/{id}`, `POST /valuations/{id}/class`, `POST /valuations/{id}/price` |
 | `listMaterialValuations` | List material valuations | `GET /materials/{id}`, `GET /valuations` |
 | `createMaterialValuation` | Value a material in a plant | `POST /valuations/new` |
-| `getMaterialValuation` | Get a material valuation | `GET /valuations/{id}`, `POST /valuations/{id}/class`, `POST /valuations/{id}/price` |
+| `getMaterialValuation` | Get a material valuation | `GET /net-realizable-values/new`, `POST /net-realizable-values/new`, `GET /valuations/{id}`, and 2 more |
 | `updateMaterialValuation` | Change a material valuation's class | `POST /valuations/{id}/class` |
 | `changeMaterialPrice` | Change a material's price | `POST /valuations/{id}/price` |
+| `listNetRealizableValueRuns` | List write-down runs | `GET /write-downs`, `POST /write-downs/new` |
+| `createNetRealizableValueRun` | Compute a write-down run | `POST /write-downs/new` |
+| `getNetRealizableValueRun` | Get a write-down run | `GET /write-downs/{id}`, `POST /write-downs/{id}/post` |
+| `listNetRealizableValueRunLines` | List a write-down run's lines | `GET /write-downs/{id}`, `POST /write-downs/{id}/post` |
+| `postNetRealizableValueRun` | Post a write-down run | `POST /write-downs/{id}/post` |
+| `listNetRealizableValues` | List net realisable values | `GET /net-realizable-values` |
+| `loadNetRealizableValues` | Enter or load net realisable values | `POST /net-realizable-values/new` |
 | `listPhysicalInventoryDocuments` | List physical inventory count documents | `GET /counts` |
 | `createPhysicalInventoryDocument` | Create a physical inventory count document | `POST /counts/new` |
 | `getPhysicalInventoryDocument` | Get a physical inventory count document | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 5 more |
@@ -592,7 +599,7 @@ An operation without a screen is in one of four categories:
 | `getSerialNumber` | Get a serial number with its history | `GET /stock/serial-numbers/{id}` |
 | `listStock` | List stock by location | `GET /materials/{id}`, `GET /outbound-deliveries/new`, `POST /outbound-deliveries/new`, and 11 more |
 
-### Without a screen (23)
+### Without a screen (16)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -612,13 +619,6 @@ An operation without a screen is in one of four categories:
 | `getCycleCountMaterial` | Get a material's cycle counting indicator | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
 | `updateCycleCountMaterial` | Change a material's cycle counting indicator | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
 | `removeCycleCountMaterial` | Take a material's cycle counting indicator off | undecided | No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them. |
-| `listNetRealizableValueRuns` | List write-down runs | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `createNetRealizableValueRun` | Compute a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `getNetRealizableValueRun` | Get a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `listNetRealizableValueRunLines` | List a write-down run's lines | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `postNetRealizableValueRun` | Post a write-down run | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `listNetRealizableValues` | List net realisable values | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
-| `loadNetRealizableValues` | Enter or load net realisable values | later | Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting. Tracker: V373 screens: net realisable values. |
 
 ## leases
 
@@ -733,26 +733,26 @@ An operation without a screen is in one of four categories:
 
 ## materials
 
-### With a screen (9)
+### With a screen (11)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listMaterialChanges` | List material changes | `GET /material-changes`, `GET /materials/{id}` |
 | `getMaterialChange` | Get a material change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 3 more |
 | `confirmMaterialChangeNotDuplicate` | Confirm a new material is no duplicate | `POST /material-changes/{id}/confirm-not-duplicate` |
+| `listMaterialMassChanges` | List material mass changes | `GET /material-mass-changes` |
+| `createMaterialMassChange` | Change many materials at once | `POST /material-mass-changes/new` |
 | `getMaterialMassChange` | Get a material mass change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
-| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `GET /materials`, and 19 more |
+| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 20 more |
 | `createMaterial` | Create a material | `POST /materials/new` |
 | `getMaterial` | Get a material | `GET /materials/{id}`, `GET /materials/{id}/edit`, `POST /materials/{id}/edit` |
 | `updateMaterial` | Request a change of a material | `POST /materials/{id}/edit` |
 | `listUnitsOfMeasure` | List the units of measure | `GET /materials/new`, `POST /materials/new`, `GET /materials/{id}/edit`, and 5 more |
 
-### Without a screen (6)
+### Without a screen (4)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listMaterialMassChanges` | List material mass changes | later | Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already. Tracker: V342 screens: a mass change of materials. |
-| `createMaterialMassChange` | Change many materials at once | later | Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already. Tracker: V342 screens: a mass change of materials. |
 | `createUnitOfMeasure` | Add a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |
 | `getUnitOfMeasure` | Get a unit of measure of the tenant's own | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `updateUnitOfMeasure` | Change a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |
@@ -992,13 +992,24 @@ An operation without a screen is in one of four categories:
 
 ## receivables
 
-### With a screen (32)
+### With a screen (43)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listBadDebtReliefs` | List bad debt reliefs | `GET /bad-debt-reliefs` |
 | `createBadDebtRelief` | Recover the output tax of a customer invoice written off as a bad debt | `POST /customer-invoices/{id}/bad-debt-relief` |
 | `getBadDebtRelief` | Get a bad debt relief | `GET /bad-debt-reliefs/{id}` |
+| `createCreditLossMatrix` | Set up a company's provision matrix for expected credit losses | `POST /credit-loss-matrix/new` |
+| `getCreditLossMatrix` | Get a company's provision matrix for expected credit losses | `GET /credit-loss-matrix`, `GET /credit-loss-matrix/edit`, `POST /credit-loss-matrix/edit` |
+| `updateCreditLossMatrix` | Change a company's provision matrix for expected credit losses | `POST /credit-loss-matrix/edit` |
+| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | `GET /credit-loss-matrix/edit`, `GET /credit-loss-matrix/new`, `GET /credit-loss-proposal` |
+| `listCreditLossRuns` | List expected credit loss runs | `GET /credit-losses`, `POST /credit-losses/new` |
+| `createCreditLossRun` | Compute the allowance for expected credit losses on a key date | `POST /credit-losses/new` |
+| `getCreditLossRun` | Get an expected credit loss run | `GET /credit-losses/{id}`, `POST /credit-losses/{id}/post`, `POST /credit-losses/{id}/reverse` |
+| `listCreditLossRunCustomers` | List an expected credit loss run's customers and their lines | `GET /credit-losses/{id}`, `POST /credit-losses/{id}/post`, `POST /credit-losses/{id}/reverse` |
+| `getCreditLossRunReport` | Read an expected credit loss run's report | `GET /credit-losses/{id}`, `POST /credit-losses/{id}/post`, `POST /credit-losses/{id}/reverse` |
+| `postCreditLossRun` | Post an expected credit loss run | `POST /credit-losses/{id}/post` |
+| `reverseCreditLossRun` | Reverse an expected credit loss run | `POST /credit-losses/{id}/reverse` |
 | `getCustomerAccountStatement` | Read a customer's account statement over a period | `GET /receivables/statement` |
 | `listCustomerDownPayments` | List customer down payments | `GET /customer-down-payments` |
 | `createCustomerDownPayment` | Request a down payment from a customer | `POST /customer-down-payments/new` |
@@ -1028,22 +1039,6 @@ An operation without a screen is in one of four categories:
 | `resetIncomingPayment` | Undo an incoming payment applied to the wrong items | `POST /receipts/{id}/reset` |
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
-
-### Without a screen (11)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `createCreditLossMatrix` | Set up a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossMatrix` | Get a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `updateCreditLossMatrix` | Change a company's provision matrix for expected credit losses | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossRateProposal` | Propose loss rates from a company's write-off history | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `listCreditLossRuns` | List expected credit loss runs | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `createCreditLossRun` | Compute the allowance for expected credit losses on a key date | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossRun` | Get an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `listCreditLossRunCustomers` | List an expected credit loss run's customers and their lines | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `getCreditLossRunReport` | Read an expected credit loss run's report | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `postCreditLossRun` | Post an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
-| `reverseCreditLossRun` | Reverse an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
 
 ## records
 
@@ -1187,7 +1182,7 @@ An operation without a screen is in one of four categories:
 | `generateTaxAuditFile` | Generate an FTA VAT Audit File | `POST /tax/registrations/{id}/audit-files` |
 | `getTaxAuditFile` | Get an FTA VAT Audit File | `GET /tax/audit-files/{id}` |
 | `getTaxAuditFileContent` | Download an FTA VAT Audit File | `GET /tax/audit-files/{id}/content` |
-| `listTaxRegistrations` | List tax registrations | `GET /tax` |
+| `listTaxRegistrations` | List tax registrations | `GET /tax`, `GET /tax/registrations/{id}` |
 | `getTaxReturnDraft` | Compute a draft tax return | `GET /tax/registrations/{id}/draft`, `POST /tax/registrations/{id}/prepare` |
 | `listTaxReturnDraftItems` | List the tax items a draft return's box sums | `GET /tax/registrations/{id}/draft`, `POST /tax/registrations/{id}/prepare` |
 | `listTaxPeriods` | List a tax registration's filing periods | `GET /tax/registrations/{id}` |
@@ -1203,7 +1198,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 340 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 347 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
@@ -1211,7 +1206,7 @@ An operation without a screen is in one of four categories:
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
-| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 43 more |
+| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 45 more |
 | `createOrgUnit` | Create an org unit | `POST /org-units/new` |
 | `getOrgUnit` | Get an org unit | `GET /org-units/{id}`, `POST /org-units/{id}/activate`, `POST /org-units/{id}/block`, and 4 more |
 | `updateOrgUnit` | Update an org unit | `POST /org-units/{id}/edit` |

@@ -408,6 +408,15 @@ var formLedger = map[string]evidence{
 	"POST /suppliers/{id}/bank-accounts/{account}/end":            {accepted: "TestRoundTripsOfPartnerPages", refused: "TestRoundTripsOfPartnerPages", trip: true},
 	"POST /sales-orders/capture":                                  {accepted: "TestRoundTripsOfASalesCapture", refused: "TestRoundTripsOfASalesCapture", trip: true},
 	"POST /sales-orders/{id}/withdraw-rejection":                  {accepted: "TestRoundTripsOfAWithdrawnRejection", refused: "TestRoundTripsOfAWithdrawnRejection", trip: true},
+	"POST /net-realizable-values/new":                             {accepted: "TestRoundTripsOfWriteDowns", refused: "TestRoundTripsOfWriteDowns", trip: true},
+	"POST /write-downs/new":                                       {accepted: "TestRoundTripsOfWriteDowns", refused: "TestRoundTripsOfWriteDowns", trip: true},
+	"POST /write-downs/{id}/post":                                 {accepted: "TestRoundTripsOfWriteDowns", trip: true},
+	"POST /credit-loss-matrix/new":                                {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-loss-matrix/edit":                               {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-losses/new":                                     {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-losses/{id}/post":                               {accepted: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /credit-losses/{id}/reverse":                            {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /material-mass-changes/new":                             {accepted: "TestRoundTripsOfMassChanges", refused: "TestRoundTripsOfMassChanges", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.
@@ -419,6 +428,8 @@ var waived = map[string]waiver{
 	"POST /outgoing-e-invoices/{id}/withdraw-tax-data":            {refused: "a button: nothing typed"},
 	"POST /agent-runs/{id}/cancel":                                {refused: "a button: nothing typed"},
 	"POST /allocation-runs/{id}/reverse":                          {refused: "a button: nothing typed"},
+	"POST /write-downs/{id}/post":                                 {refused: "a button: nothing typed"},
+	"POST /credit-losses/{id}/post":                               {refused: "a button: nothing typed"},
 	"POST /bank/statements/{id}/rules":                            {refused: "a button: nothing typed"},
 	"POST /change-requests/{id}/activate":                         {refused: "a button: nothing typed"},
 	"POST /change-requests/{id}/simulate":                         {refused: "a button: nothing typed"},

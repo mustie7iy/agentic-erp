@@ -85,7 +85,7 @@ var taxScreens = func() map[string][]Operation {
 	screens := map[string][]Operation{
 		"GET /tax": {opMe, {ID: "listTaxRegistrations", HiddenBy: permReadRegistrations}, opCompanies},
 		"GET /tax/registrations/{id}": {opMe, {ID: "listTaxPeriods", HiddenBy: permReadRegistrations},
-			{ID: "listTaxReturns", HiddenBy: permReadReturns}, opNames},
+			{ID: "listTaxReturns", HiddenBy: permReadReturns}, opNames, {ID: "listTaxRegistrations", HiddenBy: permReadRegistrations}},
 		"GET /tax/registrations/{id}/draft": opTaxDraft,
 		"POST /tax/registrations/{id}/prepare": append([]Operation{{ID: "prepareTaxReturn", HiddenBy: permPrepareReturns, HumanOnly: true}},
 			opTaxDraft...),
@@ -202,9 +202,10 @@ func (s *Server) taxRefused(w http.ResponseWriter, r *http.Request, p *person, m
 // (listTaxPeriods), the latest first, up to the one under way on its
 // company's date, and, for a person who may read returns, a page of its
 // returns (listTaxReturns), each list at its own token. With
-// getCurrentPrincipal and the preparers' names, four calls. The API has
-// no read of one registration, so the page names it by the code the
-// periods' answer carries.
+// getCurrentPrincipal, the preparers' names and, for a person who may
+// read audit files, the FTA's registrations (ftaRegistration), five
+// calls. The API has no read of one registration, so the page names it
+// by the code the periods' answer carries.
 func (s *Server) taxRegistration(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -227,7 +228,7 @@ func (s *Server) taxRegistration(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	rp := ui.TaxRegistrationPage{Code: page.RegistrationCode, UpTo: page.StartDateTo, TimeZone: page.TimeZone.Or("")}
-	if m.may(permReadAuditFiles) {
+	if m.may(permReadAuditFiles) && s.ftaRegistration(r.Context(), id) {
 		rp.AuditFiles = auditFilesPath(id)
 	}
 	for _, period := range page.Items {

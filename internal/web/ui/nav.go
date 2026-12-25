@@ -170,6 +170,9 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: CustomerRefundsPath, Under: ArReceiptsPath, Label: i18n.RefundTitle, Icon: "arrow-undo", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesAgingPath, Under: ArInvoicesPath, Label: i18n.ReceivableNavAging, Icon: "data-histogram", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesStatementPath, Under: ArInvoicesPath, Label: i18n.ReceivableNavStatement, Icon: "document-table", Any: []string{"receivables.invoice.read"}},
+	// The allowance for expected credit losses (V020, lane scr147); the
+	// matrix and the proposal are reached from the runs.
+	{Module: i18n.ModuleSales, Group: navReceivables, Path: ECLRunsPath, Under: ArInvoicesPath, Label: i18n.ECLTitle, Icon: "money-calculator", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectionsPath, Label: i18n.CollectionNav, Icon: "phone", Any: []string{"collections.worklist.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectorsPath, Under: CollectionsPath, Label: i18n.CollRecCollectorsTitle, Icon: "people", Any: []string{"collections.worklist.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: ContactsPath, Under: CollectionsPath, Label: i18n.CollRecContactsTitle, Icon: "phone", Any: []string{"collections.worklist.read"}},
@@ -178,7 +181,13 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navCollections, Path: BlocksPath, Under: DunningPath, Label: i18n.CollRecBlocksTitle, Icon: "prohibited", Any: []string{"collections.dunning.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DisputesPath, Label: i18n.CollectionNavDisputes, Icon: "scales", Any: []string{"collections.dispute.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MaterialsPath, Label: i18n.MaterialNav, Icon: "barcode-scanner", Any: []string{"materials.material.read"}},
+	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MassChangesPath, Under: MaterialsPath, Label: i18n.MassChangeTitle, Icon: "edit",
+		Any: []string{"materials.material.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: ValuationsPath, Label: i18n.ValuationNav, Icon: "money-calculator", Any: []string{"inventory.valuation.read"}},
+	{Module: i18n.ModuleStock, Group: navStockMaster, Path: WriteDownsPath, Under: ValuationsPath, Label: i18n.WriteDownNav, Icon: "arrow-trending-down",
+		Any: []string{"inventory.valuation.read"}},
+	{Module: i18n.ModuleStock, Group: navStockMaster, Path: NRVPath, Under: ValuationsPath, Label: i18n.NRVTitle, Icon: "tag",
+		Any: []string{"inventory.valuation.read"}},
 	{Module: i18n.ModuleStock, Group: navWarehouse, Path: StockPath, Label: i18n.StockNav, Icon: "box-multiple", Any: []string{"inventory.stock.read"}},
 	{Module: i18n.ModuleStock, Group: navWarehouse, Path: MovementsPath, Label: i18n.MovementNav, Icon: "arrow-swap", Any: []string{"inventory.stock.read"}},
 	{Module: i18n.ModuleStock, Group: navShipping, Path: OutboundDeliveriesPath, Label: i18n.OutboundNav, Icon: "arrow-export", Any: []string{"shipping.delivery.read"}},

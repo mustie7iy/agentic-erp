@@ -138,6 +138,7 @@ type ValuationAction struct {
 // the plant, and the valuation's audit history.
 type ValuationLinks struct {
 	Material, Stock, Movements, Audit string
+	NRV                               string // the form that enters its net realisable value (lane scr147)
 }
 
 // ValuationPage is a valuation's page: what the API says of it, its

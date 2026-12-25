@@ -39,12 +39,9 @@ type noScreen struct {
 // The open tracker leaves that plan screens for operations no screen calls
 // yet.
 const (
-	lPurchasing    = "Purchasing screens left for later (batch 118's plan)"
-	lLossAllowance = "V020 screens: the provision matrix"
-	lContacts      = "V231 screens: a customer's contact persons"
-	lMemoRequests  = "V302 screens: credit and debit memo requests"
-	lWriteDown     = "V373 screens: net realisable values"
-	lMassChange    = "V342 screens: a mass change of materials"
+	lPurchasing   = "Purchasing screens left for later (batch 118's plan)"
+	lContacts     = "V231 screens: a customer's contact persons"
+	lMemoRequests = "V302 screens: credit and debit memo requests"
 )
 
 // The reasons, worded for the product owner. gapOfADR ends those of the
@@ -59,11 +56,8 @@ const (
 	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
 	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
-	rLossAllowance   = "Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report."
 	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
 	rMemoRequests    = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
-	rWriteDown       = "Planned with the screens of the write-down of inventories to net realisable value (V373): the values, the runs, their lines and posting."
-	rMassChange      = "Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already."
 
 	uCollections   = "No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients." + gapOfADR
 	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
@@ -135,12 +129,10 @@ var unscreened = map[string]noScreen{
 	// ledger
 	"getExchangeRate": {catMachine, rOneByID, ""},
 	// materials
-	"createUnitOfMeasure":      {catUndecided, uUnits, ""},
-	"updateUnitOfMeasure":      {catUndecided, uUnits, ""},
-	"getUnitOfMeasure":         {catMachine, rOneByID, ""},
-	"removeUnitOfMeasure":      {catUndecided, uUnits, ""},
-	"createMaterialMassChange": {catLater, rMassChange, lMassChange},
-	"listMaterialMassChanges":  {catLater, rMassChange, lMassChange},
+	"createUnitOfMeasure": {catUndecided, uUnits, ""},
+	"updateUnitOfMeasure": {catUndecided, uUnits, ""},
+	"getUnitOfMeasure":    {catMachine, rOneByID, ""},
+	"removeUnitOfMeasure": {catUndecided, uUnits, ""},
 	// partner
 	"listContactPersons":  {catLater, rContacts, lContacts},
 	"createContactPerson": {catLater, rContacts, lContacts},
@@ -178,17 +170,6 @@ var unscreened = map[string]noScreen{
 	"cancelStockTransportOrder":             {catUndecided, uSTO, ""},
 	"postStockTransportGoodsIssue":          {catUndecided, uSTO, ""},
 	"postStockTransportGoodsReceipt":        {catUndecided, uSTO, ""},
-	"createCreditLossMatrix":                {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossMatrix":                   {catLater, rLossAllowance, lLossAllowance},
-	"updateCreditLossMatrix":                {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossRateProposal":             {catLater, rLossAllowance, lLossAllowance},
-	"listCreditLossRuns":                    {catLater, rLossAllowance, lLossAllowance},
-	"createCreditLossRun":                   {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossRun":                      {catLater, rLossAllowance, lLossAllowance},
-	"listCreditLossRunCustomers":            {catLater, rLossAllowance, lLossAllowance},
-	"postCreditLossRun":                     {catLater, rLossAllowance, lLossAllowance},
-	"reverseCreditLossRun":                  {catLater, rLossAllowance, lLossAllowance},
-	"getCreditLossRunReport":                {catLater, rLossAllowance, lLossAllowance},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},
@@ -203,11 +184,4 @@ var unscreened = map[string]noScreen{
 	"cancelCreditMemoRequest":   {catLater, rMemoRequests, lMemoRequests},
 	// tax
 	// inventory: the write-down to net realisable value (V373)
-	"loadNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
-	"listNetRealizableValues":        {catLater, rWriteDown, lWriteDown},
-	"createNetRealizableValueRun":    {catLater, rWriteDown, lWriteDown},
-	"listNetRealizableValueRuns":     {catLater, rWriteDown, lWriteDown},
-	"getNetRealizableValueRun":       {catLater, rWriteDown, lWriteDown},
-	"listNetRealizableValueRunLines": {catLater, rWriteDown, lWriteDown},
-	"postNetRealizableValueRun":      {catLater, rWriteDown, lWriteDown},
 }

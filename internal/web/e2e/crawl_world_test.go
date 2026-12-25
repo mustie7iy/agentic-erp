@@ -149,6 +149,12 @@ func seedCrawl(t *testing.T, f fixture.Env) {
 	plant, location := f.Plant(t, f.DE, "P100")
 	f.Stock(t, f.DE, plant, location, fixture.StockItem{Description: "Bracket", Unit: "EA", Group: "BRACKETS", Control: "moving_average",
 		Price: "2.50", Currency: "EUR", Quantity: "10"})
+	// A provision matrix in each company, whose page offers the form that
+	// changes it (lane scr147, V020).
+	for _, company := range []uuid.UUID{f.US, f.DE} {
+		f.Must(201, "POST", "/v1/credit-loss-matrices", fmt.Sprintf(`{"legal_entity_id": %q, "aging_days": [30], "rates": ["0.300", "1.500", "6.000"]}`,
+			company), "")
+	}
 	seedVariance(t, f)
 }
 
