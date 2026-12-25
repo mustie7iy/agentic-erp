@@ -26,4 +26,6 @@ var CollectionProblems = map[string]Key{
 	"collections.no_short_payment":     ShortDisputeProblemNone,
 	"collections.too_many_short_items": ShortDisputeProblemMany,
 	"collections.dispute_exists":       ShortDisputeProblemExists,
+	// A confirmed run's send (V071, lane scrdun).
+	"collections.no_mail_server": DunMailProblemNoMailServer,
 }

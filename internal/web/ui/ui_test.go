@@ -210,6 +210,7 @@ func components() map[string]templ.Component {
 	// The bill-to party and payer of sales documents, and a dunning run's
 	// letters, e-mails and addresses (lane scrdun).
 	maps.Copy(out, orderPartyComponents())
+	maps.Copy(out, scrdunComponents())
 	return out
 }
 
