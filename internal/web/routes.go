@@ -116,6 +116,9 @@ func (s *Server) laterScreenRoutes(route func(string, http.HandlerFunc)) {
 		// The screens of batch 145's write-downs, credit losses and mass
 		// changes (lane scr147).
 		s.writeDownRoutes, s.creditLossRoutes, s.massChangeRoutes,
+		// Purchasing's remaining operations and the employees' expense
+		// pages (lane scrpur, scrpur.go).
+		s.scrpurRoutes,
 	} {
 		routes(route)
 	}

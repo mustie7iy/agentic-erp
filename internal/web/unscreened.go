@@ -39,32 +39,26 @@ type noScreen struct {
 // The open tracker leaves that plan screens for operations no screen calls
 // yet.
 const (
-	lPurchasing   = "Purchasing screens left for later (batch 118's plan)"
 	lContacts     = "V231 screens: a customer's contact persons"
 	lMemoRequests = "V302 screens: credit and debit memo requests"
 )
 
 // The reasons, worded for the product owner.
 const (
-	rAgentOwn        = "An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens."
-	rProposal        = "An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes."
-	rOneByID         = "Its list's screen shows it; reading one by its id serves API consumers."
-	rMigration       = "The implementation team runs a data migration from the command line (erp migrate, docs/migration.md)."
-	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
-	rPackApply       = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
-	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
-	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
-	rMemoRequests    = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
+	rAgentOwn     = "An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens."
+	rProposal     = "An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes."
+	rOneByID      = "Its list's screen shows it; reading one by its id serves API consumers."
+	rMigration    = "The implementation team runs a data migration from the command line (erp migrate, docs/migration.md)."
+	rPackApply    = "Planned with the configuration change request screens (T73k; ADR-0052 §2 lists it in that job): applying a pack drafts a change request."
+	rAgentRunner  = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
+	rContacts     = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
+	rMemoRequests = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
 
-	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
-	uBatch         = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
-	uUnits         = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
-	uExpenses      = "No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report)."
-	uIntercompany  = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
-	uCatalogManage = "No screen yet, and no tracker leaf plans one: loading and maintaining catalog items."
-	uContract      = "No screen yet, and no tracker leaf plans one: cancelling a contract."
-	uSTO           = "No screen yet, and no tracker leaf plans one: stock transport orders between plants."
-	uRecords       = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
+	uCountPlan    = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
+	uBatch        = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
+	uUnits        = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
+	uIntercompany = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
+	uRecords      = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -128,37 +122,10 @@ var unscreened = map[string]noScreen{
 	"getContactPerson":    {catLater, rContacts, lContacts},
 	"updateContactPerson": {catLater, rContacts, lContacts},
 	// payables
-	"submitExpenseReport":   {catUndecided, uExpenses, ""},
-	"listMyExpenseReports":  {catUndecided, uExpenses, ""},
-	"createExpenseEmployee": {catUndecided, uExpenses, ""},
-	"listExpenseEmployees":  {catUndecided, uExpenses, ""},
-	"removeExpenseEmployee": {catUndecided, uExpenses, ""},
-	"getMatchResult":        {catMachine, rOneByID, ""},
+	"getMatchResult": {catMachine, rOneByID, ""},
 	// payments
 	"getBankFile":              {catMachine, rOneByID, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
-	// procurement
-	"listCatalogItems":                      {catLater, rPurchasingLater, lPurchasing},
-	"createCatalogItem":                     {catUndecided, uCatalogManage, ""},
-	"getCatalogItem":                        {catLater, rPurchasingLater, lPurchasing},
-	"addCatalogItemPrice":                   {catUndecided, uCatalogManage, ""},
-	"retireCatalogItem":                     {catUndecided, uCatalogManage, ""},
-	"mapCatalogItemMaterials":               {catUndecided, uCatalogManage, ""},
-	"updateContract":                        {catLater, rPurchasingLater, lPurchasing},
-	"createScheduleLine":                    {catLater, rPurchasingLater, lPurchasing},
-	"setPurchaseOrderItemDeliveryCompleted": {catLater, rPurchasingLater, lPurchasing},
-	"cancelContract":                        {catUndecided, uContract, ""},
-	"renewContract":                         {catLater, rPurchasingLater, lPurchasing},
-	"createGrIrClearing":                    {catLater, rPurchasingLater, lPurchasing},
-	"listGrIrClearings":                     {catLater, rPurchasingLater, lPurchasing},
-	"postIntercompanyGoodsIssue":            {catUndecided, uIntercompany, ""},
-	"withdrawRfqAward":                      {catLater, rPurchasingLater, lPurchasing},
-	"listStockTransportOrders":              {catUndecided, uSTO, ""},
-	"createStockTransportOrder":             {catUndecided, uSTO, ""},
-	"getStockTransportOrder":                {catUndecided, uSTO, ""},
-	"cancelStockTransportOrder":             {catUndecided, uSTO, ""},
-	"postStockTransportGoodsIssue":          {catUndecided, uSTO, ""},
-	"postStockTransportGoodsReceipt":        {catUndecided, uSTO, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},

@@ -110,6 +110,7 @@ func (s *Server) showRfq(w http.ResponseWriter, r *http.Request, p *person, m me
 			rp.Close, rp.Cancel = action(ui.RfqClose), action(ui.RfqCancel)
 		}
 	}
+	rfqWithdrawal(&rp, rfq, m, p, tag, t)
 	s.render(w, r, status, ui.Rfq(s.page(i18n.RfqDocTitle, ui.RfqsPath, p, m), rp))
 }
 

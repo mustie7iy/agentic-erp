@@ -420,6 +420,27 @@ var formLedger = map[string]evidence{
 	"POST /credit-losses/{id}/post":                               {accepted: "TestRoundTripsOfCreditLosses", trip: true},
 	"POST /credit-losses/{id}/reverse":                            {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
 	"POST /material-mass-changes/new":                             {accepted: "TestRoundTripsOfMassChanges", refused: "TestRoundTripsOfMassChanges", trip: true},
+
+	// Lane scrpur's forms (Purchasing's remaining operations, the employees' expense pages), a block of their own.
+	"POST /expense-employees/new":                                  {accepted: "TestRoundTripsOfTheEmployeesOwnExpenses", refused: "TestRoundTripsOfTheEmployeesOwnExpenses", trip: true},
+	"POST /expense-employees/{id}/remove":                          {accepted: "TestRoundTripsOfTheEmployeesOwnExpenses", trip: true},
+	"POST /my-expense-reports/new":                                 {accepted: "TestRoundTripsOfTheEmployeesOwnExpenses", refused: "TestRoundTripsOfTheEmployeesOwnExpenses", trip: true},
+	"POST /purchasing/catalog/map-materials":                       {accepted: "TestRoundTripsOfTheCatalog", trip: true, answered: true},
+	"POST /purchasing/catalog/new":                                 {accepted: "TestRoundTripsOfTheCatalog", refused: "TestRoundTripsOfTheCatalog", trip: true},
+	"POST /purchasing/catalog/{id}/prices":                         {accepted: "TestRoundTripsOfTheCatalog", refused: "TestRoundTripsOfTheCatalog", trip: true},
+	"POST /purchasing/catalog/{id}/retire":                         {accepted: "TestRoundTripsOfTheCatalog", trip: true},
+	"POST /purchasing/contracts/{id}/cancel":                       {accepted: "TestRoundTripsOfContractChanges", trip: true},
+	"POST /purchasing/contracts/{id}/edit":                         {accepted: "TestRoundTripsOfContractChanges", refused: "TestRoundTripsOfContractChanges", trip: true},
+	"POST /purchasing/contracts/{id}/new-line":                     {accepted: "TestRoundTripsOfContractChanges", refused: "TestRoundTripsOfContractChanges", trip: true},
+	"POST /purchasing/contracts/{id}/renew":                        {accepted: "TestRoundTripsOfContractChanges", refused: "TestRoundTripsOfContractChanges", trip: true},
+	"POST /purchasing/orders/{id}/gr-ir-clearings":                 {accepted: "TestRoundTripsOfOrderItemsAndClearings", refused: "TestRoundTripsOfOrderItemsAndClearings", trip: true},
+	"POST /purchasing/orders/{id}/items/{item}/delivery-completed": {accepted: "TestRoundTripsOfOrderItemsAndClearings", trip: true},
+	"POST /purchasing/rfqs/{id}/withdraw-award":                    {accepted: "TestRoundTripsOfAwardWithdrawals", refused: "TestRoundTripsOfAwardWithdrawals", trip: true},
+	"POST /purchasing/orders/{id}/intercompany-goods-issue":        {accepted: "TestRoundTripsOfAnIntercompanyGoodsIssue", refused: "TestRoundTripsOfAnIntercompanyGoodsIssue", trip: true},
+	"POST /purchasing/stock-transport-orders/new":                  {accepted: "TestRoundTripsOfStockTransportOrders", refused: "TestRoundTripsOfStockTransportOrders", trip: true},
+	"POST /purchasing/stock-transport-orders/{id}/cancel":          {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},
+	"POST /purchasing/stock-transport-orders/{id}/goods-issue":     {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},
+	"POST /purchasing/stock-transport-orders/{id}/goods-receipt":   {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.
@@ -526,6 +547,16 @@ var waived = map[string]waiver{
 	"POST /returns-orders/{id}/confirm":                           {refused: "a button: nothing typed"},
 	"POST /returns-orders/{id}/receipts/{receipt}/reverse":        {refused: "a button: nothing typed"},
 	"POST /credit-memo-requests/{id}/release":                     {refused: "a button: nothing typed"},
+
+	// Lane scrpur's buttons, a block of their own.
+	"POST /purchasing/catalog/map-materials":                       {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/catalog/{id}/retire":                         {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/contracts/{id}/cancel":                       {refused: "a button: nothing typed"},
+	"POST /purchasing/orders/{id}/items/{item}/delivery-completed": {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /expense-employees/{id}/remove":                          {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/stock-transport-orders/{id}/cancel":          {refused: "a button: its form holds nothing a person types, so no wrong input"},
+	"POST /purchasing/stock-transport-orders/{id}/goods-issue":     {refused: "its only inputs are an optional batch and serial numbers the API alone judges: no wrong input the page can refuse"},
+	"POST /purchasing/stock-transport-orders/{id}/goods-receipt":   {refused: "its only inputs are an optional batch and serial numbers the API alone judges: no wrong input the page can refuse"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with

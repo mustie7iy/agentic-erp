@@ -30,6 +30,8 @@ import (
 type contractSent struct {
 	reason    string
 	reasonErr i18n.Key
+	renew     renewTyped   // a renewal as typed (contracts_more.go)
+	line      newLineTyped // a new schedule line as typed
 }
 
 // contractDoc is a contract's page.
@@ -96,6 +98,7 @@ func (s *Server) showContract(w http.ResponseWriter, r *http.Request, p *person,
 			cp.Terminate = &action
 		}
 	}
+	contractMore(&cp, c, m, p, tag, t)
 	s.render(w, r, status, ui.Contract(s.page(i18n.ContractDocTitle, ui.ContractsPath, p, m), cp))
 }
 

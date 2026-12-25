@@ -165,6 +165,8 @@ type RfqPage struct {
 	Unread        *Refusal // the quotations could not be listed
 	Comparison    string
 	NewQuotation  string
+	Withdraw      *RfqAction     // an awarded request's award withdrawn (lane scrpur)
+	Withdrawn     []RfqWithdrawn // the awards withdrawn before
 	Publish       *RfqAction
 	Close         *RfqAction
 	Cancel        *RfqAction
@@ -302,4 +304,19 @@ type RfqComparisonPage struct {
 	Items              []RfqComparedItem
 	Award              *RfqAwardForm
 	Refusal            *Refusal
+}
+
+// RfqWithdraw is the verb of an award's withdrawal, under the request's
+// page.
+const RfqWithdraw = "withdraw-award"
+
+// RfqWithdrawn is an award of the request that was withdrawn, as the API
+// keeps it: the supplier that had won, what the award had created and
+// its number, the award's reason, and why and when it was withdrawn.
+type RfqWithdrawn struct {
+	Supplier            string
+	To                  Label
+	Document            string
+	AwardReason, Reason string
+	At                  time.Time
 }

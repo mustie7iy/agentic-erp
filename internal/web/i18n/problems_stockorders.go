@@ -1,0 +1,37 @@
+package i18n
+
+// StockOrderProblems are the problem codes the stock transport orders'
+// screens explain in their own words (lane scrpur; ADR-0052 §8).
+var StockOrderProblems = map[string]Key{
+	"request.version_mismatch":                      StockOrderProblemVersion,
+	"procurement.stock_transport_issued":            StockOrderProblemIssued,
+	"procurement.stock_transport_cancelled":         StockOrderProblemCancelled,
+	"procurement.stock_transport_not_in_transit":    StockOrderProblemNotInTransit,
+	"procurement.stock_transport_material_repeated": StockOrderProblemRepeated,
+	"procurement.stock_transport_batch_item":        StockOrderProblemBatch,
+	"procurement.batch_not_issued":                  StockOrderProblemNotIssued,
+	"procurement.serial_not_issued":                 StockOrderProblemNotIssued,
+	"inventory.insufficient_stock":                  StockOrderProblemStock,
+	"inventory.posting_blocked":                     StockOrderProblemBlocked,
+	"inventory.same_location":                       StockOrderProblemSameLocation,
+	"inventory.mixed_companies":                     StockOrderProblemCompanies,
+	"inventory.no_valuation":                        StockOrderProblemValuation,
+	"inventory.plant_not_extended":                  StockOrderProblemNotExtended,
+	"inventory.storage_location_not_extended":       StockOrderProblemNotExtended,
+	"inventory.batch_required":                      StockOrderProblemBatchRequired,
+	"inventory.batch_invalid":                       StockOrderProblemBatch,
+	"inventory.batch_not_allowed":                   StockOrderProblemBatch,
+	"inventory.serial_required":                     StockOrderProblemSerial,
+	"inventory.serial_repeated":                     StockOrderProblemSerial,
+	"inventory.serial_not_allowed":                  StockOrderProblemSerial,
+	"inventory.serial_quantity":                     StockOrderProblemSerial,
+	"inventory.serial_not_in_stock":                 StockOrderProblemSerial,
+	"inventory.serial_in_transit":                   StockOrderProblemSerial,
+	"inventory.serial_not_in_transit":               StockOrderProblemSerial,
+	"inventory.invalid_quantity":                    StockOrderProblemQuantity,
+	"inventory.inexact_quantity":                    StockOrderProblemQuantity,
+	"inventory.unknown_unit":                        StockOrderProblemUnit,
+	"inventory.material_not_usable":                 StockOrderProblemMaterial,
+	"inventory.material_not_stocked":                StockOrderProblemMaterial,
+	"inventory.material_blocked_at_plant":           StockOrderProblemMaterial,
+}

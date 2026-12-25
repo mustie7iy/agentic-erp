@@ -288,15 +288,27 @@ func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, bod
 	if failed != "" {
 		t.fail(ui.FieldSupplier, failed)
 	}
-	ch := s.chartOf(ctx, m, body.LegalEntityID)
+	items, well := s.contractAccounts(ctx, m, t, body.LegalEntityID, maxCodeLookups-1) // the supplier's is one
+	body.Items = items
+	return well && failed == ""
+}
+
+// contractAccounts turns the items' account numbers into their ids: from
+// the company's chart, those its page does not hold looked up one by one
+// (at most left codes a send). It answers the items as they are sent and
+// whether every account could be told; what could not is its field's
+// error.
+func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, company uuid.UUID, left int) ([]gen.ContractItem, bool) {
+	ch := s.chartOf(ctx, m, company)
 	t.chart = &ch
 	numbers := make([]string, len(t.items))
 	for i, it := range t.items {
 		numbers[i] = it.values[ui.FieldItemAccount]
 	}
-	lk := lookups{left: maxCodeLookups - 1} // the supplier's is one
-	found := lk.lookUp(numbers, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, body.LegalEntityID))
-	well := len(t.errs) == 0
+	lk := lookups{left: left}
+	found := lk.lookUp(numbers, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
+	well := true
+	items := make([]gen.ContractItem, 0, len(t.items))
 	for i := range t.items {
 		it := &t.items[i]
 		switch f := found[numbers[i]]; {
@@ -306,10 +318,10 @@ func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, bod
 			it.fail(ui.FieldItemAccount, f.err)
 		}
 		it.sent.AccountID = found[numbers[i]].id
-		body.Items = append(body.Items, it.sent)
+		items = append(items, it.sent)
 		well = well && len(it.errs) == 0
 	}
-	return well
+	return items, well
 }
 
 // createContract creates the draft contract the form describes

@@ -95,14 +95,15 @@ func contractDocument(cp ContractPage) ds.DocumentPage {
 	if cp.Scheduling {
 		body = append(body, ds.Card{Title: ds.M(i18n.ContractScheduleTitle), Body: contractSchedule(cp)})
 	}
-	return ds.DocumentPage{
-		Header: ds.PageHeader{
-			Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ContractTitle), Href: ContractsPath}, {Label: ds.M(i18n.ContractDocTitle)}},
-			Title:      labelMsg(cp.Kind), Code: cp.Number, Status: contractStatus(cp.Status), Sub: ds.Raw(cp.Supplier), Facts: ds.Facts{Items: header},
-		},
-		Notice: journalNotice("contract-done", cp.Done, cp.Refusal),
-		Body:   ds.Group(append(body, contractActions(cp)...)...),
+	head := ds.PageHeader{
+		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ContractTitle), Href: ContractsPath}, {Label: ds.M(i18n.ContractDocTitle)}},
+		Title:      labelMsg(cp.Kind), Code: cp.Number, Status: contractStatus(cp.Status), Sub: ds.Raw(cp.Supplier), Facts: ds.Facts{Items: header},
 	}
+	if cp.Edit != "" {
+		head.Actions = ds.Button{Label: ds.M(i18n.ContractEditLink), Icon: "edit", Href: cp.Edit}
+	}
+	return ds.DocumentPage{Header: head, Notice: journalNotice("contract-done", cp.Done, cp.Refusal),
+		Body: ds.Group(append(body, contractActions(cp)...)...)}
 }
 
 // contractFacts are the rest of a contract's summary: its supplier,
@@ -224,6 +225,43 @@ func contractActions(cp ContractPage) []templ.Component {
 		out = append(out, ds.Card{Body: ds.ActionForm{ID: "contract-terminate", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key),
 			Title: ds.M(i18n.ContractTerminateTitle), Help: ds.M(i18n.ContractTerminateHint), Fields: []ds.Field{reason},
 			Submit: ds.Button{Label: ds.M(i18n.ContractTerminateButton), Kind: ds.DangerKind}}})
+	}
+	return append(out, contractMoreActions(cp)...)
+}
+
+// contractMoreActions are the further decisions (lane scrpur), each a
+// form in its card: a new line of the schedule, the renewal, and a
+// draft's cancellation, which nothing undoes: the danger kind, its text
+// saying what follows.
+func contractMoreActions(cp ContractPage) []templ.Component {
+	var out []templ.Component
+	if e := cp.NewLine; e != nil {
+		out = append(out, ds.Card{Body: ds.ActionForm{ID: "contract-new-line", Action: e.Action, CSRF: e.CSRF,
+			Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: e.Key}}, Title: ds.M(i18n.ContractNewLineTitle), Help: ds.M(i18n.ContractNewLineHint),
+			Fields: []ds.Field{
+				msgError(ds.Field{Kind: ds.SelectField, ID: "contract-new-line-item", Name: FieldScheduleItem, Label: ds.M(i18n.ContractNewLineItem),
+					Options: options(e.Items), Required: true}, e.ItemError),
+				msgError(ds.Field{Kind: ds.DateField, ID: "contract-new-line-date", Name: FieldScheduleDate, Label: ds.M(i18n.ContractScheduleDate),
+					Help: ds.M(i18n.ScheduleLineDateHint), Value: e.Date, Required: true}, e.DateError),
+				msgError(ds.Field{Kind: ds.AmountField, ID: "contract-new-line-quantity", Name: FieldScheduleQty, Label: ds.M(i18n.ContractScheduleQuantity),
+					Help: ds.M(i18n.ScheduleLineQuantityHint), Value: e.Quantity, Required: true}, e.QuantityError)},
+			Submit: ds.Button{Label: ds.M(i18n.ContractNewLineButton), Attrs: templ.Attributes{"id": "contract-new-line-button"}}}})
+	}
+	if a := cp.Renew; a != nil {
+		out = append(out, ds.Card{Body: ds.ActionForm{ID: "contract-renew", Action: a.Action, CSRF: a.CSRF,
+			Hidden: append(sentHidden(a.ETag, a.Key), ds.Hidden{Name: FieldCurrency, Value: a.Currency}),
+			Title:  ds.M(i18n.ContractRenewTitle), Help: ds.M(i18n.ContractRenewHint),
+			Fields: []ds.Field{
+				msgError(ds.Field{Kind: ds.DateField, ID: "contract-renew-to", Name: FieldValidTo, Label: ds.M(i18n.ContractRenewTo), Value: a.To,
+					Required: true}, a.ToError),
+				msgError(ds.Field{Kind: ds.AmountField, ID: "contract-renew-target", Name: FieldTargetValue, Label: ds.M(i18n.ContractTarget),
+					Help: ds.M(i18n.ContractTargetHint), Value: a.Target, Unit: a.Currency, Required: true}, a.TargetError)},
+			Submit: ds.Button{Label: ds.M(i18n.ContractRenewButton), Attrs: templ.Attributes{"id": "contract-renew-button"}}}})
+	}
+	if a := cp.Cancel; a != nil {
+		out = append(out, ds.Card{Body: ds.ActionForm{ID: "contract-cancel", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key),
+			Title: ds.M(i18n.ContractCancelTitle), Help: ds.M(i18n.ContractCancelHint),
+			Submit: ds.Button{Label: ds.M(i18n.ContractCancelButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "contract-cancel-button"}}}})
 	}
 	return out
 }
