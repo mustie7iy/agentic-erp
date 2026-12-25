@@ -6629,9 +6629,9 @@
       "c": []
      },
      {
-      "s": "T",
+      "s": "D",
       "t": "V342 screens: a mass change of materials requested and the mass changes listed, in the materials workspace; its approval request's page already summarises one (createMaterialMassChange, listMaterialMassChanges)",
-      "r": "V342 · ADR-0082 As built V342 · ADR-0052 §2 · internal/web/unscreened.go (catLater)",
+      "r": "V342 · ADR-0082 As built V342 · ADR-0052 §2 · lane scr147: internal/web/masschanges.go, ui/masschanges.go · /material-mass-changes (by status, each linked to its approval request; nav row under Materials) and /material-mass-changes/new (materials by number, at most 100, each looked up; a group, a plant status from a day or removed, a reason) · TestMassChangesStubbed, TestMassChangesRefused, TestMassChangesForAReader · e2e TestMassChangesInTheBrowser, TestMassChangesInPseudoLocalesInTheBrowser, TestRoundTripsOfMassChanges",
       "src": "po:2026-12-22 · adr:ADR-0082",
       "c": []
      },

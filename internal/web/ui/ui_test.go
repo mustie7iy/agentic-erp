@@ -1026,7 +1026,7 @@ func TestNavFor(t *testing.T) {
 		"collections":   {"collections.worklist.read", "/ /collections /collector-assignments /customer-contacts /promises-to-pay /health"},
 		"dunning":       {"collections.dunning.read", "/ /dunning /dunning-blocks /health"},
 		"disputes":      {"collections.dispute.read", "/ /disputes /health"},
-		"materials":     {"materials.material.read", "/ /materials /health"},
+		"materials":     {"materials.material.read", "/ /materials /material-mass-changes /health"},
 		"valuation":     {"inventory.valuation.read", "/ /valuations /write-downs /net-realizable-values /health"},
 		"stock":         {"inventory.stock.read", "/ /stock /stock-movements /counts /counts/due /health"},
 		"shipping":      {"shipping.delivery.read", "/ /outbound-deliveries /health"},
@@ -1094,7 +1094,7 @@ func TestNavFor(t *testing.T) {
 		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /intercompany-billings /customer-invoices" +
 		" /customer-down-payments /bad-debt-reliefs /returns-orders /credit-memo-requests /receipts /customer-refunds /receivables/aging" +
 		" /receivables/statement /credit-losses /collections /collector-assignments /customer-contacts /promises-to-pay /dunning /dunning-blocks /disputes" +
-		" /materials /valuations /write-downs /net-realizable-values /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
+		" /materials /material-mass-changes /valuations /write-downs /net-realizable-values /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
 		" /segment-margin /margin-levels /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +

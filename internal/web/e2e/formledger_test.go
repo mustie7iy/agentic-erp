@@ -416,6 +416,7 @@ var formLedger = map[string]evidence{
 	"POST /credit-losses/new":                                     {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
 	"POST /credit-losses/{id}/post":                               {accepted: "TestRoundTripsOfCreditLosses", trip: true},
 	"POST /credit-losses/{id}/reverse":                            {accepted: "TestRoundTripsOfCreditLosses", refused: "TestRoundTripsOfCreditLosses", trip: true},
+	"POST /material-mass-changes/new":                             {accepted: "TestRoundTripsOfMassChanges", refused: "TestRoundTripsOfMassChanges", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.

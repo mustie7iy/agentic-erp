@@ -488,5 +488,6 @@ var Screens = func() map[string][]Operation {
 	// changes (lane scr147).
 	maps.Copy(screens, writeDownScreens)
 	maps.Copy(screens, creditLossScreens)
+	maps.Copy(screens, massChangeScreens)
 	return screens
 }()

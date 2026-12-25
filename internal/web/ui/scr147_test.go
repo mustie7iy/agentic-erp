@@ -16,7 +16,7 @@ import (
 // TestComponentsRender runs every one.
 func scr147Components() map[string]templ.Component {
 	out := map[string]templ.Component{}
-	for _, part := range []map[string]templ.Component{writeDownComponents(), creditLossComponents(), creditLossRunComponents()} {
+	for _, part := range []map[string]templ.Component{writeDownComponents(), creditLossComponents(), creditLossRunComponents(), massChangeComponents()} {
 		maps.Copy(out, part)
 	}
 	return out
@@ -184,5 +184,30 @@ func TestCreditLossPaths(t *testing.T) {
 				t.Errorf("got %q, want %q", tc.got, tc.want)
 			}
 		})
+	}
+}
+
+// massChangeComponents are the mass changes of materials and the form
+// that requests one.
+func massChangeComponents() map[string]templ.Component {
+	r := refusal()
+	from := day
+	rows := []MassChangeRow{
+		{Number: "MM00000001", Status: Label{Key: i18n.MassChangeStatusPending}, Group: "ELEC", Plant: MassChangePlant("P100", "NP", &from), Changed: 2,
+			Unchanged: 1, RequestedBy: Name{Text: "Ana"}, At: day, Approval: "/approvals/1"},
+		{Number: "MM00000002", Status: Label{Key: i18n.MassChangeStatusApplied}, Plant: MassChangePlant("P100", "", nil), Changed: 1, At: day},
+		{Number: "MM00000003", Status: Label{Key: i18n.MassChangeStatusRejected}, Plant: MassChangePlant("P100", "NP", nil), At: day},
+		{Number: "MM00000004", Status: Label{Raw: "archived"}, Group: "ELEC", At: day},
+	}
+	return map[string]templ.Component{
+		"mass changes":         MassChanges(shell(), MassChangeList{Rows: rows, More: "/more", New: true, Done: true}),
+		"mass changes empty":   MassChanges(shell(), MassChangeList{}),
+		"mass changes invalid": MassChanges(shell(), MassChangeList{Invalid: true}),
+		"mass changes refused": MassChanges(shell(), MassChangeList{Refusal: &r}),
+		"mass change form": NewMassChange(shell(), MassChangeForm{CSRF: "c", Key: "k", Materials: "M1 M1", Plants: []Option{{Value: "p", Text: "P100"}},
+			MaterialsError: i18n.MassChangeMaterialsTwice, MaterialsArg: "M1", GroupError: i18n.MaterialFormProblemGroup, PlantError: i18n.MassChangePlantNeeded,
+			StatusError: i18n.MassChangeProblemUnknownStatus, FromError: i18n.MassChangeDateInvalid, Refusal: &r}),
+		"mass change form plain":  NewMassChange(shell(), MassChangeForm{CSRF: "c", Key: "k"}),
+		"mass change form barred": NewMassChange(shell(), MassChangeForm{Barred: true}),
 	}
 }

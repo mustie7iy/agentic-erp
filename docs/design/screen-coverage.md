@@ -33,7 +33,7 @@ An operation without a screen is in one of four categories:
 | inventory | 47 | 31 | 0 | 0 | 0 | 16 |
 | leases | 12 | 12 | 0 | 0 | 0 | 0 |
 | ledger | 80 | 79 | 1 | 0 | 0 | 0 |
-| materials | 15 | 9 | 1 | 0 | 2 | 3 |
+| materials | 15 | 11 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 18 | 14 | 0 | 0 | 4 | 0 |
 | payables | 31 | 25 | 1 | 0 | 0 | 5 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 761 | 20 | 5 | 17 | 49 |
+| **All** | 852 | 763 | 20 | 5 | 15 | 49 |
 
 ## agents
 
@@ -492,11 +492,11 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 865 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 868 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 174 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 175 more |
 | `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 28 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -733,26 +733,26 @@ An operation without a screen is in one of four categories:
 
 ## materials
 
-### With a screen (9)
+### With a screen (11)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
 | `listMaterialChanges` | List material changes | `GET /material-changes`, `GET /materials/{id}` |
 | `getMaterialChange` | Get a material change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 3 more |
 | `confirmMaterialChangeNotDuplicate` | Confirm a new material is no duplicate | `POST /material-changes/{id}/confirm-not-duplicate` |
+| `listMaterialMassChanges` | List material mass changes | `GET /material-mass-changes` |
+| `createMaterialMassChange` | Change many materials at once | `POST /material-mass-changes/new` |
 | `getMaterialMassChange` | Get a material mass change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
-| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `GET /materials`, and 19 more |
+| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 20 more |
 | `createMaterial` | Create a material | `POST /materials/new` |
 | `getMaterial` | Get a material | `GET /materials/{id}`, `GET /materials/{id}/edit`, `POST /materials/{id}/edit` |
 | `updateMaterial` | Request a change of a material | `POST /materials/{id}/edit` |
 | `listUnitsOfMeasure` | List the units of measure | `GET /materials/new`, `POST /materials/new`, `GET /materials/{id}/edit`, and 5 more |
 
-### Without a screen (6)
+### Without a screen (4)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listMaterialMassChanges` | List material mass changes | later | Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already. Tracker: V342 screens: a mass change of materials. |
-| `createMaterialMassChange` | Change many materials at once | later | Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already. Tracker: V342 screens: a mass change of materials. |
 | `createUnitOfMeasure` | Add a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |
 | `getUnitOfMeasure` | Get a unit of measure of the tenant's own | machine | Its list's screen shows it; reading one by its id serves API consumers. |
 | `updateUnitOfMeasure` | Change a unit of measure of the tenant's own | undecided | No screen yet, and no tracker leaf plans one: the tenant's own units of measure. |
@@ -1206,7 +1206,7 @@ An operation without a screen is in one of four categories:
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
-| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 43 more |
+| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 45 more |
 | `createOrgUnit` | Create an org unit | `POST /org-units/new` |
 | `getOrgUnit` | Get an org unit | `GET /org-units/{id}`, `POST /org-units/{id}/activate`, `POST /org-units/{id}/block`, and 4 more |
 | `updateOrgUnit` | Update an org unit | `POST /org-units/{id}/edit` |

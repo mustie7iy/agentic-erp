@@ -42,7 +42,6 @@ const (
 	lPurchasing   = "Purchasing screens left for later (batch 118's plan)"
 	lContacts     = "V231 screens: a customer's contact persons"
 	lMemoRequests = "V302 screens: credit and debit memo requests"
-	lMassChange   = "V342 screens: a mass change of materials"
 )
 
 // The reasons, worded for the product owner. gapOfADR ends those of the
@@ -59,7 +58,6 @@ const (
 	rAgentRunner     = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rContacts        = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
 	rMemoRequests    = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
-	rMassChange      = "Planned with the screen of mass changes of materials (V342); its approval request's page summarises one already."
 
 	uCollections   = "No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients." + gapOfADR
 	uCountPlan     = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
@@ -131,12 +129,10 @@ var unscreened = map[string]noScreen{
 	// ledger
 	"getExchangeRate": {catMachine, rOneByID, ""},
 	// materials
-	"createUnitOfMeasure":      {catUndecided, uUnits, ""},
-	"updateUnitOfMeasure":      {catUndecided, uUnits, ""},
-	"getUnitOfMeasure":         {catMachine, rOneByID, ""},
-	"removeUnitOfMeasure":      {catUndecided, uUnits, ""},
-	"createMaterialMassChange": {catLater, rMassChange, lMassChange},
-	"listMaterialMassChanges":  {catLater, rMassChange, lMassChange},
+	"createUnitOfMeasure": {catUndecided, uUnits, ""},
+	"updateUnitOfMeasure": {catUndecided, uUnits, ""},
+	"getUnitOfMeasure":    {catMachine, rOneByID, ""},
+	"removeUnitOfMeasure": {catUndecided, uUnits, ""},
 	// partner
 	"listContactPersons":  {catLater, rContacts, lContacts},
 	"createContactPerson": {catLater, rContacts, lContacts},

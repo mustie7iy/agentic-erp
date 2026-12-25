@@ -3,7 +3,8 @@ package i18n
 // MaterialFormProblems are the codes the material's form (batch 120, lane
 // materialform) explains in its own words, looked up before Problems:
 // what createMaterial and updateMaterial answer about what the person
-// typed and the material's state. A code the API ties to a field is said
+// typed and the material's state, and what createMaterialMassChange
+// answers of the materials it names (lane scr147). A code the API ties to a field is said
 // beside that field too.
 var MaterialFormProblems = map[string]Key{
 	"config.no_number_range":               MaterialFormProblemNumberRange,
@@ -32,4 +33,9 @@ var MaterialFormProblems = map[string]Key{
 	"materials.serial_managed_not_stocked": MaterialFormProblemSerial,
 	"request.version_mismatch":             MaterialFormProblemVersion,
 	"workflow.no_policy":                   MaterialFormProblemPolicy,
+	// A mass change of materials (V342, lane scr147).
+	"materials.material_listed_twice": MassChangeProblemTwice,
+	"materials.not_at_plant":          MassChangeProblemNotAtPlant,
+	"materials.unknown_plant_status":  MassChangeProblemUnknownStatus,
+	"materials.invalid_plant_status":  MassChangeProblemInvalidStatus,
 }

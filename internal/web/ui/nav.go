@@ -181,6 +181,8 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navCollections, Path: BlocksPath, Under: DunningPath, Label: i18n.CollRecBlocksTitle, Icon: "prohibited", Any: []string{"collections.dunning.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: DisputesPath, Label: i18n.CollectionNavDisputes, Icon: "scales", Any: []string{"collections.dispute.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MaterialsPath, Label: i18n.MaterialNav, Icon: "barcode-scanner", Any: []string{"materials.material.read"}},
+	{Module: i18n.ModuleStock, Group: navStockMaster, Path: MassChangesPath, Under: MaterialsPath, Label: i18n.MassChangeTitle, Icon: "edit",
+		Any: []string{"materials.material.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: ValuationsPath, Label: i18n.ValuationNav, Icon: "money-calculator", Any: []string{"inventory.valuation.read"}},
 	{Module: i18n.ModuleStock, Group: navStockMaster, Path: WriteDownsPath, Under: ValuationsPath, Label: i18n.WriteDownNav, Icon: "arrow-trending-down",
 		Any: []string{"inventory.valuation.read"}},
