@@ -44,11 +44,8 @@ const (
 	lMemoRequests = "V302 screens: credit and debit memo requests"
 )
 
-// The reasons, worded for the product owner. gapOfADR ends those of the
-// areas ADR-0052 §2 gave their screens in the step building their API.
+// The reasons, worded for the product owner.
 const (
-	gapOfADR = " ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision."
-
 	rAgentOwn        = "An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens."
 	rProposal        = "An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes."
 	rOneByID         = "Its list's screen shows it; reading one by its id serves API consumers."
