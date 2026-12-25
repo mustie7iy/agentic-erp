@@ -172,7 +172,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesStatementPath, Under: ArInvoicesPath, Label: i18n.ReceivableNavStatement, Icon: "document-table", Any: []string{"receivables.invoice.read"}},
 	// The allowance for expected credit losses (V020, lane scr147); the
 	// matrix and the proposal are reached from the runs.
-	{Module: i18n.ModuleSales, Group: navReceivables, Path: CreditLossesPath, Under: ArInvoicesPath, Label: i18n.CreditLossTitle, Icon: "money-calculator", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navReceivables, Path: ECLRunsPath, Under: ArInvoicesPath, Label: i18n.ECLTitle, Icon: "money-calculator", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectionsPath, Label: i18n.CollectionNav, Icon: "phone", Any: []string{"collections.worklist.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: CollectorsPath, Under: CollectionsPath, Label: i18n.CollRecCollectorsTitle, Icon: "people", Any: []string{"collections.worklist.read"}},
 	{Module: i18n.ModuleSales, Group: navCollections, Path: ContactsPath, Under: CollectionsPath, Label: i18n.CollRecContactsTitle, Icon: "phone", Any: []string{"collections.worklist.read"}},

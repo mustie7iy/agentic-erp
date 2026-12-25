@@ -16,14 +16,14 @@ import (
 
 // The screens' addresses.
 const (
-	CreditLossesPath       = "/credit-losses"
-	NewCreditLossPath      = CreditLossesPath + "/new"
-	CreditLossMatrixPath   = "/credit-loss-matrix"
-	NewCreditLossMatrix    = CreditLossMatrixPath + "/new"
-	EditCreditLossMatrix   = CreditLossMatrixPath + "/edit"
-	CreditLossProposalPath = "/credit-loss-proposal"
-	CreditLossPost         = "post"
-	CreditLossReverse      = "reverse"
+	ECLRunsPath     = "/credit-losses"
+	NewECLRunPath   = ECLRunsPath + "/new"
+	ECLMatrixPath   = "/credit-loss-matrix"
+	NewECLMatrix    = ECLMatrixPath + "/new"
+	EditECLMatrix   = ECLMatrixPath + "/edit"
+	ECLProposalPath = "/credit-loss-proposal"
+	ECLPost         = "post"
+	ECLReverse      = "reverse"
 )
 
 // The forms' fields (the buckets' days are FieldAgingDays): the rates of the customers in no
@@ -38,17 +38,17 @@ const (
 
 // CreditLossPath is a run's page; CreditLossFor the page with the query
 // (its customers' page).
-func CreditLossPath(id string) string { return CreditLossesPath + "/" + id }
+func CreditLossPath(id string) string { return ECLRunsPath + "/" + id }
 
 func CreditLossFor(id string, q url.Values) string { return listPath(CreditLossPath(id), q) }
 
 // CreditLossesFor, CreditLossMatrixFor and CreditLossProposalFor are the
 // pages as the query filters them.
-func CreditLossesFor(q url.Values) string { return listPath(CreditLossesPath, q) }
+func CreditLossesFor(q url.Values) string { return listPath(ECLRunsPath, q) }
 
-func CreditLossMatrixFor(q url.Values) string { return listPath(CreditLossMatrixPath, q) }
+func CreditLossMatrixFor(q url.Values) string { return listPath(ECLMatrixPath, q) }
 
-func CreditLossProposalFor(q url.Values) string { return listPath(CreditLossProposalPath, q) }
+func CreditLossProposalFor(q url.Values) string { return listPath(ECLProposalPath, q) }
 
 // LossRateField is the name of a group's rates in the matrix's form; ""
 // names the rates of the customers in no group.

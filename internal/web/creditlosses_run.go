@@ -35,8 +35,8 @@ func (s *Server) creditLoss(w http.ResponseWriter, r *http.Request, p *person) {
 }
 
 // creditLossRead is how a run's page answers its read refused.
-var creditLossRead = docRead{op: "getCreditLossRun", list: ui.CreditLossesPath, title: i18n.CreditLossOne, heading: i18n.CreditLossDocRefused,
-	back: i18n.CreditLossBack}
+var creditLossRead = docRead{op: "getCreditLossRun", list: ui.ECLRunsPath, title: i18n.ECLOne, heading: i18n.ECLDocRefused,
+	back: i18n.ECLBack}
 
 // showCreditLoss reads the run, its report and a page of its customers
 // and renders its page with status: its decisions fresh (its current
@@ -58,7 +58,7 @@ func (s *Server) showCreditLoss(w http.ResponseWriter, r *http.Request, p *perso
 	if !s.creditLossReport(w, r, p, m, id, &cp) || !s.creditLossCustomers(w, r, p, m, id, without(q, "done"), &cp) {
 		return
 	}
-	s.render(w, r, status, ui.CreditLossDocument(s.page(i18n.CreditLossOne, ui.CreditLossesPath, p, m), cp))
+	s.render(w, r, status, ui.CreditLossDocument(s.page(i18n.ECLOne, ui.ECLRunsPath, p, m), cp))
 }
 
 // creditLossPeople are who computed, posted and reversed the run.
@@ -112,16 +112,16 @@ func creditLossDecisions(cp *ui.CreditLossPage, run gen.CreditLossRun, m me, p *
 	if run.Status != "computed" && run.Status != "posted" {
 		return
 	}
-	if !m.may(permCreditLossWrite) {
-		cp.Why = i18n.CreditLossNotYours
+	if !m.may(permECLWrite) {
+		cp.Why = i18n.ECLNotYours
 		return
 	}
 	id := run.ID.String()
 	if run.Status == "computed" {
-		cp.Post = &ui.RunDecision{Action: ui.CreditLossPath(id) + "/" + ui.CreditLossPost, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
+		cp.Post = &ui.RunDecision{Action: ui.CreditLossPath(id) + "/" + ui.ECLPost, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
 		return
 	}
-	cp.Reverse = &ui.CreditLossReverseForm{Action: ui.CreditLossPath(id) + "/" + ui.CreditLossReverse, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
+	cp.Reverse = &ui.CreditLossReverseForm{Action: ui.CreditLossPath(id) + "/" + ui.ECLReverse, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
 	if typed != nil {
 		cp.Reverse.Reason, cp.Reverse.ReasonError, cp.Reverse.Key = typed.Reason, typed.ReasonError, keptOrNew(typed.Key)
 	}
@@ -134,7 +134,7 @@ func (s *Server) creditLossReport(w http.ResponseWriter, r *http.Request, p *per
 	res, err := s.API.GetCreditLossRunReport(r.Context(), gen.GetCreditLossRunReportParams{ID: id})
 	rep, ok := res.(*gen.CreditLossRunReport)
 	if !ok {
-		cp.ReportError, ok = s.inPlace(w, r, p, m, i18n.ReceivableProblems, "getCreditLossRunReport", res, err, i18n.CreditLossReportRefused,
+		cp.ReportError, ok = s.inPlace(w, r, p, m, i18n.ReceivableProblems, "getCreditLossRunReport", res, err, i18n.ECLReportRefused,
 			"report-refusal")
 		return ok
 	}
@@ -162,7 +162,7 @@ func (s *Server) creditLossCustomers(w http.ResponseWriter, r *http.Request, p *
 		PageSize: gen.NewOptInt32(creditLossPageSize), PageToken: optText(q.Get(ui.FieldPage))})
 	page, ok := res.(*gen.CreditLossRunCustomerPage)
 	if !ok {
-		cp.CustomersError, ok = s.inPlace(w, r, p, m, i18n.ReceivableProblems, "listCreditLossRunCustomers", res, err, i18n.CreditLossCustomersRefused,
+		cp.CustomersError, ok = s.inPlace(w, r, p, m, i18n.ReceivableProblems, "listCreditLossRunCustomers", res, err, i18n.ECLCustomersRefused,
 			"customers-refusal")
 		return ok
 	}
@@ -179,7 +179,7 @@ func (s *Server) creditLossCustomers(w http.ResponseWriter, r *http.Request, p *
 // postCreditLoss posts the run at the ETag the page was drawn with: done,
 // its page says so; refused, it is drawn again with the refusal.
 func (s *Server) postCreditLoss(w http.ResponseWriter, r *http.Request, p *person) {
-	id, ifMatch, key, m, ok := s.runAction(w, r, p, ui.CreditLossPath, i18n.CreditLossBack)
+	id, ifMatch, key, m, ok := s.runAction(w, r, p, ui.CreditLossPath, i18n.ECLBack)
 	if !ok {
 		return
 	}
@@ -189,7 +189,7 @@ func (s *Server) postCreditLoss(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "postCreditLossRun", res, err); show {
-		s.showCreditLoss(w, r, p, m, id, int(prob.Status), nil, explainIn(i18n.ReceivableProblems, i18n.CreditLossPostRefused, prob, m))
+		s.showCreditLoss(w, r, p, m, id, int(prob.Status), nil, explainIn(i18n.ReceivableProblems, i18n.ECLPostRefused, prob, m))
 	}
 }
 
@@ -198,7 +198,7 @@ func (s *Server) postCreditLoss(w http.ResponseWriter, r *http.Request, p *perso
 // its field with the key kept; refused, the page says why with the reason
 // kept and a fresh key.
 func (s *Server) reverseCreditLoss(w http.ResponseWriter, r *http.Request, p *person) {
-	id, ifMatch, key, m, ok := s.runAction(w, r, p, ui.CreditLossPath, i18n.CreditLossBack)
+	id, ifMatch, key, m, ok := s.runAction(w, r, p, ui.CreditLossPath, i18n.ECLBack)
 	if !ok {
 		return
 	}
@@ -216,6 +216,6 @@ func (s *Server) reverseCreditLoss(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	if prob, show := s.refusal(w, r, p, "reverseCreditLossRun", res, err); show {
 		typed.Key = ""
-		s.showCreditLoss(w, r, p, m, id, int(prob.Status), typed, explainIn(i18n.ReceivableProblems, i18n.CreditLossReverseRefused, prob, m))
+		s.showCreditLoss(w, r, p, m, id, int(prob.Status), typed, explainIn(i18n.ReceivableProblems, i18n.ECLReverseRefused, prob, m))
 	}
 }

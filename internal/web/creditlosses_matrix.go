@@ -85,31 +85,31 @@ func (s *Server) creditLossMatrix(w http.ResponseWriter, r *http.Request, p *per
 	switch {
 	case mp.Company == "":
 	case err != nil:
-		mp.Refusal, status = &ui.Refusal{Title: i18n.CreditLossMatrixRefused, Message: i18n.FilterInvalid}, http.StatusBadRequest
+		mp.Refusal, status = &ui.Refusal{Title: i18n.ECLMatrixRefused, Message: i18n.FilterInvalid}, http.StatusBadRequest
 	default:
 		res, err := s.API.GetCreditLossMatrix(r.Context(), gen.GetCreditLossMatrixParams{LegalEntityID: company})
 		switch got := res.(type) {
 		case *gen.GetCreditLossMatrixOKHeaders:
 			mx := got.Response
 			mp.CompanyCode, mp.Buckets, mp.Rows, mp.Version, mp.UpdatedAt = mx.CompanyCode, lossBuckets(mx.AgingDays), matrixRows(mx), mx.Version, &mx.UpdatedAt
-			if m.may(permCreditLossWrite) {
-				mp.Edit = ui.EditCreditLossMatrix + "?" + url.Values{ui.FieldCompany: {mp.Company}}.Encode()
+			if m.may(permECLWrite) {
+				mp.Edit = ui.EditECLMatrix + "?" + url.Values{ui.FieldCompany: {mp.Company}}.Encode()
 			}
 		case *gen.GetCreditLossMatrixNotFound:
 			mp.Missing = true
-			if m.may(permCreditLossWrite) {
-				mp.New = ui.NewCreditLossMatrix + "?" + url.Values{ui.FieldCompany: {mp.Company}}.Encode()
+			if m.may(permECLWrite) {
+				mp.New = ui.NewECLMatrix + "?" + url.Values{ui.FieldCompany: {mp.Company}}.Encode()
 			}
 		default:
 			prob, show := s.refusal(w, r, p, "getCreditLossMatrix", res, err)
 			if !show {
 				return
 			}
-			mp.Refusal, status = explainIn(i18n.ReceivableProblems, i18n.CreditLossMatrixRefused, prob, m), int(prob.Status)
+			mp.Refusal, status = explainIn(i18n.ReceivableProblems, i18n.ECLMatrixRefused, prob, m), int(prob.Status)
 		}
 		mp.Proposal = ui.CreditLossProposalFor(url.Values{ui.FieldCompany: {mp.Company}})
 	}
-	s.render(w, r, status, ui.CreditLossMatrix(s.page(i18n.CreditLossMatrixTitle, ui.CreditLossesPath, p, m), mp))
+	s.render(w, r, status, ui.CreditLossMatrix(s.page(i18n.ECLMatrixTitle, ui.ECLRunsPath, p, m), mp))
 }
 
 // matrixTyped is what the matrix's form holds: the company, its days as
@@ -189,17 +189,17 @@ func (s *Server) newCreditLossMatrix(w http.ResponseWriter, r *http.Request, p *
 		t.days = d
 	}
 	t.rows, t.proposed = prefilled(q, []ui.LossRateRow{{}})
-	s.render(w, r, http.StatusOK, ui.CreditLossMatrixEdit(s.page(i18n.CreditLossMatrixNew, ui.CreditLossesPath, p, m), t.form(p, nil)))
+	s.render(w, r, http.StatusOK, ui.CreditLossMatrixEdit(s.page(i18n.ECLMatrixNew, ui.ECLRunsPath, p, m), t.form(p, nil)))
 }
 
 // barredMatrix answers 403 with the barred form for a person who may not
 // write a matrix; true when it did.
 func (s *Server) barredMatrix(w http.ResponseWriter, r *http.Request, p *person, m me, update bool) bool {
-	if m.may(permCreditLossWrite) {
+	if m.may(permECLWrite) {
 		return false
 	}
-	s.render(w, r, http.StatusForbidden, ui.CreditLossMatrixEdit(s.page(i18n.CreditLossMatrixTitle, ui.CreditLossesPath, p, m),
-		ui.CreditLossMatrixForm{Update: update, Barred: true, Cancel: ui.CreditLossMatrixPath}))
+	s.render(w, r, http.StatusForbidden, ui.CreditLossMatrixEdit(s.page(i18n.ECLMatrixTitle, ui.ECLRunsPath, p, m),
+		ui.CreditLossMatrixForm{Update: update, Barred: true, Cancel: ui.ECLMatrixPath}))
 	return true
 }
 
@@ -220,12 +220,12 @@ func (s *Server) editCreditLossMatrix(w http.ResponseWriter, r *http.Request, p 
 		t.days = d
 	}
 	t.rows, t.proposed = prefilled(q, matrixRows(mx))
-	s.render(w, r, http.StatusOK, ui.CreditLossMatrixEdit(s.page(i18n.CreditLossMatrixEdit, ui.CreditLossesPath, p, m), t.form(p, nil)))
+	s.render(w, r, http.StatusOK, ui.CreditLossMatrixEdit(s.page(i18n.ECLMatrixEdit, ui.ECLRunsPath, p, m), t.form(p, nil)))
 }
 
 // matrixRead is how the matrix's form answers its read refused.
-var matrixRead = docRead{op: "getCreditLossMatrix", list: ui.CreditLossMatrixPath, title: i18n.CreditLossMatrixTitle,
-	heading: i18n.CreditLossMatrixRefused, back: i18n.CreditLossMatrixBack}
+var matrixRead = docRead{op: "getCreditLossMatrix", list: ui.ECLMatrixPath, title: i18n.ECLMatrixTitle,
+	heading: i18n.ECLMatrixRefused, back: i18n.ECLMatrixBack}
 
 // readMatrix reads the company's matrix and its ETag. ok is false when
 // the answer is already written: not found (a company that is no id, or
@@ -251,7 +251,7 @@ func typedMatrix(f url.Values, t *matrixTyped) (days []int32, ok bool) {
 	valid = valid && len(days) > 0
 	ok = valid
 	if !valid {
-		t.daysErr = i18n.CreditLossAgingDaysInvalid
+		t.daysErr = i18n.ECLAgingDaysInvalid
 	}
 	for i := range t.rows {
 		t.rows[i].Rates = f[ui.LossRateField(t.rows[i].Code)]
@@ -261,9 +261,9 @@ func typedMatrix(f url.Values, t *matrixTyped) (days []int32, ok bool) {
 		switch {
 		case !valid:
 		case len(t.rows[i].Rates) != len(days)+2:
-			t.daysErr, ok = i18n.CreditLossAgingDaysChanged, false
+			t.daysErr, ok = i18n.ECLAgingDaysChanged, false
 		case slicesContainsEmpty(t.rows[i].Rates):
-			t.rows[i].Error, ok = i18n.CreditLossRatesNeeded, false
+			t.rows[i].Error, ok = i18n.ECLRatesNeeded, false
 		}
 	}
 	return days, ok
@@ -282,7 +282,7 @@ func slicesContainsEmpty(rates []string) bool {
 // createCreditLossMatrix sets up the company's matrix: done, its page
 // says so; refused, the form says why with what was typed.
 func (s *Server) createCreditLossMatrix(w http.ResponseWriter, r *http.Request, p *person) {
-	key, ok := s.formKey(w, r, ui.CreditLossMatrixPath, i18n.CreditLossMatrixBack)
+	key, ok := s.formKey(w, r, ui.ECLMatrixPath, i18n.ECLMatrixBack)
 	if !ok {
 		return
 	}
@@ -298,7 +298,7 @@ func (s *Server) createCreditLossMatrix(w http.ResponseWriter, r *http.Request, 
 	}
 	days, ok := typedMatrix(r.PostForm, &t)
 	if !ok {
-		s.render(w, r, http.StatusUnprocessableEntity, ui.CreditLossMatrixEdit(s.page(i18n.CreditLossMatrixNew, ui.CreditLossesPath, p, m), t.form(p, nil)))
+		s.render(w, r, http.StatusUnprocessableEntity, ui.CreditLossMatrixEdit(s.page(i18n.ECLMatrixNew, ui.ECLRunsPath, p, m), t.form(p, nil)))
 		return
 	}
 	res, err := s.API.CreateCreditLossMatrix(r.Context(), &gen.CreditLossMatrixCreate{LegalEntityID: company, AgingDays: days, Rates: t.rows[0].Rates},
@@ -307,7 +307,7 @@ func (s *Server) createCreditLossMatrix(w http.ResponseWriter, r *http.Request, 
 		s.matrixSaved(w, r, t.company)
 		return
 	}
-	s.matrixRefused(w, r, p, m, "createCreditLossMatrix", res, err, t, i18n.CreditLossMatrixNew)
+	s.matrixRefused(w, r, p, m, "createCreditLossMatrix", res, err, t, i18n.ECLMatrixNew)
 }
 
 // matrixSaved sends the person to the matrix saved.
@@ -324,17 +324,17 @@ func (s *Server) matrixRefused(w http.ResponseWriter, r *http.Request, p *person
 	}
 	t.key = "" // the API keeps its refusal under the key: a resend is another request
 	if prob.Code == "receivables.invalid_aging_days" {
-		t.daysErr = i18n.CreditLossProblemDays
+		t.daysErr = i18n.ECLProblemDays
 	}
-	s.render(w, r, int(prob.Status), ui.CreditLossMatrixEdit(s.page(title, ui.CreditLossesPath, p, m),
-		t.form(p, explainIn(i18n.ReceivableProblems, i18n.CreditLossMatrixSaveRefused, prob, m))))
+	s.render(w, r, int(prob.Status), ui.CreditLossMatrixEdit(s.page(title, ui.ECLRunsPath, p, m),
+		t.form(p, explainIn(i18n.ReceivableProblems, i18n.ECLMatrixSaveRefused, prob, m))))
 }
 
 // updateCreditLossMatrix changes the matrix read at the ETag the form was
 // drawn with: its days and every row's rates, each group's customers as
 // they are.
 func (s *Server) updateCreditLossMatrix(w http.ResponseWriter, r *http.Request, p *person) {
-	ifMatch, key, ok := s.formFields(w, r, ui.CreditLossMatrixPath, i18n.CreditLossMatrixBack)
+	ifMatch, key, ok := s.formFields(w, r, ui.ECLMatrixPath, i18n.ECLMatrixBack)
 	if !ok {
 		return
 	}
@@ -349,7 +349,7 @@ func (s *Server) updateCreditLossMatrix(w http.ResponseWriter, r *http.Request, 
 	t := matrixTyped{company: mx.LegalEntityID.String(), key: key, tag: ifMatch, matrix: &mx, rows: matrixRows(mx)}
 	days, ok := typedMatrix(r.PostForm, &t)
 	if !ok {
-		s.render(w, r, http.StatusUnprocessableEntity, ui.CreditLossMatrixEdit(s.page(i18n.CreditLossMatrixEdit, ui.CreditLossesPath, p, m), t.form(p, nil)))
+		s.render(w, r, http.StatusUnprocessableEntity, ui.CreditLossMatrixEdit(s.page(i18n.ECLMatrixEdit, ui.ECLRunsPath, p, m), t.form(p, nil)))
 		return
 	}
 	change := &gen.CreditLossMatrixUpdate{AgingDays: days, Rates: t.rows[0].Rates}
@@ -366,7 +366,7 @@ func (s *Server) updateCreditLossMatrix(w http.ResponseWriter, r *http.Request, 
 		s.matrixSaved(w, r, t.company)
 		return
 	}
-	s.matrixRefused(w, r, p, m, "updateCreditLossMatrix", res, err, t, i18n.CreditLossMatrixEdit)
+	s.matrixRefused(w, r, p, m, "updateCreditLossMatrix", res, err, t, i18n.ECLMatrixEdit)
 }
 
 // creditLossProposal is the rates the company's write-offs propose for
@@ -391,10 +391,10 @@ func (s *Server) creditLossProposal(w http.ResponseWriter, r *http.Request, p *p
 			if !show {
 				return
 			}
-			pp.Refusal, status = explainIn(i18n.ReceivableProblems, i18n.CreditLossProposalRefused, prob, m), int(prob.Status)
+			pp.Refusal, status = explainIn(i18n.ReceivableProblems, i18n.ECLProposalRefused, prob, m), int(prob.Status)
 		}
 	}
-	s.render(w, r, status, ui.CreditLossProposal(s.page(i18n.CreditLossProposalTitle, ui.CreditLossesPath, p, m), pp))
+	s.render(w, r, status, ui.CreditLossProposal(s.page(i18n.ECLProposalTitle, ui.ECLRunsPath, p, m), pp))
 }
 
 // proposalParams are the proposal's question as the filters ask it, and
@@ -412,10 +412,10 @@ func proposalParams(company string, pp *ui.CreditLossProposalPage) (gen.GetCredi
 	}
 	params.LegalEntityID = id
 	if params.CohortDate, err = time.Parse(time.DateOnly, pp.Cohort); err != nil {
-		pp.CohortError = i18n.CreditLossDateInvalid
+		pp.CohortError = i18n.ECLDateInvalid
 	}
 	if params.ObservedUntil, pp.ObservedError = dateParam(pp.Observed); pp.ObservedError != "" {
-		pp.ObservedError = i18n.CreditLossDateInvalid
+		pp.ObservedError = i18n.ECLDateInvalid
 	}
 	if pp.CohortError != "" || pp.ObservedError != "" {
 		return params, http.StatusBadRequest
@@ -443,7 +443,7 @@ func proposalRows(got gen.CreditLossRateProposal) []ui.LossProposalRow {
 // without one keeps the matrix's rate), for a person who may write it:
 // the change of the company's matrix, or the set-up of its first.
 func proposalUse(got gen.CreditLossRateProposal, m me) string {
-	if !m.may(permCreditLossWrite) || len(got.Rows) == 0 {
+	if !m.may(permECLWrite) || len(got.Rows) == 0 {
 		return ""
 	}
 	q := url.Values{ui.FieldCompany: {got.LegalEntityID.String()}, ui.FieldAgingDays: {joinDays(got.AgingDays)}}
@@ -454,7 +454,7 @@ func proposalUse(got gen.CreditLossRateProposal, m me) string {
 		}
 	}
 	if got.MatrixVersion.Set {
-		return ui.EditCreditLossMatrix + "?" + q.Encode()
+		return ui.EditECLMatrix + "?" + q.Encode()
 	}
-	return ui.NewCreditLossMatrix + "?" + q.Encode()
+	return ui.NewECLMatrix + "?" + q.Encode()
 }

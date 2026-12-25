@@ -23,9 +23,9 @@ import (
 // amount and rate is the API's decimal string; the workspace computes
 // nothing.
 
-// permCreditLossWrite is the permission that sets up the matrix and
+// permECLWrite is the permission that sets up the matrix and
 // computes, posts and reverses runs.
-const permCreditLossWrite = "receivables.credit_loss.write"
+const permECLWrite = "receivables.credit_loss.write"
 
 // creditLossPageSize is how many runs or customers a page shows.
 const creditLossPageSize = 25
@@ -43,14 +43,14 @@ var (
 // creditLossRoutes routes the screens; routes.go's laterScreenRoutes
 // calls it.
 func (s *Server) creditLossRoutes(route func(string, http.HandlerFunc)) {
-	for path, page := range map[string]func(http.ResponseWriter, *http.Request, *person){ui.CreditLossesPath: s.creditLosses,
-		ui.CreditLossesPath + "/{id}": s.creditLoss, ui.CreditLossMatrixPath: s.creditLossMatrix, ui.NewCreditLossMatrix: s.newCreditLossMatrix,
-		ui.EditCreditLossMatrix: s.editCreditLossMatrix, ui.CreditLossProposalPath: s.creditLossProposal} {
+	for path, page := range map[string]func(http.ResponseWriter, *http.Request, *person){ui.ECLRunsPath: s.creditLosses,
+		ui.ECLRunsPath + "/{id}": s.creditLoss, ui.ECLMatrixPath: s.creditLossMatrix, ui.NewECLMatrix: s.newCreditLossMatrix,
+		ui.EditECLMatrix: s.editCreditLossMatrix, ui.ECLProposalPath: s.creditLossProposal} {
 		route("GET "+path, s.signedIn(page))
 	}
-	for path, send := range map[string]func(http.ResponseWriter, *http.Request, *person){ui.NewCreditLossPath: s.computeCreditLoss,
-		ui.CreditLossesPath + "/{id}/" + ui.CreditLossPost: s.postCreditLoss, ui.CreditLossesPath + "/{id}/" + ui.CreditLossReverse: s.reverseCreditLoss,
-		ui.NewCreditLossMatrix: s.createCreditLossMatrix, ui.EditCreditLossMatrix: s.updateCreditLossMatrix} {
+	for path, send := range map[string]func(http.ResponseWriter, *http.Request, *person){ui.NewECLRunPath: s.computeCreditLoss,
+		ui.ECLRunsPath + "/{id}/" + ui.ECLPost: s.postCreditLoss, ui.ECLRunsPath + "/{id}/" + ui.ECLReverse: s.reverseCreditLoss,
+		ui.NewECLMatrix: s.createCreditLossMatrix, ui.EditECLMatrix: s.updateCreditLossMatrix} {
 		route("POST "+path, s.signedIn(s.csrf(send)))
 	}
 }
@@ -59,28 +59,28 @@ func (s *Server) creditLossRoutes(route func(string, http.HandlerFunc)) {
 // operations.go's Screens takes them in.
 var creditLossScreens = map[string][]Operation{
 	"GET /credit-losses": opCreditLossRuns,
-	"POST /credit-losses/new": append([]Operation{{ID: "createCreditLossRun", HiddenBy: permCreditLossWrite, HumanOnly: true}},
+	"POST /credit-losses/new": append([]Operation{{ID: "createCreditLossRun", HiddenBy: permECLWrite, HumanOnly: true}},
 		opCreditLossRuns...),
 	"GET /credit-losses/{id}": opCreditLossPage,
-	"POST /credit-losses/{id}/post": append([]Operation{{ID: "postCreditLossRun", HiddenBy: permCreditLossWrite, HumanOnly: true}},
+	"POST /credit-losses/{id}/post": append([]Operation{{ID: "postCreditLossRun", HiddenBy: permECLWrite, HumanOnly: true}},
 		opCreditLossPage...),
-	"POST /credit-losses/{id}/reverse": append([]Operation{{ID: "reverseCreditLossRun", HiddenBy: permCreditLossWrite, HumanOnly: true}},
+	"POST /credit-losses/{id}/reverse": append([]Operation{{ID: "reverseCreditLossRun", HiddenBy: permECLWrite, HumanOnly: true}},
 		opCreditLossPage...),
 	"GET /credit-loss-matrix":       opMatrixPage,
 	"GET /credit-loss-matrix/new":   {opMe},
-	"POST /credit-loss-matrix/new":  {{ID: "createCreditLossMatrix", HiddenBy: permCreditLossWrite, HumanOnly: true}, opMe},
+	"POST /credit-loss-matrix/new":  {{ID: "createCreditLossMatrix", HiddenBy: permECLWrite, HumanOnly: true}, opMe},
 	"GET /credit-loss-matrix/edit":  opMatrixEdit,
-	"POST /credit-loss-matrix/edit": append([]Operation{{ID: "updateCreditLossMatrix", HiddenBy: permCreditLossWrite, HumanOnly: true}}, opMatrixEdit...),
+	"POST /credit-loss-matrix/edit": append([]Operation{{ID: "updateCreditLossMatrix", HiddenBy: permECLWrite, HumanOnly: true}}, opMatrixEdit...),
 	"GET /credit-loss-proposal":     {opMe, opCompanies, {ID: "getCreditLossRateProposal", HiddenBy: permReadReceivables}},
 }
 
 // The run statuses the catalog names and the notices of what was just
 // done.
 var (
-	creditLossStatuses = map[string]i18n.Key{"computed": i18n.CreditLossStatusComputed, "posted": i18n.CreditLossStatusPosted,
-		"superseded": i18n.CreditLossStatusSuperseded, "reversed": i18n.CreditLossStatusReversed}
-	creditLossDone = map[string]i18n.Key{"computed": i18n.CreditLossDoneComputed, "posted": i18n.CreditLossDonePosted,
-		"reversed": i18n.CreditLossDoneReversed}
+	creditLossStatuses = map[string]i18n.Key{"computed": i18n.ECLStatusComputed, "posted": i18n.ECLStatusPosted,
+		"superseded": i18n.ECLStatusSuperseded, "reversed": i18n.ECLStatusReversed}
+	creditLossDone = map[string]i18n.Key{"computed": i18n.ECLDoneComputed, "posted": i18n.ECLDonePosted,
+		"reversed": i18n.ECLDoneReversed}
 )
 
 // creditLosses is the runs' list as the address filters it.
@@ -99,7 +99,7 @@ func (s *Server) showCreditLosses(w http.ResponseWriter, r *http.Request, p *per
 	ctx, q := r.Context(), r.URL.Query()
 	companies := s.companies(ctx, m)
 	l := ui.CreditLossList{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), ComputeRefusal: refused}
-	if m.may(permCreditLossWrite) && companies != nil {
+	if m.may(permECLWrite) && companies != nil {
 		l.Compute = &ui.CreditLossCompute{CSRF: p.CSRF, Key: keptOrNew(t.key), KeyDate: t.keyDate, Companies: companyOptions(companies, t.company),
 			CompanyError: t.companyErr, KeyDateError: t.keyDateErr}
 	}
@@ -116,10 +116,10 @@ func (s *Server) showCreditLosses(w http.ResponseWriter, r *http.Request, p *per
 			if !show {
 				return
 			}
-			l.Refusal, status = explainIn(i18n.ReceivableProblems, i18n.CreditLossRefused, prob, m), max(status, int(prob.Status))
+			l.Refusal, status = explainIn(i18n.ReceivableProblems, i18n.ECLRefused, prob, m), max(status, int(prob.Status))
 		}
 	}
-	s.render(w, r, status, ui.CreditLosses(s.page(i18n.CreditLossTitle, ui.CreditLossesPath, p, m), l))
+	s.render(w, r, status, ui.CreditLosses(s.page(i18n.ECLTitle, ui.ECLRunsPath, p, m), l))
 }
 
 // creditLossRows are a page of runs as the list shows them.
@@ -135,9 +135,9 @@ func creditLossRows(items []gen.CreditLossRun) []ui.CreditLossRow {
 
 // computeCreditLoss computes the run asked for (computeRun).
 func (s *Server) computeCreditLoss(w http.ResponseWriter, r *http.Request, p *person) {
-	s.computeRun(w, r, p, runCompute{back: ui.CreditLossesPath, backText: i18n.CreditLossBack, companyNeeded: i18n.CreditLossCompanyNeeded,
-		keyDateNeeded: i18n.CreditLossKeyDateNeeded, op: "createCreditLossRun", show: s.showCreditLosses, problems: i18n.ReceivableProblems,
-		refused: i18n.CreditLossComputeRefused, keyDateCode: "receivables.key_date_out_of_range", keyDateRefused: i18n.ReceivableProblemKeyDate,
+	s.computeRun(w, r, p, runCompute{back: ui.ECLRunsPath, backText: i18n.ECLBack, companyNeeded: i18n.ECLCompanyNeeded,
+		keyDateNeeded: i18n.ECLKeyDateNeeded, op: "createCreditLossRun", show: s.showCreditLosses, problems: i18n.ReceivableProblems,
+		refused: i18n.ECLComputeRefused, keyDateCode: "receivables.key_date_out_of_range", keyDateRefused: i18n.ReceivableProblemKeyDate,
 		create: s.createCreditLoss})
 }
 

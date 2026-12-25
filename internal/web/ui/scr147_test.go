@@ -101,18 +101,18 @@ func creditLossComponents() map[string]templ.Component {
 	buckets := []ReceivableBucket{{Kind: Label{Key: i18n.AgingNotDue}}, {Kind: Label{Key: i18n.AgingOverdue}, From: 1, To: 30},
 		{Kind: Label{Key: i18n.AgingOverdue}, From: 31}}
 	rows := []LossRateRow{{Rates: []string{"0.300", "1.500", "6.000"}}, {Code: "PUBLIC", Name: "Public bodies", Rates: []string{"0.100"},
-		Customers: []PartyName{{Number: "C1", Name: "City of Toronto"}}, Error: i18n.CreditLossRatesNeeded}}
+		Customers: []PartyName{{Number: "C1", Name: "City of Toronto"}}, Error: i18n.ECLRatesNeeded}}
 	runs := CreditLossList{Companies: companies, More: "/more", ComputeRefusal: &r,
-		Compute: &CreditLossCompute{CSRF: "c", Key: "k", KeyDate: "x", Companies: companies, CompanyError: i18n.CreditLossCompanyNeeded,
-			KeyDateError: i18n.CreditLossKeyDateNeeded},
-		Rows: []CreditLossRow{{Path: "/credit-losses/1", Company: "2000", KeyDate: day, Status: Label{Key: i18n.CreditLossStatusComputed},
+		Compute: &CreditLossCompute{CSRF: "c", Key: "k", KeyDate: "x", Companies: companies, CompanyError: i18n.ECLCompanyNeeded,
+			KeyDateError: i18n.ECLKeyDateNeeded},
+		Rows: []CreditLossRow{{Path: "/credit-losses/1", Company: "2000", KeyDate: day, Status: Label{Key: i18n.ECLStatusComputed},
 			Open: eur("100.00"), Base: eur("90.00"), Allowance: eur("5.40"), Customers: 2, CreatedAt: day},
-			{Path: "/credit-losses/2", Company: "2000", KeyDate: day, Status: Label{Key: i18n.CreditLossStatusPosted}, CreatedAt: day},
-			{Path: "/credit-losses/3", Company: "2000", KeyDate: day, Status: Label{Key: i18n.CreditLossStatusSuperseded}, CreatedAt: day}}}
+			{Path: "/credit-losses/2", Company: "2000", KeyDate: day, Status: Label{Key: i18n.ECLStatusPosted}, CreatedAt: day},
+			{Path: "/credit-losses/3", Company: "2000", KeyDate: day, Status: Label{Key: i18n.ECLStatusSuperseded}, CreatedAt: day}}}
 	matrix := CreditLossMatrixPage{Companies: companies, Company: "c1", CompanyCode: "2000", Buckets: buckets, Rows: rows, Version: 2, UpdatedAt: &day,
 		Edit: "/credit-loss-matrix/edit", Proposal: "/credit-loss-proposal", Done: true}
 	form := CreditLossMatrixForm{Update: true, CSRF: "c", Key: "k", ETag: `"2"`, Company: "c1", Code: "2000", AgingDays: "30, x",
-		AgingDaysError: i18n.CreditLossAgingDaysInvalid, Buckets: buckets, Rows: rows, Refusal: &r, Proposed: true, Cancel: "/credit-loss-matrix"}
+		AgingDaysError: i18n.ECLAgingDaysInvalid, Buckets: buckets, Rows: rows, Refusal: &r, Proposed: true, Cancel: "/credit-loss-matrix"}
 	proposal := CreditLossProposalPage{Companies: companies, Cohort: "2025-12-31", Asked: true, Use: "/credit-loss-matrix/edit?rate=1",
 		Rows: []LossProposalRow{{Bucket: buckets[0], Items: 3, Open: eur("10.00"), WrittenOff: eur("0.00"), Proposed: "0.000", Current: "0.300",
 			FirstOfGroup: true}, {Bucket: buckets[2], Open: eur("0.00"), WrittenOff: eur("0.00")},
@@ -131,7 +131,7 @@ func creditLossComponents() map[string]templ.Component {
 		"CreditLossProposal":      CreditLossProposal(signedIn(), proposal),
 		"proposal invalid":        creditLossProposalPage(CreditLossProposalPage{Invalid: true}),
 		"proposal refused":        creditLossProposalPage(CreditLossProposalPage{Refusal: &r}),
-		"proposal not asked":      creditLossProposalPage(CreditLossProposalPage{CohortError: i18n.CreditLossDateInvalid}),
+		"proposal not asked":      creditLossProposalPage(CreditLossProposalPage{CohortError: i18n.ECLDateInvalid}),
 		"credit loss status else": creditLossStatus(Label{Raw: "frozen"}),
 	}
 }
@@ -145,19 +145,19 @@ func creditLossRunComponents() map[string]templ.Component {
 	report := []CreditLossReportRow{{Bucket: ReceivableBucket{Kind: Label{Key: i18n.AgingNotDue}}, Customers: 1, Items: 2, Open: eur("90.00"),
 		Credit: eur("0.00"), Base: eur("90.00"), Rate: "6.000", Allowance: eur("5.40")}, {Bucket: ReceivableBucket{Kind: Label{Raw: "later"}}, Group: "PUBLIC",
 		Open: eur("0.00"), Credit: eur("0.00"), Base: eur("0.00"), Rate: "0.100", Allowance: eur("0.00")}}
-	computed := CreditLossPage{Company: "2000", KeyDate: day, Status: Label{Key: i18n.CreditLossStatusComputed}, MatrixVersion: 2, Customers: 1, Items: 2,
+	computed := CreditLossPage{Company: "2000", KeyDate: day, Status: Label{Key: i18n.ECLStatusComputed}, MatrixVersion: 2, Customers: 1, Items: 2,
 		Open: eur("90.00"), Credit: eur("0.00"), Base: eur("90.00"), Allowance: eur("5.40"), CreatedBy: Name{Text: "Carla"}, CreatedAt: day,
 		Matrix: "/credit-loss-matrix", Audit: "/audit", Change: &change, Report: report, More: "/more",
 		Rows: []CreditLossCustomer{{Customer: PartyName{Number: "C1", Name: "Maple"}, Group: "PUBLIC", Items: 2, Open: eur("90.00"), Credit: eur("0.00"),
 			Base: eur("90.00"), Allowance: eur("5.40")}},
-		Post: &RunDecision{Action: "/credit-losses/1/post", CSRF: "c", ETag: `"1"`, Key: "k"}, Done: i18n.CreditLossDoneComputed, Refusal: &r}
-	posted := CreditLossPage{Company: "2000", KeyDate: day, Status: Label{Key: i18n.CreditLossStatusPosted}, Allowance: eur("5.40"), CreatedAt: day,
+		Post: &RunDecision{Action: "/credit-losses/1/post", CSRF: "c", ETag: `"1"`, Key: "k"}, Done: i18n.ECLDoneComputed, Refusal: &r}
+	posted := CreditLossPage{Company: "2000", KeyDate: day, Status: Label{Key: i18n.ECLStatusPosted}, Allowance: eur("5.40"), CreatedAt: day,
 		Matrix: "/credit-loss-matrix", Previous: &previous, PreviousKeyDate: &day, Change: &change, Posted: true, PostedAt: &day, PostedBy: Name{Text: "Paul"},
 		Entry:   &CreditLossEntry{Number: "100000042", Path: "/journal/1"},
 		Reverse: &CreditLossReverseForm{Action: "/credit-losses/1/reverse", CSRF: "c", ETag: `"2"`, Key: "k", Reason: " ", ReasonError: i18n.ActionReasonNeeded}}
-	reversed := CreditLossPage{Company: "2000", KeyDate: day, Status: Label{Key: i18n.CreditLossStatusReversed}, CreatedAt: day, PostedAt: &day,
+	reversed := CreditLossPage{Company: "2000", KeyDate: day, Status: Label{Key: i18n.ECLStatusReversed}, CreatedAt: day, PostedAt: &day,
 		ReversedAt: &day, ReversedBy: Name{Text: "Paul"}, Reason: "Paid after the key date", ReversalEntry: &CreditLossEntry{Number: "100000077"},
-		ReportError: &r, CustomersError: &r, Why: i18n.CreditLossNotYours}
+		ReportError: &r, CustomersError: &r, Why: i18n.ECLNotYours}
 	return map[string]templ.Component{
 		"CreditLossDocument":   CreditLossDocument(signedIn(), computed),
 		"credit loss posted":   creditLossDocumentPage(posted),

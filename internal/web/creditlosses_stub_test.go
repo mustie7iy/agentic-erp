@@ -29,7 +29,7 @@ type creditLossStub struct {
 }
 
 // creditLossPerms are every permission the screens hide by.
-var creditLossPerms = []string{permReadReceivables, permCreditLossWrite, permReadCompanies, permReadEntries}
+var creditLossPerms = []string{permReadReceivables, permECLWrite, permReadCompanies, permReadEntries}
 
 // lossRates are a matrix row's rates in the buckets to 30 days.
 func lossRates(rates ...string) []gen.CreditLossRate {
@@ -139,11 +139,11 @@ func (cs *creditLossStub) sentTo(route string) string {
 func TestCreditLossRunsStubbed(t *testing.T) {
 	cs, b, token := newCreditLossStub(t, creditLossPerms...)
 	company := cs.company.String()
-	runs := b.get(ui.CreditLossesPath + "?legal_entity_id=" + company).page(t)
+	runs := b.get(ui.ECLRunsPath + "?legal_entity_id=" + company).page(t)
 	holds(t, "the runs", runs.mainText(), "Compute a run", "2000 2026-12-31 Computed 90.00 EUR 90.00 EUR 5.40 EUR 1", "Reversed")
-	holds(t, "the runs", runs.raw, `href="`+ui.CreditLossPath(cs.computed.String())+`"`, "page=r2", `href="`+ui.CreditLossMatrixPath+`"`)
-	key := field(runs.form(ui.NewCreditLossPath), "idempotency_key")
-	r := b.do(http.MethodPost, ui.NewCreditLossPath, url.Values{"csrf_token": {token}, "idempotency_key": {key}, ui.FieldCompany: {company},
+	holds(t, "the runs", runs.raw, `href="`+ui.CreditLossPath(cs.computed.String())+`"`, "page=r2", `href="`+ui.ECLMatrixPath+`"`)
+	key := field(runs.form(ui.NewECLRunPath), "idempotency_key")
+	r := b.do(http.MethodPost, ui.NewECLRunPath, url.Values{"csrf_token": {token}, "idempotency_key": {key}, ui.FieldCompany: {company},
 		ui.FieldKeyDate: {"2026-12-31"}})
 	if want := ui.CreditLossPath(cs.computed.String()) + "?done=computed"; r.status != http.StatusSeeOther || r.location() != want {
 		t.Errorf("computed: got %d to %q, want 303 to %q", r.status, r.location(), want)
@@ -197,22 +197,22 @@ func TestCreditLossRunsStubbed(t *testing.T) {
 func TestCreditLossMatrixStubbed(t *testing.T) {
 	cs, b, token := newCreditLossStub(t, creditLossPerms...)
 	company := cs.company.String()
-	page := b.get(ui.CreditLossMatrixPath).page(t)
+	page := b.get(ui.ECLMatrixPath).page(t)
 	holds(t, "the matrix", page.mainText(), "Provision matrix 2000", "Customers in no group 0.300 1.500 6.000", "PUBLIC Public bodies 0.100 0.500 1.000",
 		"City of Toronto")
-	edit := ui.EditCreditLossMatrix + "?" + url.Values{ui.FieldCompany: {company}}.Encode()
+	edit := ui.EditECLMatrix + "?" + url.Values{ui.FieldCompany: {company}}.Encode()
 	holds(t, "the matrix", page.raw, `href="`+edit+`"`)
-	form := b.get(edit).page(t).form(ui.EditCreditLossMatrix)
+	form := b.get(edit).page(t).form(ui.EditECLMatrix)
 	if got := field(form, ui.FieldAgingDays); got != "30" {
 		t.Errorf("the form's days: got %q, want 30", got)
 	}
 	send := url.Values{"csrf_token": {token}, "idempotency_key": {field(form, "idempotency_key")}, "if_match": {field(form, "if_match")},
 		ui.FieldCompany: {company}, ui.FieldAgingDays: {"30, 60"}, "rate": {"0.3", "1.5", "6"}, "rate.PUBLIC": {"0.1", "0.5", "1"}}
-	r := b.do(http.MethodPost, ui.EditCreditLossMatrix, send)
+	r := b.do(http.MethodPost, ui.EditECLMatrix, send)
 	status(t, "buckets changed", r, http.StatusUnprocessableEntity)
 	holds(t, "buckets changed", r.page(t).mainText(), "The buckets changed")
 	send["rate"], send["rate.PUBLIC"] = []string{"0.3", "1.5", "4", "6"}, []string{"0.1", "0.5", "0.8", "1"}
-	r = b.do(http.MethodPost, ui.EditCreditLossMatrix, send)
+	r = b.do(http.MethodPost, ui.EditECLMatrix, send)
 	if want := ui.CreditLossMatrixFor(url.Values{ui.FieldCompany: {company}, "done": {"saved"}}); r.status != http.StatusSeeOther || r.location() != want {
 		t.Errorf("saved: got %d to %q, want 303 to %q", r.status, r.location(), want)
 	}
@@ -221,7 +221,7 @@ func TestCreditLossMatrixStubbed(t *testing.T) {
 		t.Errorf("saved: got %q, want the days, the rates and the group with its customer at the matrix's version", got)
 	}
 
-	proposal := b.get(ui.CreditLossProposalPath + "?cohort_date=2025-12-31").page(t)
+	proposal := b.get(ui.ECLProposalPath + "?cohort_date=2025-12-31").page(t)
 	holds(t, "the proposal", proposal.mainText(), "Not yet due 3 100.00 EUR 0.00 EUR 0.000 0.300", "Over 30 days 0 10.00 EUR 2.50 EUR 25.000 6.000")
 	use := attrOf(proposal.all("a", "")[0], "href")
 	for _, a := range proposal.all("a", "") {
@@ -229,19 +229,19 @@ func TestCreditLossMatrixStubbed(t *testing.T) {
 			use = attrOf(a, "href")
 		}
 	}
-	if !strings.HasPrefix(use, ui.EditCreditLossMatrix+"?") || !strings.Contains(use, "rate=0.000&rate=1.500&rate=25.000") {
+	if !strings.HasPrefix(use, ui.EditECLMatrix+"?") || !strings.Contains(use, "rate=0.000&rate=1.500&rate=25.000") {
 		t.Errorf("the proposal's use: got %q, want the form holding its rates, the matrix's where it has none", use)
 	}
 	prefilled := b.get(use).page(t)
 	holds(t, "the proposal's rates", prefilled.mainText(), "The rates the write-offs propose are filled in")
 	holds(t, "the proposal's rates", prefilled.raw, `value="25.000"`)
 
-	newForm := b.get(ui.NewCreditLossMatrix + "?legal_entity_id=" + company).page(t).form(ui.NewCreditLossMatrix)
-	r = b.do(http.MethodPost, ui.NewCreditLossMatrix, url.Values{"csrf_token": {token}, "idempotency_key": {field(newForm, "idempotency_key")},
+	newForm := b.get(ui.NewECLMatrix + "?legal_entity_id=" + company).page(t).form(ui.NewECLMatrix)
+	r = b.do(http.MethodPost, ui.NewECLMatrix, url.Values{"csrf_token": {token}, "idempotency_key": {field(newForm, "idempotency_key")},
 		ui.FieldCompany: {company}, ui.FieldAgingDays: {"30"}, "rate": {"0.3", "", "6"}})
 	status(t, "a rate missing", r, http.StatusUnprocessableEntity)
 	holds(t, "a rate missing", r.page(t).mainText(), "Enter a rate for every bucket")
-	r = b.do(http.MethodPost, ui.NewCreditLossMatrix, url.Values{"csrf_token": {token}, "idempotency_key": {field(newForm, "idempotency_key")},
+	r = b.do(http.MethodPost, ui.NewECLMatrix, url.Values{"csrf_token": {token}, "idempotency_key": {field(newForm, "idempotency_key")},
 		ui.FieldCompany: {company}, ui.FieldAgingDays: {"30"}, "rate": {"0.3", "1.5", "6"}})
 	status(t, "set up", r, http.StatusSeeOther)
 	if got := cs.sentTo("create matrix"); !strings.Contains(got, `"aging_days":[30],"rates":["0.3","1.5","6"]`) {
@@ -270,59 +270,59 @@ func TestCreditLossesRefused(t *testing.T) {
 	}
 	run := func(verb string) string { return ui.CreditLossPath(id) + "/" + verb }
 	cases := map[string]writeDownCase{
-		"runs: me down":       {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.CreditLossesPath, status: 503},
-		"runs: no company id": {method: "GET", path: ui.CreditLossesPath + "?legal_entity_id=x", status: 400, says: "A filter in the address is not valid"},
+		"runs: me down":       {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.ECLRunsPath, status: 503},
+		"runs: no company id": {method: "GET", path: ui.ECLRunsPath + "?legal_entity_id=x", status: 400, says: "A filter in the address is not valid"},
 		"runs: refused": {perms: reader, routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-runs": forbidden}, method: "GET",
-			path: ui.CreditLossesPath, status: 403, says: "The credit loss runs could not be shown"},
-		"runs: down":             {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-runs": down}, method: "GET", path: ui.CreditLossesPath, status: 503},
-		"compute: nothing typed": {method: "POST", path: ui.NewCreditLossPath, form: url.Values{}, status: 422, says: "Choose the company."},
+			path: ui.ECLRunsPath, status: 403, says: "The credit loss runs could not be shown"},
+		"runs: down":             {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-runs": down}, method: "GET", path: ui.ECLRunsPath, status: 503},
+		"compute: nothing typed": {method: "POST", path: ui.NewECLRunPath, form: url.Values{}, status: 422, says: "Choose the company."},
 		"compute: out of range": {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-runs": problem(422, "receivables.key_date_out_of_range")},
-			method: "POST", path: ui.NewCreditLossPath, form: url.Values{ui.FieldCompany: {company}, ui.FieldKeyDate: {"2026-12-31"}}, status: 422,
+			method: "POST", path: ui.NewECLRunPath, form: url.Values{ui.FieldCompany: {company}, ui.FieldKeyDate: {"2026-12-31"}}, status: 422,
 			says: "Choose a key date in the years 1900 to 2999."},
-		"compute: down": {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-runs": down}, method: "POST", path: ui.NewCreditLossPath,
+		"compute: down": {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-runs": down}, method: "POST", path: ui.NewECLRunPath,
 			form: url.Values{ui.FieldCompany: {company}, ui.FieldKeyDate: {"2026-12-31"}}, status: 503},
-		"matrix: me down":       {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.CreditLossMatrixPath, status: 503},
-		"matrix: no company id": {method: "GET", path: ui.CreditLossMatrixPath + "?legal_entity_id=x", status: 400, says: "A filter in the address is not valid"},
-		"matrix: none": {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": notFound}, method: "GET", path: ui.CreditLossMatrixPath,
+		"matrix: me down":       {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.ECLMatrixPath, status: 503},
+		"matrix: no company id": {method: "GET", path: ui.ECLMatrixPath + "?legal_entity_id=x", status: 400, says: "A filter in the address is not valid"},
+		"matrix: none": {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": notFound}, method: "GET", path: ui.ECLMatrixPath,
 			status: 200, says: "Set up the matrix"},
 		"matrix: none, for a reader": {perms: reader, routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": notFound}, method: "GET",
-			path: ui.CreditLossMatrixPath, status: 200, says: "This company has no provision matrix"},
-		"matrix: refused": {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": forbidden}, method: "GET", path: ui.CreditLossMatrixPath,
+			path: ui.ECLMatrixPath, status: 200, says: "This company has no provision matrix"},
+		"matrix: refused": {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": forbidden}, method: "GET", path: ui.ECLMatrixPath,
 			status: 403, says: "The provision matrix could not be shown"},
-		"matrix: down": {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": down}, method: "GET", path: ui.CreditLossMatrixPath,
+		"matrix: down": {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": down}, method: "GET", path: ui.ECLMatrixPath,
 			status: 503},
-		"matrix: no company to see": {perms: []string{permReadReceivables}, method: "GET", path: ui.CreditLossMatrixPath, status: 200,
+		"matrix: no company to see": {perms: []string{permReadReceivables}, method: "GET", path: ui.ECLMatrixPath, status: 200,
 			says: "Choose a company to see its matrix"},
-		"new: me down":   {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.NewCreditLossMatrix, status: 503},
-		"new: barred":    {perms: reader, method: "GET", path: ui.NewCreditLossMatrix, status: 403, says: "You cannot change the provision matrix"},
-		"new: proposed":  {method: "GET", path: ui.NewCreditLossMatrix + "?aging_days=30&rate=1&rate=2&rate=3", status: 200, says: "are filled in"},
-		"edit: me down":  {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.EditCreditLossMatrix, status: 503},
-		"edit: barred":   {perms: reader, method: "GET", path: ui.EditCreditLossMatrix, status: 403, says: "You cannot change the provision matrix"},
-		"edit: no id":    {method: "GET", path: ui.EditCreditLossMatrix + "?legal_entity_id=x", status: 404},
-		"edit: none":     {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": notFound}, method: "GET", path: ui.EditCreditLossMatrix + "?legal_entity_id=" + company, status: 404},
-		"create: no key": {method: "POST", path: ui.NewCreditLossMatrix, form: url.Values{"idempotency_key": {"x"}}, status: 400},
-		"create: me down": {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "POST", path: ui.NewCreditLossMatrix, form: matrixForm(),
+		"new: me down":   {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.NewECLMatrix, status: 503},
+		"new: barred":    {perms: reader, method: "GET", path: ui.NewECLMatrix, status: 403, says: "You cannot change the provision matrix"},
+		"new: proposed":  {method: "GET", path: ui.NewECLMatrix + "?aging_days=30&rate=1&rate=2&rate=3", status: 200, says: "are filled in"},
+		"edit: me down":  {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.EditECLMatrix, status: 503},
+		"edit: barred":   {perms: reader, method: "GET", path: ui.EditECLMatrix, status: 403, says: "You cannot change the provision matrix"},
+		"edit: no id":    {method: "GET", path: ui.EditECLMatrix + "?legal_entity_id=x", status: 404},
+		"edit: none":     {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": notFound}, method: "GET", path: ui.EditECLMatrix + "?legal_entity_id=" + company, status: 404},
+		"create: no key": {method: "POST", path: ui.NewECLMatrix, form: url.Values{"idempotency_key": {"x"}}, status: 400},
+		"create: me down": {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "POST", path: ui.NewECLMatrix, form: matrixForm(),
 			status: 503},
-		"create: no company id":    {method: "POST", path: ui.NewCreditLossMatrix, form: matrixForm(ui.FieldCompany, "x"), status: 404},
-		"create: days not days":    {method: "POST", path: ui.NewCreditLossMatrix, form: matrixForm(ui.FieldAgingDays, "30, 0"), status: 422, says: "Enter whole numbers of days"},
-		"create: no days":          {method: "POST", path: ui.NewCreditLossMatrix, form: matrixForm(ui.FieldAgingDays, ""), status: 422, says: "Enter whole numbers of days"},
-		"create: already set up":   {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-matrices": problem(409, "receivables.credit_loss_matrix_exists")}, method: "POST", path: ui.NewCreditLossMatrix, form: matrixForm(), status: 409, says: "already has a provision matrix"},
-		"create: days refused":     {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-matrices": problem(422, "receivables.invalid_aging_days")}, method: "POST", path: ui.NewCreditLossMatrix, form: matrixForm(), status: 422, says: "must ascend"},
-		"create: down":             {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-matrices": down}, method: "POST", path: ui.NewCreditLossMatrix, form: matrixForm(), status: 503},
-		"update: no key":           {method: "POST", path: ui.EditCreditLossMatrix, form: url.Values{"idempotency_key": {"x"}}, status: 400},
-		"update: me down":          {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "POST", path: ui.EditCreditLossMatrix, form: matrixForm(), status: 503},
-		"update: none":             {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": notFound}, method: "POST", path: ui.EditCreditLossMatrix, form: matrixForm(), status: 404},
-		"update: nothing typed":    {method: "POST", path: ui.EditCreditLossMatrix, form: matrixForm(ui.FieldAgingDays, "x"), status: 422, says: "Enter whole numbers of days"},
-		"update: changed":          {routes: map[string]http.HandlerFunc{"PATCH /v1/credit-loss-matrices/": problem(412, "request.version_mismatch")}, method: "POST", path: ui.EditCreditLossMatrix, form: matrixForm(), status: 412, says: "The matrix was not saved"},
-		"update: down":             {routes: map[string]http.HandlerFunc{"PATCH /v1/credit-loss-matrices/": down}, method: "POST", path: ui.EditCreditLossMatrix, form: matrixForm(), status: 503},
-		"proposal: me down":        {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.CreditLossProposalPath, status: 503},
-		"proposal: not asked":      {method: "GET", path: ui.CreditLossProposalPath, status: 200, says: "Choose a company and a cohort date"},
-		"proposal: no company id":  {method: "GET", path: ui.CreditLossProposalPath + "?legal_entity_id=x&cohort_date=2025-12-31", status: 400, says: "A filter in the address is not valid"},
-		"proposal: cohort no date": {method: "GET", path: ui.CreditLossProposalPath + "?cohort_date=x", status: 400, says: "Enter a date"},
-		"proposal: until no date":  {method: "GET", path: ui.CreditLossProposalPath + "?cohort_date=2025-12-31&observed_until=x", status: 400, says: "Enter a date"},
-		"proposal: refused":        {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-rate-proposal": problem(422, "receivables.invalid_observation")}, method: "GET", path: ui.CreditLossProposalPath + "?cohort_date=2025-12-31&observed_until=2025-01-01", status: 422, says: "must be after the cohort date"},
-		"proposal: down":           {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-rate-proposal": down}, method: "GET", path: ui.CreditLossProposalPath + "?cohort_date=2025-12-31", status: 503},
-		"proposal: empty":          {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-rate-proposal": answer(200, `{"legal_entity_id":"`+company+`","company_code":"2000","company_name":"A","currency":"EUR","cohort_date":"2025-12-31","observed_until":"2026-12-31","aging_days":[30],"rows":[]}`)}, method: "GET", path: ui.CreditLossProposalPath + "?cohort_date=2025-12-31", status: 200, says: "No item was open on the cohort date"},
+		"create: no company id":    {method: "POST", path: ui.NewECLMatrix, form: matrixForm(ui.FieldCompany, "x"), status: 404},
+		"create: days not days":    {method: "POST", path: ui.NewECLMatrix, form: matrixForm(ui.FieldAgingDays, "30, 0"), status: 422, says: "Enter whole numbers of days"},
+		"create: no days":          {method: "POST", path: ui.NewECLMatrix, form: matrixForm(ui.FieldAgingDays, ""), status: 422, says: "Enter whole numbers of days"},
+		"create: already set up":   {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-matrices": problem(409, "receivables.credit_loss_matrix_exists")}, method: "POST", path: ui.NewECLMatrix, form: matrixForm(), status: 409, says: "already has a provision matrix"},
+		"create: days refused":     {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-matrices": problem(422, "receivables.invalid_aging_days")}, method: "POST", path: ui.NewECLMatrix, form: matrixForm(), status: 422, says: "must ascend"},
+		"create: down":             {routes: map[string]http.HandlerFunc{"POST /v1/credit-loss-matrices": down}, method: "POST", path: ui.NewECLMatrix, form: matrixForm(), status: 503},
+		"update: no key":           {method: "POST", path: ui.EditECLMatrix, form: url.Values{"idempotency_key": {"x"}}, status: 400},
+		"update: me down":          {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "POST", path: ui.EditECLMatrix, form: matrixForm(), status: 503},
+		"update: none":             {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-matrices/": notFound}, method: "POST", path: ui.EditECLMatrix, form: matrixForm(), status: 404},
+		"update: nothing typed":    {method: "POST", path: ui.EditECLMatrix, form: matrixForm(ui.FieldAgingDays, "x"), status: 422, says: "Enter whole numbers of days"},
+		"update: changed":          {routes: map[string]http.HandlerFunc{"PATCH /v1/credit-loss-matrices/": problem(412, "request.version_mismatch")}, method: "POST", path: ui.EditECLMatrix, form: matrixForm(), status: 412, says: "The matrix was not saved"},
+		"update: down":             {routes: map[string]http.HandlerFunc{"PATCH /v1/credit-loss-matrices/": down}, method: "POST", path: ui.EditECLMatrix, form: matrixForm(), status: 503},
+		"proposal: me down":        {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.ECLProposalPath, status: 503},
+		"proposal: not asked":      {method: "GET", path: ui.ECLProposalPath, status: 200, says: "Choose a company and a cohort date"},
+		"proposal: no company id":  {method: "GET", path: ui.ECLProposalPath + "?legal_entity_id=x&cohort_date=2025-12-31", status: 400, says: "A filter in the address is not valid"},
+		"proposal: cohort no date": {method: "GET", path: ui.ECLProposalPath + "?cohort_date=x", status: 400, says: "Enter a date"},
+		"proposal: until no date":  {method: "GET", path: ui.ECLProposalPath + "?cohort_date=2025-12-31&observed_until=x", status: 400, says: "Enter a date"},
+		"proposal: refused":        {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-rate-proposal": problem(422, "receivables.invalid_observation")}, method: "GET", path: ui.ECLProposalPath + "?cohort_date=2025-12-31&observed_until=2025-01-01", status: 422, says: "must be after the cohort date"},
+		"proposal: down":           {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-rate-proposal": down}, method: "GET", path: ui.ECLProposalPath + "?cohort_date=2025-12-31", status: 503},
+		"proposal: empty":          {routes: map[string]http.HandlerFunc{"GET /v1/credit-loss-rate-proposal": answer(200, `{"legal_entity_id":"`+company+`","company_code":"2000","company_name":"A","currency":"EUR","cohort_date":"2025-12-31","observed_until":"2026-12-31","aging_days":[30],"rows":[]}`)}, method: "GET", path: ui.ECLProposalPath + "?cohort_date=2025-12-31", status: 200, says: "No item was open on the cohort date"},
 		"run: no id":               {method: "GET", path: ui.CreditLossPath("x"), status: 404},
 		"run: me down":             {routes: map[string]http.HandlerFunc{"GET /v1/me": down}, method: "GET", path: ui.CreditLossPath(id), status: 503},
 		"run: unknown":             {method: "GET", path: ui.CreditLossPath(id), status: 404},
@@ -355,10 +355,10 @@ func TestCreditLossRunAsReader(t *testing.T) {
 	if p := b.get(posted).page(t); strings.Contains(p.raw, entryPath(cs.entry)) || strings.Contains(p.raw, "credit-loss-reverse") {
 		t.Error("the reader's posted run: got its entry linked or its reversal offered, want neither")
 	}
-	if p := b.get(ui.CreditLossMatrixPath + "?legal_entity_id=" + cs.company.String()).page(t); strings.Contains(p.raw, "matrix-edit") {
+	if p := b.get(ui.ECLMatrixPath + "?legal_entity_id=" + cs.company.String()).page(t); strings.Contains(p.raw, "matrix-edit") {
 		t.Error("the reader's matrix: got its change offered, want none")
 	}
-	if p := b.get(ui.CreditLossProposalPath + "?legal_entity_id=" + cs.company.String() + "&cohort_date=2025-12-31").page(t); strings.Contains(p.raw, "proposal-use") {
+	if p := b.get(ui.ECLProposalPath + "?legal_entity_id=" + cs.company.String() + "&cohort_date=2025-12-31").page(t); strings.Contains(p.raw, "proposal-use") {
 		t.Error("the reader's proposal: got its use offered, want none")
 	}
 	report, customers := "GET /v1/credit-loss-runs/"+cs.computed.String()+"/report", "GET /v1/credit-loss-runs/"+cs.computed.String()+"/customers"
@@ -402,8 +402,8 @@ func TestCreditLossNothingToDecide(t *testing.T) {
 func TestCreditLossProposalWithoutMatrix(t *testing.T) {
 	t.Parallel()
 	got := proposalUse(gen.CreditLossRateProposal{AgingDays: []int32{30}, Rows: []gen.CreditLossProposalRow{{Buckets: []gen.CreditLossProposalBucket{
-		{ProposedRatePercent: gen.NewOptString("0.500")}}}}}, me{permissions: map[string]bool{permCreditLossWrite: true}})
-	if !strings.HasPrefix(got, ui.NewCreditLossMatrix+"?") || !strings.Contains(got, "rate=0.500") {
+		{ProposedRatePercent: gen.NewOptString("0.500")}}}}}, me{permissions: map[string]bool{permECLWrite: true}})
+	if !strings.HasPrefix(got, ui.NewECLMatrix+"?") || !strings.Contains(got, "rate=0.500") {
 		t.Errorf("got %q, want the set-up form holding the proposed rate", got)
 	}
 }
