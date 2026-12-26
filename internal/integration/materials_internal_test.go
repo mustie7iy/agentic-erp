@@ -187,7 +187,58 @@ func TestPlantStatusOfSAP(t *testing.T) {
 	}
 }
 
-// TestPlantStatusText (V335): a plant as a difference shows it, with its
+// TestPlannedDeliveryOfSAP (V474): MARC's PLIFZ (from memory) as the
+// plant's planned delivery time in days: a whole number from 1 to 999 as an extract
+// writes one, none for SAP's empty field or its zero, and, left out with
+// a warning naming the material and plant, a value that is no whole
+// number or is more than 999 days.
+func TestPlannedDeliveryOfSAP(t *testing.T) {
+	mp := &materialPlan{}
+	for _, c := range []struct {
+		name, plifz string
+		days        int32
+		warning     string
+	}{
+		{"none", "", 0, ""},
+		{"blank", "   ", 0, ""},
+		{"zero", "0", 0, ""},
+		{"zeros", "000", 0, ""},
+		{"one day", "1", 1, ""},
+		{"padded", " 14 ", 14, ""},
+		{"leading zeros", "014", 14, ""},
+		{"written with decimals", "14.000", 14, ""},
+		{"the longest", "999", 999, ""},
+		{"too long", "1000", 0, `planned delivery time "1000" (PLIFZ) is no whole number of days up to 999`},
+		{"beyond an int32", "99999999999", 0, `planned delivery time "99999999999" (PLIFZ) is no whole number of days up to 999`},
+		{"a fraction", "1.5", 0, `planned delivery time "1.5" (PLIFZ) is no whole number of days up to 999`},
+		{"negative", "-3", 0, `planned delivery time "-3" (PLIFZ) is no whole number of days up to 999`},
+		{"no number", "two", 0, `planned delivery time "two" (PLIFZ) is no whole number of days up to 999`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			mp.issues = nil
+			if got := mp.plannedDelivery("M-1", sap.MARC{MATNR: "M-1", WERKS: "P1", PLIFZ: c.plifz}); got != c.days {
+				t.Errorf("days: got %d, want %d", got, c.days)
+			}
+			if c.warning == "" {
+				if len(mp.issues) > 0 {
+					t.Errorf("issues: got %v, want none", mp.issues)
+				}
+				return
+			}
+			if len(mp.issues) != 1 {
+				t.Fatalf("issues: got %d (%v), want 1", len(mp.issues), mp.issues)
+			}
+			if got := mp.issues[0].Severity + " " + mp.issues[0].Table + " " + mp.issues[0].Key; got != SevWarning+" MARC M-1/P1" {
+				t.Errorf("issue: got %s, want a warning of MARC M-1/P1", got)
+			}
+			if got, want := mp.issues[0].Message, c.warning+"; the material is extended to the plant without it"; got != want {
+				t.Errorf("issue's message: got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestPlantStatusText (V335; a planned delivery time V474): a plant as a difference shows it, with its
 // status and day when it has them.
 func TestPlantStatusText(t *testing.T) {
 	for _, c := range []struct {
@@ -198,6 +249,8 @@ func TestPlantStatusText(t *testing.T) {
 		{"no status", materialPlantText{code: "P1"}, "plant P1 ()"},
 		{"a status without a day", materialPlantText{code: "P1", status: "PH"}, "plant P1 () status PH"},
 		{"a status with its day", materialPlantText{code: "P1", status: "PH", validFrom: "2027-01-01"}, "plant P1 () status PH from 2027-01-01"},
+		{"a planned delivery time", materialPlantText{code: "P1", locations: []string{"S1"}, delivery: 14}, "plant P1 (S1) planned delivery 14 days"},
+		{"a status and a planned delivery time", materialPlantText{code: "P1", status: "PH", delivery: 1}, "plant P1 () status PH planned delivery 1 days"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := c.p.text(); got != c.want {

@@ -41,7 +41,7 @@ const dueSQL = `coalesce(i.delivery_date, o.order_date)`
 // openItemsSQL is openItemsFrom's items, each with the day it is due,
 // whether it was set delivery completed by hand (V381) and what its goods
 // movements received (receipts less reversals and returns).
-const openItemsSQL = `SELECT i.purchase_order_id, i.item_no, i.material_id, i.uom_code, ` + dueSQL + ` AS due, i.quantity,
+const openItemsSQL = `SELECT i.purchase_order_id, o.document_number, i.item_no, i.material_id, i.uom_code, ` + dueSQL + ` AS due, i.quantity,
 		i.under_delivery_pct, ` + completedByHand + ` AS by_hand, coalesce((SELECT sum(g.quantity) FROM procurement.goods_movement_item g WHERE g.tenant_id = i.tenant_id
 			AND g.purchase_order_id = i.purchase_order_id AND g.po_item_no = i.item_no), 0) AS received` + openItemsFrom
 
@@ -52,10 +52,24 @@ const openItemsSQL = `SELECT i.purchase_order_id, i.item_no, i.material_id, i.uo
 // delivery completed by hand (V381).
 const openSQL = `quantity > received AND NOT (received > 0 AND received >= quantity * (1 - under_delivery_pct / 100)) AND NOT by_hand`
 
+// OpenReceipt is what a purchase order's item still brings of its
+// material, in the item's unit, and the day it is due.
+type OpenReceipt struct {
+	OrderID     uuid.UUID
+	OrderNumber string
+	ItemNo      int32
+	MaterialID  uuid.UUID
+	Unit        string
+	Due         time.Time
+	Quantity    string
+}
+
 // OpenReceipts is what the purchase orders not closed or cancelled have
-// open of the materials ($2) for receipt at the plant ($1), by the day
-// each item is due (its delivery date, else the order's date, as
-// IntercompanyDue dates its side), by material, unit and day in that
+// open of the materials ($2) for receipt at the plant ($1), item by item
+// with its order (V462: a planning run names the item it proposes to
+// reschedule), each due on its day (its delivery date, else the order's
+// date, as IntercompanyDue dates its side), by material, day, order
+// number and item in that
 // order: each stock item's ordered quantity less what its goods movements
 // received (receipts less reversals), an item received in full, or
 // delivered completely within its under-delivery tolerance (S1e3, as
@@ -67,14 +81,15 @@ const openSQL = `quantity > received AND NOT (received > 0 AND received >= quant
 // order item whatever its release, from memory). It reads the orders as
 // they are, locking nothing. Company access is not applied: the caller
 // reads a plant of a company it may act in.
-func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]DueOnOrder, error) {
+func (Orders) OpenReceipts(ctx context.Context, plant uuid.UUID, materials []uuid.UUID) ([]OpenReceipt, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, _ := tx.Query(ctx, `SELECT material_id, uom_code, due, trim_scale(sum(quantity - received))::text FROM (`+openItemsSQL+`) items
-		WHERE `+openSQL+` GROUP BY material_id, uom_code, due ORDER BY material_id, uom_code, due`, plant, materials)
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[DueOnOrder])
+	rows, _ := tx.Query(ctx, `SELECT purchase_order_id, document_number, item_no, material_id, uom_code, due, trim_scale(quantity - received)::text
+		FROM (`+openItemsSQL+`) items
+		WHERE `+openSQL+` ORDER BY material_id, due, document_number, item_no, purchase_order_id`, plant, materials)
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[OpenReceipt])
 	if err != nil {
 		return nil, fmt.Errorf("procurement: open receipts of %d materials at plant %s: %w", len(materials), plant, err)
 	}

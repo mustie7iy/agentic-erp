@@ -203,6 +203,9 @@ func (l *loader) material(ctx context.Context, m sapMaterial, company, numbers m
 	plants := make([]materials.PlantInput, 0, len(m.plants))
 	for _, p := range m.plants {
 		in := materials.PlantInput{PlantID: l.refs["T001W/"+p.werks], Status: p.status, StatusValidFrom: p.validFrom}
+		if p.delivery > 0 {
+			in.PlannedDeliveryDays = &p.delivery
+		}
 		if in.PlantID == uuid.Nil {
 			l.issue("MARC", m.number+"/"+p.werks, "plant "+p.werks+" was not loaded")
 			return nil

@@ -64,6 +64,11 @@ func languageOf(spras string) (string, bool) {
 	return langtag.Canonical(strings.ToLower(spras))
 }
 
+// maxDeliveryDays is the longest planned delivery time a plant takes
+// (the contract's planned_delivery_days and
+// plant_data_planned_delivery_days_check: one to 999 days).
+const maxDeliveryDays = 999
+
 // maxFactor is the largest numerator or denominator of a conversion the
 // platform keeps (materials.unit_conversion, ADR-0082 §4).
 const maxFactor = 1_000_000
@@ -99,13 +104,15 @@ type sapMaterial struct {
 	lots            map[string][]sapLot
 }
 
-// sapMaterialPlant is a material's plant: its storage locations and its
+// sapMaterialPlant is a material's plant: its storage locations, its
 // status (MARC MMSTA) with the day it is valid from (MMSTD, YYYY-MM-DD;
-// V335), each empty for none.
+// V335), each empty for none, and its planned delivery time in days
+// (MARC PLIFZ, from memory; V474), 0 for none.
 type sapMaterialPlant struct {
 	werks             string
 	locations         []string
 	status, validFrom string
+	delivery          int32
 }
 
 // knownUnits reads the units of measure the extract's materials name
@@ -401,6 +408,7 @@ func (mp *materialPlan) materialPlants(matnr string) []sapMaterialPlant {
 		}
 		p := sapMaterialPlant{werks: c.WERKS}
 		p.status, p.validFrom = mp.plantStatus(matnr, c)
+		p.delivery = mp.plannedDelivery(matnr, c)
 		for _, d := range mp.mard[matnr+"/"+c.WERKS] {
 			if d.LVORM == sap.Deleted {
 				mp.add(SevWarning, "MARD", matnr+"/"+c.WERKS+"/"+d.LGORT, "flagged for deletion at the storage location (LVORM); the material is not kept there")
@@ -447,6 +455,30 @@ func (mp *materialPlan) plantStatus(matnr string, c sap.MARC) (string, string) {
 		}
 		return code, d.Format(time.DateOnly)
 	}
+}
+
+// plannedDelivery is the material's planned delivery time at the plant
+// in calendar days (MARC PLIFZ, from memory), as a request gives a
+// plant's (ADR-0084 As built S2l2), 0 for none: SAP's empty field or its
+// zero. It is optional master data, as the plant's status is, so a value
+// that is no whole number or is more than the 999 days a plant takes is
+// left out with a warning and the material is extended to the plant
+// without it, never held back (ADR-0082 As built V474).
+func (mp *materialPlan) plannedDelivery(matnr string, c sap.MARC) int32 {
+	s := strings.TrimSpace(c.PLIFZ)
+	if s == "" {
+		return 0
+	}
+	whole, _, _ := strings.Cut(s, ".")
+	// ParseInt refuses what wholeNumber lets through only when it is too
+	// long for an int32, which is more than the days a plant takes too.
+	n, err := strconv.ParseInt(whole, 10, 32)
+	if !wholeNumber.MatchString(s) || err != nil || n > maxDeliveryDays {
+		mp.add(SevWarning, "MARC", matnr+"/"+c.WERKS, "planned delivery time %q (PLIFZ) is no whole number of days up to %d; "+
+			"the material is extended to the plant without it", s, maxDeliveryDays)
+		return 0
+	}
+	return int32(n)
 }
 
 // materialUnits are the material's alternative units in code order, and

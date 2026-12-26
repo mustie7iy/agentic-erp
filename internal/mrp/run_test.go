@@ -3,6 +3,9 @@ package mrp_test
 import (
 	"context"
 	"fmt"
+	"maps"
+	"math/big"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
+	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/procurement"
 )
@@ -148,10 +152,11 @@ func TestPlanningRunIntercompany(t *testing.T) {
 }
 
 // openReceipts is procurement's open receipts of the bracket at the
-// plant as "unit quantity@due, ...".
+// plant as "unit quantity@due, ...", the items of a unit due on one day
+// together.
 func (e env) openReceipts(t *testing.T, plant uuid.UUID) string {
 	t.Helper()
-	var receipts []procurement.DueOnOrder
+	var receipts []procurement.OpenReceipt
 	if err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
 		var err error
 		receipts, err = procurement.Orders{}.OpenReceipts(ctx, plant, []uuid.UUID{uuid.MustParse(e.bracket)})
@@ -159,12 +164,21 @@ func (e env) openReceipts(t *testing.T, plant uuid.UUID) string {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	out := make([]string, len(receipts))
-	for i, r := range receipts {
+	totals := map[string]*big.Rat{}
+	for _, r := range receipts {
 		if r.MaterialID.String() != e.bracket {
 			t.Errorf("a receipt of material %s, want the bracket's alone", r.MaterialID)
 		}
-		out[i] = fmt.Sprintf("%s %s@%s", r.Unit, r.Quantity, r.Due.Format(time.DateOnly))
+		key := r.Unit + "@" + r.Due.Format(time.DateOnly)
+		if totals[key] == nil {
+			totals[key] = new(big.Rat)
+		}
+		totals[key].Add(totals[key], money.ParseRat(r.Quantity))
+	}
+	var out []string
+	for _, key := range slices.Sorted(maps.Keys(totals)) {
+		unit, day, _ := strings.Cut(key, "@")
+		out = append(out, fmt.Sprintf("%s %s@%s", unit, money.PlainQuantity(totals[key]), day))
 	}
 	return strings.Join(out, ", ")
 }

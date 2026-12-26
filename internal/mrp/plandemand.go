@@ -219,7 +219,7 @@ func (e *Endpoints) planDemand(ctx context.Context, w *work, c *counts, orders m
 			p.quantity.Add(p.quantity, m.quantity)
 			if rest := new(big.Rat).Sub(m.quantity, used[i]); rest.Sign() > 0 {
 				p.demand.Add(p.demand, rest)
-				c.due[id] = append(c.due[id], dated{day: notBefore(m.first, w.day), quantity: rest})
+				c.due[id] = append(c.due[id], dated{day: notBefore(m.first, w.day), quantity: rest, src: Source{Kind: FromSopPlan}})
 			}
 		}
 		c.demand[id] = new(big.Rat).Add(orZero(c.demand[id]), p.demand)

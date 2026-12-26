@@ -26,11 +26,15 @@ import (
 // (reorder point planning counts what is on order whenever it is due),
 // so a plant waiting for its order does not order again before it comes.
 
-// event is a receipt or a demand of a material in its base unit on a day.
+// event is a receipt or a demand of a material in its base unit on a
+// day, the run's day when it is due before (due keeps that day), from
+// its source.
 type event struct {
 	day      time.Time
 	quantity *big.Rat
 	receipt  bool
+	due      time.Time
+	src      Source
 }
 
 // timeline is a material's receipts and demand by day from the run's
@@ -40,12 +44,12 @@ type event struct {
 // demand needs its first lot that day.
 func timeline(day time.Time, receipts, demand []dated) []event {
 	out := make([]event, 0, len(receipts)+len(demand)+1)
-	out = append(out, event{day: day, quantity: new(big.Rat)})
+	out = append(out, event{day: day, quantity: new(big.Rat), due: day, src: Source{Kind: FromStock}})
 	for _, x := range receipts {
-		out = append(out, event{day: notBefore(x.day, day), quantity: x.quantity, receipt: true})
+		out = append(out, event{day: notBefore(x.day, day), quantity: x.quantity, receipt: true, due: x.day, src: x.src})
 	}
 	for _, x := range demand {
-		out = append(out, event{day: notBefore(x.day, day), quantity: x.quantity})
+		out = append(out, event{day: notBefore(x.day, day), quantity: x.quantity, due: x.day, src: x.src})
 	}
 	slices.SortStableFunc(out, func(a, b event) int {
 		if c := a.day.Compare(b.day); c != 0 {

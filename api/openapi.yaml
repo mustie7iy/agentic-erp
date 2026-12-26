@@ -34325,6 +34325,7 @@ paths:
         - mrp.invalid_lead_time
         - mrp.invalid_lot_size
         - mrp.invalid_mrp_type
+        - mrp.invalid_push_out_tolerance
         - mrp.invalid_quantity
         - mrp.material_invalid
         - mrp.material_plan_exists
@@ -34417,6 +34418,7 @@ paths:
         - mrp.invalid_lead_time
         - mrp.invalid_lot_size
         - mrp.invalid_mrp_type
+        - mrp.invalid_push_out_tolerance
         - mrp.invalid_quantity
         - mrp.material_plan_exists
         - mrp.nothing_to_change
@@ -85132,6 +85134,7 @@ components:
           x-extensible-enum: [first_requirement, period_start]
           description: "The day a period lot (`lot_size` `daily`, `weekly` or `monthly`) is needed by (S2k5; SAP's scheduling of a period lot size, from memory): `first_requirement` (the default), its period's first requirement date, the first day in it the demand takes the plant below its reorder point or beyond what the stock and the receipts due by then cover; `period_start`, the period's first day (the day; the Monday of its ISO week; the first of its month), or the run's day when that is later. The quantities are the same either way. `period_start` is given with a period procedure alone. Open enumeration: values may be added within /v1."
         replenishment_lead_time_days: {type: integer, format: int32, minimum: 1, maximum: 999, description: "The material's replenishment lead time at the plant in calendar days (S2j2; SAP MARC-WZEIT, from memory): how long the plant takes to have more of it. The availability check of a sales order delivering from the plant (`confirmSalesOrder`) confirms in full an item of the material asked for on or after the company's date today plus it, what the stock does not cover resting on it, and, where the order's company confirms on a later date than asked for (S2j3), one asked for sooner, the rest on the day it ends. Absent: none, and the check counts the stock alone."}
+        push_out_tolerance_days: {type: integer, format: int32, minimum: 1, maximum: 999, description: "How many calendar days an open receipt of the material may be due before the day the plant needs it without a planning run proposing to push it out (V462; SAP's tolerance value for postponing, from memory). Absent: none, and a run proposes pushing out every receipt due before the day it is needed (`MrpRunLine.rescheduling`). A receipt due after the day it is needed is proposed brought forward whatever this is."}
     MaterialPlanUpdate:
       type: object
       description: "Merge patch of a material's planning data."
@@ -85163,6 +85166,7 @@ components:
           x-extensible-enum: [first_requirement, period_start]
           description: "The day a period lot is needed by (`createMaterialPlan`): `first_requirement` or `period_start`, `period_start` with a period procedure alone, so a change to another procedure of a plan dated at its periods' start sends `first_requirement` with it (422 `mrp.invalid_lot_size` otherwise). Open enumeration: values may be added within /v1."
         replenishment_lead_time_days: {type: [integer, "null"], format: int32, minimum: 1, maximum: 999, description: "The replenishment lead time in calendar days; `null` removes it, so the availability check counts the stock alone."}
+        push_out_tolerance_days: {type: [integer, "null"], format: int32, minimum: 1, maximum: 999, description: "The calendar days a receipt may be due before it is needed without a run proposing to push it out; `null` removes it, so the next run proposes for every receipt due early."}
     MaterialPlan:
       description: "A material's planning data at a plant (SAP MARC's MRP view; ADR-0084 §4)."
       allOf:
@@ -85199,6 +85203,7 @@ components:
             account_id: {type: string, format: uuid, description: "The account its proposals name."}
             account_number: {type: string, description: "That account's number.", readOnly: true}
             replenishment_lead_time_days: {type: integer, format: int32, minimum: 1, maximum: 999, description: "The material's replenishment lead time at the plant in calendar days, which sales orders' availability checks confirm on (S2j2). Absent: none."}
+            push_out_tolerance_days: {type: integer, format: int32, minimum: 1, maximum: 999, description: "The calendar days an open receipt may be due before the day it is needed without a planning run proposing to push it out (V462). Absent: none."}
       examples:
         - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5da1"
           version: 1
@@ -85290,6 +85295,34 @@ components:
         proposed_late:
           $ref: "#/components/schemas/Quantity"
           description: "What of the proposal its planned delivery time cannot bring by the day it is needed, ordered on the run's day: the lots whose day less `planned_delivery_days` is before the run's day (dated `order_by` the run's day), the whole proposal for a procedure whose lots are needed by the run's day. The run proposed them regardless, needed by their day, for a buyer to expedite. Absent when every lot can arrive in time, and without a planned delivery time."
+        push_out_tolerance_days: {type: integer, format: int32, minimum: 1, maximum: 999, description: "The planning data's tolerance the run proposed pushing receipts out by (`MaterialPlan.push_out_tolerance_days`). Absent when the plan had none, and on a line of a run before rescheduling proposals."}
+        rescheduling:
+          type: array
+          items: {$ref: "#/components/schemas/MrpRunReschedule"}
+          description: "The run's rescheduling proposals for the material's open receipts that carry a date (V462; ADR-0084 As built V462), in the order the run counts the receipts (by the day each is due, an overdue one on the run's day; purchase order items by document number and item, then requisitions): a receipt due after the day the plant needs it, to bring forward to that day, and one due before it by more than `push_out_tolerance_days`, to push out to it. They inform a buyer and change no document: the run proposed for an uncovered need regardless (`shortage`), and the next run proposes again from the documents as they are then. Absent when the run proposes none, and on a line of a run before."
+    MrpRunReschedule:
+      type: object
+      description: "A planning run's proposal to move an open receipt of a material to the day the plant needs it (V462). It informs only: no document is changed."
+      required: [action, receipt_kind, document_id, document_number, quantity, present_date, proposed_date, requirement_kind]
+      properties:
+        action:
+          type: string
+          x-extensible-enum: [bring_forward, push_out]
+          description: "`bring_forward`: the receipt is due after the first day the stock and the receipts before it do not cover the demand, and `proposed_date` is that day (one for a buyer to chase). `push_out`: the receipt is due more than the tolerance before the first day the stock and the receipts before it no longer hold the plant at its reorder point, and `proposed_date` is that day. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        receipt_kind:
+          type: string
+          x-extensible-enum: [purchase_order, requisition]
+          description: "The document the receipt is of: `purchase_order`, an item of a purchase order not closed or cancelled (`GET /v1/purchase-orders/{document_id}`), or `requisition`, a requisition a run proposed and a person took over, not yet ordered (`GET /v1/requisitions/{document_id}`). Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
+        document_id: {type: string, format: uuid, description: "The purchase order or requisition."}
+        document_number: {type: string, description: "Its document number."}
+        item_no: {type: integer, format: int32, description: "The purchase order's item. Absent for a requisition, which has one day for all its items: the proposal is for the requisition."}
+        quantity: {$ref: "#/components/schemas/Quantity", description: "What the receipt still brings of the material, in its base unit, rounded down to six decimals: the item's open quantity, or the requisition's items of the material together."}
+        present_date: {type: string, format: date, description: "The day the receipt is due now: a purchase order item's delivery date, else its order's date; a requisition's `needed_by`. A day before the run's day is overdue, and counted on the run's day."}
+        proposed_date: {type: string, format: date, description: "The day the run proposes: the day of the requirement that sets it, never before the run's day."}
+        requirement_kind:
+          type: string
+          x-extensible-enum: [sales_order, intercompany_order, stock_transport_order, sop_plan, stock]
+          description: "The requirement due on `proposed_date` that sets it, the one at which the stock and the receipts before this one run out: demand of confirmed `sales_order`s, of an `intercompany_order` or a `stock_transport_order` the plant supplies, or of the S&OP plan the run read (`sop_plan`); `stock` when the plant's stock is below nothing on the run's day before any demand. The run reads demand by material and day, so the proposal names the requirement's kind and day, not one document. Open enumeration: clients must accept and preserve values not listed here; values may be added within /v1."
     MrpRunLot:
       type: object
       description: "A lot a run proposed by period: an item of the requisition proposed."

@@ -7595,8 +7595,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V462 Rescheduling proposals for receipts due late or early: a planning run proposes, for each open purchase order item and each requisition a person took over that carries a date, bringing it forward to the day the stock and the earlier receipts no longer cover the demand when it is due after it, and pushing it out to the day they no longer hold the reorder point when it is due before it by more than the plan's tolerance in days (none by default); each proposal names the document and item, what it still brings, the day it is due now, the day proposed and the kind of the requirement that sets it; nothing changes a document",
+      "r": "V462 · docs/design/plan-supply-chain.md §S2k4, Later · ADR-0084 As built V462 · db/migrations/000686 · mrp.run_line_reschedule, mrp.material_plan.push_out_tolerance_days, mrp.run_line.push_out_tolerance_days · internal/mrp/reschedule.go · procurement.Orders.OpenReceipts · MaterialPlan.push_out_tolerance_days, MrpRunLine.rescheduling, MrpRunLine.push_out_tolerance_days, MrpRunReschedule · TestReschedule, TestPlanningRunRescheduling, TestPlanningRunPushOut, TestPushOutToleranceChecks, TestReschedulingDatabaseFailures, TestMRPRescheduling, TestMRPReschedulingAsOwner, TestMRPReschedulingDownRefused · walkthrough step_mrp (step 152)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0084",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's end (its start split off as S2k5), scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), a stock transport order's delivery date for its receipt and its demand at the supplying plant (the order carries none; both count on the run's day), rescheduling proposals for a receipt due late or early (the run reports receipts due late on its line, S2k4), reorder point planning with receipts by their dates (it compares the reorder point with every open receipt whatever its date, S2k4), the S&OP review's receipts by their delivery dates (its first month counts every open purchase order, S2k4), firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3, purchase orders' and taken-over proposals' receipts by their dates as S2k4, a period lot's date at the period's start as S2k5)",
+      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's end (its start split off as S2k5), scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), a stock transport order's delivery date for its receipt and its demand at the supplying plant (the order carries none; both count on the run's day), a proposal to cancel a receipt nothing needs, a tolerance for bringing a receipt forward and the requirement's document on a rescheduling proposal (bringing forward and pushing out are V462), reorder point planning with receipts by their dates (it compares the reorder point with every open receipt whatever its date, S2k4), the S&OP review's receipts by their delivery dates (its first month counts every open purchase order, S2k4), firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3, purchase orders' and taken-over proposals' receipts by their dates as S2k4, a period lot's date at the period's start as S2k5)",
       "r": "docs/design/plan-supply-chain.md §S2k, Later; §S2k2, Later; §S2k3, Later; §S2k4, Later; §S2k5, Later",
       "src": "baseline",
       "c": []
@@ -7623,8 +7630,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V474 The SAP load takes a material's planned delivery time: each plant the load extends a material to takes MARC-PLIFZ (from memory) as its planned delivery days, one to 999, empty or zero for none; a value that is no whole number or is more than 999 days is left out with a warning and the material still extended to the plant; the reconciliation compares each plant's days; a later run keeps the days of a plant an earlier run extended the material to",
+      "r": "V474 · docs/design/plan-supply-chain.md §S2l2 · ADR-0082 As built V474 · sap.MARC PLIFZ · integration materialPlan.plannedDelivery, materialPlantText · TestMigratedPlannedDeliveryTimes, TestPlannedDeliveryOfSAP, TestPlantStatusText · docs/migration.md · walkthrough step 3 (cutover_delivery_time, migrated_materials)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466)",
+      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now and the order-by day on the requisition (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466; the planned delivery time loaded from SAP as V474)",
       "r": "docs/design/plan-supply-chain.md §S2l, Later",
       "src": "baseline",
       "c": []

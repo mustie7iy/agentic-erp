@@ -73,7 +73,7 @@ func planAPI(p Plan, r refs) gen.MaterialPlan {
 		LotSize: p.Lots.Procedure, FixedLotSize: optQuantity(p.Lots.Fixed, m.BaseUnit), MaximumStockLevel: optQuantity(p.Lots.MaximumLevel, m.BaseUnit),
 		MinimumLotSize: optQuantity(p.Lots.Minimum, m.BaseUnit), MaximumLotSize: optQuantity(p.Lots.Maximum, m.BaseUnit),
 		RoundingValue: optQuantity(p.Lots.Rounding, m.BaseUnit), PeriodLotDate: p.Lots.LotDate,
-		ReplenishmentLeadTimeDays: apitypes.OptInt32(p.LeadDays)}
+		ReplenishmentLeadTimeDays: apitypes.OptInt32(p.LeadDays), PushOutToleranceDays: apitypes.OptInt32(p.PushOutDays)}
 }
 
 // optQuantity is a quantity in the unit once given.
@@ -102,7 +102,7 @@ func (e *Endpoints) CreateMaterialPlan(ctx context.Context, req *gen.MaterialPla
 		ReorderPoint: req.ReorderPoint, Lots: LotSizing{Procedure: req.LotSize.Value, LotDate: req.PeriodLotDate.Value, Fixed: apitypes.Ptr[string](req.FixedLotSize),
 			MaximumLevel: apitypes.Ptr[string](req.MaximumStockLevel), Minimum: apitypes.Ptr[string](req.MinimumLotSize),
 			Maximum: apitypes.Ptr[string](req.MaximumLotSize), Rounding: apitypes.Ptr[string](req.RoundingValue)},
-		LeadDays: apitypes.Ptr[int32](req.ReplenishmentLeadTimeDays)})
+		LeadDays: apitypes.Ptr[int32](req.ReplenishmentLeadTimeDays), PushOutDays: apitypes.Ptr[int32](req.PushOutToleranceDays)})
 	out, tag, err := e.onePlan(ctx, p, err)
 	if err != nil {
 		return nil, err
@@ -130,7 +130,8 @@ func (e *Endpoints) UpdateMaterialPlan(ctx context.Context, req *gen.MaterialPla
 		ReorderPoint: apitypes.Ptr[string](req.ReorderPoint), AccountID: apitypes.Ptr[uuid.UUID](req.AccountID), LotSize: apitypes.Ptr[string](req.LotSize),
 		PeriodLotDate: apitypes.Ptr[string](req.PeriodLotDate), FixedLotSize: apitypes.OptNilString(req.FixedLotSize), MaximumStockLevel: apitypes.OptNilString(req.MaximumStockLevel),
 		MinimumLotSize: apitypes.OptNilString(req.MinimumLotSize), MaximumLotSize: apitypes.OptNilString(req.MaximumLotSize),
-		Rounding: apitypes.OptNilString(req.RoundingValue), LeadDays: apitypes.OptNil[int32](req.ReplenishmentLeadTimeDays)})
+		Rounding: apitypes.OptNilString(req.RoundingValue), LeadDays: apitypes.OptNil[int32](req.ReplenishmentLeadTimeDays),
+		PushOutDays: apitypes.OptNil[int32](req.PushOutToleranceDays)})
 	out, tag, err := e.onePlan(ctx, p, err)
 	if err != nil {
 		return nil, err
@@ -230,7 +231,7 @@ func lineAPI(l Line, m materials.Material) gen.MrpRunLine {
 		LotSize: l.LotSize, Proposed: q(l.Proposed), Lots: apitypes.OptInt32(l.Lots),
 		RequisitionID: apitypes.OptUUID(l.RequisitionID), RequisitionNumber: apitypes.OptString(l.RequisitionNumber),
 		PeriodLotDate: apitypes.OptString(l.PeriodLotDate), PlannedDeliveryDays: apitypes.OptInt32(l.PlannedDeliveryDays),
-		OrderBy: apitypes.OptDate(l.OrderBy)}
+		OrderBy: apitypes.OptDate(l.OrderBy), PushOutToleranceDays: apitypes.OptInt32(l.PushOutToleranceDays)}
 	if l.ReceiptsLate != nil {
 		out.ReceiptsLate = gen.NewOptQuantity(q(*l.ReceiptsLate))
 	}
@@ -244,6 +245,11 @@ func lineAPI(l Line, m materials.Material) gen.MrpRunLine {
 	}
 	for _, x := range l.Schedule {
 		out.LotSchedule = append(out.LotSchedule, gen.MrpRunLot{Quantity: q(x.Quantity), NeededBy: x.NeededBy, OrderBy: apitypes.OptDate(x.OrderBy)})
+	}
+	for _, x := range l.Rescheduling {
+		out.Rescheduling = append(out.Rescheduling, gen.MrpRunReschedule{Action: x.Action, ReceiptKind: x.Receipt.Kind, DocumentID: x.Receipt.ID,
+			DocumentNumber: x.Receipt.Number, ItemNo: apitypes.OptInt32(x.Receipt.item()), Quantity: q(x.Quantity), PresentDate: x.Present,
+			ProposedDate: x.Proposed, RequirementKind: x.Requirement})
 	}
 	return out
 }
