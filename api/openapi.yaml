@@ -27138,6 +27138,344 @@ paths:
           $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /v1/receipt-proposals:
+    post:
+      operationId: proposeReceiptApplications
+      tags:
+        - receivables
+      summary: Propose how the receipts waiting are applied
+      description: "Runs the matching rules over the receipts waiting on the incoming payments clearing accounts of the company's house banks (`listUnappliedReceipts`: the credits bank statement lines matched as incoming posted, ADR-0047), or over the one `receipt_journal_entry_id` names, and makes a proposal for each the rules explain (approved list V008; ADR-0063 As built V008). A proposal names the customer and the customer's open items the receipt pays, the rule that found them, its reason in words and a confidence class; it posts nothing. The rules read what the statement line says of the payment (its text, its transactions' remittance texts, the payer's bank account and name) and the company's ordinary open customer items in the receipt's currency, and propose only what explains the receipt exactly, the items adding up to its amount, so that accepting applies the receipt in full. They are tried in this order and the first that finds its one answer decides: `invoice_reference` (confidence `high`): the texts name open invoices by document number or reference, of one customer, adding up to the receipt; `payer_amount` (`medium`): the payer is one customer, by a bank account of the customer's valid on the receipt's posting date or, when the line gives no account that is a customer's, by the customer's name or an account holder's name, and exactly one open item of that customer is of the receipt's amount; `payer_items` (`medium`): the payer is one customer and all of that customer's open items, credits netted, add up to the receipt, or else the customer's oldest open invoices by due date do; `amount` (`low`): exactly one open item in the company is of the receipt's amount, whoever paid. A receipt no rule explains gets no proposal and stays for a person to apply (`createIncomingPayment`), as does one whose proposal would be the one a person rejected for it before. A receipt with an open proposal is left as it is, and an item an open proposal names is not proposed for a second receipt. Before the rules run, each open proposal of the company that is no longer as proposed (its receipt applied or reversed, an item of it cleared, paid in part or reversed) is superseded (status `superseded`), so the receipt is looked at afresh. Runs of one company wait for each other. The answer counts the receipts waiting and the proposals superseded and gives the proposals made, oldest receipt first. A receipt named that is not waiting is refused, 422 `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409 `receivables.receipt_already_applied` when an incoming payment applied it. Each proposal made or superseded writes an audit record. Human-only (`x-agent: false`)."
+      x-permission: receivables.payment.apply
+      x-agent: false
+      x-problem-codes:
+        - config.not_bootstrapped
+        - receivables.receipt_already_applied
+        - receivables.receipt_not_open
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The company, and the receipt when only one is wanted.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptProposalRunCreate"
+      responses:
+        "200":
+          description: What the run did, with the proposals made.
+          headers:
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptProposalRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    get:
+      operationId: listReceiptProposals
+      tags:
+        - receivables
+      summary: List receipt proposals
+      description: "The proposals of how receipts are applied, in the companies the caller may act in (approved list V008; ADR-0063 As built V008), each as `getReceiptProposal` gives it. Filtered by company, customer and status; a person works the `open` ones. Sortable by: `created_at`."
+      x-permission: receivables.invoice.read
+      x-problem-codes:
+        - request.invalid_order_by
+        - request.invalid_page_size
+        - request.invalid_page_token
+      parameters:
+        - $ref: "#/components/parameters/LegalEntityId"
+        - name: customer_id
+          in: query
+          required: false
+          description: Only proposals for this customer (business partner id).
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          description: Only proposals in this status.
+          schema:
+            type: string
+            x-extensible-enum: [open, accepted, rejected, superseded]
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/OrderBy"
+      responses:
+        "200":
+          description: One page of receipt proposals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptProposalPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/receipt-proposals/{id}":
+    get:
+      operationId: getReceiptProposal
+      tags:
+        - receivables
+      summary: Get a receipt proposal
+      description: "Returns one receipt proposal. One of a company the caller may not act in is not found."
+      x-permission: receivables.invoice.read
+      x-problem-codes: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: The receipt proposal.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptProposal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/v1/receipt-proposals/{id}:acceptProposal":
+    post:
+      operationId: acceptReceiptProposal
+      tags:
+        - receivables
+      summary: Accept a receipt proposal and apply the receipt
+      description: "Accepts an open proposal: the receipt is applied to the proposal's items of its customer by the incoming payment's application, exactly as `createIncomingPayment` applies it with those items and nothing else (ADR-0063 §6; no second way of posting), on `posting_date` or, without one, the company's date now; the proposal becomes `accepted` and names the incoming payment (`incoming_payment_id`), which `getIncomingPayment` shows and `resetIncomingPayment` undoes. Requires status `open` (409 `receivables.invalid_status`). What the application refuses is refused here with its own code, its detail led by `The receipt proposal was not applied.`, and without the fields of a request the caller did not make, `posting_date` excepted; nothing is posted and the proposal stays open. A proposal whose receipt or items are no longer as proposed is refused that way (409 `receivables.receipt_already_applied`, 409 `ledger.item_already_cleared`, 422 `ledger.clearing_not_balanced` and the others of `createIncomingPayment`); the next `proposeReceiptApplications` supersedes it. A receipt a person applies with `createIncomingPayment` while its proposal is open supersedes the proposal. Human-only (`x-agent: false`)."
+      x-permission: receivables.payment.apply
+      x-agent: false
+      x-problem-codes:
+        - config.no_number_range
+        - config.not_bootstrapped
+        - config.number_range_exhausted
+        - ledger.account_not_postable
+        - ledger.amount_too_large
+        - ledger.asset_reconciliation_account
+        - ledger.automatic_account
+        - ledger.clearing_before_item
+        - ledger.clearing_not_balanced
+        - ledger.cost_center_invalid
+        - ledger.cost_center_required
+        - ledger.currency_mismatch
+        - ledger.duplicate_item
+        - ledger.entry_reversed
+        - ledger.gr_ir_currency_mismatch
+        - ledger.internal_order_closed
+        - ledger.internal_order_invalid
+        - ledger.invalid_discount
+        - ledger.invalid_residual
+        - ledger.invalid_tax_code
+        - ledger.item_already_cleared
+        - ledger.item_reserved
+        - ledger.item_rounds_to_zero
+        - ledger.jurisdiction_not_levied
+        - ledger.jurisdiction_required
+        - ledger.ledger_not_kept
+        - ledger.ledger_or_group
+        - ledger.ledger_specific_reconciliation
+        - ledger.legal_entity_not_active
+        - ledger.mixed_items
+        - ledger.no_cash_discount
+        - ledger.no_exchange_rate
+        - ledger.no_fiscal_period
+        - ledger.no_fx_account
+        - ledger.no_gr_ir_account
+        - ledger.no_items
+        - ledger.no_payment_difference_account
+        - ledger.no_tax_rate
+        - ledger.not_a_receipt
+        - ledger.not_an_open_item
+        - ledger.not_open_item_managed
+        - ledger.not_the_customers_item
+        - ledger.output_tax_mismatch
+        - ledger.partner_not_allowed
+        - ledger.partner_not_postable
+        - ledger.partner_required
+        - ledger.period_not_open
+        - ledger.profit_center_invalid
+        - ledger.profit_center_mismatch
+        - ledger.rate_not_recordable
+        - ledger.secondary_account
+        - ledger.segment_mismatch
+        - ledger.special_gl_account
+        - ledger.special_gl_item
+        - ledger.special_gl_required
+        - ledger.tax_base_inconsistent
+        - ledger.tax_base_mismatch
+        - ledger.tax_base_not_import
+        - ledger.tax_code_components
+        - ledger.tax_code_off_leading
+        - ledger.tax_date_in_return
+        - ledger.trading_partner_conflict
+        - ledger.trading_partner_invalid
+        - ledger.unbalanced
+        - ledger.unknown_currency
+        - ledger.unknown_ledger
+        - ledger.unknown_ledger_group
+        - ledger.unknown_tax_code
+        - ledger.unknown_unit
+        - ledger.zero_amount
+        - ledger.zero_tax_base
+        - receivables.account_not_postable
+        - receivables.amount_not_positive
+        - receivables.amount_too_large
+        - receivables.cash_discount_not_granted
+        - receivables.credit_exceeds_invoice
+        - receivables.currency_mismatch
+        - receivables.customer_not_usable
+        - receivables.customer_without_items
+        - receivables.duplicate_customer
+        - receivables.invalid_reference_invoice
+        - receivables.invalid_residual
+        - receivables.invalid_status
+        - receivables.items_required
+        - receivables.no_credited_invoice
+        - receivables.no_tax_account
+        - receivables.no_write_off_account
+        - receivables.not_reverse_charge
+        - receivables.nothing_left_on_account
+        - receivables.receipt_already_applied
+        - receivables.receipt_not_open
+        - receivables.reference_not_allowed
+        - receivables.relieved_invoice_other_currency
+        - receivables.reverse_charge_goods_type
+        - receivables.reverse_charge_gtin
+        - receivables.reverse_charge_recipient_unregistered
+        - receivables.tax_changed
+        - receivables.tax_jurisdiction_not_levied
+        - receivables.tax_jurisdiction_required
+        - receivables.unknown_currency
+        - receivables.unknown_kind
+        - receivables.unknown_payment_term
+        - receivables.unknown_residual_reason
+        - receivables.unknown_tax_code
+        - request.invalid_amount
+        - request.validation_failed
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: The posting date, when it is not the company's date now.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptProposalAccept"
+      responses:
+        "200":
+          description: The proposal accepted, naming the incoming payment that applied the receipt.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptProposal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  "/v1/receipt-proposals/{id}:rejectProposal":
+    post:
+      operationId: rejectReceiptProposal
+      tags:
+        - receivables
+      summary: Reject a receipt proposal
+      description: "Rejects an open proposal with the reason, not blank (422 `receivables.proposal_reason_required`; status `rejected`). Nothing is posted: the receipt stays waiting for a person to apply, and the rules do not propose the same customer and items for it again, though a later run may propose others. Requires status `open` (409 `receivables.invalid_status`). Human-only (`x-agent: false`)."
+      x-permission: receivables.payment.apply
+      x-agent: false
+      x-problem-codes:
+        - receivables.invalid_status
+        - receivables.proposal_reason_required
+        - request.version_mismatch
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        description: Why the proposal is rejected.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonInput"
+      responses:
+        "200":
+          description: The proposal rejected.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Idempotent-Replayed:
+              $ref: "#/components/headers/IdempotentReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptProposal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /v1/quotations:
     get:
       operationId: listQuotations
@@ -79988,6 +80326,124 @@ components:
           items: {$ref: "#/components/schemas/CustomerRefund"}
           description: The refunds on this page.
         next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    ReceiptProposal:
+      description: "A proposal of how a receipt is applied (approved list V008; ADR-0063 As built V008): the customer and the customer's open items the receipt pays, as a matching rule found them. It posts nothing until a person accepts it."
+      allOf:
+        - $ref: "#/components/schemas/AuditFields"
+        - type: object
+          required: [status, legal_entity_id, company_code, company_name, receipt_journal_entry_id, receipt_journal_entry_year, receipt_journal_entry_number, customer_id, customer_number, customer_name, amount, rule, confidence, reason, items]
+          properties:
+            status:
+              type: string
+              x-extensible-enum: [open, accepted, rejected, superseded]
+              description: "`open`: waiting for a person; `accepted`: applied by `incoming_payment_id` (`:accept`); `rejected`: rejected with `decision_reason` (`:reject`); `superseded`: no longer as proposed, or the receipt was applied another way. Open enumeration: clients accept values they do not know."
+              readOnly: true
+            legal_entity_id: {type: string, format: uuid, description: "The company whose receipt it is.", readOnly: true}
+            company_code: {type: string, description: "The company's code.", readOnly: true}
+            company_name: {type: string, description: "The company's name, as it is now.", readOnly: true}
+            receipt_journal_entry_id: {type: string, format: uuid, description: "The receipt: the journal entry a bank statement line matched as incoming posted (`listUnappliedReceipts`).", readOnly: true}
+            receipt_journal_entry_year: {type: integer, format: int32, description: "That entry's fiscal year.", readOnly: true}
+            receipt_journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+            bank_statement_id: {type: string, format: uuid, description: "The bank statement whose line posted the receipt (`GET /v1/bank-statements/{id}`); absent when no statement line did.", readOnly: true}
+            bank_statement_ref: {type: string, description: "That statement's reference.", readOnly: true}
+            bank_statement_line_no: {type: integer, format: int32, description: "That line's number in the statement.", readOnly: true}
+            customer_id: {type: string, format: uuid, description: "The customer whose items the receipt would pay (`GET /v1/business-partners/{id}`).", readOnly: true}
+            customer_number: {type: string, description: "The customer's business partner number.", readOnly: true}
+            customer_name: {type: string, description: "The customer's name, as it is now.", readOnly: true}
+            amount: {$ref: "#/components/schemas/Money", description: "The receipt's amount, which the items add up to."}
+            rule:
+              type: string
+              x-extensible-enum: [invoice_reference, payer_amount, payer_items, amount]
+              description: "The rule that found the items (`proposeReceiptApplications` describes each). Open enumeration: clients accept values they do not know."
+              readOnly: true
+            confidence:
+              type: string
+              x-extensible-enum: [high, medium, low]
+              description: "The rule's confidence class: `high` for `invoice_reference`, `medium` for `payer_amount` and `payer_items`, `low` for `amount`. A class of the rule, not a measured probability. Open enumeration: clients accept values they do not know."
+              readOnly: true
+            reason: {type: string, description: "Why the rule proposes these items, in words, naming their documents.", readOnly: true}
+            incoming_payment_id: {type: string, format: uuid, description: "The incoming payment that applied the receipt (`GET /v1/incoming-payments/{id}`); with status `accepted`.", readOnly: true}
+            incoming_payment_number: {type: string, description: "`incoming_payment_id`'s document number.", readOnly: true}
+            decision_reason: {type: string, description: "Why it was rejected; with status `rejected`.", readOnly: true}
+            decided_at: {type: string, format: date-time, description: "When it was accepted, rejected or superseded; absent while `open`.", readOnly: true}
+            decided_by: {type: string, format: uuid, description: "Who accepted or rejected it, or whose request superseded it; absent while `open`.", readOnly: true}
+            items:
+              type: array
+              items: {$ref: "#/components/schemas/ReceiptProposalItem"}
+              description: "The customer's open items the receipt would pay, oldest first by due date."
+              readOnly: true
+      examples:
+        - id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e01"
+          version: 1
+          created_at: "2026-12-21T09:00:00Z"
+          created_by: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d08"
+          updated_at: "2026-12-21T09:00:00Z"
+          status: open
+          legal_entity_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d01"
+          company_code: "3000"
+          company_name: Maple Trading Ltd
+          receipt_journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e02"
+          receipt_journal_entry_year: 2026
+          receipt_journal_entry_number: SA000031
+          customer_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d42"
+          customer_number: BP100042
+          customer_name: Oasis Office Supplies
+          amount: {amount: "1130.00", currency: CAD}
+          rule: invoice_reference
+          confidence: high
+          reason: "The remittance text names document DR000014 of one customer, open and adding up to the receipt."
+          items:
+            - fiscal_year: 2026
+              journal_entry_id: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5e03"
+              journal_entry_number: DR000014
+              line_no: 1
+              amount: {amount: "1130.00", currency: CAD}
+    ReceiptProposalItem:
+      type: object
+      description: An open item of the customer's that a receipt proposal names.
+      required: [fiscal_year, journal_entry_id, journal_entry_number, line_no, amount]
+      properties:
+        fiscal_year: {type: integer, format: int32, description: "The fiscal year of the item's journal entry.", readOnly: true}
+        journal_entry_id: {type: string, format: uuid, description: "The item's journal entry (`GET /v1/journal-entries/{id}`).", readOnly: true}
+        journal_entry_number: {type: string, description: "That entry's document number.", readOnly: true}
+        line_no: {type: integer, format: int32, description: "The item's line in that entry.", readOnly: true}
+        amount: {$ref: "#/components/schemas/Money", description: "What was open of the item when it was proposed, in the receipt's currency: an invoice's above zero, a credit's below."}
+    ReceiptProposalPage:
+      type: object
+      description: One page of receipt proposals.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ReceiptProposal"}
+          description: The proposals on this page.
+        next_page_token: {type: string, maxLength: 2048, description: "Opaque cursor for the next page; absent on the last page."}
+    ReceiptProposalRunCreate:
+      type: object
+      description: What a run of the matching rules works on.
+      required: [legal_entity_id]
+      additionalProperties: false
+      properties:
+        legal_entity_id: {type: string, format: uuid, description: "The company whose waiting receipts the rules run over; one the caller may act in."}
+        receipt_journal_entry_id: {type: string, format: uuid, description: "Only this receipt (`listUnappliedReceipts`); absent for every receipt waiting."}
+    ReceiptProposalRun:
+      type: object
+      description: What a run of the matching rules did.
+      required: [receipts, superseded, proposals]
+      properties:
+        receipts: {type: integer, format: int32, description: "How many receipts the run looked at: those waiting in the company, or 1 for the one named.", readOnly: true}
+        superseded: {type: integer, format: int32, description: "How many open proposals of the company the run superseded because they were no longer as proposed.", readOnly: true}
+        proposals:
+          type: array
+          items: {$ref: "#/components/schemas/ReceiptProposal"}
+          description: "The proposals the run made, oldest receipt first."
+          readOnly: true
+    ReceiptProposalAccept:
+      type: object
+      description: How a receipt proposal is accepted.
+      additionalProperties: false
+      properties:
+        posting_date: {type: string, format: date, description: "The date the application posts on; absent for the company's date now in its time zone."}
     IncomingPaymentPage:
       type: object
       description: One page of incoming payments applied.

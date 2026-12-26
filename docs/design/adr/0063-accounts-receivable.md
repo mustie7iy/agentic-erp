@@ -3016,3 +3016,89 @@ memo it names, both customer lines, on its posting date, through
 which the receivables posting port is now wired with
 (`receivablesPostings` in `internal/app`). Tests `TestClearLinked`,
 `TestCreditMemoWithGivenTax`.
+
+### As built V008 slice A: receipts matched to customer invoices by rules (po:2026-12-02 · po:2026-12-20; migration 000687)
+
+The approved list's V008, "match bank statement lines to customer invoices
+by rules and assistant proposals", in two slices; this is the rules.
+ADR-0047 left it to this context: a credit line matched as incoming posts
+a receipt to the house bank's incoming payments clearing account, and
+"matching a credit to a customer's open items, by rule or agent, waits for
+accounts receivable".
+
+- **What a proposal is.** `receivables.receipt_proposal` with its items
+  (`receipt_proposal_item`): for one receipt (§6: the journal entry
+  waiting on an incoming payments clearing account) the customer and the
+  customer's open items it pays, the rule that found them, its reason in
+  words and a confidence class. A proposal posts and reserves nothing. It
+  is `open` until a person decides it: `accepted` (naming the incoming
+  payment), `rejected` (with a reason) or `superseded`. One open proposal
+  per receipt (`receipt_proposal_open`); a decided one is fixed and none
+  is deleted (`receipt_proposal_lifecycle`, `receipt_proposal_fixed`).
+- **One way of posting.** Accepting calls `ApplyPayment` with the
+  proposal's customer, receipt and items and nothing else: the same
+  checks, the same DZ entry, the same document, audit record and
+  IncomingPaymentApplied as `createIncomingPayment` (§6). The application
+  itself records the proposal as accepted in the same transaction, and a
+  receipt applied by hand supersedes its open proposal there too
+  (`settleProposals`). What the application refuses is answered with its
+  own code, the detail led by "The receipt proposal was not applied."
+  and without the fields of a request the caller did not make
+  (`problem.Led`; `posting_date` kept).
+- **The rules** (`receipt_rules.go`), tried in this order, the first that
+  finds its one answer deciding; they read the ordinary open customer
+  items of the company in the receipt's currency (no special G/L item, no
+  item in another currency: that needs a rate a person agrees to), and
+  what the statement line says (its text, its transactions' remittance
+  texts, the payer's account and name; payments' `StatementPostings.
+  Remittances` through the composition root):
+  1. `invoice_reference`, confidence `high`: the texts name open invoices
+     by their entry's document number or reference, as a word of its own
+     of four characters or more, whatever the case; they are one
+     customer's and add up to the receipt.
+  2. `payer_amount`, `medium`: the payer is exactly one customer and
+     exactly one open item of that customer is of the receipt's amount.
+  3. `payer_items`, `medium`: the payer is exactly one customer and all
+     of that customer's open items, credits netted, add up to the receipt;
+     else the customer's oldest open invoices by net due date do.
+  4. `amount`, `low`: exactly one open item in the company is of the
+     receipt's amount.
+  The payer (`partner.Payers.Customers`) is the customer with a bank
+  account valid on the receipt's posting date whose number is the
+  statement's (compared by fingerprint under the tenant's key, ADR-0010:
+  no account is opened); only when no account is a customer's, the
+  customer whose name, or whose account holder's name, is the
+  statement's, whatever the case. A partner whose personal data is
+  blocked is not matched (ADR-0079).
+- **Decided by default.** (a) A rule proposes only what explains the
+  receipt exactly: no proposal carries a payment difference, a residual,
+  a cash discount or an amount on account; those stay a person's
+  decision in `createIncomingPayment`. (b) The confidence is a class of
+  the rule, not a measured probability. (c) Nothing is applied without a
+  person, whatever the class: no automatic clearing in this slice. (d)
+  The existing permissions: `receivables.payment.apply` proposes, accepts
+  and rejects, `receivables.invoice.read` reads; the three writing
+  operations are human-only (`x-agent: false`). (e) A rejected proposal
+  (its customer and items, `signature`) is not made again for the
+  receipt; a later run may propose something else. (f) An item an open
+  proposal names is not proposed for a second receipt. (g) A run
+  supersedes the company's open proposals that no longer hold before it
+  proposes; runs of one company wait for each other (an advisory lock).
+  (h) Proposals write audit records and no event: nothing outside the
+  context acts on a proposal, and the application's own event is
+  unchanged. (i) A run reads every waiting receipt and every open
+  customer item of the company in one request; a company with very many
+  of either wants a background run, which is not built.
+- **Not built.** The assistant's proposals (slice B); proposing for
+  receipts in another currency than the items; rules a company
+  configures (tolerances, its own reference formats, a customer's
+  alternative payer); automatic application of high-confidence
+  proposals.
+- **Operations.** `proposeReceiptApplications` is `POST
+  /v1/receipt-proposals` (a run answers at once with its proposals; the
+  contract keeps collection custom methods for long-running work), and a
+  proposal is decided with `:acceptProposal` and `:rejectProposal`, as a
+  memo record's is: `:approve` and `:reject` are the approval requests'.
+  A payer is looked for among active customers only: a partner waiting
+  for its approval or blocked takes no payment, and the payer's account
+  is fingerprinted in the form a partner's own was stored in.

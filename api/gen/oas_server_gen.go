@@ -92,6 +92,24 @@ type Handler interface {
 	//
 	// POST /v1/quotations/{id}:accept
 	AcceptQuotation(ctx context.Context, params AcceptQuotationParams) (AcceptQuotationRes, error)
+	// AcceptReceiptProposal implements acceptReceiptProposal operation.
+	//
+	// Accepts an open proposal: the receipt is applied to the proposal's items of its customer by the
+	// incoming payment's application, exactly as `createIncomingPayment` applies it with those items and
+	// nothing else (ADR-0063 §6; no second way of posting), on `posting_date` or, without one, the
+	// company's date now; the proposal becomes `accepted` and names the incoming payment
+	// (`incoming_payment_id`), which `getIncomingPayment` shows and `resetIncomingPayment` undoes.
+	// Requires status `open` (409 `receivables.invalid_status`). What the application refuses is refused
+	// here with its own code, its detail led by `The receipt proposal was not applied.`, and without the
+	// fields of a request the caller did not make, `posting_date` excepted; nothing is posted and the
+	// proposal stays open. A proposal whose receipt or items are no longer as proposed is refused that way
+	// (409 `receivables.receipt_already_applied`, 409 `ledger.item_already_cleared`, 422
+	// `ledger.clearing_not_balanced` and the others of `createIncomingPayment`); the next
+	// `proposeReceiptApplications` supersedes it. A receipt a person applies with `createIncomingPayment`
+	// while its proposal is open supersedes the proposal. Human-only (`x-agent: false`).
+	//
+	// POST /v1/receipt-proposals/{id}:acceptProposal
+	AcceptReceiptProposal(ctx context.Context, req *ReceiptProposalAccept, params AcceptReceiptProposalParams) (AcceptReceiptProposalRes, error)
 	// AcceptVarianceComment implements acceptVarianceComment operation.
 	//
 	// A person accepts an agent's proposed comment (409 `closing.comment_not_proposed` for any other)
@@ -7145,6 +7163,12 @@ type Handler interface {
 	//
 	// GET /v1/quotations/{id}
 	GetQuotation(ctx context.Context, params GetQuotationParams) (GetQuotationRes, error)
+	// GetReceiptProposal implements getReceiptProposal operation.
+	//
+	// Returns one receipt proposal. One of a company the caller may not act in is not found.
+	//
+	// GET /v1/receipt-proposals/{id}
+	GetReceiptProposal(ctx context.Context, params GetReceiptProposalParams) (GetReceiptProposalRes, error)
 	// GetReceivablesAging implements getReceivablesAging operation.
 	//
 	// The AR aging (ADR-0063 §10, T75e): a company's open items on customer reconciliation accounts on a
@@ -9604,6 +9628,14 @@ type Handler interface {
 	//
 	// GET /v1/quotations
 	ListQuotations(ctx context.Context, params ListQuotationsParams) (ListQuotationsRes, error)
+	// ListReceiptProposals implements listReceiptProposals operation.
+	//
+	// The proposals of how receipts are applied, in the companies the caller may act in (approved list
+	// V008; ADR-0063 As built V008), each as `getReceiptProposal` gives it. Filtered by company, customer
+	// and status; a person works the `open` ones. Sortable by: `created_at`.
+	//
+	// GET /v1/receipt-proposals
+	ListReceiptProposals(ctx context.Context, params ListReceiptProposalsParams) (ListReceiptProposalsRes, error)
 	// ListRecommendations implements listRecommendations operation.
 	//
 	// Agent recommendations, newest first. Sortable by: `created_at`.
@@ -11311,6 +11343,39 @@ type Handler interface {
 	//
 	// POST /v1/payment-runs:propose
 	ProposePaymentRun(ctx context.Context, req *PaymentRunPropose, params ProposePaymentRunParams) (ProposePaymentRunRes, error)
+	// ProposeReceiptApplications implements proposeReceiptApplications operation.
+	//
+	// Runs the matching rules over the receipts waiting on the incoming payments clearing accounts of the
+	// company's house banks (`listUnappliedReceipts`: the credits bank statement lines matched as incoming
+	// posted, ADR-0047), or over the one `receipt_journal_entry_id` names, and makes a proposal for each
+	// the rules explain (approved list V008; ADR-0063 As built V008). A proposal names the customer and
+	// the customer's open items the receipt pays, the rule that found them, its reason in words and a
+	// confidence class; it posts nothing. The rules read what the statement line says of the payment (its
+	// text, its transactions' remittance texts, the payer's bank account and name) and the company's
+	// ordinary open customer items in the receipt's currency, and propose only what explains the receipt
+	// exactly, the items adding up to its amount, so that accepting applies the receipt in full. They are
+	// tried in this order and the first that finds its one answer decides: `invoice_reference` (confidence
+	// `high`): the texts name open invoices by document number or reference, of one customer, adding up to
+	// the receipt; `payer_amount` (`medium`): the payer is one customer, by a bank account of the
+	// customer's valid on the receipt's posting date or, when the line gives no account that is a
+	// customer's, by the customer's name or an account holder's name, and exactly one open item of that
+	// customer is of the receipt's amount; `payer_items` (`medium`): the payer is one customer and all of
+	// that customer's open items, credits netted, add up to the receipt, or else the customer's oldest
+	// open invoices by due date do; `amount` (`low`): exactly one open item in the company is of the
+	// receipt's amount, whoever paid. A receipt no rule explains gets no proposal and stays for a person
+	// to apply (`createIncomingPayment`), as does one whose proposal would be the one a person rejected
+	// for it before. A receipt with an open proposal is left as it is, and an item an open proposal names
+	// is not proposed for a second receipt. Before the rules run, each open proposal of the company that
+	// is no longer as proposed (its receipt applied or reversed, an item of it cleared, paid in part or
+	// reversed) is superseded (status `superseded`), so the receipt is looked at afresh. Runs of one
+	// company wait for each other. The answer counts the receipts waiting and the proposals superseded and
+	// gives the proposals made, oldest receipt first. A receipt named that is not waiting is refused, 422
+	// `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409
+	// `receivables.receipt_already_applied` when an incoming payment applied it. Each proposal made or
+	// superseded writes an audit record. Human-only (`x-agent: false`).
+	//
+	// POST /v1/receipt-proposals
+	ProposeReceiptApplications(ctx context.Context, req *ReceiptProposalRunCreate, params ProposeReceiptApplicationsParams) (ProposeReceiptApplicationsRes, error)
 	// ProposeVarianceComment implements proposeVarianceComment operation.
 	//
 	// The close agent proposes a comment explaining one row of a period close's variance report (ADR-0058
@@ -11590,6 +11655,15 @@ type Handler interface {
 	//
 	// POST /v1/payment-runs/{id}:reject
 	RejectPaymentRun(ctx context.Context, req *ReasonInput, params RejectPaymentRunParams) (RejectPaymentRunRes, error)
+	// RejectReceiptProposal implements rejectReceiptProposal operation.
+	//
+	// Rejects an open proposal with the reason, not blank (422 `receivables.proposal_reason_required`;
+	// status `rejected`). Nothing is posted: the receipt stays waiting for a person to apply, and the
+	// rules do not propose the same customer and items for it again, though a later run may propose
+	// others. Requires status `open` (409 `receivables.invalid_status`). Human-only (`x-agent: false`).
+	//
+	// POST /v1/receipt-proposals/{id}:rejectProposal
+	RejectReceiptProposal(ctx context.Context, req *ReasonInput, params RejectReceiptProposalParams) (RejectReceiptProposalRes, error)
 	// RejectSalesOrderCreditBlock implements rejectSalesOrderCreditBlock operation.
 	//
 	// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision

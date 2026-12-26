@@ -27,7 +27,7 @@ func endpoints(t *testing.T) *receivables.Endpoints {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return app.Receivables(app.Config{Pages: pages})
+	return app.Receivables(app.Config{Pages: pages, FieldKeys: apitest.FieldKeys()})
 }
 
 func date(t *testing.T, s string) time.Time {

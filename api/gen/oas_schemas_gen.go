@@ -278,6 +278,70 @@ type AcceptQuotationUnprocessableEntity Problem
 
 func (*AcceptQuotationUnprocessableEntity) acceptQuotationRes() {}
 
+type AcceptReceiptProposalBadRequest Problem
+
+func (*AcceptReceiptProposalBadRequest) acceptReceiptProposalRes() {}
+
+type AcceptReceiptProposalForbidden Problem
+
+func (*AcceptReceiptProposalForbidden) acceptReceiptProposalRes() {}
+
+type AcceptReceiptProposalNotFound Problem
+
+func (*AcceptReceiptProposalNotFound) acceptReceiptProposalRes() {}
+
+// AcceptReceiptProposalOKHeaders wraps ReceiptProposal with response headers.
+type AcceptReceiptProposalOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           ReceiptProposal
+}
+
+// GetETag returns the value of ETag.
+func (s *AcceptReceiptProposalOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *AcceptReceiptProposalOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *AcceptReceiptProposalOKHeaders) GetResponse() ReceiptProposal {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *AcceptReceiptProposalOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *AcceptReceiptProposalOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *AcceptReceiptProposalOKHeaders) SetResponse(val ReceiptProposal) {
+	s.Response = val
+}
+
+func (*AcceptReceiptProposalOKHeaders) acceptReceiptProposalRes() {}
+func (*AcceptReceiptProposalOKHeaders) rejectReceiptProposalRes() {}
+
+type AcceptReceiptProposalPreconditionFailed Problem
+
+func (*AcceptReceiptProposalPreconditionFailed) acceptReceiptProposalRes() {}
+
+type AcceptReceiptProposalPreconditionRequired Problem
+
+func (*AcceptReceiptProposalPreconditionRequired) acceptReceiptProposalRes() {}
+
+type AcceptReceiptProposalUnprocessableEntity Problem
+
+func (*AcceptReceiptProposalUnprocessableEntity) acceptReceiptProposalRes() {}
+
 type AcceptVarianceCommentBadRequest Problem
 
 func (*AcceptVarianceCommentBadRequest) acceptVarianceCommentRes() {}
@@ -31799,6 +31863,7 @@ func (*ConflictHeaders) acceptForecastVarianceCommentProposalRes()       {}
 func (*ConflictHeaders) acceptIntercompanyDifferenceRes()                {}
 func (*ConflictHeaders) acceptMemoRecordProposalRes()                    {}
 func (*ConflictHeaders) acceptQuotationRes()                             {}
+func (*ConflictHeaders) acceptReceiptProposalRes()                       {}
 func (*ConflictHeaders) acceptVarianceCommentRes()                       {}
 func (*ConflictHeaders) acknowledgeMetricAlertRes()                      {}
 func (*ConflictHeaders) activateChangeRequestRes()                       {}
@@ -32149,6 +32214,7 @@ func (*ConflictHeaders) proposeBankStatementLineRes()                    {}
 func (*ConflictHeaders) proposeForecastVarianceCommentRes()              {}
 func (*ConflictHeaders) proposeMemoRecordRes()                           {}
 func (*ConflictHeaders) proposePaymentRunRes()                           {}
+func (*ConflictHeaders) proposeReceiptApplicationsRes()                  {}
 func (*ConflictHeaders) proposeVarianceCommentRes()                      {}
 func (*ConflictHeaders) publishRfqRes()                                  {}
 func (*ConflictHeaders) realiseMemoRecordRes()                           {}
@@ -32168,6 +32234,7 @@ func (*ConflictHeaders) rejectBankStatementLineProposalRes()             {}
 func (*ConflictHeaders) rejectForecastVarianceCommentProposalRes()       {}
 func (*ConflictHeaders) rejectMemoRecordProposalRes()                    {}
 func (*ConflictHeaders) rejectPaymentRunRes()                            {}
+func (*ConflictHeaders) rejectReceiptProposalRes()                       {}
 func (*ConflictHeaders) rejectSalesOrderCreditBlockRes()                 {}
 func (*ConflictHeaders) rejectVarianceCommentRes()                       {}
 func (*ConflictHeaders) releaseContractRes()                             {}
@@ -70128,6 +70195,18 @@ func (s *GetQuotationOKHeaders) SetResponse(val Quotation) {
 
 func (*GetQuotationOKHeaders) getQuotationRes() {}
 
+type GetReceiptProposalBadRequest Problem
+
+func (*GetReceiptProposalBadRequest) getReceiptProposalRes() {}
+
+type GetReceiptProposalForbidden Problem
+
+func (*GetReceiptProposalForbidden) getReceiptProposalRes() {}
+
+type GetReceiptProposalNotFound Problem
+
+func (*GetReceiptProposalNotFound) getReceiptProposalRes() {}
+
 type GetReceivablesAgingBadRequest Problem
 
 func (*GetReceivablesAgingBadRequest) getReceivablesAgingRes() {}
@@ -90641,6 +90720,14 @@ func (*ListQuotationsBadRequest) listQuotationsRes() {}
 type ListQuotationsForbidden Problem
 
 func (*ListQuotationsForbidden) listQuotationsRes() {}
+
+type ListReceiptProposalsBadRequest Problem
+
+func (*ListReceiptProposalsBadRequest) listReceiptProposalsRes() {}
+
+type ListReceiptProposalsForbidden Problem
+
+func (*ListReceiptProposalsForbidden) listReceiptProposalsRes() {}
 
 type ListRecommendationsBadRequest Problem
 
@@ -128558,6 +128645,18 @@ type ProposePaymentRunUnprocessableEntity Problem
 
 func (*ProposePaymentRunUnprocessableEntity) proposePaymentRunRes() {}
 
+type ProposeReceiptApplicationsBadRequest Problem
+
+func (*ProposeReceiptApplicationsBadRequest) proposeReceiptApplicationsRes() {}
+
+type ProposeReceiptApplicationsForbidden Problem
+
+func (*ProposeReceiptApplicationsForbidden) proposeReceiptApplicationsRes() {}
+
+type ProposeReceiptApplicationsUnprocessableEntity Problem
+
+func (*ProposeReceiptApplicationsUnprocessableEntity) proposeReceiptApplicationsRes() {}
+
 type ProposeVarianceCommentBadRequest Problem
 
 func (*ProposeVarianceCommentBadRequest) proposeVarianceCommentRes() {}
@@ -131264,6 +131363,607 @@ func (s *ReasonInput) SetReason(val string) {
 	s.Reason = val
 }
 
+// Merged schema.
+// Ref: #/components/schemas/ReceiptProposal
+type ReceiptProposal struct {
+	// Identifier (UUIDv7).
+	ID uuid.UUID `json:"id"`
+	// Optimistic-lock version; equals the ETag. Increases by one on every change.
+	Version int32 `json:"version"`
+	// Creation time (UTC).
+	CreatedAt time.Time `json:"created_at"`
+	// Principal that created the resource.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// Time of the last change (UTC).
+	UpdatedAt time.Time `json:"updated_at"`
+	// Principal that made the last change. Absent on resources whose table does not record it.
+	UpdatedBy OptUUID `json:"updated_by"`
+	// `open`: waiting for a person; `accepted`: applied by `incoming_payment_id` (`:accept`); `rejected`:
+	// rejected with `decision_reason` (`:reject`); `superseded`: no longer as proposed, or the receipt was
+	// applied another way. Open enumeration: clients accept values they do not know.
+	Status string `json:"status"`
+	// The company whose receipt it is.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The company's code.
+	CompanyCode string `json:"company_code"`
+	// The company's name, as it is now.
+	CompanyName string `json:"company_name"`
+	// The receipt: the journal entry a bank statement line matched as incoming posted
+	// (`listUnappliedReceipts`).
+	ReceiptJournalEntryID uuid.UUID `json:"receipt_journal_entry_id"`
+	// That entry's fiscal year.
+	ReceiptJournalEntryYear int32 `json:"receipt_journal_entry_year"`
+	// That entry's document number.
+	ReceiptJournalEntryNumber string `json:"receipt_journal_entry_number"`
+	// The bank statement whose line posted the receipt (`GET /v1/bank-statements/{id}`); absent when no
+	// statement line did.
+	BankStatementID OptUUID `json:"bank_statement_id"`
+	// That statement's reference.
+	BankStatementRef OptString `json:"bank_statement_ref"`
+	// That line's number in the statement.
+	BankStatementLineNo OptInt32 `json:"bank_statement_line_no"`
+	// The customer whose items the receipt would pay (`GET /v1/business-partners/{id}`).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// The receipt's amount, which the items add up to.
+	Amount Money `json:"amount"`
+	// The rule that found the items (`proposeReceiptApplications` describes each). Open enumeration:
+	// clients accept values they do not know.
+	Rule string `json:"rule"`
+	// The rule's confidence class: `high` for `invoice_reference`, `medium` for `payer_amount` and
+	// `payer_items`, `low` for `amount`. A class of the rule, not a measured probability. Open
+	// enumeration: clients accept values they do not know.
+	Confidence string `json:"confidence"`
+	// Why the rule proposes these items, in words, naming their documents.
+	Reason string `json:"reason"`
+	// The incoming payment that applied the receipt (`GET /v1/incoming-payments/{id}`); with status
+	// `accepted`.
+	IncomingPaymentID OptUUID `json:"incoming_payment_id"`
+	// `incoming_payment_id`'s document number.
+	IncomingPaymentNumber OptString `json:"incoming_payment_number"`
+	// Why it was rejected; with status `rejected`.
+	DecisionReason OptString `json:"decision_reason"`
+	// When it was accepted, rejected or superseded; absent while `open`.
+	DecidedAt OptDateTime `json:"decided_at"`
+	// Who accepted or rejected it, or whose request superseded it; absent while `open`.
+	DecidedBy OptUUID `json:"decided_by"`
+	// The customer's open items the receipt would pay, oldest first by due date.
+	Items []ReceiptProposalItem `json:"items"`
+}
+
+// GetID returns the value of ID.
+func (s *ReceiptProposal) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetVersion returns the value of Version.
+func (s *ReceiptProposal) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ReceiptProposal) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *ReceiptProposal) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ReceiptProposal) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *ReceiptProposal) GetUpdatedBy() OptUUID {
+	return s.UpdatedBy
+}
+
+// GetStatus returns the value of Status.
+func (s *ReceiptProposal) GetStatus() string {
+	return s.Status
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ReceiptProposal) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCompanyCode returns the value of CompanyCode.
+func (s *ReceiptProposal) GetCompanyCode() string {
+	return s.CompanyCode
+}
+
+// GetCompanyName returns the value of CompanyName.
+func (s *ReceiptProposal) GetCompanyName() string {
+	return s.CompanyName
+}
+
+// GetReceiptJournalEntryID returns the value of ReceiptJournalEntryID.
+func (s *ReceiptProposal) GetReceiptJournalEntryID() uuid.UUID {
+	return s.ReceiptJournalEntryID
+}
+
+// GetReceiptJournalEntryYear returns the value of ReceiptJournalEntryYear.
+func (s *ReceiptProposal) GetReceiptJournalEntryYear() int32 {
+	return s.ReceiptJournalEntryYear
+}
+
+// GetReceiptJournalEntryNumber returns the value of ReceiptJournalEntryNumber.
+func (s *ReceiptProposal) GetReceiptJournalEntryNumber() string {
+	return s.ReceiptJournalEntryNumber
+}
+
+// GetBankStatementID returns the value of BankStatementID.
+func (s *ReceiptProposal) GetBankStatementID() OptUUID {
+	return s.BankStatementID
+}
+
+// GetBankStatementRef returns the value of BankStatementRef.
+func (s *ReceiptProposal) GetBankStatementRef() OptString {
+	return s.BankStatementRef
+}
+
+// GetBankStatementLineNo returns the value of BankStatementLineNo.
+func (s *ReceiptProposal) GetBankStatementLineNo() OptInt32 {
+	return s.BankStatementLineNo
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *ReceiptProposal) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *ReceiptProposal) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *ReceiptProposal) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetAmount returns the value of Amount.
+func (s *ReceiptProposal) GetAmount() Money {
+	return s.Amount
+}
+
+// GetRule returns the value of Rule.
+func (s *ReceiptProposal) GetRule() string {
+	return s.Rule
+}
+
+// GetConfidence returns the value of Confidence.
+func (s *ReceiptProposal) GetConfidence() string {
+	return s.Confidence
+}
+
+// GetReason returns the value of Reason.
+func (s *ReceiptProposal) GetReason() string {
+	return s.Reason
+}
+
+// GetIncomingPaymentID returns the value of IncomingPaymentID.
+func (s *ReceiptProposal) GetIncomingPaymentID() OptUUID {
+	return s.IncomingPaymentID
+}
+
+// GetIncomingPaymentNumber returns the value of IncomingPaymentNumber.
+func (s *ReceiptProposal) GetIncomingPaymentNumber() OptString {
+	return s.IncomingPaymentNumber
+}
+
+// GetDecisionReason returns the value of DecisionReason.
+func (s *ReceiptProposal) GetDecisionReason() OptString {
+	return s.DecisionReason
+}
+
+// GetDecidedAt returns the value of DecidedAt.
+func (s *ReceiptProposal) GetDecidedAt() OptDateTime {
+	return s.DecidedAt
+}
+
+// GetDecidedBy returns the value of DecidedBy.
+func (s *ReceiptProposal) GetDecidedBy() OptUUID {
+	return s.DecidedBy
+}
+
+// GetItems returns the value of Items.
+func (s *ReceiptProposal) GetItems() []ReceiptProposalItem {
+	return s.Items
+}
+
+// SetID sets the value of ID.
+func (s *ReceiptProposal) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetVersion sets the value of Version.
+func (s *ReceiptProposal) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ReceiptProposal) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *ReceiptProposal) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ReceiptProposal) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *ReceiptProposal) SetUpdatedBy(val OptUUID) {
+	s.UpdatedBy = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ReceiptProposal) SetStatus(val string) {
+	s.Status = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ReceiptProposal) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCompanyCode sets the value of CompanyCode.
+func (s *ReceiptProposal) SetCompanyCode(val string) {
+	s.CompanyCode = val
+}
+
+// SetCompanyName sets the value of CompanyName.
+func (s *ReceiptProposal) SetCompanyName(val string) {
+	s.CompanyName = val
+}
+
+// SetReceiptJournalEntryID sets the value of ReceiptJournalEntryID.
+func (s *ReceiptProposal) SetReceiptJournalEntryID(val uuid.UUID) {
+	s.ReceiptJournalEntryID = val
+}
+
+// SetReceiptJournalEntryYear sets the value of ReceiptJournalEntryYear.
+func (s *ReceiptProposal) SetReceiptJournalEntryYear(val int32) {
+	s.ReceiptJournalEntryYear = val
+}
+
+// SetReceiptJournalEntryNumber sets the value of ReceiptJournalEntryNumber.
+func (s *ReceiptProposal) SetReceiptJournalEntryNumber(val string) {
+	s.ReceiptJournalEntryNumber = val
+}
+
+// SetBankStatementID sets the value of BankStatementID.
+func (s *ReceiptProposal) SetBankStatementID(val OptUUID) {
+	s.BankStatementID = val
+}
+
+// SetBankStatementRef sets the value of BankStatementRef.
+func (s *ReceiptProposal) SetBankStatementRef(val OptString) {
+	s.BankStatementRef = val
+}
+
+// SetBankStatementLineNo sets the value of BankStatementLineNo.
+func (s *ReceiptProposal) SetBankStatementLineNo(val OptInt32) {
+	s.BankStatementLineNo = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *ReceiptProposal) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *ReceiptProposal) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *ReceiptProposal) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *ReceiptProposal) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetRule sets the value of Rule.
+func (s *ReceiptProposal) SetRule(val string) {
+	s.Rule = val
+}
+
+// SetConfidence sets the value of Confidence.
+func (s *ReceiptProposal) SetConfidence(val string) {
+	s.Confidence = val
+}
+
+// SetReason sets the value of Reason.
+func (s *ReceiptProposal) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetIncomingPaymentID sets the value of IncomingPaymentID.
+func (s *ReceiptProposal) SetIncomingPaymentID(val OptUUID) {
+	s.IncomingPaymentID = val
+}
+
+// SetIncomingPaymentNumber sets the value of IncomingPaymentNumber.
+func (s *ReceiptProposal) SetIncomingPaymentNumber(val OptString) {
+	s.IncomingPaymentNumber = val
+}
+
+// SetDecisionReason sets the value of DecisionReason.
+func (s *ReceiptProposal) SetDecisionReason(val OptString) {
+	s.DecisionReason = val
+}
+
+// SetDecidedAt sets the value of DecidedAt.
+func (s *ReceiptProposal) SetDecidedAt(val OptDateTime) {
+	s.DecidedAt = val
+}
+
+// SetDecidedBy sets the value of DecidedBy.
+func (s *ReceiptProposal) SetDecidedBy(val OptUUID) {
+	s.DecidedBy = val
+}
+
+// SetItems sets the value of Items.
+func (s *ReceiptProposal) SetItems(val []ReceiptProposalItem) {
+	s.Items = val
+}
+
+// How a receipt proposal is accepted.
+// Ref: #/components/schemas/ReceiptProposalAccept
+type ReceiptProposalAccept struct {
+	// The date the application posts on; absent for the company's date now in its time zone.
+	PostingDate OptDate `json:"posting_date"`
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *ReceiptProposalAccept) GetPostingDate() OptDate {
+	return s.PostingDate
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *ReceiptProposalAccept) SetPostingDate(val OptDate) {
+	s.PostingDate = val
+}
+
+// ReceiptProposalHeaders wraps ReceiptProposal with response headers.
+type ReceiptProposalHeaders struct {
+	ETag     OptString
+	Response ReceiptProposal
+}
+
+// GetETag returns the value of ETag.
+func (s *ReceiptProposalHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *ReceiptProposalHeaders) GetResponse() ReceiptProposal {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *ReceiptProposalHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReceiptProposalHeaders) SetResponse(val ReceiptProposal) {
+	s.Response = val
+}
+
+func (*ReceiptProposalHeaders) getReceiptProposalRes() {}
+
+// An open item of the customer's that a receipt proposal names.
+// Ref: #/components/schemas/ReceiptProposalItem
+type ReceiptProposalItem struct {
+	// The fiscal year of the item's journal entry.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The item's journal entry (`GET /v1/journal-entries/{id}`).
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// The item's line in that entry.
+	LineNo int32 `json:"line_no"`
+	// What was open of the item when it was proposed, in the receipt's currency: an invoice's above zero,
+	// a credit's below.
+	Amount Money `json:"amount"`
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *ReceiptProposalItem) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *ReceiptProposalItem) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *ReceiptProposalItem) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *ReceiptProposalItem) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetAmount returns the value of Amount.
+func (s *ReceiptProposalItem) GetAmount() Money {
+	return s.Amount
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *ReceiptProposalItem) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *ReceiptProposalItem) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *ReceiptProposalItem) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *ReceiptProposalItem) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *ReceiptProposalItem) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// One page of receipt proposals.
+// Ref: #/components/schemas/ReceiptProposalPage
+type ReceiptProposalPage struct {
+	// The proposals on this page.
+	Items []ReceiptProposal `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *ReceiptProposalPage) GetItems() []ReceiptProposal {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *ReceiptProposalPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *ReceiptProposalPage) SetItems(val []ReceiptProposal) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *ReceiptProposalPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*ReceiptProposalPage) listReceiptProposalsRes() {}
+
+// What a run of the matching rules did.
+// Ref: #/components/schemas/ReceiptProposalRun
+type ReceiptProposalRun struct {
+	// How many receipts the run looked at: those waiting in the company, or 1 for the one named.
+	Receipts int32 `json:"receipts"`
+	// How many open proposals of the company the run superseded because they were no longer as proposed.
+	Superseded int32 `json:"superseded"`
+	// The proposals the run made, oldest receipt first.
+	Proposals []ReceiptProposal `json:"proposals"`
+}
+
+// GetReceipts returns the value of Receipts.
+func (s *ReceiptProposalRun) GetReceipts() int32 {
+	return s.Receipts
+}
+
+// GetSuperseded returns the value of Superseded.
+func (s *ReceiptProposalRun) GetSuperseded() int32 {
+	return s.Superseded
+}
+
+// GetProposals returns the value of Proposals.
+func (s *ReceiptProposalRun) GetProposals() []ReceiptProposal {
+	return s.Proposals
+}
+
+// SetReceipts sets the value of Receipts.
+func (s *ReceiptProposalRun) SetReceipts(val int32) {
+	s.Receipts = val
+}
+
+// SetSuperseded sets the value of Superseded.
+func (s *ReceiptProposalRun) SetSuperseded(val int32) {
+	s.Superseded = val
+}
+
+// SetProposals sets the value of Proposals.
+func (s *ReceiptProposalRun) SetProposals(val []ReceiptProposal) {
+	s.Proposals = val
+}
+
+// What a run of the matching rules works on.
+// Ref: #/components/schemas/ReceiptProposalRunCreate
+type ReceiptProposalRunCreate struct {
+	// The company whose waiting receipts the rules run over; one the caller may act in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// Only this receipt (`listUnappliedReceipts`); absent for every receipt waiting.
+	ReceiptJournalEntryID OptUUID `json:"receipt_journal_entry_id"`
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ReceiptProposalRunCreate) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetReceiptJournalEntryID returns the value of ReceiptJournalEntryID.
+func (s *ReceiptProposalRunCreate) GetReceiptJournalEntryID() OptUUID {
+	return s.ReceiptJournalEntryID
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ReceiptProposalRunCreate) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetReceiptJournalEntryID sets the value of ReceiptJournalEntryID.
+func (s *ReceiptProposalRunCreate) SetReceiptJournalEntryID(val OptUUID) {
+	s.ReceiptJournalEntryID = val
+}
+
+// ReceiptProposalRunHeaders wraps ReceiptProposalRun with response headers.
+type ReceiptProposalRunHeaders struct {
+	IdempotentReplayed OptBool
+	Response           ReceiptProposalRun
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *ReceiptProposalRunHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *ReceiptProposalRunHeaders) GetResponse() ReceiptProposalRun {
+	return s.Response
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *ReceiptProposalRunHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReceiptProposalRunHeaders) SetResponse(val ReceiptProposalRun) {
+	s.Response = val
+}
+
+func (*ReceiptProposalRunHeaders) proposeReceiptApplicationsRes() {}
+
 // The AR aging of a company on a key date (ADR-0063 §10): the totals and one page of customers.
 // Ref: #/components/schemas/ReceivablesAging
 type ReceivablesAging struct {
@@ -133069,6 +133769,30 @@ func (*RejectPaymentRunPreconditionRequired) rejectPaymentRunRes() {}
 type RejectPaymentRunUnprocessableEntity Problem
 
 func (*RejectPaymentRunUnprocessableEntity) rejectPaymentRunRes() {}
+
+type RejectReceiptProposalBadRequest Problem
+
+func (*RejectReceiptProposalBadRequest) rejectReceiptProposalRes() {}
+
+type RejectReceiptProposalForbidden Problem
+
+func (*RejectReceiptProposalForbidden) rejectReceiptProposalRes() {}
+
+type RejectReceiptProposalNotFound Problem
+
+func (*RejectReceiptProposalNotFound) rejectReceiptProposalRes() {}
+
+type RejectReceiptProposalPreconditionFailed Problem
+
+func (*RejectReceiptProposalPreconditionFailed) rejectReceiptProposalRes() {}
+
+type RejectReceiptProposalPreconditionRequired Problem
+
+func (*RejectReceiptProposalPreconditionRequired) rejectReceiptProposalRes() {}
+
+type RejectReceiptProposalUnprocessableEntity Problem
+
+func (*RejectReceiptProposalUnprocessableEntity) rejectReceiptProposalRes() {}
 
 type RejectSalesOrderCreditBlockBadRequest Problem
 
@@ -152430,6 +153154,7 @@ func (*ServiceUnavailableHeaders) acceptBankStatementGapRes()                {}
 func (*ServiceUnavailableHeaders) acceptBankStatementLineProposalRes()       {}
 func (*ServiceUnavailableHeaders) acceptForecastVarianceCommentProposalRes() {}
 func (*ServiceUnavailableHeaders) acceptMemoRecordProposalRes()              {}
+func (*ServiceUnavailableHeaders) acceptReceiptProposalRes()                 {}
 func (*ServiceUnavailableHeaders) acceptVarianceCommentRes()                 {}
 func (*ServiceUnavailableHeaders) activateChangeRequestRes()                 {}
 func (*ServiceUnavailableHeaders) activateLegalEntityRes()                   {}
@@ -152602,6 +153327,7 @@ func (*ServiceUnavailableHeaders) proposeBankStatementLineRes()              {}
 func (*ServiceUnavailableHeaders) proposeForecastVarianceCommentRes()        {}
 func (*ServiceUnavailableHeaders) proposeMemoRecordRes()                     {}
 func (*ServiceUnavailableHeaders) proposePaymentRunRes()                     {}
+func (*ServiceUnavailableHeaders) proposeReceiptApplicationsRes()            {}
 func (*ServiceUnavailableHeaders) proposeVarianceCommentRes()                {}
 func (*ServiceUnavailableHeaders) publishRfqRes()                            {}
 func (*ServiceUnavailableHeaders) realiseMemoRecordRes()                     {}
@@ -152620,6 +153346,7 @@ func (*ServiceUnavailableHeaders) rejectBankStatementLineProposalRes()       {}
 func (*ServiceUnavailableHeaders) rejectForecastVarianceCommentProposalRes() {}
 func (*ServiceUnavailableHeaders) rejectMemoRecordProposalRes()              {}
 func (*ServiceUnavailableHeaders) rejectPaymentRunRes()                      {}
+func (*ServiceUnavailableHeaders) rejectReceiptProposalRes()                 {}
 func (*ServiceUnavailableHeaders) rejectVarianceCommentRes()                 {}
 func (*ServiceUnavailableHeaders) releaseContractRes()                       {}
 func (*ServiceUnavailableHeaders) releaseInternalOrderRes()                  {}
@@ -161147,6 +161874,7 @@ func (*TooManyRequestsHeaders) acceptForecastVarianceCommentProposalRes()       
 func (*TooManyRequestsHeaders) acceptIntercompanyDifferenceRes()                {}
 func (*TooManyRequestsHeaders) acceptMemoRecordProposalRes()                    {}
 func (*TooManyRequestsHeaders) acceptQuotationRes()                             {}
+func (*TooManyRequestsHeaders) acceptReceiptProposalRes()                       {}
 func (*TooManyRequestsHeaders) acceptVarianceCommentRes()                       {}
 func (*TooManyRequestsHeaders) acknowledgeMetricAlertRes()                      {}
 func (*TooManyRequestsHeaders) activateChangeRequestRes()                       {}
@@ -161516,6 +162244,7 @@ func (*TooManyRequestsHeaders) getPurchaseOrderChangeRes()                      
 func (*TooManyRequestsHeaders) getPurchaseOrderDocumentRes()                    {}
 func (*TooManyRequestsHeaders) getPurchaseOrderRes()                            {}
 func (*TooManyRequestsHeaders) getQuotationRes()                                {}
+func (*TooManyRequestsHeaders) getReceiptProposalRes()                          {}
 func (*TooManyRequestsHeaders) getReceivablesAgingRes()                         {}
 func (*TooManyRequestsHeaders) getRecommendationRes()                           {}
 func (*TooManyRequestsHeaders) getRegressionSuiteRes()                          {}
@@ -161731,6 +162460,7 @@ func (*TooManyRequestsHeaders) listPurchaseOrderChangesRes()                    
 func (*TooManyRequestsHeaders) listPurchaseOrdersRes()                          {}
 func (*TooManyRequestsHeaders) listQuotationRevisionsRes()                      {}
 func (*TooManyRequestsHeaders) listQuotationsRes()                              {}
+func (*TooManyRequestsHeaders) listReceiptProposalsRes()                        {}
 func (*TooManyRequestsHeaders) listRecommendationsRes()                         {}
 func (*TooManyRequestsHeaders) listRegressionSuitesRes()                        {}
 func (*TooManyRequestsHeaders) listReportRunsRes()                              {}
@@ -161825,6 +162555,7 @@ func (*TooManyRequestsHeaders) proposeBankStatementLineRes()                    
 func (*TooManyRequestsHeaders) proposeForecastVarianceCommentRes()              {}
 func (*TooManyRequestsHeaders) proposeMemoRecordRes()                           {}
 func (*TooManyRequestsHeaders) proposePaymentRunRes()                           {}
+func (*TooManyRequestsHeaders) proposeReceiptApplicationsRes()                  {}
 func (*TooManyRequestsHeaders) proposeVarianceCommentRes()                      {}
 func (*TooManyRequestsHeaders) publishRfqRes()                                  {}
 func (*TooManyRequestsHeaders) realiseMemoRecordRes()                           {}
@@ -161844,6 +162575,7 @@ func (*TooManyRequestsHeaders) rejectBankStatementLineProposalRes()             
 func (*TooManyRequestsHeaders) rejectForecastVarianceCommentProposalRes()       {}
 func (*TooManyRequestsHeaders) rejectMemoRecordProposalRes()                    {}
 func (*TooManyRequestsHeaders) rejectPaymentRunRes()                            {}
+func (*TooManyRequestsHeaders) rejectReceiptProposalRes()                       {}
 func (*TooManyRequestsHeaders) rejectSalesOrderCreditBlockRes()                 {}
 func (*TooManyRequestsHeaders) rejectVarianceCommentRes()                       {}
 func (*TooManyRequestsHeaders) releaseContractRes()                             {}
@@ -162303,6 +163035,7 @@ func (*UnauthorizedHeaders) acceptForecastVarianceCommentProposalRes()       {}
 func (*UnauthorizedHeaders) acceptIntercompanyDifferenceRes()                {}
 func (*UnauthorizedHeaders) acceptMemoRecordProposalRes()                    {}
 func (*UnauthorizedHeaders) acceptQuotationRes()                             {}
+func (*UnauthorizedHeaders) acceptReceiptProposalRes()                       {}
 func (*UnauthorizedHeaders) acceptVarianceCommentRes()                       {}
 func (*UnauthorizedHeaders) acknowledgeMetricAlertRes()                      {}
 func (*UnauthorizedHeaders) activateChangeRequestRes()                       {}
@@ -162672,6 +163405,7 @@ func (*UnauthorizedHeaders) getPurchaseOrderChangeRes()                      {}
 func (*UnauthorizedHeaders) getPurchaseOrderDocumentRes()                    {}
 func (*UnauthorizedHeaders) getPurchaseOrderRes()                            {}
 func (*UnauthorizedHeaders) getQuotationRes()                                {}
+func (*UnauthorizedHeaders) getReceiptProposalRes()                          {}
 func (*UnauthorizedHeaders) getReceivablesAgingRes()                         {}
 func (*UnauthorizedHeaders) getRecommendationRes()                           {}
 func (*UnauthorizedHeaders) getRegressionSuiteRes()                          {}
@@ -162887,6 +163621,7 @@ func (*UnauthorizedHeaders) listPurchaseOrderChangesRes()                    {}
 func (*UnauthorizedHeaders) listPurchaseOrdersRes()                          {}
 func (*UnauthorizedHeaders) listQuotationRevisionsRes()                      {}
 func (*UnauthorizedHeaders) listQuotationsRes()                              {}
+func (*UnauthorizedHeaders) listReceiptProposalsRes()                        {}
 func (*UnauthorizedHeaders) listRecommendationsRes()                         {}
 func (*UnauthorizedHeaders) listRegressionSuitesRes()                        {}
 func (*UnauthorizedHeaders) listReportRunsRes()                              {}
@@ -162981,6 +163716,7 @@ func (*UnauthorizedHeaders) proposeBankStatementLineRes()                    {}
 func (*UnauthorizedHeaders) proposeForecastVarianceCommentRes()              {}
 func (*UnauthorizedHeaders) proposeMemoRecordRes()                           {}
 func (*UnauthorizedHeaders) proposePaymentRunRes()                           {}
+func (*UnauthorizedHeaders) proposeReceiptApplicationsRes()                  {}
 func (*UnauthorizedHeaders) proposeVarianceCommentRes()                      {}
 func (*UnauthorizedHeaders) publishRfqRes()                                  {}
 func (*UnauthorizedHeaders) realiseMemoRecordRes()                           {}
@@ -163000,6 +163736,7 @@ func (*UnauthorizedHeaders) rejectBankStatementLineProposalRes()             {}
 func (*UnauthorizedHeaders) rejectForecastVarianceCommentProposalRes()       {}
 func (*UnauthorizedHeaders) rejectMemoRecordProposalRes()                    {}
 func (*UnauthorizedHeaders) rejectPaymentRunRes()                            {}
+func (*UnauthorizedHeaders) rejectReceiptProposalRes()                       {}
 func (*UnauthorizedHeaders) rejectSalesOrderCreditBlockRes()                 {}
 func (*UnauthorizedHeaders) rejectVarianceCommentRes()                       {}
 func (*UnauthorizedHeaders) releaseContractRes()                             {}

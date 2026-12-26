@@ -5602,6 +5602,30 @@ erDiagram
   The refund reserves its items in `ledger.item_reservation`, whose
   `owner_context` takes `receivables` beside `payments` (000627, validated
   by 000628).
+- `receivables.receipt_proposal` (V008 slice A, migration 000687;
+  ADR-0063 As built V008): what the matching rules propose for a receipt
+  waiting on an incoming payments clearing account. Key tenant and id;
+  the company, the receipt's journal entry (fiscal year and id, ledger
+  context), the customer (partner context), the receipt's currency
+  (ref.currency) and amount (more than zero), the rule
+  (`invoice_reference`, `payer_amount`, `payer_items`, `amount`), its
+  confidence class (`high`, `medium`, `low`), its reason (not blank, at
+  most 1,000 characters), the signature of its customer and items (64
+  hexadecimal digits: a rejected proposal is not made again), status
+  `open`, `accepted`, `rejected` or `superseded`, and its decision: when
+  and by whom exactly when not open, the incoming payment
+  (`receipt_proposal_payment_fkey`) exactly when accepted, the reason
+  exactly when rejected (`receipt_proposal_decided`). One open proposal
+  per receipt (`receipt_proposal_open`). It is made open and decided
+  once (`receipt_proposal_lifecycle`); what was proposed never changes
+  (`receipt_proposal_fixed`); none is deleted.
+  `receivables.receipt_proposal_item` (key tenant, proposal, item number
+  1 to 999): the customer's open item (fiscal year, entry, line; once per
+  proposal, `receipt_proposal_item_once`) and what was open of it when
+  proposed (never zero); insert-only. A proposal posts and reserves
+  nothing: accepting it applies the receipt as `receivables.incoming_payment`.
+  No new permission: `receivables.payment.apply` and
+  `receivables.invoice.read`.
 - `receivables.outbox`, `receivables.inbox`: the context's events
   (`CustomerInvoiceChanged`, `CustomerInvoicePosted`,
   `CustomerInvoiceReversed`,

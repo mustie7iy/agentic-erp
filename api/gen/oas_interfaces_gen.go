@@ -25,6 +25,10 @@ type AcceptQuotationRes interface {
 	acceptQuotationRes()
 }
 
+type AcceptReceiptProposalRes interface {
+	acceptReceiptProposalRes()
+}
+
 type AcceptVarianceCommentRes interface {
 	acceptVarianceCommentRes()
 }
@@ -1501,6 +1505,10 @@ type GetQuotationRes interface {
 	getQuotationRes()
 }
 
+type GetReceiptProposalRes interface {
+	getReceiptProposalRes()
+}
+
 type GetReceivablesAgingRes interface {
 	getReceivablesAgingRes()
 }
@@ -2361,6 +2369,10 @@ type ListQuotationsRes interface {
 	listQuotationsRes()
 }
 
+type ListReceiptProposalsRes interface {
+	listReceiptProposalsRes()
+}
+
 type ListRecommendationsRes interface {
 	listRecommendationsRes()
 }
@@ -2737,6 +2749,10 @@ type ProposePaymentRunRes interface {
 	proposePaymentRunRes()
 }
 
+type ProposeReceiptApplicationsRes interface {
+	proposeReceiptApplicationsRes()
+}
+
 type ProposeVarianceCommentRes interface {
 	proposeVarianceCommentRes()
 }
@@ -2811,6 +2827,10 @@ type RejectMemoRecordProposalRes interface {
 
 type RejectPaymentRunRes interface {
 	rejectPaymentRunRes()
+}
+
+type RejectReceiptProposalRes interface {
+	rejectReceiptProposalRes()
 }
 
 type RejectSalesOrderCreditBlockRes interface {
