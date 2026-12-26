@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,7 +15,8 @@ import (
 // proposal. It is decided once: accepted naming its incoming payment,
 // rejected with a reason, or superseded with neither, each with when and
 // by whom; what was proposed never changes and a decided proposal is
-// fixed. Its items are its own, once each, never zero, never changed.
+// fixed. Its items are its own, once each, numbered 1 to 999, each a
+// line of an entry, never zero, never changed or deleted.
 func TestReceiptProposals(t *testing.T) {
 	need(t)
 	f := newFixture(t)
@@ -62,6 +64,12 @@ func TestReceiptProposals(t *testing.T) {
 		{"an item twice", item(open, 2, 100, entry), "receipt_proposal_item_once"},
 		{"an item of nothing", item(open, 3, 0, id()), "receipt_proposal_item_amount_check"},
 		{"an item numbered 0", item(open, 0, 100, id()), "receipt_proposal_item_no_check"},
+		{"an item numbered 1000", item(open, 1000, 100, id()), "receipt_proposal_item_no_check"},
+		{"an item on line 0", func(tx pgx.Tx) error {
+			return exec(tx, `INSERT INTO receivables.receipt_proposal_item (tenant_id, proposal_id, item_no, fiscal_year, journal_entry_id, line_no, amount)
+				VALUES ($1, $2, 4, 2026, $3, 0, 100)`, f.tenant, open, id())
+		}, "receipt_proposal_item_line_check"},
+		{"a reason of 1001 characters", insert(id(), id(), 100, "amount", "low", strings.Repeat("x", 1001), "open"), "receipt_proposal_reason_check"},
 		{"an item of no proposal", item(id(), 1, 100, id()), "receipt_proposal_item_proposal_fkey"},
 	} {
 		t.Run(c.name, func(t *testing.T) { failsOn(t, asApp(t, f.tenant, c.insert), c.fails) })
@@ -73,6 +81,9 @@ func TestReceiptProposals(t *testing.T) {
 		fail string
 	}{
 		{"decided without when and by whom", open, "status = 'superseded'", "receipt_proposal_decided"},
+		{"decided when, by nobody", open, "status = 'superseded', decided_at = now()", "receipt_proposal_decided"},
+		{"decided by somebody, never", open, "status = 'superseded', decided_by = gen_random_uuid()", "receipt_proposal_decided"},
+		{"rejected for a reason of 2001 characters", open, "status = 'rejected', decision_reason = repeat('x', 2001), " + decide, "receipt_proposal_decision_reason_check"},
 		{"accepted without its payment", open, "status = 'accepted', " + decide, "receipt_proposal_decided"},
 		{"accepted by a payment that is none", open, "status = 'accepted', incoming_payment_id = gen_random_uuid(), " + decide, "receipt_proposal_payment_fkey"},
 		{"rejected without a reason", open, "status = 'rejected', " + decide, "receipt_proposal_decided"},
@@ -94,6 +105,10 @@ func TestReceiptProposals(t *testing.T) {
 	})
 	t.Run("an item changed", func(t *testing.T) {
 		_, err := testDB.Exec(context.Background(), "UPDATE receivables.receipt_proposal_item SET amount = 1 WHERE tenant_id = $1", f.tenant)
+		failsWith(t, err, "insert-only")
+	})
+	t.Run("an item deleted", func(t *testing.T) {
+		_, err := testDB.Exec(context.Background(), "DELETE FROM receivables.receipt_proposal_item WHERE tenant_id = $1", f.tenant)
 		failsWith(t, err, "insert-only")
 	})
 	t.Run("a proposal deleted", func(t *testing.T) {

@@ -3094,6 +3094,26 @@ accounts receivable".
   configures (tolerances, its own reference formats, a customer's
   alternative payer); automatic application of high-confidence
   proposals.
+- **Items another proposal names (review round 1).** A rule judges "the
+  only item of the amount" and "the items named" on every open item,
+  whether an open proposal names it or not, and proposes none that one
+  names: with two open items of 100.00 and two receipts of 100.00
+  without a payer, the first receipt gets the `amount` proposal while
+  one item is open and the second gets none. `payer_items` leaves the
+  customer's items another proposal names aside and says so in its
+  reason ("no other proposal names"). A proposal made while it was the
+  only answer stays open when a second candidate appears later: the
+  person deciding sees the open items.
+- **Concurrency.** (a) Accepting locks the proposal, then the ledger's
+  entries; applying a receipt by hand locks the entries, then the
+  receipt's open proposals. The two on one receipt at once can deadlock;
+  PostgreSQL ends one, which answers the retryable problem every
+  deadlock does, and the retry finds the receipt applied. (b) An
+  application committed while a run is between reading the receipts and
+  writing its proposals leaves an open proposal for an applied receipt
+  until the next run supersedes it; accepting it meanwhile is refused
+  (409 `receivables.receipt_already_applied`). (c) A run reads the
+  rejected proposals of the waiting receipts only.
 - **Operations.** `proposeReceiptApplications` is `POST
   /v1/receipt-proposals` (a run answers at once with its proposals; the
   contract keeps collection custom methods for long-running work), and a

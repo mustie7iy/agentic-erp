@@ -124999,8 +124999,8 @@ func (s *Server) handleListQuotationsRequest(args [0]string, argsEscaped bool, w
 // handleListReceiptProposalsRequest handles listReceiptProposals operation.
 //
 // The proposals of how receipts are applied, in the companies the caller may act in (approved list
-// V008; ADR-0063 As built V008), each as `getReceiptProposal` gives it. Filtered by company, customer
-// and status; a person works the `open` ones. Sortable by: `created_at`.
+// V008; ADR-0063 As built V008), each as `getReceiptProposal` gives it. Filtered by company, customer,
+// receipt and status; a person works the `open` ones. Sortable by: `created_at`.
 //
 // GET /v1/receipt-proposals
 func (s *Server) handleListReceiptProposalsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -125149,6 +125149,10 @@ func (s *Server) handleListReceiptProposalsRequest(args [0]string, argsEscaped b
 					Name: "customer_id",
 					In:   "query",
 				}: params.CustomerID,
+				{
+					Name: "receipt_journal_entry_id",
+					In:   "query",
+				}: params.ReceiptJournalEntryID,
 				{
 					Name: "status",
 					In:   "query",
@@ -145774,15 +145778,17 @@ func (s *Server) handleProposePaymentRunRequest(args [0]string, argsEscaped bool
 // open invoices by due date do; `amount` (`low`): exactly one open item in the company is of the
 // receipt's amount, whoever paid. A receipt no rule explains gets no proposal and stays for a person
 // to apply (`createIncomingPayment`), as does one whose proposal would be the one a person rejected
-// for it before. A receipt with an open proposal is left as it is, and an item an open proposal names
-// is not proposed for a second receipt. Before the rules run, each open proposal of the company that
-// is no longer as proposed (its receipt applied or reversed, an item of it cleared, paid in part or
-// reversed) is superseded (status `superseded`), so the receipt is looked at afresh. Runs of one
-// company wait for each other. The answer counts the receipts waiting and the proposals superseded and
-// gives the proposals made, oldest receipt first. A receipt named that is not waiting is refused, 422
-// `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409
-// `receivables.receipt_already_applied` when an incoming payment applied it. Each proposal made or
-// superseded writes an audit record. Human-only (`x-agent: false`).
+// for it before. A receipt with an open proposal is left as it is and is not among the proposals the
+// answer gives: `listReceiptProposals` with `receipt_journal_entry_id` finds it. An item an open
+// proposal names is not proposed for a second receipt, and still counts where a rule asks for the only
+// item of an amount: a receipt two open items could explain gets no proposal. Before the rules run,
+// each open proposal of the company that is no longer as proposed (its receipt applied or reversed, an
+// item of it cleared, paid in part or reversed) is superseded (status `superseded`), so the receipt is
+// looked at afresh. Runs of one company wait for each other. The answer counts the receipts waiting
+// and the proposals superseded and gives the proposals made, oldest receipt first. A receipt named
+// that is not waiting is refused, 422 `receivables.receipt_not_open` naming
+// `receipt_journal_entry_id`, or 409 `receivables.receipt_already_applied` when an incoming payment
+// applied it. Each proposal made or superseded writes an audit record. Human-only (`x-agent: false`).
 //
 // POST /v1/receipt-proposals
 func (s *Server) handleProposeReceiptApplicationsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

@@ -131378,9 +131378,10 @@ type ReceiptProposal struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	// Principal that made the last change. Absent on resources whose table does not record it.
 	UpdatedBy OptUUID `json:"updated_by"`
-	// `open`: waiting for a person; `accepted`: applied by `incoming_payment_id` (`:accept`); `rejected`:
-	// rejected with `decision_reason` (`:reject`); `superseded`: no longer as proposed, or the receipt was
-	// applied another way. Open enumeration: clients accept values they do not know.
+	// `open`: waiting for a person; `accepted`: applied by `incoming_payment_id` (`:acceptProposal`);
+	// `rejected`: rejected with `decision_reason` (`:rejectProposal`); `superseded`: no longer as
+	// proposed, or the receipt was applied another way. Open enumeration: clients accept values they do
+	// not know.
 	Status string `json:"status"`
 	// The company whose receipt it is.
 	LegalEntityID uuid.UUID `json:"legal_entity_id"`

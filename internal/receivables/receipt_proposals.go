@@ -155,7 +155,8 @@ type proposing struct {
 	le       tenancy.Entity
 	receipts []ledger.Receipt
 	open     []ledger.ReceivableItem
-	decided  map[uuid.UUID]earlier // by receipt entry
+	held     map[ledger.ItemRef]bool // the open items open proposals name
+	decided  map[uuid.UUID]earlier   // by receipt entry
 }
 
 // earlier is what a receipt's earlier proposals say: whether one is open,
@@ -224,10 +225,10 @@ func receiptRefs(receipts []ledger.Receipt) []ledger.ItemRef {
 // waiting reads what a run works on, superseding the company's open
 // proposals that are no longer as proposed on the way: the receipts
 // waiting (the one named must be among them: openReceipt's refusals), the
-// open customer items no open proposal names, and the receipts' earlier
-// proposals.
+// open customer items, those an open proposal names, and the receipts'
+// earlier proposals.
 func (e *Endpoints) waiting(ctx context.Context, tx pgx.Tx, p reqctx.Principal, le tenancy.Entity, receipt *uuid.UUID) (ProposalRun, proposing, error) {
-	w := proposing{le: le, decided: map[uuid.UUID]earlier{}}
+	w := proposing{le: le, held: map[ledger.ItemRef]bool{}, decided: map[uuid.UUID]earlier{}}
 	accounts, err := e.incomingAccounts(ctx, le)
 	if err != nil {
 		return ProposalRun{}, proposing{}, err
@@ -256,12 +257,17 @@ func (e *Endpoints) waiting(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 // supersedeOutdated reads the company's open and rejected proposals into
 // w and supersedes each open one that is no longer as proposed: its
 // receipt no longer waits, or an item it names is no longer open at the
-// amount proposed. The items of those that stay are taken out of w.open,
-// so no second receipt is proposed for them. It returns how many it
-// superseded.
+// amount proposed. The items of those that stay are held (w.held), so no
+// second receipt is proposed for them. Of the rejected ones only the
+// waiting receipts' are read: no other is looked at again. It returns
+// how many it superseded.
 func supersedeOutdated(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w *proposing) (int, error) {
-	rows, _ := tx.Query(ctx, proposalSelect+` WHERE d.legal_entity_id = $1 AND d.status IN ($2, $3) ORDER BY d.created_at, d.id FOR UPDATE OF d`,
-		w.le.ID, ProposalOpen, ProposalRejected)
+	waiting := make([]uuid.UUID, len(w.receipts))
+	for i, r := range w.receipts {
+		waiting[i] = r.Item.EntryID
+	}
+	rows, _ := tx.Query(ctx, proposalSelect+` WHERE d.legal_entity_id = $1 AND (d.status = $2 OR (d.status = $3 AND d.receipt_entry_id = ANY($4)))
+		ORDER BY d.created_at, d.id FOR UPDATE OF d`, w.le.ID, ProposalOpen, ProposalRejected, waiting)
 	earlierOnes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReceiptProposal, error) { return scanProposal(r) })
 	if err != nil {
 		return 0, fmt.Errorf("receivables: earlier receipt proposals of company %s: %w", w.le.Code, err)
@@ -318,29 +324,22 @@ func (w *proposing) asProposed(r ReceiptProposal) bool {
 	return true
 }
 
-// take removes the items from those still to be proposed.
+// take marks the items as an open proposal's: no second receipt is
+// proposed for them (receiptFacts.Held).
 func (w *proposing) take(refs []ledger.ItemRef) {
-	kept := w.open[:0]
-	for _, o := range w.open {
-		taken := false
-		for _, r := range refs {
-			taken = taken || o.ItemRef == r
-		}
-		if !taken {
-			kept = append(kept, o)
-		}
+	for _, r := range refs {
+		w.held[r] = true
 	}
-	w.open = kept
 }
 
 // proposeOne makes the rules' proposal for one receipt, if they have one
-// that was not rejected for it before, and takes its items out of w.open.
+// that was not rejected for it before, and holds its items.
 func (e *Endpoints) proposeOne(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w *proposing, receipt ledger.Receipt, said Remittance) (ReceiptProposal, bool, error) {
 	payers, err := e.Payers.Customers(ctx, receipt.PostingDate, said.Accounts, said.Names)
 	if err != nil {
 		return ReceiptProposal{}, false, fmt.Errorf("receivables: the payer of receipt %s: %w", receipt.Number, err)
 	}
-	found, ok := proposeFor(receiptFacts{Amount: receipt.Amount, Currency: receipt.Currency, Texts: said.Texts, Payers: payers}, w.open)
+	found, ok := proposeFor(receiptFacts{Amount: receipt.Amount, Currency: receipt.Currency, Texts: said.Texts, Payers: payers, Held: w.held}, w.open)
 	if !ok {
 		return ReceiptProposal{}, false, nil
 	}

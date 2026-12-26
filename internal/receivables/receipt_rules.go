@@ -61,6 +61,16 @@ type receiptFacts struct {
 	Currency string
 	Texts    []string
 	Payers   []uuid.UUID
+	// Held are the open items other open proposals name. A rule judges
+	// "the only one" and "named" on every open item, held or not, and
+	// proposes none that is held: an item two receipts could pay is no
+	// answer for the second.
+	Held map[ledger.ItemRef]bool
+}
+
+// held reports whether another open proposal names one of the items.
+func (r receiptFacts) held(items []ledger.ReceivableItem) bool {
+	return slices.ContainsFunc(items, func(it ledger.ReceivableItem) bool { return r.Held[it.ItemRef] })
 }
 
 // proposedItems is what a rule proposes: the customer and the customer's
@@ -122,7 +132,8 @@ func byReference(r receiptFacts, items []ledger.ReceivableItem) (proposedItems, 
 			named = append(named, it)
 		}
 	}
-	if len(named) == 0 || !explains(r, named) || slices.ContainsFunc(named, func(it ledger.ReceivableItem) bool { return it.PartnerID != named[0].PartnerID }) {
+	if len(named) == 0 || !explains(r, named) || r.held(named) ||
+		slices.ContainsFunc(named, func(it ledger.ReceivableItem) bool { return it.PartnerID != named[0].PartnerID }) {
 		return proposedItems{}, false
 	}
 	return proposedItems{Customer: named[0].PartnerID, Rule: RuleInvoiceReference, Confidence: ConfidenceHigh, Items: named,
@@ -179,7 +190,7 @@ func byPayerAmount(r receiptFacts, items []ledger.ReceivableItem) (proposedItems
 		return proposedItems{}, false
 	}
 	same := slices.DeleteFunc(mine, func(it ledger.ReceivableItem) bool { return it.Amount != r.Amount })
-	if len(same) != 1 {
+	if len(same) != 1 || r.held(same) {
 		return proposedItems{}, false
 	}
 	return proposedItems{Customer: r.Payers[0], Rule: RulePayerAmount, Confidence: ConfidenceMedium, Items: same,
@@ -197,22 +208,33 @@ func payerItems(r receiptFacts, items []ledger.ReceivableItem) ([]ledger.Receiva
 
 // byPayerItems proposes, for the receipt's one payer, all of the
 // customer's open items when they add up to the receipt, credits netted,
-// else the customer's oldest open debit items by due date that do.
+// else the customer's oldest open debit items by due date that do. The
+// customer's items another open proposal names are left aside, and the
+// reason says so: they are spoken for by another receipt.
 func byPayerItems(r receiptFacts, items []ledger.ReceivableItem) (proposedItems, bool) {
 	mine, ok := payerItems(r, items)
-	if !ok || len(mine) == 0 {
+	if !ok {
 		return proposedItems{}, false
 	}
-	if explains(r, mine) {
-		return proposedItems{Customer: r.Payers[0], Rule: RulePayerItems, Confidence: ConfidenceMedium, Items: mine,
-			Reason: fmt.Sprintf("The payer's bank account or name is one customer's, and all of that customer's open items, %s, add up to the receipt.", numbered(mine))}, true
+	free := slices.DeleteFunc(slices.Clone(mine), func(it ledger.ReceivableItem) bool { return r.Held[it.ItemRef] })
+	if len(free) == 0 {
+		return proposedItems{}, false
 	}
-	debits := slices.DeleteFunc(mine, func(it ledger.ReceivableItem) bool { return it.Amount < 0 })
+	aside := ""
+	if len(free) != len(mine) {
+		aside = " no other proposal names"
+	}
+	if explains(r, free) {
+		return proposedItems{Customer: r.Payers[0], Rule: RulePayerItems, Confidence: ConfidenceMedium, Items: free,
+			Reason: fmt.Sprintf("The payer's bank account or name is one customer's, and all of that customer's open items%s, %s, add up to the receipt.",
+				aside, numbered(free))}, true
+	}
+	debits := slices.DeleteFunc(free, func(it ledger.ReceivableItem) bool { return it.Amount < 0 })
 	for n := 1; n <= len(debits); n++ {
 		if explains(r, debits[:n]) {
 			return proposedItems{Customer: r.Payers[0], Rule: RulePayerItems, Confidence: ConfidenceMedium, Items: debits[:n],
-				Reason: fmt.Sprintf("The payer's bank account or name is one customer's, and that customer's oldest open items by due date, %s, add up to the receipt.",
-					numbered(debits[:n]))}, true
+				Reason: fmt.Sprintf("The payer's bank account or name is one customer's, and that customer's oldest open items by due date%s, %s, add up to the receipt.",
+					aside, numbered(debits[:n]))}, true
 		}
 	}
 	return proposedItems{}, false
@@ -222,7 +244,7 @@ func byPayerItems(r receiptFacts, items []ledger.ReceivableItem) (proposedItems,
 // the receipt's amount, whoever paid.
 func byAmount(r receiptFacts, items []ledger.ReceivableItem) (proposedItems, bool) {
 	same := slices.DeleteFunc(slices.Clone(items), func(it ledger.ReceivableItem) bool { return it.Amount != r.Amount })
-	if len(same) != 1 {
+	if len(same) != 1 || r.held(same) {
 		return proposedItems{}, false
 	}
 	return proposedItems{Customer: same[0].PartnerID, Rule: RuleAmount, Confidence: ConfidenceLow, Items: same,

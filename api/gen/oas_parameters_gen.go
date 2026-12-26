@@ -133866,6 +133866,9 @@ type ListReceiptProposalsParams struct {
 	LegalEntityID OptUUID `json:",omitempty,omitzero"`
 	// Only proposals for this customer (business partner id).
 	CustomerID OptUUID `json:",omitempty,omitzero"`
+	// Only the proposals for this receipt, as `listUnappliedReceipts` names it (`journal_entry_id`): the
+	// open one, if it has one, and those decided before.
+	ReceiptJournalEntryID OptUUID `json:",omitempty,omitzero"`
 	// Only proposals in this status.
 	Status OptString `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
@@ -133895,6 +133898,15 @@ func unpackListReceiptProposalsParams(packed middleware.Parameters) (params List
 		}
 		if v, ok := packed[key]; ok {
 			params.CustomerID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "receipt_journal_entry_id",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.ReceiptJournalEntryID = v.(OptUUID)
 		}
 	}
 	{
@@ -134016,6 +134028,47 @@ func decodeListReceiptProposalsParams(args [0]string, argsEscaped bool, r *http.
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "customer_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: receipt_journal_entry_id.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "receipt_journal_entry_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotReceiptJournalEntryIDVal uuid.UUID
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToUUID(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotReceiptJournalEntryIDVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.ReceiptJournalEntryID.SetTo(paramsDotReceiptJournalEntryIDVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "receipt_journal_entry_id",
 			In:   "query",
 			Err:  err,
 		}

@@ -174,6 +174,7 @@ func TestProposeReceiptsByRules(t *testing.T) {
 	}{
 		{"all", "", 4}, {"the company's", "?legal_entity_id=" + s.DE.String(), 4}, {"a customer's", "?customer_id=" + s.customer.String(), 2},
 		{"open", "?status=open", 4}, {"rejected", "?status=rejected", 0}, {"a page", "?page_size=3", 3},
+		{"a receipt's", "?receipt_journal_entry_id=" + s.byRef.ID.String(), 1}, {"a receipt's without one", "?receipt_journal_entry_id=" + s.unexplained.ID.String(), 0},
 	} {
 		t.Run("list "+tc.name, func(t *testing.T) {
 			page, _ := s.Must(200, "GET", "/v1/receipt-proposals"+tc.query, "", "")
@@ -254,6 +255,20 @@ func TestRejectReceiptProposal(t *testing.T) {
 	s.invoiced(t, s.contoso, "33.00", "2026-03-12")
 	if again := s.propose(t, s.byAmount.ID); len(proposed(t, again)) != 0 {
 		t.Errorf("two items of the amount: got %v, want no proposal", again)
+	}
+}
+
+// TestReceiptProposalNotTheOnlyItem: an item an open proposal names is
+// proposed for no second receipt, and it still counts when a rule asks
+// for the only item of an amount: a second receipt of 33.00 with a
+// second open item of 33.00 could pay either, so it gets no proposal.
+func TestReceiptProposalNotTheOnlyItem(t *testing.T) {
+	s := proposalSetup(t)
+	s.invoiced(t, s.contoso, "33.00", "2026-03-14")
+	second := s.received(t, 3300, "2026-03-25", said{text: "Cash deposit"})
+	run := s.propose(t, nil)
+	if got := proposed(t, run)[second.ID.String()]; got != nil || run["superseded"] != float64(0) {
+		t.Errorf("got %s and %v superseded, want no proposal for the second receipt and the first one's kept", shape(t, got), run["superseded"])
 	}
 }
 

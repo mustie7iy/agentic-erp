@@ -2,6 +2,7 @@ package receivables
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,7 +47,8 @@ func TestMentions(t *testing.T) {
 // TestRuleEdges: what the rules do at their edges, which the API tests do
 // not reach: an item named by its reference, credits netted, a payer
 // without items, items in another currency or special, sums that cannot
-// be a receipt, and long lists in a reason.
+// be a receipt, items another open proposal names, and long lists in a
+// reason.
 func TestRuleEdges(t *testing.T) {
 	c, other := uuid.New(), uuid.New()
 	receipt := func(amount money.Minor, text string, payers ...uuid.UUID) receiptFacts {
@@ -75,6 +77,32 @@ func TestRuleEdges(t *testing.T) {
 		usd.Currency, special.SpecialGL = "USD", &gl
 		if p, ok := proposeFor(receipt(500, "DR000001 DR000002", c), []ledger.ReceivableItem{usd, special}); ok {
 			t.Errorf("got %v, want no proposal", p)
+		}
+	})
+	t.Run("another proposal's items", func(t *testing.T) {
+		x, y := openItem(c, "DR000001", 500, 1), openItem(other, "DR000002", 500, 2)
+		held := receipt(500, "")
+		held.Held = map[ledger.ItemRef]bool{x.ItemRef: true}
+		if p, ok := proposeFor(held, []ledger.ReceivableItem{x, y}); ok {
+			t.Errorf("two items of the amount, one another proposal's: got %v, want no proposal (the other is not the only one)", p.Rule)
+		}
+		held.Texts = []string{"DR000001"}
+		if p, ok := proposeFor(held, []ledger.ReceivableItem{x}); ok {
+			t.Errorf("the item named is another proposal's: got %v, want no proposal", p.Rule)
+		}
+		held.Texts, held.Payers = nil, []uuid.UUID{c}
+		if p, ok := proposeFor(held, []ledger.ReceivableItem{x, openItem(c, "DR000003", 700, 3)}); ok {
+			t.Errorf("the payer's one item of the amount is another proposal's: got %v, want no proposal", p.Rule)
+		}
+		if p, ok := proposeFor(held, []ledger.ReceivableItem{x}); ok {
+			t.Errorf("the payer's only item is another proposal's: got %v, want no proposal", p.Rule)
+		}
+		rest := []ledger.ReceivableItem{x, openItem(c, "DR000004", 200, 4), openItem(c, "DR000005", 300, 5), openItem(c, "DR000006", 900, 6)}
+		for name, items := range map[string][]ledger.ReceivableItem{"all the rest": rest[:3], "the oldest of the rest": rest} {
+			p, ok := proposeFor(held, items)
+			if !ok || p.Rule != RulePayerItems || len(p.Items) != 2 || !strings.Contains(p.Reason, " no other proposal names, document DR000004, DR000005,") {
+				t.Errorf("%s: got %v %v %q, want the two items no other proposal names, the reason saying so", name, p.Rule, ok, p.Reason)
+			}
 		}
 	})
 	t.Run("a sum beyond what an amount holds", func(t *testing.T) {

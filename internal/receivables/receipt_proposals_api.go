@@ -167,8 +167,8 @@ var proposalList = documentList[ReceiptProposal, proposalReferences, gen.Receipt
 
 // ListReceiptProposals implements GET /v1/receipt-proposals.
 func (e *Endpoints) ListReceiptProposals(ctx context.Context, params gen.ListReceiptProposalsParams) (gen.ListReceiptProposalsRes, error) {
-	items, next, err := proposalList.page(ctx, e, documentFilter{params.LegalEntityID, params.CustomerID, params.Status.Value, params.OrderBy, params.PageToken,
-		params.PageSize})
+	items, next, err := proposalList.pageOf(ctx, e, documentFilter{params.LegalEntityID, params.CustomerID, params.Status.Value, params.OrderBy, params.PageToken,
+		params.PageSize}, `($6::uuid IS NULL OR d.receipt_entry_id = $6)`, apitypes.Ptr[uuid.UUID](params.ReceiptJournalEntryID))
 	if err != nil {
 		return nil, err
 	}
