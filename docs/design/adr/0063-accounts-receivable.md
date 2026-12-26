@@ -3101,7 +3101,9 @@ accounts receivable".
   without a payer, the first receipt gets the `amount` proposal while
   one item is open and the second gets none. `payer_items` leaves the
   customer's items another proposal names aside and says so in its
-  reason ("no other proposal names"). A proposal made while it was the
+  reason ("no other proposal names"). A receipt whose text names an
+  item another proposal names gets no proposal from any rule: none
+  answers against the text. A proposal made while it was the
   only answer stays open when a second candidate appears later: the
   person deciding sees the open items.
 - **Concurrency.** (a) Accepting locks the proposal, then the ledger's

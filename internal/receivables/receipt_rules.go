@@ -64,7 +64,8 @@ type receiptFacts struct {
 	// Held are the open items other open proposals name. A rule judges
 	// "the only one" and "named" on every open item, held or not, and
 	// proposes none that is held: an item two receipts could pay is no
-	// answer for the second.
+	// answer for the second. A receipt whose text names a held item gets
+	// no proposal from any rule.
 	Held map[ledger.ItemRef]bool
 }
 
@@ -104,6 +105,9 @@ func (p proposedItems) signature() string {
 func proposeFor(r receiptFacts, open []ledger.ReceivableItem) (proposedItems, bool) {
 	items := slices.DeleteFunc(slices.Clone(open), func(it ledger.ReceivableItem) bool { return it.SpecialGL != nil || it.Currency != r.Currency })
 	oldestFirst(items)
+	if r.held(named(r, items)) { // what the text names is another receipt's: no rule answers against the text
+		return proposedItems{}, false
+	}
 	for _, rule := range []func(receiptFacts, []ledger.ReceivableItem) (proposedItems, bool){byReference, byPayerAmount, byPayerItems, byAmount} {
 		if p, ok := rule(r, items); ok {
 			return p, true
@@ -126,18 +130,23 @@ func oldestFirst(items []ledger.ReceivableItem) {
 // document number or reference, when they are one customer's and add up
 // to the receipt.
 func byReference(r receiptFacts, items []ledger.ReceivableItem) (proposedItems, bool) {
-	var named []ledger.ReceivableItem
-	for _, it := range items {
-		if it.Amount > 0 && slices.ContainsFunc(r.Texts, func(text string) bool { return names(text, it) }) {
-			named = append(named, it)
-		}
-	}
-	if len(named) == 0 || !explains(r, named) || r.held(named) ||
-		slices.ContainsFunc(named, func(it ledger.ReceivableItem) bool { return it.PartnerID != named[0].PartnerID }) {
+	named := named(r, items)
+	if len(named) == 0 || !explains(r, named) || slices.ContainsFunc(named, func(it ledger.ReceivableItem) bool { return it.PartnerID != named[0].PartnerID }) {
 		return proposedItems{}, false
 	}
 	return proposedItems{Customer: named[0].PartnerID, Rule: RuleInvoiceReference, Confidence: ConfidenceHigh, Items: named,
 		Reason: fmt.Sprintf("The remittance text names %s of one customer, open and adding up to the receipt.", numbered(named))}, true
+}
+
+// named are the open debit items the receipt's texts name.
+func named(r receiptFacts, items []ledger.ReceivableItem) []ledger.ReceivableItem {
+	var out []ledger.ReceivableItem
+	for _, it := range items {
+		if it.Amount > 0 && slices.ContainsFunc(r.Texts, func(text string) bool { return names(text, it) }) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // names reports whether the text names the item: its entry's document

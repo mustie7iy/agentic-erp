@@ -38,20 +38,28 @@ type documentFilter struct {
 
 // page lists one page, filtered by f.
 func (l documentList[T, X, A]) page(ctx context.Context, e *Endpoints, f documentFilter) ([]A, gen.OptString, error) {
-	return l.pageOf(ctx, e, f, "", nil)
+	return l.pageOf(ctx, e, f, ownFilter{})
 }
 
-// pageOf is page with one more filter of the list's own: a condition on
-// the document d, a constant of the code naming $6, and its value.
-func (l documentList[T, X, A]) pageOf(ctx context.Context, e *Endpoints, f documentFilter, also string, value any) ([]A, gen.OptString, error) {
+// ownFilter is one more filter of a list's own: a condition on the
+// document d, a constant of the code naming $6, its value, and the value
+// as a page token's scope names it.
+type ownFilter struct {
+	condition string
+	value     any
+	scope     string
+}
+
+// pageOf is page with one more filter of the list's own.
+func (l documentList[T, X, A]) pageOf(ctx context.Context, e *Endpoints, f documentFilter, own ownFilter) ([]A, gen.OptString, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, gen.OptString{}, err
 	}
 	le, customer := apitypes.Ptr[uuid.UUID](f.legalEntity), apitypes.Ptr[uuid.UUID](f.customer)
 	filter := fmt.Sprintf("%s|%s|%s|%s", l.op, le, customer, f.status)
-	if also != "" { // a list without one keeps the page tokens it gave
-		filter += fmt.Sprintf("|%v", value)
+	if own.condition != "" { // a list without one keeps the page tokens it gave
+		filter += "|" + own.scope
 	}
 	ks, err := e.Pages.Keyset(l.sort, filter, apitypes.Page(f.orderBy, f.pageSize, f.pageToken))
 	if err != nil {
@@ -62,8 +70,9 @@ func (l documentList[T, X, A]) pageOf(ctx context.Context, e *Endpoints, f docum
 		return nil, gen.OptString{}, fmt.Errorf("receivables: company access: %w", err)
 	}
 	args := []any{access.All, access.IDs, le, customer, f.status}
-	if also != "" {
-		also, args = " AND "+also, append(args, value)
+	also := ""
+	if own.condition != "" {
+		also, args = " AND "+own.condition, append(args, own.value)
 	}
 	q, args := ks.SQL(l.query+` WHERE ($1 OR d.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR d.legal_entity_id = $3)
 		AND ($4::uuid IS NULL OR d.customer_id = $4) AND ($5 = '' OR d.status = $5)`+also, args)

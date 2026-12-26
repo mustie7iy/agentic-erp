@@ -90,7 +90,11 @@ func TestRuleEdges(t *testing.T) {
 		if p, ok := proposeFor(held, []ledger.ReceivableItem{x}); ok {
 			t.Errorf("the item named is another proposal's: got %v, want no proposal", p.Rule)
 		}
-		held.Texts, held.Payers = nil, []uuid.UUID{c}
+		held.Payers = []uuid.UUID{c}
+		if p, ok := proposeFor(held, []ledger.ReceivableItem{x, openItem(c, "DR000007", 500, 7)}); ok {
+			t.Errorf("the item named is another proposal's, the payer has another of the amount: got %v, want no proposal against the text", p.Rule)
+		}
+		held.Texts = nil
 		if p, ok := proposeFor(held, []ledger.ReceivableItem{x, openItem(c, "DR000003", 700, 3)}); ok {
 			t.Errorf("the payer's one item of the amount is another proposal's: got %v, want no proposal", p.Rule)
 		}

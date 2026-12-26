@@ -149,8 +149,8 @@ type ProposalRun struct {
 }
 
 // proposing is a run's working state: the company, its waiting receipts
-// by entry, its open customer items not named by an open proposal, and
-// what the receipts' earlier proposals leave to do.
+// by entry, its open customer items, those of them an open proposal
+// names, and what the receipts' earlier proposals leave to do.
 type proposing struct {
 	le       tenancy.Entity
 	receipts []ledger.Receipt
