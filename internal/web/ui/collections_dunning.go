@@ -22,7 +22,8 @@ func dunningListPage(l DunningList) ds.ListPage {
 		Header: ds.PageHeader{Title: ds.M(i18n.CollectionDunningTitle), Sub: ds.M(i18n.CollectionDunningLead),
 			Tabs: statusTabs(i18n.CollectionStatusNav, l.Tabs)},
 		Filters: dunningFilters(l),
-		Toolbar: ds.Toolbar{End: ds.Link{Label: ds.M(i18n.CollRecBlocksTitle), Href: BlocksPath, Standalone: true}},
+		Toolbar: ds.Toolbar{End: ds.Actions{{Label: ds.M(i18n.CollRecBlocksTitle), Href: BlocksPath},
+			{Label: ds.M(i18n.DunMailRecipientsTitle), Href: DunningRecipientsPath}}},
 	}
 	var notices []templ.Component
 	if l.StartRefusal != nil {
@@ -109,6 +110,9 @@ func dunningRunDocument(rp DunningRunPage) ds.DocumentPage {
 	if rp.Done != "" {
 		notices = append(notices, ds.Message{Tone: ds.Success, Title: ds.M(i18n.InvoiceDoneTitle), Body: ds.M(rp.Done)})
 	}
+	if rp.Sent != nil {
+		notices = append(notices, dunningSentMessage(*rp.Sent, rp.Emails))
+	}
 	if rp.Refusal != nil {
 		notices = append(notices, RefusalMessage(*rp.Refusal))
 	}
@@ -130,6 +134,7 @@ func dunningRunDocument(rp DunningRunPage) ds.DocumentPage {
 	if len(rp.DisputedItems) > 0 {
 		body = append(body, dunningDisputedCard(rp.DisputedItems))
 	}
+	body = append(body, journalLinks(journalLink{rp.Emails, i18n.DunMailEmailsLink}, journalLink{rp.Recipients, i18n.DunMailRecipientsTitle})...)
 	return ds.DocumentPage{Header: dunningRunHeader(rp.Header), Notice: ds.Group(notices...), Body: ds.Group(body...)}
 }
 
@@ -186,7 +191,7 @@ func dunningNoticesCard(rp DunningRunPage) ds.Card {
 	t := ds.Table{
 		Caption: ds.M(i18n.CollectionNoticesTitle),
 		Columns: columns([]i18n.Key{i18n.CollectionCustomer, i18n.CollectionLevel, i18n.CollectionItems, i18n.CollectionOverdue, i18n.CollectionCharges,
-			i18n.CollectionInterest, i18n.CollectionTotal, i18n.CollectionChargeDocument},
+			i18n.CollectionInterest, i18n.CollectionTotal, i18n.CollectionChargeDocument, i18n.DunMailLetterTitle},
 			i18n.CollectionLevel, i18n.CollectionItems, i18n.CollectionOverdue, i18n.CollectionCharges, i18n.CollectionInterest, i18n.CollectionTotal),
 		Empty:      ds.Empty{Icon: "mail", Title: ds.M(i18n.CollectionNoticesNone)},
 		Pagination: ds.Pagination{Next: rp.More},
@@ -197,7 +202,7 @@ func dunningNoticesCard(rp DunningRunPage) ds.Card {
 			memo = ds.Group(codeLink(n.Memo.Number, n.Memo.Path), ds.Value(" "), labelTag(n.Memo.Status, ds.Neutral))
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{partyCell(PartyName{Number: n.Customer, Name: n.CustomerName}), number(n.Level), number(n.Items), money(n.Overdue),
-			money(n.Charge), money(n.Interest), money(n.Total), memo}})
+			money(n.Charge), money(n.Interest), money(n.Total), memo, ds.Actions{{Label: ds.M(i18n.DunMailLetterLink), Href: n.Letter}}}})
 	}
 	return ds.Card{Title: ds.M(i18n.CollectionNoticesTitle), Body: t}
 }
@@ -265,6 +270,10 @@ func dunningActions(rp DunningRunPage) ds.Decisions {
 		if a.Verb == DunningConfirm {
 			d.Forms = append(d.Forms, ds.ActionForm{ID: "run-confirm", Action: a.Action, CSRF: a.CSRF, Help: ds.M(i18n.CollectionConfirmHint), Hidden: sentHidden(a.ETag, a.Key),
 				Submit: ds.Button{Label: ds.M(i18n.CollectionConfirmButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "run-confirm-button"}}})
+			continue
+		}
+		if a.Verb == DunningSend {
+			d.Forms = append(d.Forms, dunningSendForm(a))
 			continue
 		}
 		d.Forms = append(d.Forms, ds.ActionForm{ID: "run-cancel", Action: a.Action, CSRF: a.CSRF, Title: ds.M(i18n.CollectionCancelTitle), Help: ds.M(i18n.CollectionCancelHint),

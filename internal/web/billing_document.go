@@ -85,7 +85,7 @@ func billingPage(d gen.BillingDocument, m me) ui.BillingPage {
 		Customer: codeName(d.CustomerNumber, d.CustomerName), Order: d.SalesOrderNumber, PaymentTerm: d.PaymentTermCode, Date: d.BillingDate,
 		Amount: moneyOf(d.NetAmount), Status: labelOf(billingStatuses, d.Status), Invoice: d.CustomerInvoiceNumber.Or(""),
 		EntryNumber: d.JournalEntryNumber.Or(""), EntryYear: d.JournalEntryYear.Or(0), Next: billingNext[d.Status], Items: billingItems(d.Items),
-		Links: ui.BillingLinks{Audit: auditLink(m, d.ID)}}
+		Links: ui.BillingLinks{Audit: auditLink(m, d.ID)}, BillTo: optOrderParty(d.BillTo), Payer: optOrderParty(d.Payer)}
 	if day, ok := d.PostingDate.Get(); ok {
 		bp.Posting = &day
 	}

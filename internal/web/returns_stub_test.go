@@ -61,6 +61,9 @@ func stubCredit(rs *returnsStub, id uuid.UUID, number, status string) gen.Credit
 		c.ReturnsOrderID, c.ReturnsOrderNumber, c.PostingDate = gen.NewOptUUID(rs.confirmed), gen.NewOptString("RO2"), gen.NewOptDate(returnsDay)
 		c.CustomerInvoiceID, c.CustomerInvoiceNumber, c.JournalEntryID = gen.NewOptUUID(id), gen.NewOptString("CI9"), gen.NewOptUUID(id)
 		c.JournalEntryYear, c.JournalEntryNumber = gen.NewOptInt32(2026), gen.NewOptString("1800000001")
+		// The billing document's parties (V251); the other requests have none, as one of no billing document.
+		c.BillTo = gen.NewOptSalesOrderParty(gen.SalesOrderParty{PartnerID: uuid.New(), PartnerNumber: "BP8", PartnerName: "Northwind Billing"})
+		c.Payer = gen.NewOptSalesOrderParty(gen.SalesOrderParty{PartnerID: uuid.New(), PartnerNumber: "BP9", PartnerName: "Parent Corp"})
 	}
 	return c
 }

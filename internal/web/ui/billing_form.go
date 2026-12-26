@@ -71,6 +71,8 @@ func billingOrderCard(o *BillingOrderView) templ.Component {
 	facts := ds.Facts{Items: []ds.Fact{
 		{Label: ds.M(i18n.BillingOrder), Value: ds.Link{Label: ds.Raw(o.Number), Href: o.Path, Code: true}},
 		{Label: ds.M(i18n.BillingCustomer), Value: ds.Data(o.Customer)},
+		{Label: ds.M(i18n.SalesOrderBillTo), Value: party(o.BillTo)},
+		{Label: ds.M(i18n.SalesOrderPayer), Value: party(o.Payer)},
 		{Label: ds.M(i18n.InvoiceCompany), Value: ds.Data(o.Company)},
 		{Label: ds.M(i18n.BillingOrderDate), Value: ds.Date(o.Date)},
 		{Label: ds.M(i18n.BillingAmount), Value: money(o.Amount)},

@@ -149,15 +149,17 @@ func (s *Server) dunningRun(w http.ResponseWriter, r *http.Request, p *person) {
 	if !ok {
 		return
 	}
-	s.showDunningRun(w, r, p, m, id, http.StatusOK, nil, nil)
+	s.showDunningRun(w, r, p, m, id, http.StatusOK, nil, nil, nil)
 }
 
 // showDunningRun reads the run and a page of its notices and renders its
 // page with status: the decisions' forms fresh (the run's current ETag,
-// new idempotency keys) unless one came back with what was typed, and the
-// API's refusal of what the person asked.
+// new idempotency keys) unless one came back with what was typed, the
+// API's refusal of what the person asked, and what sending it just queued
+// (lane scrdun), with the ways to its e-mails and its company's
+// addresses.
 func (s *Server) showDunningRun(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, refused *ui.Refusal,
-	typed *ui.DunningAction) {
+	typed *ui.DunningAction, sent *ui.DunningSent) {
 	res, err := s.API.GetDunningRun(r.Context(), gen.GetDunningRunParams{ID: id})
 	got, ok := res.(*gen.GetDunningRunOKHeaders)
 	if !ok {
@@ -166,7 +168,8 @@ func (s *Server) showDunningRun(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	run, tag := got.Response, got.ETag.Or(etag.Format(got.Response.Version))
 	q := r.URL.Query()
-	rp := ui.DunningRunPage{Header: dunningHeader(run), Done: collectionDone[q.Get("done")], Refusal: refused}
+	rp := ui.DunningRunPage{Header: dunningHeader(run), Done: collectionDone[q.Get("done")], Refusal: refused, Sent: sent,
+		Emails: ui.DunningEmailsPath(id.String()), Recipients: dunningRecipientsOf(run.LegalEntityID)}
 	rp.Actions, rp.Why = dunningActions(run, m, p, tag, typed)
 	for _, d := range run.DisputedItems {
 		rp.DisputedItems = append(rp.DisputedItems, ui.DunningItemRow{Customer: d.CustomerNumber, Document: d.DocumentNumber, Reference: d.Reference.Or(""),
@@ -223,7 +226,8 @@ func dunningNotices(items []gen.DunningNotice, m me) []ui.DunningNoticeRow {
 	out := make([]ui.DunningNoticeRow, 0, len(items))
 	for _, n := range items {
 		row := ui.DunningNoticeRow{Customer: n.CustomerNumber, CustomerName: n.CustomerName, Level: n.Level, Items: n.ItemCount,
-			Overdue: moneyOf(n.OverdueAmount), Charge: moneyOf(n.ChargeAmount), Interest: moneyOf(n.InterestAmount), Total: moneyOf(n.TotalAmount)}
+			Overdue: moneyOf(n.OverdueAmount), Charge: moneyOf(n.ChargeAmount), Interest: moneyOf(n.InterestAmount), Total: moneyOf(n.TotalAmount),
+			Letter: ui.DunningLetterPath(n.DunningRunID.String(), n.ID.String())}
 		if doc, ok := n.ChargeDocument.Get(); ok {
 			row.Memo = &ui.DunningMemo{Number: doc.CustomerInvoiceNumber, Status: labelOf(memoStatuses, doc.Status)}
 			if m.may(permReadReceivables) {
@@ -243,26 +247,31 @@ func dunningNotices(items []gen.DunningNotice, m me) []ui.DunningNoticeRow {
 
 // dunningActions are the person's decisions on the run in its status
 // (advisory, ADR-0052 §7: the API decides each call): a proposed run is
-// confirmed, a confirmed one cancelled; without the permission, why. A
-// decision that came back refused keeps what was typed.
+// confirmed, a confirmed one's notices e-mailed (lane scrdun) or the run
+// cancelled; without the permission, why. A decision that came back
+// refused keeps what was typed.
 func dunningActions(run gen.DunningRun, m me, p *person, tag string, typed *ui.DunningAction) ([]ui.DunningAction, i18n.Key) {
-	var verb string
+	var verbs []string
 	switch run.Status {
 	case "proposed":
-		verb = ui.DunningConfirm
+		verbs = []string{ui.DunningConfirm}
 	case "confirmed":
-		verb = ui.DunningCancel
+		verbs = []string{ui.DunningSend, ui.DunningCancel}
 	default:
 		return nil, ""
 	}
 	if !m.may(permRunDunning) {
 		return nil, i18n.CollectionRunNotYours
 	}
-	a := ui.DunningAction{Verb: verb, Action: dunningRunPath(run.ID) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
-	if typed != nil && typed.Verb == verb {
-		a.Text, a.TextError = typed.Text, typed.TextError
+	out := make([]ui.DunningAction, 0, len(verbs))
+	for _, verb := range verbs {
+		a := ui.DunningAction{Verb: verb, Action: dunningRunPath(run.ID) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
+		if typed != nil && typed.Verb == verb {
+			a.Text, a.TextError = typed.Text, typed.TextError
+		}
+		out = append(out, a)
 	}
-	return []ui.DunningAction{a}, ""
+	return out, ""
 }
 
 // dunningRunDecision takes the decision verb on the run: its
@@ -293,7 +302,7 @@ func (s *Server) dunningRunDecision(verb string) func(http.ResponseWriter, *http
 		} else { // ui.DunningCancel: the routes are these two verbs
 			done, op = "cancelled", "cancelDunningRun"
 			if typed.TextError = collectionReason(typed.Text, maxCancelReason); typed.TextError != "" {
-				s.showDunningRun(w, r, p, m, id, http.StatusUnprocessableEntity, nil, typed)
+				s.showDunningRun(w, r, p, m, id, http.StatusUnprocessableEntity, nil, typed, nil)
 				return
 			}
 			res, err = s.API.CancelDunningRun(r.Context(), &gen.DunningRunCancel{Reason: typed.Text},
@@ -304,7 +313,7 @@ func (s *Server) dunningRunDecision(verb string) func(http.ResponseWriter, *http
 			return
 		}
 		if prob, show := s.refusal(w, r, p, op, res, err); show {
-			s.showDunningRun(w, r, p, m, id, int(prob.Status), explainIn(i18n.CollectionProblems, i18n.CollectionRunRefusedTitle, prob, m), typed)
+			s.showDunningRun(w, r, p, m, id, int(prob.Status), explainIn(i18n.CollectionProblems, i18n.CollectionRunRefusedTitle, prob, m), typed, nil)
 		}
 	}
 }

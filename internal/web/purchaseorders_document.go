@@ -37,7 +37,7 @@ var (
 	poDownStatuses = map[string]i18n.Key{"open": i18n.PODownOpen, "paid": i18n.PODownPaid, "cleared": i18n.PODownCleared,
 		"cancelled": i18n.PODownCancelled}
 	poDone = map[string]i18n.Key{ui.PORelease: i18n.PODoneReleased, poWaits: i18n.PODonePending, ui.POClose: i18n.PODoneClosed,
-		ui.POCancel: i18n.PODoneCancelled, poSaved: i18n.POFormSaved}
+		ui.POCancel: i18n.PODoneCancelled, poSaved: i18n.POFormSaved, poDeliverySet: i18n.PODoneDeliverySet, poDeliveryOff: i18n.PODoneDeliveryOff}
 )
 
 // poSaved is what the page says after a draft is saved from its form.
@@ -96,6 +96,7 @@ func (s *Server) showPurchaseOrder(w http.ResponseWriter, r *http.Request, p *pe
 	if !s.poDownPayments(w, r, p, m, id, &pp) || !s.poChanges(w, r, p, m, id, &pp) {
 		return
 	}
+	poMore(&pp, po, m, p, tag)
 	pp.Header = poHeader(po, m, s.names(r.Context(), p, []uuid.UUID{po.CreatedBy}))
 	s.render(w, r, status, ui.PODocument(s.page(i18n.POOne, ui.PurchaseOrdersPath, p, m), pp))
 }

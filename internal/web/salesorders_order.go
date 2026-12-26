@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 
@@ -78,6 +79,23 @@ func (s *Server) readSalesOrder(w http.ResponseWriter, r *http.Request, p *perso
 	return got.Response, got.ETag.Or(etag.Format(got.Response.Version)), true
 }
 
+// orderParty is a party of a sales order (its bill-to party, its payer;
+// V251) as its documents show it: its number and name as the API gives
+// them, its id where it gives neither.
+func orderParty(sp gen.SalesOrderParty) string {
+	return cmp.Or(codeName(sp.PartnerNumber, sp.PartnerName), sp.PartnerID.String())
+}
+
+// optOrderParty is orderParty of a party the API may leave out (a
+// document of an earlier version), "" without one: the page then shows
+// none, never a party the workspace assumed.
+func optOrderParty(sp gen.OptSalesOrderParty) string {
+	if v, ok := sp.Get(); ok {
+		return orderParty(v)
+	}
+	return ""
+}
+
 // salesOrderHeader is the order as the top of its pages shows it, on the
 // tab; the customer and the quotation are linked for a person who may
 // read them.
@@ -85,7 +103,8 @@ func salesOrderHeader(o gen.SalesOrder, m me, tab string) ui.SalesOrderHeader {
 	h := ui.SalesOrderHeader{ID: o.ID.String(), Number: o.DocumentNumber, Company: codeName(o.CompanyCode, o.CompanyName),
 		Customer: codeName(o.CustomerNumber, o.CustomerName), CustomerID: o.CustomerID.String(), Currency: o.Currency, PaymentTerm: o.PaymentTermCode,
 		Quotation: o.QuotationNumber.Or(""), Plant: codeName(o.PlantCode.Or(""), o.PlantName.Or("")), Date: o.OrderDate, Net: moneyOf(o.NetAmount),
-		Status: labelOf(salesOrderStatuses, o.Status), Credit: labelOf(salesCreditBlocks, o.CreditBlock), Changes: o.Changes, Complete: o.Complete, Tab: tab}
+		Status: labelOf(salesOrderStatuses, o.Status), Credit: labelOf(salesCreditBlocks, o.CreditBlock), Changes: o.Changes, Complete: o.Complete, Tab: tab,
+		BillTo: orderParty(o.BillTo), Payer: orderParty(o.Payer)}
 	if d, ok := o.RequestedDeliveryDate.Get(); ok {
 		h.Requested = &d
 	}
@@ -286,11 +305,13 @@ func (s *Server) salesOrderBilling(w http.ResponseWriter, r *http.Request, p *pe
 	return out, more, nil, true
 }
 
-// salesOrderExposure reads the customer's credit exposure in the order's
-// company (getCreditExposure), with the way to its credit limit for a
+// salesOrderExposure reads the credit exposure of the order's payer in
+// the order's company (getCreditExposure): the party whose credit limit
+// the API checks the order against, the customer itself unless the order
+// names another (V251). With the way to the payer's credit limit for a
 // person who may set it; a refusal is shown in its place.
 func (s *Server) salesOrderExposure(w http.ResponseWriter, r *http.Request, p *person, m me, o gen.SalesOrder) (*ui.SalesOrderExposure, *ui.Refusal, bool) {
-	res, err := s.API.GetCreditExposure(r.Context(), gen.GetCreditExposureParams{LegalEntityID: o.LegalEntityID, CustomerID: o.CustomerID})
+	res, err := s.API.GetCreditExposure(r.Context(), gen.GetCreditExposureParams{LegalEntityID: o.LegalEntityID, CustomerID: o.Payer.PartnerID})
 	e, ok := res.(*gen.CreditExposure)
 	if !ok {
 		refused, ok := s.inPlace(w, r, p, m, i18n.SalesOrderProblems, "getCreditExposure", res, err, i18n.SalesOrderExposureRefused, "exposure-refusal")
@@ -298,9 +319,9 @@ func (s *Server) salesOrderExposure(w http.ResponseWriter, r *http.Request, p *p
 	}
 	out := &ui.SalesOrderExposure{Currency: e.Currency, OpenItems: moneyOf(e.OpenItems), OpenOrders: moneyOf(e.OpenOrders), Exposure: moneyOf(e.Exposure),
 		Limit: optionalMoneyOf(e.Limit), Available: optionalMoneyOf(e.Available), HasLimit: e.HasLimit, Within: e.IsWithinLimit,
-		OpenItemCount: e.OpenItemCount, OpenOrderCount: e.OpenOrderCount}
+		OpenItemCount: e.OpenItemCount, OpenOrderCount: e.OpenOrderCount, Payer: orderParty(o.Payer)}
 	if m.may(permWriteCredit) {
-		out.LimitPath = ui.CustomerCreditLimitPath(o.CustomerID.String())
+		out.LimitPath = ui.CustomerCreditLimitPath(o.Payer.PartnerID.String())
 	}
 	return out, nil, true
 }

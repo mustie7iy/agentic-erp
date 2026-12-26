@@ -191,6 +191,10 @@ func components() map[string]templ.Component {
 	for name, c := range scr141Components() {
 		out[name] = c
 	}
+	// Lane scrpur's: Purchasing's remaining operations and the expense pages.
+	for name, c := range scrpurComponents() {
+		out[name] = c
+	}
 	// Lane scrpay's: e-invoices, payables and payments screens.
 	for name, c := range scrpayComponents() {
 		out[name] = c
@@ -207,6 +211,10 @@ func components() map[string]templ.Component {
 	// The screens of batch 145's write-downs, credit losses and mass
 	// changes (lane scr147).
 	maps.Copy(out, scr147Components())
+	// The bill-to party and payer of sales documents, and a dunning run's
+	// letters, e-mails and addresses (lane scrdun).
+	maps.Copy(out, orderPartyComponents())
+	maps.Copy(out, scrdunComponents())
 	return out
 }
 
@@ -1085,11 +1093,11 @@ func TestNavFor(t *testing.T) {
 			}
 		})
 	}
-	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /down-payment-requests /expense-reports /e-invoices /outgoing-e-invoices /e-invoice-deadlines /payments /bank /cash" +
+	const all = "/ /approvals /journal /templates /clearings /accounts /exchange-rates /companies /suppliers /invoices /down-payment-requests /expense-reports /my-expense-reports /e-invoices /outgoing-e-invoices /e-invoice-deadlines /payments /bank /cash" +
 		" /close /closing /accruals /year-end /closing/calendar" +
 		" /fixed-assets /asset-acquisitions /asset-clearing-items /asset-retirements /asset-transfers /depreciation-runs /asset-history-sheet" +
 		" /leases /lease-runs /revenue-contracts /revenue-runs /tax /consolidation /reports" +
-		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/receipts /purchasing/spend" +
+		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/catalog /purchasing/receipts /purchasing/stock-transport-orders /purchasing/spend" +
 		" /purchasing/delivery-performance" +
 		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /intercompany-billings /customer-invoices" +
 		" /customer-down-payments /bad-debt-reliefs /returns-orders /credit-memo-requests /receipts /customer-refunds /receivables/aging" +

@@ -200,6 +200,7 @@ type DunningNoticeRow struct {
 	Total                  Money
 	Memo                   *DunningMemo
 	Lines                  []DunningItemRow
+	Letter                 string // the notice written out as its letter (lane scrdun)
 }
 
 // DunningMemo is the customer debit memo a notice's charges and interest
@@ -252,6 +253,11 @@ type DunningRunPage struct {
 	NoticesError  *Refusal
 	More          string
 	DisputedItems []DunningItemRow
+	// The run's e-mails (lane scrdun): what sending it just queued, and
+	// the ways to its e-mails and to the addresses they go to.
+	Sent       *DunningSent
+	Emails     string
+	Recipients string
 }
 
 // DisputeRow is one dispute case of the list.

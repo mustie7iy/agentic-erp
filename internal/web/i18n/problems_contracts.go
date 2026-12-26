@@ -24,4 +24,8 @@ var ContractProblems = map[string]Key{
 	"procurement.schedule_line_outside_validity": ScheduleLineProblemValidity,
 	"procurement.schedule_line_deleted":          ScheduleLineProblemDeleted,
 	"procurement.amount_too_large":               ScheduleLineProblemTooLarge,
+	"procurement.invalid_contract_item":          ContractProblemItem,
+	"procurement.invalid_renewal":                ContractProblemRenewal,
+	"procurement.currency_mismatch":              ContractProblemMismatch,
+	"procurement.invalid_item_no":                ContractProblemItemNo,
 }

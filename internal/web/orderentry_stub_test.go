@@ -49,6 +49,8 @@ func (o orderEntryStub) stubSalesOrder(status string) gen.SalesOrder {
 	return gen.SalesOrder{ID: o.order, Version: 3, CreatedAt: at, CreatedBy: uuid.New(), UpdatedAt: at, DocumentNumber: "SO100001", LegalEntityID: o.company,
 		CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerID: o.customer, CustomerNumber: "BP1", CustomerName: "Northwind", OrderDate: at,
 		Currency: "EUR", PaymentTermCode: "NT30", NetAmount: eur("200.00"), Status: status, CreditBlock: "none",
+		BillTo:                gen.SalesOrderParty{PartnerID: o.customer, PartnerNumber: "BP1", PartnerName: "Northwind"},
+		Payer:                 gen.SalesOrderParty{PartnerID: uuid.New(), PartnerNumber: "BP9", PartnerName: "Parent Corp"},
 		RequestedDeliveryDate: gen.NewOptDate(at.AddDate(0, 0, 14)), Items: []gen.SalesOrderItem{first, item(2, "SERVICE", "10.00", "manual"), removed}}
 }
 

@@ -1,0 +1,184 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+)
+
+// The goods issue of an intercompany stock transport order (lane scrpur;
+// ADR-0082 As built S2i, ADR-0052 §2, ADR-0085): a page of its own under
+// the order, linked from a released order that names a supplying plant
+// (the order's page is at its six reads, and the form reads the
+// supplying plant's storage locations besides). It shows the material
+// document once posted and, until then, for a person who may post stock
+// transports, the form (postIntercompanyGoodsIssue, human-only): for
+// each item the storage location of the supplying plant it leaves, by
+// its code, and the batch and serial numbers a material managed in them
+// needs. The whole order is issued, once, at the version read; every
+// quantity and every rule is the API's.
+
+// poIssueRoutes routes the page; scrpur.go lists it.
+func (s *Server) poIssueRoutes(route func(string, http.HandlerFunc)) {
+	route("GET "+ui.PurchaseOrdersPath+"/{id}/"+ui.POIssueVerb, s.signedIn(s.poIssue))
+	route("POST "+ui.PurchaseOrdersPath+"/{id}/"+ui.POIssueVerb, s.signedIn(s.csrf(s.poIssuePost)))
+}
+
+// opPOIssue are the page's reads.
+var opPOIssue = []Operation{opMe, opReadOrder, opMovementOrgs}
+
+// poIssueScreens are the operations each route calls.
+var poIssueScreens = map[string][]Operation{
+	"GET /purchasing/orders/{id}/intercompany-goods-issue": opPOIssue,
+	"POST /purchasing/orders/{id}/intercompany-goods-issue": append([]Operation{{ID: "postIntercompanyGoodsIssue", HiddenBy: permPostStockOrders,
+		HumanOnly: true}}, opPOIssue...),
+}
+
+// poIssueTyped is the form as typed, by the order's item numbers, and
+// what is wrong with each storage location.
+type poIssueTyped struct {
+	lines map[int32]ui.POIssueLine
+}
+
+// poIssue is the page.
+func (s *Server) poIssue(w http.ResponseWriter, r *http.Request, p *person) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	po, tag, ok := s.readPurchaseOrder(w, r, p, m, id)
+	if !ok {
+		return
+	}
+	s.showPOIssue(w, r, p, m, po, tag, http.StatusOK, poIssueTyped{}, s.poIssueOrgs(r, m, po), nil)
+}
+
+// poIssuable reports whether the order's goods issue can be posted: an
+// intercompany order, released, not issued yet.
+func poIssuable(po gen.PurchaseOrder) bool {
+	return po.SupplyingPlantID.Set && po.Status == "released" && !po.IssueDocumentID.Set
+}
+
+// poIssueOrgs reads the org units the form looks its storage locations
+// up in; nothing is read for an order that cannot be issued or a person
+// who may not post it.
+func (s *Server) poIssueOrgs(r *http.Request, m me, po gen.PurchaseOrder) movementOrgs {
+	if !poIssuable(po) || !m.may(permPostStockOrders) {
+		return movementOrgs{}
+	}
+	return s.movementOrgUnits(r.Context(), m)
+}
+
+// showPOIssue renders the page with status: the order's supplying plant,
+// the material document once the issue is posted, and otherwise the form
+// at the order's version, holding what was typed, what is wrong with it
+// and the API's refusal.
+func (s *Server) showPOIssue(w http.ResponseWriter, r *http.Request, p *person, m me, po gen.PurchaseOrder, tag string, status int, t poIssueTyped,
+	orgs movementOrgs, refused *ui.Refusal) {
+	ip := ui.POIssuePage{Order: purchaseOrderPath(po.ID), Number: po.DocumentNumber, Status: labelOf(poStatuses, po.Status),
+		Intercompany: po.SupplyingPlantID.Set, Plant: joined(po.SupplyingPlantCode.Or(""), po.SupplyingPlantName.Or("")),
+		Document: po.IssueDocumentNumber.Or(""), Date: optionalDay(po.IssueDate), Done: r.URL.Query().Get("done") == "issued", Refusal: refused}
+	if m.may(permReadStock) {
+		ip.DocumentPath = optionalPath(po.IssueDocumentID)
+	}
+	for i, it := range po.Items {
+		no := it.ItemNo.Or(int32(i + 1))
+		line := t.lines[no]
+		line.No, line.Description, line.Quantity, line.Unit = no, it.Description, it.Quantity.Value, it.Quantity.Unit
+		ip.Lines = append(ip.Lines, line)
+	}
+	if poIssuable(po) && m.may(permPostStockOrders) {
+		ip.Form = &ui.POIssueForm{Action: ui.PurchaseOrderIssuePath(po.ID.String()), CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
+		for _, u := range orgs.units {
+			if u.Kind == "storage_location" && u.ParentID.Or(uuid.Nil) == po.SupplyingPlantID.Value {
+				ip.Form.Locations = append(ip.Form.Locations, option(u.Code, u.Name))
+			}
+		}
+	}
+	s.render(w, r, status, ui.POIssue(s.page(i18n.POIssueTitle, ui.PurchaseOrdersPath, p, m), ip))
+}
+
+// poIssueRead is the form as posted, by the order's items: each item's
+// storage location looked up under the supplying plant (needed; unknown
+// said on its field), its batch and its serial numbers, separated by
+// commas, spaces or lines. It answers the items as they are sent and
+// whether every storage location is known.
+func poIssueRead(r *http.Request, po gen.PurchaseOrder, orgs movementOrgs) (poIssueTyped, []gen.IntercompanyGoodsIssueItemsItem, bool) {
+	t, valid := poIssueTyped{lines: map[int32]ui.POIssueLine{}}, true
+	var items []gen.IntercompanyGoodsIssueItemsItem
+	locations, batches, serials := r.PostForm[ui.FieldIssueLocation], r.PostForm[ui.FieldStockOrderBatch], r.PostForm[ui.FieldStockOrderSerials]
+	at := func(list []string, i int) string {
+		if i < len(list) {
+			return strings.TrimSpace(list[i])
+		}
+		return ""
+	}
+	for i, it := range po.Items {
+		no := it.ItemNo.Or(int32(i + 1))
+		line := ui.POIssueLine{Location: strings.ToUpper(at(locations, i)), Batch: at(batches, i), Serials: at(serials, i)}
+		item := gen.IntercompanyGoodsIssueItemsItem{PoItemNo: no, BatchNumber: optional(line.Batch), SerialNumbers: serialNumbers(line.Serials)}
+		if line.Location == "" {
+			line.LocationError = i18n.MovementLocationNeeded
+		} else {
+			item.StorageLocationID, line.LocationError = orgs.location(po.SupplyingPlantID.Value, line.Location)
+		}
+		valid = valid && line.LocationError == ""
+		t.lines[no] = line
+		items = append(items, item)
+	}
+	return t, items, valid
+}
+
+// poIssuePost posts the order's goods issue at the version the page was
+// read at: done, the page says so and shows the material document; a
+// storage location missing or unknown is said beside its field, sending
+// nothing; refused, the page says why and keeps what was typed.
+func (s *Server) poIssuePost(w http.ResponseWriter, r *http.Request, p *person) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	base := ui.PurchaseOrderIssuePath(id.String())
+	ifMatch, key, ok := s.formFields(w, r, base, i18n.POBackOrder)
+	if !ok {
+		return
+	}
+	m, ok := s.whoami(w, r, p)
+	if !ok {
+		return
+	}
+	po, tag, ok := s.readPurchaseOrder(w, r, p, m, id)
+	if !ok {
+		return
+	}
+	orgs := s.poIssueOrgs(r, m, po)
+	if !poIssuable(po) || !m.may(permPostStockOrders) {
+		s.showPOIssue(w, r, p, m, po, tag, http.StatusConflict, poIssueTyped{}, orgs, nil)
+		return
+	}
+	t, items, valid := poIssueRead(r, po, orgs)
+	if !valid {
+		s.showPOIssue(w, r, p, m, po, tag, http.StatusUnprocessableEntity, t, orgs, nil)
+		return
+	}
+	res, err := s.API.PostIntercompanyGoodsIssue(r.Context(), &gen.IntercompanyGoodsIssue{Items: items},
+		gen.PostIntercompanyGoodsIssueParams{ID: id, IfMatch: ifMatch, IdempotencyKey: key})
+	if _, ok := res.(*gen.UpdatePurchaseOrderOKHeaders); ok {
+		http.Redirect(w, r, base+"?done=issued", http.StatusSeeOther)
+		return
+	}
+	if prob, show := s.refusal(w, r, p, "postIntercompanyGoodsIssue", res, err); show {
+		s.showPOIssue(w, r, p, m, po, tag, int(prob.Status), t, orgs, explainIn(i18n.POIssueProblems, i18n.POIssueRefusedTitle, prob, m))
+	}
+}

@@ -61,6 +61,23 @@ func (s *Server) orderEntryPlant(ctx context.Context, company uuid.UUID, typed s
 	return uuid.Nil, i18n.OrderEntryPlantUnknown
 }
 
+// orderEntryParty is the bill-to party or the payer a new order's form
+// names in the field (V251): the customer typed there, looked up as the
+// order's customer is, or said on the field not to be known. A field left
+// empty sends none, and the API names the party.
+func (s *Server) orderEntryParty(ctx context.Context, t *orderEntryTyped, field string) gen.OptUUID {
+	typed := t.v[field]
+	if typed == "" {
+		return gen.OptUUID{}
+	}
+	id, why := s.typedCustomer(ctx, typed)
+	if why != "" {
+		t.fail(field, why)
+		return gen.OptUUID{}
+	}
+	return gen.NewOptUUID(id)
+}
+
 // resolveOrderEntry looks up the codes the form names, in the company and
 // its chart, and sets their ids, or says on each field what is not known:
 // a new order's customer and plant (edit false), then each new line's
@@ -72,6 +89,7 @@ func (s *Server) resolveOrderEntry(ctx context.Context, company uuid.UUID, ch ch
 		if t.customer, why = s.typedCustomer(ctx, t.v[ui.FieldOrderEntryCustomer]); why != "" {
 			t.fail(ui.FieldOrderEntryCustomer, why)
 		}
+		t.billTo, t.payer = s.orderEntryParty(ctx, t, ui.FieldOrderEntryBillTo), s.orderEntryParty(ctx, t, ui.FieldOrderEntryPayer)
 		if code := t.v[ui.FieldOrderEntryPlant]; code != "" {
 			id, why := s.orderEntryPlant(ctx, company, code)
 			if why != "" {
