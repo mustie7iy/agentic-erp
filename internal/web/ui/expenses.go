@@ -41,7 +41,7 @@ const (
 
 // ExpenseLineFields are a line's fields in the form, in its columns'
 // order.
-var ExpenseLineFields = []string{FieldExpLineDate, FieldExpLineType, FieldExpLineAmount, FieldExpLineTax, FieldExpLineCenter, FieldExpLineText}
+var ExpenseLineFields = []string{FieldExpLineDate, FieldExpLineType, FieldExpLineAmount, FieldExpLineCurrency, FieldExpLineTax, FieldExpLineCenter, FieldExpLineText}
 
 // ExpensePath is a report's page.
 func ExpensePath(id string) string { return ExpensesPath + "/" + id }
@@ -127,6 +127,8 @@ type ExpenseLineView struct {
 	Type, TypeName, Account, TaxCode, Center string
 	Description                              string
 	Amount, Tax, Net                         Money
+	Paid                                     *Money // what was paid in another currency, and the rate it was converted at (V115)
+	Rate                                     string
 }
 
 // ExpensePostForm is a posting on an optional date, sent at the document's
@@ -184,16 +186,17 @@ func Expense(s Shell, d ExpenseDoc) templ.Component {
 
 // expenseLines are the report's lines, with the API's totals under them.
 func expenseLines(d ExpenseDoc) *ds.LineItems {
+	paid := expensePaidColumns(d.Lines)
 	t := ds.Table{Caption: ds.M(i18n.ExpLines),
-		Columns: columns([]i18n.Key{i18n.ExpLineNo, i18n.ExpLineDate, i18n.ExpLineType, i18n.ExpLineAccount, i18n.ExpLineTaxCode, i18n.ExpLineCenter,
-			i18n.ExpText, i18n.ExpGross, i18n.ExpTax, i18n.ExpNet}, i18n.ExpGross, i18n.ExpTax, i18n.ExpNet)}
+		Columns: columns(append(append([]i18n.Key{i18n.ExpLineNo, i18n.ExpLineDate, i18n.ExpLineType, i18n.ExpLineAccount, i18n.ExpLineTaxCode, i18n.ExpLineCenter,
+			i18n.ExpText}, paid...), i18n.ExpGross, i18n.ExpTax, i18n.ExpNet), append(paid, i18n.ExpGross, i18n.ExpTax, i18n.ExpNet)...)}
 	for _, l := range d.Lines {
 		kind := l.Type
 		if l.TypeName != "" {
 			kind = l.Type + " " + l.TypeName
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Raw(strconv.Itoa(l.No)), ds.Date(l.Date), ds.Data(kind), ds.Data(l.Account),
-			codeOrNone(l.TaxCode), codeOrNone(l.Center), ds.Data(l.Description), money(l.Amount), money(l.Tax), money(l.Net)}})
+		t.Rows = append(t.Rows, ds.Row{Cells: append(append([]templ.Component{ds.Raw(strconv.Itoa(l.No)), ds.Date(l.Date), ds.Data(kind), ds.Data(l.Account),
+			codeOrNone(l.TaxCode), codeOrNone(l.Center), ds.Data(l.Description)}, expensePaidCells(l, paid)...), money(l.Amount), money(l.Tax), money(l.Net))})
 	}
 	return &ds.LineItems{Table: t, Totals: []ds.Total{{Label: ds.M(i18n.ExpNet), Value: money(d.Net)}, {Label: ds.M(i18n.ExpTax), Value: money(d.Tax)},
 		{Label: ds.M(i18n.ExpGross), Value: money(d.Gross), Grand: true}}}
@@ -223,6 +226,7 @@ type ExpenseLine struct {
 	Values  map[string]string
 	Errors  map[string]i18n.Key
 	Refused []string
+	Said    map[string]string // the API's words on a field, by the field's name (expenses_currency.go)
 }
 
 // NewExpense is the form on the form template.
@@ -271,7 +275,7 @@ func expenseForm(f ExpenseForm) ds.Form {
 
 // expenseLineLabels are the labels of a line's columns in the form.
 var expenseLineLabels = map[string]i18n.Key{FieldExpLineDate: i18n.ExpLineDate, FieldExpLineType: i18n.ExpLineType, FieldExpLineAmount: i18n.ExpGross,
-	FieldExpLineTax: i18n.ExpLineTaxCode, FieldExpLineCenter: i18n.ExpLineCenter, FieldExpLineText: i18n.ExpText}
+	FieldExpLineCurrency: i18n.ExpLineCurrency, FieldExpLineTax: i18n.ExpLineTaxCode, FieldExpLineCenter: i18n.ExpLineCenter, FieldExpLineText: i18n.ExpText}
 
 // expenseFormLines are the form's lines: a table of inputs, a line a row,
 // each field with its error, the API's words under it, and its box to
@@ -288,12 +292,15 @@ func expenseFormLines(f ExpenseForm) ds.EditLines {
 		line := ds.EditLine{Head: ds.M(i18n.ExpLineHeading, l.No)}
 		for _, name := range ExpenseLineFields {
 			cell := ds.EditCell{ID: expenseFormID + "-line-" + no + "-" + name, Name: name, Value: l.Values[name], Numeric: name == FieldExpLineAmount,
-				Code: name == FieldExpLineType || name == FieldExpLineTax || name == FieldExpLineCenter, Error: keyMsg(l.Errors[name]), Attrs: typed("")}
+				Code:  name == FieldExpLineType || name == FieldExpLineTax || name == FieldExpLineCenter || name == FieldExpLineCurrency,
+				Error: expenseCellError(l, name), Attrs: typed("")}
 			switch name {
 			case FieldExpLineDate:
 				cell.Attrs["type"] = "date"
 			case FieldExpLineAmount:
 				cell.Attrs["inputmode"] = "decimal"
+			case FieldExpLineCurrency:
+				cell.Attrs["maxlength"] = "3"
 			}
 			line.Cells = append(line.Cells, cell)
 		}
