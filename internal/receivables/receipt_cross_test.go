@@ -65,13 +65,22 @@ func TestReceiptProposalNamesThePayer(t *testing.T) {
 		})
 	}
 	p := got[byIBAN.ID.String()]
-	if p["customer_id"] != payer.String() || p["customer_name"] != "Northwind Holdings" {
-		t.Errorf("the proposal's customer: got %v %v, want the payer %s", p["customer_id"], p["customer_name"], payer)
+	if p["customer_id"] != payer.String() {
+		t.Errorf("the proposal's customer: got %v, want the payer %s", p["customer_id"], payer)
+	}
+	if p["customer_name"] != "Northwind Holdings" {
+		t.Errorf("the proposal's customer name: got %v, want Northwind Holdings", p["customer_name"])
 	}
 	accepted, _ := e.Must(200, "POST", "/v1/receipt-proposals/"+fmt.Sprint(p["id"])+":acceptProposal", `{"posting_date": "2026-03-25"}`, `"1"`)
 	payment, _ := e.Must(200, "GET", "/v1/incoming-payments/"+fmt.Sprint(accepted["incoming_payment_id"]), "", "")
-	if payment["customer_id"] != payer.String() || amount(t, payment, "amount") != "25.00 EUR" || amount(t, payment, "difference") != "0.00 EUR" {
-		t.Errorf("the incoming payment: got %v, want 25.00 EUR applied to the payer without difference", payment)
+	if payment["customer_id"] != payer.String() {
+		t.Errorf("the incoming payment's customer: got %v, want the payer %s", payment["customer_id"], payer)
+	}
+	if got := amount(t, payment, "amount"); got != "25.00 EUR" {
+		t.Errorf("the incoming payment's amount: got %s, want 25.00 EUR", got)
+	}
+	if got := amount(t, payment, "difference"); got != "0.00 EUR" {
+		t.Errorf("the incoming payment's difference: got %s, want 0.00 EUR", got)
 	}
 }
 
@@ -94,25 +103,28 @@ func TestReceiptProposalOnABlockedOrDisputedItem(t *testing.T) {
 		"journal_entry_id": %q, "line_no": 1, "reason": "Payment plan agreed", "valid_to": "2099-12-31"}`, e.DE, e.customer, entryOf(t, blocked)), "")
 	dispute, _ := e.Must(201, "POST", "/v1/dispute-cases", fmt.Sprintf(`{"legal_entity_id": %q, "fiscal_year": 2026, "journal_entry_id": %q, "line_no": 1,
 		"disputed_amount": {"amount": "40.00", "currency": "EUR"}, "reason": "Priced above the quotation"}`, e.DE, entryOf(t, disputed)), "")
-	receipts := map[string]ledger.Entry{
-		"blocked for dunning": e.received(t, 10000, "2026-03-20", said{text: "SEPA credit", remittance: "Invoice " + e.numberOf(t, blocked)}),
-		"in dispute":          e.received(t, 4000, "2026-03-21", said{text: "SEPA credit", remittance: "Invoice " + e.numberOf(t, disputed)}),
-	}
-	got := proposed(t, e.propose(t, nil))
-	for name, want := range map[string]string{
-		"blocked for dunning": "invoice_reference high open BP70000001 100.00 EUR [" + e.numberOf(t, blocked) + ":100.00 EUR]",
-		"in dispute":          "invoice_reference high open BP70000001 40.00 EUR [" + e.numberOf(t, disputed) + ":40.00 EUR]",
+	// Each is proposed and accepted in turn, outside subtests: the checks after depend on both.
+	for _, c := range []struct {
+		name, item string
+		cents      int64
+		day, want  string
+	}{
+		{"blocked for dunning", blocked, 10000, "2026-03-20", "100.00 EUR"},
+		{"in dispute", disputed, 4000, "2026-03-21", "40.00 EUR"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			p := got[receipts[name].ID.String()]
-			if got := shape(t, p); got != want {
-				t.Fatalf("proposed: got %s, want %s", got, want)
-			}
-			accepted, _ := e.Must(200, "POST", "/v1/receipt-proposals/"+fmt.Sprint(p["id"])+":acceptProposal", `{"posting_date": "2026-03-25"}`, `"1"`)
-			if accepted["status"] != "accepted" || accepted["incoming_payment_id"] == nil {
-				t.Errorf("accepted: got %v, want the receipt applied", accepted)
-			}
-		})
+		number := e.numberOf(t, c.item)
+		receipt := e.received(t, c.cents, c.day, said{text: "SEPA credit", remittance: "Invoice " + number})
+		p := proposed(t, e.propose(t, receipt.ID))[receipt.ID.String()]
+		if got, want := shape(t, p), "invoice_reference high open BP70000001 "+c.want+" ["+number+":"+c.want+"]"; got != want {
+			t.Fatalf("%s, proposed: got %s, want %s", c.name, got, want)
+		}
+		accepted, _ := e.Must(200, "POST", "/v1/receipt-proposals/"+fmt.Sprint(p["id"])+":acceptProposal", `{"posting_date": "2026-03-25"}`, `"1"`)
+		if accepted["status"] != "accepted" {
+			t.Errorf("%s, accepted: got status %v, want accepted", c.name, accepted["status"])
+		}
+		if accepted["incoming_payment_id"] == nil {
+			t.Errorf("%s, accepted: got no incoming payment, want the receipt applied", c.name)
+		}
 	}
 	if left, _ := e.receipts(t, ""); len(left) != 0 {
 		t.Errorf("receipts still waiting: got %d, want none", len(left))
