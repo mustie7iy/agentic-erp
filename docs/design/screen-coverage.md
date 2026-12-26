@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 66 | 0 | 0 | 0 | 0 |
-| receivables | 43 | 43 | 0 | 0 | 0 | 0 |
+| receivables | 48 | 43 | 0 | 0 | 0 | 5 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 57 | 53 | 2 | 0 | 1 | 1 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 795 | 20 | 5 | 6 | 26 |
+| **All** | 857 | 795 | 20 | 5 | 6 | 31 |
 
 ## agents
 
@@ -1029,6 +1029,16 @@ An operation without a screen is in one of four categories:
 | `resetIncomingPayment` | Undo an incoming payment applied to the wrong items | `POST /receipts/{id}/reset` |
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
+
+### Without a screen (5)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `listReceiptProposals` | List receipt proposals | undecided | No screen yet, and no tracker leaf plans one: receipt proposals by the matching rules (V008 slice A), which a person accepts or rejects. |
+| `proposeReceiptApplications` | Propose how the receipts waiting are applied | undecided | No screen yet, and no tracker leaf plans one: receipt proposals by the matching rules (V008 slice A), which a person accepts or rejects. |
+| `getReceiptProposal` | Get a receipt proposal | undecided | No screen yet, and no tracker leaf plans one: receipt proposals by the matching rules (V008 slice A), which a person accepts or rejects. |
+| `acceptReceiptProposal` | Accept a receipt proposal and apply the receipt | undecided | No screen yet, and no tracker leaf plans one: receipt proposals by the matching rules (V008 slice A), which a person accepts or rejects. |
+| `rejectReceiptProposal` | Reject a receipt proposal | undecided | No screen yet, and no tracker leaf plans one: receipt proposals by the matching rules (V008 slice A), which a person accepts or rejects. |
 
 ## records
 

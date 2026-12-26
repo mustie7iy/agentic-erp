@@ -245,7 +245,9 @@ mean, or what happens when the tax changes between entry and posting.
     tax is calculated again as before: a line whose tax now converts to
     another amount (a rate of the settings' type recorded since) is
     refused with 409 `payables.tax_changed`, and without a rate of that
-    type with 422 `ledger.no_exchange_rate`. Rates so far apart that the
+    type with 422 `ledger.no_exchange_rate`, which at posting names no
+    field: the post request has no lines (batch 149's integration; on
+    entry it names `lines[i].amount.currency`). Rates so far apart that the
     converted tax is not below the converted gross are refused on entry
     (422 `payables.invalid_amount`, `tax_not_below_amount`). A foreign
     receipt's foreign tax (a hotel's UAE VAT for the Canadian company) is

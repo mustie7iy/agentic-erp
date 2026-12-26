@@ -137,7 +137,8 @@ func (l ExpenseLine) paidIn(company string) (string, money.Minor) {
 // (ADR-0049 §8), which for the average is the rate the lines' gross was
 // converted at when the report was entered, kept on them, so that a rate
 // recorded since changes neither. Without a rate of the type, 422
-// ledger.no_exchange_rate names the group's first line.
+// ledger.no_exchange_rate names the group's first line (a posting, whose
+// request has none, drops the field: noRateAtPosting).
 func (e *Endpoints) taxConversionOf(ctx context.Context, r ExpenseReport, g expenseGroup, rateType string) (*tax.Conversion, error) {
 	first := r.Lines[g.lines[0]]
 	switch {
@@ -157,6 +158,19 @@ func (e *Endpoints) taxConversionOf(ctx context.Context, r ExpenseReport, g expe
 		return nil, err
 	}
 	return &tax.Conversion{Rate: conv.Rate, FromExp: conv.FromExp, ToExp: conv.ToExp}, nil
+}
+
+// noRateAtPosting is the refusal of a report's posting, whose request
+// has no lines: a missing rate of the tax settings' type (422
+// ledger.no_exchange_rate) keeps its words, which name the type, the
+// pair and the date, and names no field, where entering the report names
+// the line's `amount.currency`.
+func noRateAtPosting(err error) error {
+	var p *problem.Problem
+	if errors.As(err, &p) && p.Code == noRateCode {
+		p.Errors = nil
+	}
+	return err
 }
 
 // inReportCurrency is the tax of a group paid in another currency as the

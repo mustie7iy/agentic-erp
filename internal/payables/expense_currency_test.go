@@ -168,7 +168,10 @@ func TestExpenseForeignTaxAtTheTaxSettingsRateType(t *testing.T) {
 	if got := p["errors"].([]any)[0].(map[string]any)["field"]; got != "lines[0].amount.currency" {
 		t.Errorf("refused field without a rate of the type: got %v, want lines[0].amount.currency", got)
 	}
-	e.Problem(422, "ledger.no_exchange_rate", "POST", "/v1/expense-reports/"+id(average)+":post", "", averageTag)
+	p = e.Problem(422, "ledger.no_exchange_rate", "POST", "/v1/expense-reports/"+id(average)+":post", "", averageTag)
+	if got := p["errors"]; got != nil {
+		t.Errorf("fields named by a posting refused without a rate of the type: got %v, want none (its request has no lines)", got)
+	}
 	e.exchangeRate(t, "bank_selling", "USD", "EUR", "2026-01-01", "0.8")
 	e.Problem(409, "payables.tax_changed", "POST", "/v1/expense-reports/"+id(average)+":post", "", averageTag)
 	r, tag := e.Must(201, "POST", "/v1/expense-reports", body, "")

@@ -207,7 +207,7 @@ func (e *Endpoints) PostExpense(ctx context.Context, id uuid.UUID, ifMatch func(
 func (e *Endpoints) expensePosting(ctx context.Context, r ExpenseReport, sup partner.Supplier, date time.Time) (ledger.Posting, error) {
 	c, err := e.calculateExpenses(ctx, r)
 	if err != nil {
-		return ledger.Posting{}, err
+		return ledger.Posting{}, noRateAtPosting(err)
 	}
 	if err := requireSameTax(r, c); err != nil {
 		return ledger.Posting{}, err
