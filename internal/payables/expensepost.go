@@ -84,7 +84,10 @@ func (e *Endpoints) calculateExpenses(ctx context.Context, r ExpenseReport) (exp
 		}
 		out.days = append(out.days, expenseDay{day: g.day, items: res.Items})
 	}
-	return out, out.charge(r, lines)
+	if err := out.charge(r, lines); err != nil {
+		return out, err
+	}
+	return out, nil
 }
 
 // calculateExpenseDay calculates the tax of a group of a report's coded
