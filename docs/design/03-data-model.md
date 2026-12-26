@@ -5626,6 +5626,16 @@ erDiagram
   nothing: accepting it applies the receipt as `receivables.incoming_payment`.
   No new permission: `receivables.payment.apply` and
   `receivables.invoice.read`.
+  The assistant's proposals (V008's second half, migration 000688;
+  ADR-0063 As built V008, the assistant): `rule` takes `assistant`, and
+  `session_id` (uuid, the agent session of the agents context, no
+  foreign key across contexts) is set exactly for that rule
+  (`receipt_proposal_assistant`); a session proposes once per receipt
+  (unique `receipt_proposal_session` on tenant, session, receipt year
+  and entry, where a session is named); the session is part of what was
+  proposed and never changes (`receipt_proposal_fixed`). `created_by`
+  is the agent. Permission `receivables.receipt.propose` (no approval,
+  granted to no role by the migration): the receipt matching agent's.
 - `receivables.outbox`, `receivables.inbox`: the context's events
   (`CustomerInvoiceChanged`, `CustomerInvoicePosted`,
   `CustomerInvoiceReversed`,

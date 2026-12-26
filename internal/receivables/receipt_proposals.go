@@ -36,7 +36,8 @@ const (
 	ProposalSuperseded = "superseded"
 )
 
-// ReceiptProposal is what the rules propose for one receipt.
+// ReceiptProposal is what the rules, or the receipt matching agent
+// (rule RuleAssistant, in SessionID), propose for one receipt.
 type ReceiptProposal struct {
 	ID             uuid.UUID
 	LegalEntityID  uuid.UUID
@@ -49,7 +50,10 @@ type ReceiptProposal struct {
 	Rule           string
 	Confidence     string
 	Reason         string
-	Status         string
+	// SessionID is the agent session an assistant's proposal came from
+	// (agents context); nil for a rule's. Its agent is CreatedBy.
+	SessionID *uuid.UUID
+	Status    string
 	// PaymentID and PaymentNumber are the incoming payment an accepted
 	// proposal applied; DecisionReason why a rejected one was rejected.
 	PaymentID      *uuid.UUID
@@ -90,7 +94,7 @@ func (r ReceiptProposal) refs() []ledger.ItemRef {
 
 // proposalSelect reads receipt proposals with their items by item number.
 const proposalSelect = `SELECT d.id, d.legal_entity_id, d.receipt_entry_year, d.receipt_entry_id, d.customer_id, d.currency, c.exponent, d.amount, d.rule,
-		d.confidence, d.reason, d.status, d.incoming_payment_id,
+		d.confidence, d.reason, d.session_id, d.status, d.incoming_payment_id,
 		(SELECT p.document_number FROM receivables.incoming_payment p WHERE p.tenant_id = d.tenant_id AND p.id = d.incoming_payment_id),
 		d.decision_reason, d.decided_at, d.decided_by,
 		(SELECT json_agg(json_build_object('item_no', i.item_no, 'fiscal_year', i.fiscal_year, 'journal_entry_id', i.journal_entry_id, 'line_no', i.line_no,
@@ -102,7 +106,7 @@ const proposalSelect = `SELECT d.id, d.legal_entity_id, d.receipt_entry_year, d.
 func scanProposal(row pgx.Row) (ReceiptProposal, error) {
 	var r ReceiptProposal
 	columns := []any{&r.ID, &r.LegalEntityID, &r.ReceiptYear, &r.ReceiptEntryID, &r.CustomerID, &r.Currency, &r.Exponent, &r.Amount, &r.Rule,
-		&r.Confidence, &r.Reason, &r.Status, &r.PaymentID, &r.PaymentNumber, &r.DecisionReason, &r.DecidedAt, &r.DecidedBy, &r.Items}
+		&r.Confidence, &r.Reason, &r.SessionID, &r.Status, &r.PaymentID, &r.PaymentNumber, &r.DecisionReason, &r.DecidedAt, &r.DecidedBy, &r.Items}
 	columns = append(columns, &r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy)
 	return r, errs.Wrapf(row.Scan(columns...), "scan receipt proposal")
 }
@@ -188,8 +192,8 @@ func (e *Endpoints) ProposeReceipts(ctx context.Context, legalEntity uuid.UUID, 
 	if err != nil {
 		return ProposalRun{}, fmt.Errorf("receivables: legal entity of receipt proposals: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "receivables.receipt_proposals."+le.ID.String()); err != nil {
-		return ProposalRun{}, fmt.Errorf("receivables: lock the receipt proposals of company %s: %w", le.Code, err)
+	if err := lockProposing(ctx, tx, le); err != nil {
+		return ProposalRun{}, err
 	}
 	run, w, err := e.waiting(ctx, tx, p, le, receipt)
 	if err != nil {
@@ -212,6 +216,16 @@ func (e *Endpoints) ProposeReceipts(ctx context.Context, legalEntity uuid.UUID, 
 		}
 	}
 	return run, nil
+}
+
+// lockProposing makes whoever proposes for the company's receipts wait
+// for each other until their transactions end: the rules' runs and the
+// assistant's proposals (an advisory lock).
+func lockProposing(ctx context.Context, tx pgx.Tx, le tenancy.Entity) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "receivables.receipt_proposals."+le.ID.String()); err != nil {
+		return fmt.Errorf("receivables: lock the receipt proposals of company %s: %w", le.Code, err)
+	}
+	return nil
 }
 
 func receiptRefs(receipts []ledger.Receipt) []ledger.ItemRef {
@@ -262,15 +276,9 @@ func (e *Endpoints) waiting(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 // waiting receipts' are read: no other is looked at again. It returns
 // how many it superseded.
 func supersedeOutdated(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w *proposing) (int, error) {
-	waiting := make([]uuid.UUID, len(w.receipts))
-	for i, r := range w.receipts {
-		waiting[i] = r.Item.EntryID
-	}
-	rows, _ := tx.Query(ctx, proposalSelect+` WHERE d.legal_entity_id = $1 AND (d.status = $2 OR (d.status = $3 AND d.receipt_entry_id = ANY($4)))
-		ORDER BY d.created_at, d.id FOR UPDATE OF d`, w.le.ID, ProposalOpen, ProposalRejected, waiting)
-	earlierOnes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReceiptProposal, error) { return scanProposal(r) })
+	earlierOnes, err := earlierProposals(ctx, tx, w, ` FOR UPDATE OF d`)
 	if err != nil {
-		return 0, fmt.Errorf("receivables: earlier receipt proposals of company %s: %w", w.le.Code, err)
+		return 0, err
 	}
 	superseded := 0
 	for _, r := range earlierOnes {
@@ -290,6 +298,24 @@ func supersedeOutdated(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w *pr
 		w.decided[r.ReceiptEntryID] = d
 	}
 	return superseded, nil
+}
+
+// earlierProposals reads the company's open proposals and the rejected
+// ones of its waiting receipts, in the order they were made: under their
+// row locks for a run, which decides the outdated ones (lock ` FOR UPDATE
+// OF d`), without for a read (lock "").
+func earlierProposals(ctx context.Context, tx pgx.Tx, w *proposing, lock string) ([]ReceiptProposal, error) {
+	waiting := make([]uuid.UUID, len(w.receipts))
+	for i, r := range w.receipts {
+		waiting[i] = r.Item.EntryID
+	}
+	rows, _ := tx.Query(ctx, proposalSelect+` WHERE d.legal_entity_id = $1 AND (d.status = $2 OR (d.status = $3 AND d.receipt_entry_id = ANY($4)))
+		ORDER BY d.created_at, d.id`+lock, w.le.ID, ProposalOpen, ProposalRejected, waiting)
+	earlierOnes, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (ReceiptProposal, error) { return scanProposal(r) })
+	if err != nil {
+		return nil, fmt.Errorf("receivables: earlier receipt proposals of company %s: %w", w.le.Code, err)
+	}
+	return earlierOnes, nil
 }
 
 // signatureOf is a stored proposal's signature, as proposedItems gives
@@ -349,12 +375,20 @@ func (e *Endpoints) proposeOne(ctx context.Context, tx pgx.Tx, p reqctx.Principa
 			return ReceiptProposal{}, false, nil
 		}
 	}
+	made, err := insertProposal(ctx, tx, p, w, receipt, found, nil)
+	return made, err == nil, err
+}
+
+// insertProposal writes an open proposal of what was found for the
+// receipt, a rule's or, with a session, the assistant's, with its items
+// in their order, holds the items and audits it.
+func insertProposal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, w *proposing, receipt ledger.Receipt, found proposedItems, session *uuid.UUID) (ReceiptProposal, error) {
 	id := uuid.Must(uuid.NewV7())
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.receipt_proposal (tenant_id, id, legal_entity_id, receipt_entry_year, receipt_entry_id, customer_id, currency,
-			amount, rule, confidence, reason, signature, status, created_by, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14)`, p.TenantID, id, w.le.ID, receipt.Item.FiscalYear, receipt.Item.EntryID,
-		found.Customer, receipt.Currency, receipt.Amount, found.Rule, found.Confidence, found.Reason, signature, ProposalOpen, p.ID); err != nil {
-		return ReceiptProposal{}, false, fmt.Errorf("receivables: insert the proposal for receipt %s: %w", receipt.Number, err)
+			amount, rule, confidence, reason, signature, status, created_by, updated_by, session_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15)`, p.TenantID, id, w.le.ID, receipt.Item.FiscalYear, receipt.Item.EntryID,
+		found.Customer, receipt.Currency, receipt.Amount, found.Rule, found.Confidence, found.Reason, found.signature(), ProposalOpen, p.ID, session); err != nil {
+		return ReceiptProposal{}, fmt.Errorf("receivables: insert the proposal for receipt %s: %w", receipt.Number, err)
 	}
 	years, entries, lines, amounts := make([]int16, len(found.Items)), make([]uuid.UUID, len(found.Items)), make([]int32, len(found.Items)), make([]int64, len(found.Items))
 	refs := make([]ledger.ItemRef, len(found.Items))
@@ -364,11 +398,10 @@ func (e *Endpoints) proposeOne(ctx context.Context, tx pgx.Tx, p reqctx.Principa
 	if _, err := tx.Exec(ctx, `INSERT INTO receivables.receipt_proposal_item (tenant_id, proposal_id, item_no, fiscal_year, journal_entry_id, line_no, amount)
 		SELECT $1, $2, x.n, x.y, x.je, x.l, x.a FROM unnest($3::smallint[], $4::uuid[], $5::int[], $6::bigint[]) WITH ORDINALITY AS x(y, je, l, a, n)`,
 		p.TenantID, id, years, entries, lines, amounts); err != nil {
-		return ReceiptProposal{}, false, fmt.Errorf("receivables: insert the items of the proposal for receipt %s: %w", receipt.Number, err)
+		return ReceiptProposal{}, fmt.Errorf("receivables: insert the items of the proposal for receipt %s: %w", receipt.Number, err)
 	}
 	w.take(refs)
-	made, err := recordProposal(ctx, tx, id, "propose", nil)
-	return made, err == nil, err
+	return recordProposal(ctx, tx, id, "propose", nil)
 }
 
 // recordProposal reads the proposal back and audits the change.
@@ -379,6 +412,7 @@ func recordProposal(ctx context.Context, tx pgx.Tx, id uuid.UUID, change string,
 	}
 	detail := map[string]any{"legal_entity_id": r.LegalEntityID, "receipt_journal_entry_id": r.ReceiptEntryID, "customer_id": r.CustomerID,
 		"amount": r.Amount.Plain(r.Exponent), "currency": r.Currency, "rule": r.Rule, "confidence": r.Confidence, "items": len(r.Items),
+		"session_id":      r.SessionID,
 		"previous_status": previous, "status": r.Status, "incoming_payment_id": r.PaymentID, "decision_reason": r.DecisionReason}
 	return r, audit.Record(ctx, "receivables.receipt_proposal."+change, "receivables.receipt_proposal", r.ID, detail)
 }

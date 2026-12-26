@@ -145,7 +145,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // document) and 000673 and 000672 (its kind), and payer's of 000683 and
 // 000682 (a billing document's bill-to party and payer), and finexp's of
 // 000686 (an expense line paid in another currency) and of 000687
-// (receipt proposals) revert
+// (receipt proposals), and v008b's of 000688 (the assistant's receipt
+// proposals) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -308,6 +309,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000683_billing_parties_validate", "000682_billing_parties"}, "sales", "billing_document", "payer_id", ""},
 		{[]string{"000683_billing_parties_validate", "000682_billing_parties"}, "receivables", "customer_invoice", "sold_to_id", ""},
 		{[]string{"000686_expense_line_paid_currency"}, "payables", "expense_report_line", "paid_currency", ""},
+		{[]string{"000688_receipt_proposal_assistant"}, "receivables", "receipt_proposal", "session_id", ""},
+		{names: []string{"000688_receipt_proposal_assistant"}, schema: "ref", table: "permission", column: "receivables.receipt.propose",
+			check: `SELECT EXISTS (SELECT FROM ref.permission WHERE code = 'receivables.receipt.propose')`},
 		{[]string{"000687_receipt_proposals"}, "receivables", "receipt_proposal", "signature", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {

@@ -99,6 +99,7 @@ var allowed = map[string][]string{
 	"controlagent":            {"apitools", "llm", "recommend"},               // a recommending agent (ADR-0072): its declaration, the matrix it reads before its session and its check
 	"riskagent":               {"apitools", "llm", "recommend"},               // a recommending agent (ADR-0072): its declaration, the register it reads before its session and its check
 	"controllingagent":        {"apitools", "llm", "recommend"},               // recommend: its default bound on model requests (Iterations; ADR-0072 As built, hardening 3)
+	"receiptagent":            {"apitools", "llm"},                            // the receipt matching agent (ADR-0063 As built V008): its two API tools and its model
 	"countagent":              {"apitools", "llm", "recommend"},               // a recommending agent (ADR-0072): its declaration, what it reads before its session and its check
 	"planningagent":           {"apitools", "llm", "recommend"},               // a recommending agent (ADR-0072): its declaration, what it reads before its session and its check
 	"replenishmentagent":      {"apitools", "llm", "recommend"},               // a recommending agent (ADR-0072): its declaration, what it reads before its session and its check

@@ -18,7 +18,8 @@ import (
 func TestMain(m *testing.M) { pgtest.Main(m) }
 
 var perms = []string{"receivables.invoice.read", "receivables.invoice.write", "receivables.invoice.post", "receivables.payment.apply",
-	"receivables.credit_loss.write", "ledger.entry.read", "ledger.entry.post", "ledger.clearing.post"}
+	"receivables.credit_loss.write", "ledger.entry.read", "ledger.entry.post", "ledger.clearing.post",
+	"receivables.receipt.propose", "agents.session.record", "agents.session.read"}
 
 // env is a configured tenant whose company 2000 (EUR) has the output tax
 // codes A1 (19% to 30 June 2026, 21% from 1 July), A0 (zero-rated), AJ

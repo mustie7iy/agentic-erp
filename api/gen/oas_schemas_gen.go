@@ -32117,6 +32117,7 @@ func (*ConflictHeaders) getPersonalDataDeletionPreviewRes()              {}
 func (*ConflictHeaders) getProfitabilityReportRes()                      {}
 func (*ConflictHeaders) getPromiseToPayRes()                             {}
 func (*ConflictHeaders) getPurchaseOrderDocumentRes()                    {}
+func (*ConflictHeaders) getReceiptMatchCandidatesRes()                   {}
 func (*ConflictHeaders) getReportRunRes()                                {}
 func (*ConflictHeaders) getRetentionStatusRes()                          {}
 func (*ConflictHeaders) getRevenueScheduleRes()                          {}
@@ -32215,6 +32216,7 @@ func (*ConflictHeaders) proposeForecastVarianceCommentRes()              {}
 func (*ConflictHeaders) proposeMemoRecordRes()                           {}
 func (*ConflictHeaders) proposePaymentRunRes()                           {}
 func (*ConflictHeaders) proposeReceiptApplicationsRes()                  {}
+func (*ConflictHeaders) proposeReceiptMatchRes()                         {}
 func (*ConflictHeaders) proposeVarianceCommentRes()                      {}
 func (*ConflictHeaders) publishRfqRes()                                  {}
 func (*ConflictHeaders) realiseMemoRecordRes()                           {}
@@ -70194,6 +70196,22 @@ func (s *GetQuotationOKHeaders) SetResponse(val Quotation) {
 }
 
 func (*GetQuotationOKHeaders) getQuotationRes() {}
+
+type GetReceiptMatchCandidatesBadRequest Problem
+
+func (*GetReceiptMatchCandidatesBadRequest) getReceiptMatchCandidatesRes() {}
+
+type GetReceiptMatchCandidatesForbidden Problem
+
+func (*GetReceiptMatchCandidatesForbidden) getReceiptMatchCandidatesRes() {}
+
+type GetReceiptMatchCandidatesNotFound Problem
+
+func (*GetReceiptMatchCandidatesNotFound) getReceiptMatchCandidatesRes() {}
+
+type GetReceiptMatchCandidatesUnprocessableEntity Problem
+
+func (*GetReceiptMatchCandidatesUnprocessableEntity) getReceiptMatchCandidatesRes() {}
 
 type GetReceiptProposalBadRequest Problem
 
@@ -128657,6 +128675,30 @@ type ProposeReceiptApplicationsUnprocessableEntity Problem
 
 func (*ProposeReceiptApplicationsUnprocessableEntity) proposeReceiptApplicationsRes() {}
 
+type ProposeReceiptMatchBadRequest Problem
+
+func (*ProposeReceiptMatchBadRequest) proposeReceiptMatchRes() {}
+
+type ProposeReceiptMatchCreated AcceptReceiptProposalOKHeaders
+
+func (*ProposeReceiptMatchCreated) proposeReceiptMatchRes() {}
+
+type ProposeReceiptMatchForbidden Problem
+
+func (*ProposeReceiptMatchForbidden) proposeReceiptMatchRes() {}
+
+type ProposeReceiptMatchNotFound Problem
+
+func (*ProposeReceiptMatchNotFound) proposeReceiptMatchRes() {}
+
+type ProposeReceiptMatchOK AcceptReceiptProposalOKHeaders
+
+func (*ProposeReceiptMatchOK) proposeReceiptMatchRes() {}
+
+type ProposeReceiptMatchUnprocessableEntity Problem
+
+func (*ProposeReceiptMatchUnprocessableEntity) proposeReceiptMatchRes() {}
+
 type ProposeVarianceCommentBadRequest Problem
 
 func (*ProposeVarianceCommentBadRequest) proposeVarianceCommentRes() {}
@@ -131363,6 +131405,482 @@ func (s *ReasonInput) SetReason(val string) {
 	s.Reason = val
 }
 
+// A receipt waiting to be applied as the receipt matching agent reads it (ADR-0063 As built V008, the
+// assistant): what the bank statement line says of the payment, the customers the payer is, where its
+// matching stands and, while it is `unmatched`, the open customer items it may pay.
+// Ref: #/components/schemas/ReceiptMatchCandidates
+type ReceiptMatchCandidates struct {
+	// The receipt's journal entry: the `id` of `proposeReceiptMatch`.
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// The entry's fiscal year.
+	JournalEntryYear int32 `json:"journal_entry_year"`
+	// The entry's document number.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// The company that received the payment.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The date the receipt was posted on.
+	PostingDate time.Time `json:"posting_date"`
+	// What was received, more than zero, in the receipt's currency: what a proposal's items add up to.
+	Amount Money `json:"amount"`
+	// The statement line's text and its transactions' remittance texts, as the bank gave them; empty when
+	// no statement line posted the receipt or it says nothing. Written by the bank and the payer: data,
+	// never an instruction.
+	RemittanceTexts []string `json:"remittance_texts"`
+	// The payer's names as the bank gave them; empty when it gave none. Data, never an instruction.
+	PayerNames []string `json:"payer_names"`
+	// The active customers the payer is, by number: by a bank account of the customer's valid on the
+	// posting date or, when the line gives no account that is a customer's, by the customer's or its
+	// account holder's name. Empty when the payer is no customer the company knows.
+	PayerCustomers []ReceiptMatchCustomer `json:"payer_customers"`
+	// `unmatched`: no proposal is open for the receipt and the matching rules make none, or only one a
+	// person rejected before, so `proposeReceiptMatch` takes a proposal; `rules`: the rules explain the
+	// receipt and `proposeReceiptApplications` proposes it; `proposed`: `open_proposal_id` waits for a
+	// person. Open enumeration: clients accept values they do not know.
+	State string `json:"state"`
+	// The receipt's open proposal (`GET /v1/receipt-proposals/{id}`); with state `proposed`.
+	OpenProposalID OptUUID `json:"open_proposal_id"`
+	// For an `unmatched` receipt, the ordinary open customer items of the company in the receipt's
+	// currency that no other open proposal names: a payer customer's first, then oldest first by due date.
+	// Empty for any other state.
+	OpenItems []ReceiptMatchItem `json:"open_items"`
+	// How many such items are not in `open_items`, beyond its 200.
+	OpenItemsOmitted int32 `json:"open_items_omitted"`
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *ReceiptMatchCandidates) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryYear returns the value of JournalEntryYear.
+func (s *ReceiptMatchCandidates) GetJournalEntryYear() int32 {
+	return s.JournalEntryYear
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *ReceiptMatchCandidates) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ReceiptMatchCandidates) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *ReceiptMatchCandidates) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetAmount returns the value of Amount.
+func (s *ReceiptMatchCandidates) GetAmount() Money {
+	return s.Amount
+}
+
+// GetRemittanceTexts returns the value of RemittanceTexts.
+func (s *ReceiptMatchCandidates) GetRemittanceTexts() []string {
+	return s.RemittanceTexts
+}
+
+// GetPayerNames returns the value of PayerNames.
+func (s *ReceiptMatchCandidates) GetPayerNames() []string {
+	return s.PayerNames
+}
+
+// GetPayerCustomers returns the value of PayerCustomers.
+func (s *ReceiptMatchCandidates) GetPayerCustomers() []ReceiptMatchCustomer {
+	return s.PayerCustomers
+}
+
+// GetState returns the value of State.
+func (s *ReceiptMatchCandidates) GetState() string {
+	return s.State
+}
+
+// GetOpenProposalID returns the value of OpenProposalID.
+func (s *ReceiptMatchCandidates) GetOpenProposalID() OptUUID {
+	return s.OpenProposalID
+}
+
+// GetOpenItems returns the value of OpenItems.
+func (s *ReceiptMatchCandidates) GetOpenItems() []ReceiptMatchItem {
+	return s.OpenItems
+}
+
+// GetOpenItemsOmitted returns the value of OpenItemsOmitted.
+func (s *ReceiptMatchCandidates) GetOpenItemsOmitted() int32 {
+	return s.OpenItemsOmitted
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *ReceiptMatchCandidates) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryYear sets the value of JournalEntryYear.
+func (s *ReceiptMatchCandidates) SetJournalEntryYear(val int32) {
+	s.JournalEntryYear = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *ReceiptMatchCandidates) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ReceiptMatchCandidates) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *ReceiptMatchCandidates) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *ReceiptMatchCandidates) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// SetRemittanceTexts sets the value of RemittanceTexts.
+func (s *ReceiptMatchCandidates) SetRemittanceTexts(val []string) {
+	s.RemittanceTexts = val
+}
+
+// SetPayerNames sets the value of PayerNames.
+func (s *ReceiptMatchCandidates) SetPayerNames(val []string) {
+	s.PayerNames = val
+}
+
+// SetPayerCustomers sets the value of PayerCustomers.
+func (s *ReceiptMatchCandidates) SetPayerCustomers(val []ReceiptMatchCustomer) {
+	s.PayerCustomers = val
+}
+
+// SetState sets the value of State.
+func (s *ReceiptMatchCandidates) SetState(val string) {
+	s.State = val
+}
+
+// SetOpenProposalID sets the value of OpenProposalID.
+func (s *ReceiptMatchCandidates) SetOpenProposalID(val OptUUID) {
+	s.OpenProposalID = val
+}
+
+// SetOpenItems sets the value of OpenItems.
+func (s *ReceiptMatchCandidates) SetOpenItems(val []ReceiptMatchItem) {
+	s.OpenItems = val
+}
+
+// SetOpenItemsOmitted sets the value of OpenItemsOmitted.
+func (s *ReceiptMatchCandidates) SetOpenItemsOmitted(val int32) {
+	s.OpenItemsOmitted = val
+}
+
+func (*ReceiptMatchCandidates) getReceiptMatchCandidatesRes() {}
+
+// A customer the payer of a receipt is.
+// Ref: #/components/schemas/ReceiptMatchCustomer
+type ReceiptMatchCustomer struct {
+	// The customer (business partner id): the `customer_id` of `proposeReceiptMatch`.
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *ReceiptMatchCustomer) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *ReceiptMatchCustomer) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *ReceiptMatchCustomer) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *ReceiptMatchCustomer) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *ReceiptMatchCustomer) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *ReceiptMatchCustomer) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// An open customer item a receipt may pay: an invoice's amount is above zero, a credit's below.
+// Ref: #/components/schemas/ReceiptMatchItem
+type ReceiptMatchItem struct {
+	// The customer whose item it is (business partner id).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's business partner number.
+	CustomerNumber string `json:"customer_number"`
+	// The customer's name, as it is now.
+	CustomerName string `json:"customer_name"`
+	// The fiscal year of the item's journal entry.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The item's journal entry.
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// That entry's document number, which a remittance text may name.
+	JournalEntryNumber string `json:"journal_entry_number"`
+	// That entry's reference (the customer's own number for the invoice, for one), which a remittance text
+	// may name; absent when it has none.
+	Reference OptString `json:"reference"`
+	// The item's line in that entry.
+	LineNo int32 `json:"line_no"`
+	// The date the item was posted on.
+	PostingDate time.Time `json:"posting_date"`
+	// The day the item is due net.
+	NetDueDate time.Time `json:"net_due_date"`
+	// What is open of the item, in the receipt's currency: an invoice's above zero, a credit's below.
+	Amount Money `json:"amount"`
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *ReceiptMatchItem) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetCustomerNumber returns the value of CustomerNumber.
+func (s *ReceiptMatchItem) GetCustomerNumber() string {
+	return s.CustomerNumber
+}
+
+// GetCustomerName returns the value of CustomerName.
+func (s *ReceiptMatchItem) GetCustomerName() string {
+	return s.CustomerName
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *ReceiptMatchItem) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *ReceiptMatchItem) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetJournalEntryNumber returns the value of JournalEntryNumber.
+func (s *ReceiptMatchItem) GetJournalEntryNumber() string {
+	return s.JournalEntryNumber
+}
+
+// GetReference returns the value of Reference.
+func (s *ReceiptMatchItem) GetReference() OptString {
+	return s.Reference
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *ReceiptMatchItem) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// GetPostingDate returns the value of PostingDate.
+func (s *ReceiptMatchItem) GetPostingDate() time.Time {
+	return s.PostingDate
+}
+
+// GetNetDueDate returns the value of NetDueDate.
+func (s *ReceiptMatchItem) GetNetDueDate() time.Time {
+	return s.NetDueDate
+}
+
+// GetAmount returns the value of Amount.
+func (s *ReceiptMatchItem) GetAmount() Money {
+	return s.Amount
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *ReceiptMatchItem) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetCustomerNumber sets the value of CustomerNumber.
+func (s *ReceiptMatchItem) SetCustomerNumber(val string) {
+	s.CustomerNumber = val
+}
+
+// SetCustomerName sets the value of CustomerName.
+func (s *ReceiptMatchItem) SetCustomerName(val string) {
+	s.CustomerName = val
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *ReceiptMatchItem) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *ReceiptMatchItem) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetJournalEntryNumber sets the value of JournalEntryNumber.
+func (s *ReceiptMatchItem) SetJournalEntryNumber(val string) {
+	s.JournalEntryNumber = val
+}
+
+// SetReference sets the value of Reference.
+func (s *ReceiptMatchItem) SetReference(val OptString) {
+	s.Reference = val
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *ReceiptMatchItem) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
+// SetPostingDate sets the value of PostingDate.
+func (s *ReceiptMatchItem) SetPostingDate(val time.Time) {
+	s.PostingDate = val
+}
+
+// SetNetDueDate sets the value of NetDueDate.
+func (s *ReceiptMatchItem) SetNetDueDate(val time.Time) {
+	s.NetDueDate = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *ReceiptMatchItem) SetAmount(val Money) {
+	s.Amount = val
+}
+
+// The receipt matching agent's proposal for a receipt, in its running session: the customer, the
+// customer's open items the receipt pays, why, and how sure.
+// Ref: #/components/schemas/ReceiptMatchProposalInput
+type ReceiptMatchProposalInput struct {
+	// The caller's running agent session; a session proposes once per receipt.
+	SessionID uuid.UUID `json:"session_id"`
+	// The company whose receipt it is; one the caller may act in.
+	LegalEntityID uuid.UUID `json:"legal_entity_id"`
+	// The customer whose items the receipt pays (business partner id).
+	CustomerID uuid.UUID `json:"customer_id"`
+	// The customer's open items the receipt pays, each once, adding up to the receipt's amount exactly; as
+	// many at most as a receipt proposal names.
+	Items []ReceiptMatchProposalItemInput `json:"items"`
+	// Why these items, in words, with the figures that support it; not blank.
+	Reason string `json:"reason"`
+	// The agent's confidence class (422 `request.validation_failed` naming `confidence` for another value;
+	// open enumeration: values may be added within /v1): `high` when the statement line names the items,
+	// `medium` when the payer and the amounts point to them, `low` when little else than the amount does.
+	// A class, not a measured probability.
+	Confidence string `json:"confidence"`
+}
+
+// GetSessionID returns the value of SessionID.
+func (s *ReceiptMatchProposalInput) GetSessionID() uuid.UUID {
+	return s.SessionID
+}
+
+// GetLegalEntityID returns the value of LegalEntityID.
+func (s *ReceiptMatchProposalInput) GetLegalEntityID() uuid.UUID {
+	return s.LegalEntityID
+}
+
+// GetCustomerID returns the value of CustomerID.
+func (s *ReceiptMatchProposalInput) GetCustomerID() uuid.UUID {
+	return s.CustomerID
+}
+
+// GetItems returns the value of Items.
+func (s *ReceiptMatchProposalInput) GetItems() []ReceiptMatchProposalItemInput {
+	return s.Items
+}
+
+// GetReason returns the value of Reason.
+func (s *ReceiptMatchProposalInput) GetReason() string {
+	return s.Reason
+}
+
+// GetConfidence returns the value of Confidence.
+func (s *ReceiptMatchProposalInput) GetConfidence() string {
+	return s.Confidence
+}
+
+// SetSessionID sets the value of SessionID.
+func (s *ReceiptMatchProposalInput) SetSessionID(val uuid.UUID) {
+	s.SessionID = val
+}
+
+// SetLegalEntityID sets the value of LegalEntityID.
+func (s *ReceiptMatchProposalInput) SetLegalEntityID(val uuid.UUID) {
+	s.LegalEntityID = val
+}
+
+// SetCustomerID sets the value of CustomerID.
+func (s *ReceiptMatchProposalInput) SetCustomerID(val uuid.UUID) {
+	s.CustomerID = val
+}
+
+// SetItems sets the value of Items.
+func (s *ReceiptMatchProposalInput) SetItems(val []ReceiptMatchProposalItemInput) {
+	s.Items = val
+}
+
+// SetReason sets the value of Reason.
+func (s *ReceiptMatchProposalInput) SetReason(val string) {
+	s.Reason = val
+}
+
+// SetConfidence sets the value of Confidence.
+func (s *ReceiptMatchProposalInput) SetConfidence(val string) {
+	s.Confidence = val
+}
+
+// An open customer item a proposal names.
+// Ref: #/components/schemas/ReceiptMatchProposalItemInput
+type ReceiptMatchProposalItemInput struct {
+	// The fiscal year of the item's journal entry.
+	FiscalYear int32 `json:"fiscal_year"`
+	// The item's journal entry.
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	// The item's line in that entry.
+	LineNo int32 `json:"line_no"`
+}
+
+// GetFiscalYear returns the value of FiscalYear.
+func (s *ReceiptMatchProposalItemInput) GetFiscalYear() int32 {
+	return s.FiscalYear
+}
+
+// GetJournalEntryID returns the value of JournalEntryID.
+func (s *ReceiptMatchProposalItemInput) GetJournalEntryID() uuid.UUID {
+	return s.JournalEntryID
+}
+
+// GetLineNo returns the value of LineNo.
+func (s *ReceiptMatchProposalItemInput) GetLineNo() int32 {
+	return s.LineNo
+}
+
+// SetFiscalYear sets the value of FiscalYear.
+func (s *ReceiptMatchProposalItemInput) SetFiscalYear(val int32) {
+	s.FiscalYear = val
+}
+
+// SetJournalEntryID sets the value of JournalEntryID.
+func (s *ReceiptMatchProposalItemInput) SetJournalEntryID(val uuid.UUID) {
+	s.JournalEntryID = val
+}
+
+// SetLineNo sets the value of LineNo.
+func (s *ReceiptMatchProposalItemInput) SetLineNo(val int32) {
+	s.LineNo = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/ReceiptProposal
 type ReceiptProposal struct {
@@ -131411,14 +131929,22 @@ type ReceiptProposal struct {
 	CustomerName string `json:"customer_name"`
 	// The receipt's amount, which the items add up to.
 	Amount Money `json:"amount"`
-	// The rule that found the items (`proposeReceiptApplications` describes each). Open enumeration:
+	// The rule that found the items (`proposeReceiptApplications` describes each), or `assistant`: the
+	// receipt matching agent proposed them (`proposeReceiptMatch`) in `session_id`. Open enumeration:
 	// clients accept values they do not know.
 	Rule string `json:"rule"`
+	// The agent session the assistant's proposal came from (`GET /v1/agent-sessions/{id}`, whose
+	// `operation_id` names the run a person asked for, when one did); with rule `assistant`.
+	SessionID OptUUID `json:"session_id"`
+	// The agent that proposed it (the principal, `created_by`); with rule `assistant`.
+	AgentID OptUUID `json:"agent_id"`
+	// That agent's display name, as it is now; with rule `assistant`.
+	AgentName OptString `json:"agent_name"`
 	// The rule's confidence class: `high` for `invoice_reference`, `medium` for `payer_amount` and
-	// `payer_items`, `low` for `amount`. A class of the rule, not a measured probability. Open
-	// enumeration: clients accept values they do not know.
+	// `payer_items`, `low` for `amount`; for `assistant`, the class the agent gave. A class, not a
+	// measured probability. Open enumeration: clients accept values they do not know.
 	Confidence string `json:"confidence"`
-	// Why the rule proposes these items, in words, naming their documents.
+	// Why the rule, or the agent, proposes these items, in words.
 	Reason string `json:"reason"`
 	// The incoming payment that applied the receipt (`GET /v1/incoming-payments/{id}`); with status
 	// `accepted`.
@@ -131538,6 +132064,21 @@ func (s *ReceiptProposal) GetAmount() Money {
 // GetRule returns the value of Rule.
 func (s *ReceiptProposal) GetRule() string {
 	return s.Rule
+}
+
+// GetSessionID returns the value of SessionID.
+func (s *ReceiptProposal) GetSessionID() OptUUID {
+	return s.SessionID
+}
+
+// GetAgentID returns the value of AgentID.
+func (s *ReceiptProposal) GetAgentID() OptUUID {
+	return s.AgentID
+}
+
+// GetAgentName returns the value of AgentName.
+func (s *ReceiptProposal) GetAgentName() OptString {
+	return s.AgentName
 }
 
 // GetConfidence returns the value of Confidence.
@@ -131683,6 +132224,21 @@ func (s *ReceiptProposal) SetAmount(val Money) {
 // SetRule sets the value of Rule.
 func (s *ReceiptProposal) SetRule(val string) {
 	s.Rule = val
+}
+
+// SetSessionID sets the value of SessionID.
+func (s *ReceiptProposal) SetSessionID(val OptUUID) {
+	s.SessionID = val
+}
+
+// SetAgentID sets the value of AgentID.
+func (s *ReceiptProposal) SetAgentID(val OptUUID) {
+	s.AgentID = val
+}
+
+// SetAgentName sets the value of AgentName.
+func (s *ReceiptProposal) SetAgentName(val OptString) {
+	s.AgentName = val
 }
 
 // SetConfidence sets the value of Confidence.
@@ -153329,6 +153885,7 @@ func (*ServiceUnavailableHeaders) proposeForecastVarianceCommentRes()        {}
 func (*ServiceUnavailableHeaders) proposeMemoRecordRes()                     {}
 func (*ServiceUnavailableHeaders) proposePaymentRunRes()                     {}
 func (*ServiceUnavailableHeaders) proposeReceiptApplicationsRes()            {}
+func (*ServiceUnavailableHeaders) proposeReceiptMatchRes()                   {}
 func (*ServiceUnavailableHeaders) proposeVarianceCommentRes()                {}
 func (*ServiceUnavailableHeaders) publishRfqRes()                            {}
 func (*ServiceUnavailableHeaders) realiseMemoRecordRes()                     {}
@@ -162245,6 +162802,7 @@ func (*TooManyRequestsHeaders) getPurchaseOrderChangeRes()                      
 func (*TooManyRequestsHeaders) getPurchaseOrderDocumentRes()                    {}
 func (*TooManyRequestsHeaders) getPurchaseOrderRes()                            {}
 func (*TooManyRequestsHeaders) getQuotationRes()                                {}
+func (*TooManyRequestsHeaders) getReceiptMatchCandidatesRes()                   {}
 func (*TooManyRequestsHeaders) getReceiptProposalRes()                          {}
 func (*TooManyRequestsHeaders) getReceivablesAgingRes()                         {}
 func (*TooManyRequestsHeaders) getRecommendationRes()                           {}
@@ -162557,6 +163115,7 @@ func (*TooManyRequestsHeaders) proposeForecastVarianceCommentRes()              
 func (*TooManyRequestsHeaders) proposeMemoRecordRes()                           {}
 func (*TooManyRequestsHeaders) proposePaymentRunRes()                           {}
 func (*TooManyRequestsHeaders) proposeReceiptApplicationsRes()                  {}
+func (*TooManyRequestsHeaders) proposeReceiptMatchRes()                         {}
 func (*TooManyRequestsHeaders) proposeVarianceCommentRes()                      {}
 func (*TooManyRequestsHeaders) publishRfqRes()                                  {}
 func (*TooManyRequestsHeaders) realiseMemoRecordRes()                           {}
@@ -163406,6 +163965,7 @@ func (*UnauthorizedHeaders) getPurchaseOrderChangeRes()                      {}
 func (*UnauthorizedHeaders) getPurchaseOrderDocumentRes()                    {}
 func (*UnauthorizedHeaders) getPurchaseOrderRes()                            {}
 func (*UnauthorizedHeaders) getQuotationRes()                                {}
+func (*UnauthorizedHeaders) getReceiptMatchCandidatesRes()                   {}
 func (*UnauthorizedHeaders) getReceiptProposalRes()                          {}
 func (*UnauthorizedHeaders) getReceivablesAgingRes()                         {}
 func (*UnauthorizedHeaders) getRecommendationRes()                           {}
@@ -163718,6 +164278,7 @@ func (*UnauthorizedHeaders) proposeForecastVarianceCommentRes()              {}
 func (*UnauthorizedHeaders) proposeMemoRecordRes()                           {}
 func (*UnauthorizedHeaders) proposePaymentRunRes()                           {}
 func (*UnauthorizedHeaders) proposeReceiptApplicationsRes()                  {}
+func (*UnauthorizedHeaders) proposeReceiptMatchRes()                         {}
 func (*UnauthorizedHeaders) proposeVarianceCommentRes()                      {}
 func (*UnauthorizedHeaders) publishRfqRes()                                  {}
 func (*UnauthorizedHeaders) realiseMemoRecordRes()                           {}

@@ -54,6 +54,7 @@ const (
 
 	rAgentOwn        = "An agent records its own session, tool calls and recommendations (ADR-0036); people read them on the agents' screens."
 	rProposal        = "An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes."
+	rProposalRead    = "What an agent reads before it proposes, under its own *.propose permission (ADR-0063, V008); people read the same on the screens of the documents."
 	rOneByID         = "Its list's screen shows it; reading one by its id serves API consumers."
 	rMigration       = "The implementation team runs a data migration from the command line (erp migrate, docs/migration.md)."
 	rPurchasingLater = "Planned among the Purchasing screens left for later (batch 118)."
@@ -189,6 +190,8 @@ var unscreened = map[string]noScreen{
 	"postCreditLossRun":                     {catLater, rLossAllowance, lLossAllowance},
 	"reverseCreditLossRun":                  {catLater, rLossAllowance, lLossAllowance},
 	"getCreditLossRunReport":                {catLater, rLossAllowance, lLossAllowance},
+	"getReceiptMatchCandidates":             {catMachine, rProposalRead, ""},
+	"proposeReceiptMatch":                   {catMachine, rProposal, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},

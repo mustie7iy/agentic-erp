@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 45 | 0 | 0 | 9 | 12 |
-| receivables | 43 | 32 | 0 | 0 | 11 | 0 |
+| receivables | 50 | 32 | 2 | 0 | 11 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 57 | 53 | 2 | 0 | 1 | 1 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 743 | 20 | 5 | 35 | 49 |
+| **All** | 859 | 743 | 22 | 5 | 35 | 49 |
 
 ## agents
 
@@ -1029,7 +1029,7 @@ An operation without a screen is in one of four categories:
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
 
-### Without a screen (11)
+### Without a screen (18)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
@@ -1044,6 +1044,13 @@ An operation without a screen is in one of four categories:
 | `getCreditLossRunReport` | Read an expected credit loss run's report | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
 | `postCreditLossRun` | Post an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
 | `reverseCreditLossRun` | Reverse an expected credit loss run | later | Planned with the screens of the allowance for expected credit losses (V020): the provision matrix, its proposed rates and the runs, their posting, reversal and report. Tracker: V020 screens: the provision matrix. |
+| `listReceiptProposals` | List receipt proposals |  |  |
+| `proposeReceiptApplications` | Propose how the receipts waiting are applied |  |  |
+| `getReceiptProposal` | Get a receipt proposal |  |  |
+| `acceptReceiptProposal` | Accept a receipt proposal and apply the receipt |  |  |
+| `rejectReceiptProposal` | Reject a receipt proposal |  |  |
+| `getReceiptMatchCandidates` | Read a waiting receipt and the open customer items it may pay | machine | What an agent reads before it proposes, under its own *.propose permission (ADR-0063, V008); people read the same on the screens of the documents. |
+| `proposeReceiptMatch` | Propose the customer and open items a receipt pays | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
 
 ## records
 

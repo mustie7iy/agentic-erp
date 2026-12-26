@@ -37,6 +37,9 @@ const (
 	RulePayerItems = "payer_items"
 	// RuleAmount: one open item in the company is of the receipt's amount.
 	RuleAmount = "amount"
+	// RuleAssistant is no rule of these: the receipt matching agent
+	// proposed the items for a receipt the rules left (receipt_match.go).
+	RuleAssistant = "assistant"
 
 	ConfidenceHigh   = "high"
 	ConfidenceMedium = "medium"

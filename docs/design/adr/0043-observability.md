@@ -302,6 +302,14 @@ traces, and CPU and memory saturation.
   brings `autonomy.Kinds` to 27 (25 types, "untyped" and "none"); the
   ceiling is the real count, 27. The worst case `Check` computes stays
   under `MaxSeries` (65,000).
+- The receipt matching agent (`receipt_matching`, ADR-0063 As built
+  V008, the assistant; product owner 2026-12-25: a new agent type)
+  brings `autonomy.Kinds` to 28 (26 types, "untyped" and "none"); the
+  ceiling is the real count, 28, as batch 75 decided: one more line in
+  `Types` and in this ceiling, the consequence of the type the product
+  owner asked for and no decision of its own. `MaxSeries` and the
+  `operation` ceiling are not raised: `TestMetricsCatalog` holds the
+  worst case `Check` computes under them as they stand.
 
 ## As built: the operation label's ceiling and MaxSeries (batch 110S)
 
