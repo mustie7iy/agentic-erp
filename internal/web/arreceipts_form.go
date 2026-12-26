@@ -101,6 +101,7 @@ func (s *Server) showArReceiptForm(w http.ResponseWriter, r *http.Request, p *pe
 	if !ok {
 		return
 	}
+	s.linkOpenProposal(r.Context(), m, t, f.Receipt)
 	s.render(w, r, max(status, listed), ui.NewArReceipt(shell, f))
 }
 

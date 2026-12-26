@@ -40,6 +40,7 @@ func arReceiptFormPage(f ArReceiptForm) templ.Component {
 		return ds.DocumentPage{Header: header, Notice: ds.Group(notices...)}
 	}
 	notices = append(notices, arReceiptSource(f))
+	notices = append(notices, arReceiptProposalNote(f.Receipt)...)
 	if f.Credit == nil {
 		notices = append(notices, ds.Card{Title: ds.M(i18n.ArReceiptCustomerTitle), Body: arReceiptCustomerFilter(f)})
 	}

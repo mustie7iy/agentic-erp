@@ -99,6 +99,7 @@ type ArUnappliedRow struct {
 	StatementRef string
 	Line         int32
 	Apply        string
+	Proposal     string // its open proposal's page (receipt_proposals.go), "" without one
 }
 
 // ArUnappliedList is the receipts not yet applied of a company
@@ -110,6 +111,8 @@ type ArUnappliedList struct {
 	More      string
 	Refusal   *Refusal
 	Invalid   bool
+	Proposals string                  // the company's receipt proposals (receipt_proposals.go)
+	Run       *ReceiptProposalRunForm // the run that proposes matches, for a person who may
 }
 
 // ArReceiptCredit is what an incoming payment left on the customer's

@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 45 | 0 | 0 | 9 | 12 |
-| receivables | 43 | 32 | 0 | 0 | 11 | 0 |
+| receivables | 48 | 37 | 0 | 0 | 11 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 57 | 53 | 2 | 0 | 1 | 1 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 743 | 20 | 5 | 35 | 49 |
+| **All** | 857 | 748 | 20 | 5 | 35 | 49 |
 
 ## agents
 
@@ -492,11 +492,11 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 847 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 852 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 171 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 174 more |
 | `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 28 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -992,7 +992,7 @@ An operation without a screen is in one of four categories:
 
 ## receivables
 
-### With a screen (32)
+### With a screen (37)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -1026,6 +1026,11 @@ An operation without a screen is in one of four categories:
 | `applyIncomingPaymentOnAccount` | Apply an incoming payment's credit on account to open items | `POST /receipts/{id}/apply` |
 | `resetIncomingPaymentApplication` | Undo an application of an incoming payment's credit on account | `POST /receipts/{id}/applications/{no}/reset` |
 | `resetIncomingPayment` | Undo an incoming payment applied to the wrong items | `POST /receipts/{id}/reset` |
+| `listReceiptProposals` | List receipt proposals | `GET /receipt-proposals`, `POST /receipt-proposals/propose`, `GET /receipts/new`, and 2 more |
+| `proposeReceiptApplications` | Propose how the receipts waiting are applied | `POST /receipt-proposals/propose` |
+| `getReceiptProposal` | Get a receipt proposal | `GET /receipt-proposals/{id}`, `POST /receipt-proposals/{id}/accept`, `POST /receipt-proposals/{id}/reject` |
+| `acceptReceiptProposal` | Accept a receipt proposal and apply the receipt | `POST /receipt-proposals/{id}/accept` |
+| `rejectReceiptProposal` | Reject a receipt proposal | `POST /receipt-proposals/{id}/reject` |
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
 
@@ -1203,7 +1208,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 340 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 342 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |

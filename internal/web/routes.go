@@ -53,6 +53,7 @@ func (s *Server) screenRoutes(route func(string, http.HandlerFunc)) {
 		s.billingRoutes,
 		s.arInvoiceRoutes,
 		s.arReceiptRoutes,
+		s.receiptProposalRoutes,
 		s.receivableRoutes,
 		s.collectionRoutes,
 		// The Stock and supply lanes of batch 120, each in its own file.

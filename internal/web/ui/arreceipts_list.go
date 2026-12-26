@@ -86,6 +86,7 @@ func arUnappliedPage(l ArUnappliedList) ds.ListPage {
 	default:
 		p.Table = arUnappliedTable(l)
 	}
+	arUnappliedProposals(&p, l)
 	return p
 }
 
@@ -100,10 +101,7 @@ func arUnappliedTable(l ArUnappliedList) ds.Table {
 		Pagination: ds.Pagination{Next: l.More},
 	}
 	for _, r := range l.Rows {
-		apply := templ.Component(none)
-		if r.Apply != "" {
-			apply = ds.Actions{{Label: ds.M(i18n.ArReceiptApply), Href: r.Apply}}
-		}
+		apply := arUnappliedActions(r)
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{
 			codeLink(r.Number, r.Entry), ds.Date(r.Date), ds.Excerpt(r.Text), code(r.Bank), arStatementLine(r.Statement, r.StatementRef, r.Line),
 			money(r.Amount), apply,
