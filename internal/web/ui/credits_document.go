@@ -15,6 +15,7 @@ import (
 // person's actions on it, and what was just done or refused.
 type MemoRequestsPage struct {
 	ID, Number, Company, Customer, BillingDoc, Order, Returns string
+	BillTo, Payer                                             string // the billing document's bill-to party and payer (V251); "" where the API names none
 	Date                                                      time.Time
 	Posting                                                   *time.Time
 	Reason, Rejection                                         string
@@ -72,6 +73,8 @@ func CreditRequest(s Shell, cp MemoRequestsPage) templ.Component {
 func memoRequestsDocument(cp MemoRequestsPage) ds.DocumentPage {
 	facts := []ds.Fact{
 		{Label: ds.M(i18n.BillingCustomer), Value: ds.Data(cp.Customer)},
+		{Label: ds.M(i18n.SalesOrderBillTo), Value: party(cp.BillTo)},
+		{Label: ds.M(i18n.SalesOrderPayer), Value: party(cp.Payer)},
 		{Label: ds.M(i18n.ReturnsBillingDoc), Value: codeLink(cp.BillingDoc, cp.Links.BillingDoc)},
 		{Label: ds.M(i18n.BillingOrder), Value: codeLink(cp.Order, cp.Links.Order)},
 		{Label: ds.M(i18n.InvoiceCompany), Value: ds.Data(cp.Company)},

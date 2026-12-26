@@ -61,6 +61,7 @@ type ExpenseList struct {
 	More      string
 	Invalid   bool
 	Refusal   *Refusal
+	Employees string // the way to who is an employee (expenses_own.go)
 }
 
 // ExpenseRow is one report in the list.
@@ -74,9 +75,18 @@ type ExpenseRow struct {
 
 // Expenses is the list on the list template.
 func Expenses(s Shell, l ExpenseList) templ.Component {
-	return Screen(s, statusList{Title: i18n.ExpTitle, Lead: i18n.ExpLead, TabsLabel: i18n.ExpTabs, NewLabel: i18n.ExpNew,
+	page := statusList{Title: i18n.ExpTitle, Lead: i18n.ExpLead, TabsLabel: i18n.ExpTabs, NewLabel: i18n.ExpNew,
 		RefusedTitle: i18n.ExpRefused, Path: ExpensesPath, FilterID: expenseFilter, New: l.New, Status: l.Status, Tabs: l.Tabs,
-		Companies: l.Companies, Invalid: l.Invalid, Refusal: l.Refusal}.page(func() ds.Table { return expensesTable(l) }))
+		Companies: l.Companies, Invalid: l.Invalid, Refusal: l.Refusal}.page(func() ds.Table { return expensesTable(l) })
+	if l.Employees != "" {
+		employees := ds.Button{Label: ds.M(i18n.ExpEmployeesTitle), Href: l.Employees}
+		if page.Header.Actions == nil {
+			page.Header.Actions = employees
+		} else {
+			page.Header.Actions = ds.Group(page.Header.Actions, employees)
+		}
+	}
+	return Screen(s, page)
 }
 
 // expensesTable is a page of reports, the latest first.
@@ -202,9 +212,12 @@ func expenseLines(d ExpenseDoc) *ds.LineItems {
 // ExpenseForm is the form that enters a report: the companies, the
 // employees it suggests, what was typed in its header and lines, what is
 // wrong with them, whether a line may be added, and the API's refusal.
-// Barred is the page of a person who may not enter reports.
+// Barred is the page of a person who may not enter reports. Own is the
+// employee's own report (expenses_own.go): no employee is asked, and the
+// form submits it.
 type ExpenseForm struct {
 	Barred     bool
+	Own        bool
 	CSRF, Key  string
 	Companies  []Option
 	Employees  []Option
@@ -227,6 +240,9 @@ type ExpenseLine struct {
 
 // NewExpense is the form on the form template.
 func NewExpense(s Shell, f ExpenseForm) templ.Component {
+	if f.Own {
+		return Screen(s, myExpenseForm(f))
+	}
 	title := ds.M(i18n.ExpNewTitle)
 	header := ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ExpTitle), Href: ExpensesPath}, {Label: title}}, Title: title,
 		Sub: ds.M(i18n.ExpNewLead)}
@@ -252,14 +268,19 @@ func expenseForm(f ExpenseForm) ds.Form {
 		{ID: expenseFormID + "-currency", Name: FieldExpCurrency, Label: ds.M(i18n.DPReqCurrency), Help: ds.M(i18n.ExpCurrencyHint), Required: true, Code: true},
 		{ID: expenseFormID + "-text", Name: FieldExpText, Label: ds.M(i18n.ExpText), Help: ds.M(i18n.ExpTextHint), Optional: true},
 	}
+	send, back, list, action := i18n.ExpSubmit, i18n.ExpBack, ExpensesPath, NewExpensePath
+	if f.Own {
+		fields = append(fields[:1], fields[2:]...) // the employee is the person's own
+		send, back, list, action = i18n.ExpOwnSubmit, i18n.ExpOwnBack, MyExpensesPath, NewMyExpensePath
+	}
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
-	actions := []templ.Component{ds.Button{Label: ds.M(i18n.ExpSubmit), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
+	actions := []templ.Component{ds.Button{Label: ds.M(send), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": expenseFormID + "-submit"}}}
 	if f.CanAdd {
 		actions = append(actions, addLineButton(expenseFormID+"-add"))
 	}
-	actions = append(actions, ds.Button{Label: ds.M(i18n.ExpBack), Href: ExpensesPath, Kind: ds.Subtle})
-	form := ds.Form{ID: expenseFormID, Action: NewExpensePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
+	actions = append(actions, ds.Button{Label: ds.M(back), Href: list, Kind: ds.Subtle})
+	form := ds.Form{ID: expenseFormID, Action: action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ExpWhat), Fields: fields}},
 		Body:     ds.Group(ds.Suggestions{ID: expenseEmployees, Options: options(f.Employees)}, expenseFormLines(f)),
 		Actions:  ds.Group(actions...)}

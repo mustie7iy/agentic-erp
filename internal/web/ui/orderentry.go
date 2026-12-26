@@ -45,6 +45,8 @@ func SalesPricesFor(q url.Values) string { return listPath(SalesPricesPath, q) }
 // the prices' list's filters.
 const (
 	FieldOrderEntryCustomer    = "customer"
+	FieldOrderEntryBillTo      = "bill_to" // a new order's bill-to party and payer (V251), each typed as its customer is
+	FieldOrderEntryPayer       = "payer"
 	FieldOrderEntryRequested   = "requested_delivery_date"
 	FieldOrderEntryTerm        = "payment_term_code"
 	FieldOrderEntryBlock       = "delivery_block_code"
@@ -120,6 +122,7 @@ var OrderEntryHeaderFields = []OrderEntryField{
 	{Name: FieldOrderEntryRequested, API: "requested_delivery_date"}, {Name: FieldCurrency, API: "currency"},
 	{Name: FieldOrderEntryTerm, API: "payment_term_code"}, {Name: FieldOrderEntryPlant, API: "plant_id"},
 	{Name: FieldOrderEntryReason, API: "reason"}, {Name: FieldOrderEntryBlock, API: "delivery_block_code"},
+	{Name: FieldOrderEntryBillTo, API: "bill_to_id"}, {Name: FieldOrderEntryPayer, API: "payer_id"},
 }
 
 // OrderEntryLabel is the label of the line's field the API names, "" for
@@ -159,6 +162,7 @@ type OrderEntryForm struct {
 	Barred, TooLong, Edit, Done, Changed bool
 	Action, Back, CSRF, Key, ETag        string
 	Number, Customer                     string
+	BillTo, Payer                        string // a change's order's bill-to party and payer, kept as created (V251)
 	Net                                  *Money
 	Companies                            []Option
 	Local                                string // the company's currency

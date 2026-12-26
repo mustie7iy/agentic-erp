@@ -135,7 +135,7 @@ func TestSalesOrdersHidden(t *testing.T) {
 	b := s.as(d.viewer)
 	p := b.get(salesOrderPath(d.blocked)).page(t)
 	holds(t, "the viewer", p.mainText(), "Blocked for credit")
-	for _, lack := range []string{`action="` + salesOrderPath(d.blocked), "The customer's credit exposure", "Billing documents", "/billing/new"} {
+	for _, lack := range []string{`action="` + salesOrderPath(d.blocked), "The payer's credit exposure", "Billing documents", "/billing/new"} {
 		if strings.Contains(p.raw, lack) {
 			t.Errorf("the viewer: got %q, want none", lack)
 		}

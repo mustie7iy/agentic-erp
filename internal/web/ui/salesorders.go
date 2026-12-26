@@ -128,6 +128,11 @@ type SalesOrderHeader struct {
 	DeliveryBlock string
 	Partial       Label
 	Tab           string // "" the order, SalesOrderChanges its changes
+	// BillTo is the party the order's invoices are addressed to, Payer
+	// the party that pays them and whose credit limit the order is
+	// checked against (V251), each by number and name as the API gives
+	// them (the id where it gives neither).
+	BillTo, Payer string
 }
 
 // SalesOrderItem is an item of an order as the API gives it: its
@@ -175,15 +180,17 @@ type SalesOrderBilling struct {
 	Status                Label
 }
 
-// SalesOrderExposure is the customer's credit exposure in the order's
-// company, as getCreditExposure gives it: the order is blocked over it.
+// SalesOrderExposure is the credit exposure of the order's payer in the
+// order's company, as getCreditExposure gives it: the order is blocked
+// over it.
 type SalesOrderExposure struct {
 	Currency                        string
 	OpenItems, OpenOrders, Exposure Money
 	Limit, Available                *Money
 	HasLimit, Within                bool
 	OpenItemCount, OpenOrderCount   int32
-	LimitPath                       string // the customer's credit limit's form, for a person who may set it
+	LimitPath                       string // the payer's credit limit's form, for a person who may set it
+	Payer                           string // the order's payer, whose exposure this is (V251)
 }
 
 // SalesOrderAction is one action the person may take on the order: a
@@ -290,6 +297,7 @@ type SalesOrderChangesPage struct {
 type CreditBlockRow struct {
 	Path, Number, LimitPath string
 	Customer                PartyName
+	Payer                   PartyName // the order's payer, whose credit limit blocked it (V251); zero where the API names none
 	Date, BlockedOn         time.Time
 	Gross, CompanyGross     *Money
 	Age                     int32

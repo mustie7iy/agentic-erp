@@ -64,12 +64,16 @@ func arInvoiceCards(ip ArInvoicePage) []templ.Component {
 		journalLink{ip.Reliefs, i18n.ArDocReliefsLink}, journalLink{ip.Audit, i18n.AuditLink})...)
 }
 
-// arInvoiceFacts are the rest of the document's facts: its customer, its
+// arInvoiceFacts are the rest of the document's facts: its customer (the
+// payer, whose open item it is), the party sold to when another (V251), its
 // dates and term, its entry, the invoice a credit memo names and the
 // document it was entered from, and its totals as the API summed them.
 func arInvoiceFacts(ip ArInvoicePage) ds.Facts {
-	return ds.Facts{Rows: true, Items: []ds.Fact{
-		{Label: ds.M(i18n.ArInvoiceCustomer), Value: party(ip.Customer)},
+	facts := []ds.Fact{{Label: ds.M(i18n.ArInvoiceCustomer), Value: party(ip.Customer)}}
+	if ip.SoldTo != "" {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.ArInvoiceSoldTo), Value: party(ip.SoldTo)})
+	}
+	return ds.Facts{Rows: true, Items: append(facts, []ds.Fact{
 		{Label: ds.M(i18n.ArInvoicePostingDate), Value: optionalDate(ip.Posting)},
 		{Label: ds.M(i18n.ArInvoiceTerm), Value: code(ip.Term)},
 		{Label: ds.M(i18n.ArInvoiceEntry), Value: code(ip.Entry)},
@@ -78,7 +82,7 @@ func arInvoiceFacts(ip ArInvoicePage) ds.Facts {
 		{Label: ds.M(i18n.ArInvoiceNet), Value: money(ip.Net)},
 		{Label: ds.M(i18n.ArInvoiceTax), Value: money(ip.Tax)},
 		{Label: ds.M(i18n.ArInvoiceGross), Value: money(ip.Gross)},
-	}}
+	}...)}
 }
 
 // arInvoiceItems are the document's items, each with its tax code, the

@@ -141,13 +141,14 @@ func creditBlockFilters(l CreditBlockList) ds.FilterBar {
 	return bar
 }
 
-// creditBlocksTable is a page of the worklist: each order's gross value
+// creditBlocksTable is a page of the worklist: each order's customer and
+// its payer, whose credit limit blocked it and is linked, its gross value
 // as its block recorded it, in its own currency and in the company's,
 // when it was blocked and for how many days, as the API counts them.
 func creditBlocksTable(l CreditBlockList) ds.Table {
 	t := ds.Table{
 		Caption: ds.M(i18n.SalesOrderBlocksTitle),
-		Columns: columns([]i18n.Key{i18n.SalesOrderNumber, i18n.SalesOrderDate, i18n.SalesOrderCustomer, i18n.SalesOrderBlocksGross,
+		Columns: columns([]i18n.Key{i18n.SalesOrderNumber, i18n.SalesOrderDate, i18n.SalesOrderCustomer, i18n.SalesOrderPayer, i18n.SalesOrderBlocksGross,
 			i18n.SalesOrderBlocksCompanyGross, i18n.SalesOrderBlocksOn, i18n.SalesOrderBlocksAge, i18n.CustomerCreditLimit},
 			i18n.SalesOrderBlocksGross, i18n.SalesOrderBlocksCompanyGross, i18n.SalesOrderBlocksAge),
 		Empty:      ds.Empty{Icon: "prohibited", Title: ds.M(i18n.SalesOrderBlocksEmpty), Body: ds.M(i18n.SalesOrderBlocksEmptyBody)},
@@ -158,8 +159,8 @@ func creditBlocksTable(l CreditBlockList) ds.Table {
 		if r.LimitPath != "" {
 			limit = ds.Actions{{Label: ds.M(i18n.SalesOrderBlocksLimit), Href: r.LimitPath}}
 		}
-		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), partyCell(r.Customer), optionalMoney(r.Gross),
-			optionalMoney(r.CompanyGross), ds.Date(r.BlockedOn), ds.M(i18n.SalesOrderBlocksDays, r.Age), limit}})
+		t.Rows = append(t.Rows, ds.Row{Href: r.Path, Cells: []templ.Component{ds.Code(r.Number), ds.Date(r.Date), partyCell(r.Customer), partyCell(r.Payer),
+			optionalMoney(r.Gross), optionalMoney(r.CompanyGross), ds.Date(r.BlockedOn), ds.M(i18n.SalesOrderBlocksDays, r.Age), limit}})
 	}
 	return t
 }
