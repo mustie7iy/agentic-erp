@@ -99,6 +99,10 @@ func expenseAPI(r ExpenseReport, refs expenseRefs) gen.ExpenseReport {
 				line.ExpenseTypeName = gen.NewOptString(t.Name)
 			}
 		}
+		if l.PaidCurrency != nil {
+			line.PaidAmount = gen.NewOptMoney(gen.Money{Amount: l.PaidAmount.Plain(*l.PaidExponent), Currency: *l.PaidCurrency})
+			line.ExchangeRate.SetTo(gen.Decimal(*l.ExchangeRate))
+		}
 		if l.CostCenterID != nil {
 			c := refs.centers[*l.CostCenterID]
 			line.CostCenterCode, line.CostCenterName = gen.NewOptString(c.Code), gen.NewOptString(c.Name)

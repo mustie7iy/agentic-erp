@@ -19,17 +19,21 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/tax"
 )
 
-// expenseCalculation is a report's tax as the calculator gives it: the
-// coded lines' indexes in the report's lines, each line's tax in that
-// order, and the items of each of the lines' dates.
+// expenseCalculation is a report's tax as the calculator gives it, in
+// the report's currency: the coded lines' indexes in the report's lines,
+// each line's tax in that order with what it is charged, and the items
+// of each of the lines' dates and, on a date, of each currency its lines
+// were paid in.
 type expenseCalculation struct {
-	coded []int
-	lines []tax.LineTax
-	days  []expenseDay
+	coded   []int
+	lines   []tax.LineTax
+	charged []money.Minor
+	days    []expenseDay
 }
 
 // expenseDay is the tax items of the coded lines of one expense date,
-// the date their rates apply on and they are reported in.
+// the date their rates apply on and they are reported in, paid in one
+// currency.
 type expenseDay struct {
 	day   time.Time
 	items []tax.ComponentTax
@@ -37,19 +41,24 @@ type expenseDay struct {
 
 // calculateExpenses calculates the tax the gross amounts of a report's
 // coded lines hold (tax.Document.Inclusive), each line at its own date,
-// its expense's (product owner 2026-11-13): one calculation per date, at
-// its codes' rates then and the company's rounding, with its local
-// amounts at a rate of 1, a report being in the company's currency. A
-// code that is no input tax code of the company on its line's date is
-// refused naming the line, as entering it is.
+// its expense's (product owner 2026-11-13): one calculation per date and
+// currency paid in, at its codes' rates then and the company's rounding,
+// in the report's currency, the company's (taxConversionOf; a line paid
+// in another, As built V115, has its tax calculated there and
+// converted). A code that is no input tax code of the company on its
+// line's date is refused naming the line, as entering it is.
 func (e *Endpoints) calculateExpenses(ctx context.Context, r ExpenseReport) (expenseCalculation, error) {
 	var out expenseCalculation
-	byDay := map[string][]int{} // a date's coded lines, by index
+	groups := map[string]*expenseGroup{} // the coded lines of a date and currency
 	for i, l := range r.Lines {
 		if l.TaxCode != nil {
 			out.coded = append(out.coded, i)
-			d := l.ExpenseDate.Format(time.DateOnly)
-			byDay[d] = append(byDay[d], i)
+			paidIn, _ := l.paidIn(r.Currency)
+			k := l.ExpenseDate.Format(time.DateOnly) + " " + paidIn
+			if groups[k] == nil {
+				groups[k] = &expenseGroup{day: l.ExpenseDate.Time, currency: paidIn}
+			}
+			groups[k].lines = append(groups[k].lines, i)
 		}
 	}
 	if len(out.coded) == 0 {
@@ -64,31 +73,38 @@ func (e *Endpoints) calculateExpenses(ctx context.Context, r ExpenseReport) (exp
 		return out, err
 	}
 	lines := map[int]tax.LineTax{}
-	for _, d := range slices.Sorted(maps.Keys(byDay)) { // ISO dates sort as the days
-		day := r.Lines[byDay[d][0]].ExpenseDate.Time
-		res, err := e.calculateExpenseDay(ctx, r, day, byDay[d], settingsOf(co))
+	for _, k := range slices.Sorted(maps.Keys(groups)) { // ISO dates sort as the days, then the currency codes
+		g := *groups[k]
+		res, err := e.calculateExpenseDay(ctx, r, g, settingsOf(co))
 		if err != nil {
 			return out, err
 		}
-		for k, i := range byDay[d] {
-			lines[i] = res.Lines[k]
+		for j, i := range g.lines {
+			lines[i] = res.Lines[j]
 		}
-		out.days = append(out.days, expenseDay{day: day, items: res.Items})
+		out.days = append(out.days, expenseDay{day: g.day, items: res.Items})
 	}
-	for _, i := range out.coded {
-		out.lines = append(out.lines, lines[i])
+	if err := out.charge(r, lines); err != nil {
+		return out, err
 	}
 	return out, nil
 }
 
-// calculateExpenseDay calculates the tax of a report's coded lines dated
-// day, given by their indexes, at their codes' rates on that day.
-func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, day time.Time, coded []int, settings config.TaxSettings) (tax.Result, error) {
-	doc := tax.Document{TaxDate: day, Currency: r.Currency, Inclusive: true, Codes: map[string]tax.Code{},
-		Rounding: tax.Rounding(settings.Rounding), Local: &tax.Conversion{Rate: "1", FromExp: r.Exponent, ToExp: r.Exponent}}
-	for _, i := range coded {
+// calculateExpenseDay calculates the tax of a group of a report's coded
+// lines, of one date and currency paid in, at their codes' rates on that
+// day, and gives it in the report's currency.
+func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, g expenseGroup, settings config.TaxSettings) (tax.Result, error) {
+	day := g.day
+	local, err := e.taxConversionOf(ctx, r, g, settings.RateTypeOrAverage())
+	if err != nil {
+		return tax.Result{}, err
+	}
+	doc := tax.Document{TaxDate: day, Currency: g.currency, Inclusive: true, Codes: map[string]tax.Code{},
+		Rounding: tax.Rounding(settings.Rounding), Local: local}
+	for _, i := range g.lines {
 		code := *r.Lines[i].TaxCode
-		doc.Lines = append(doc.Lines, tax.Line{Amount: r.Lines[i].Amount, Code: code})
+		_, gross := r.Lines[i].paidIn(r.Currency)
+		doc.Lines = append(doc.Lines, tax.Line{Amount: gross, Code: code})
 		if _, ok := doc.Codes[code]; ok {
 			continue
 		}
@@ -106,20 +122,22 @@ func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, da
 	if err != nil {
 		return tax.Result{}, calculationFailed(r.ID, err)
 	}
+	if g.currency != r.Currency {
+		res = inReportCurrency(res)
+	}
 	return res, nil
 }
 
 // expenseTax sets each line's tax: what its code charges in its gross
-// (tax.LineTax.Charged, the self-assessed aside), none without a code.
+// (tax.LineTax.Charged, the self-assessed aside), in the report's
+// currency, none without a code.
 func (e *Endpoints) expenseTax(ctx context.Context, r ExpenseReport, lines []ExpenseLine) error {
 	c, err := e.calculateExpenses(ctx, r)
 	if err != nil {
 		return err
 	}
 	for j, i := range c.coded {
-		// Within the line's gross, which is in range: the calculator
-		// checked its sums.
-		lines[i].TaxAmount, _ = c.lines[j].Charged()
+		lines[i].TaxAmount = c.charged[j]
 	}
 	return nil
 }
@@ -240,8 +258,7 @@ func (e *Endpoints) expenseTaxPostings(ctx context.Context, r ExpenseReport, c e
 func requireSameTax(r ExpenseReport, c expenseCalculation) error {
 	for j, i := range c.coded {
 		l := r.Lines[i]
-		now, _ := c.lines[j].Charged() // within the line's gross, as expenseTax took it
-		if now != l.TaxAmount {
+		if now := c.charged[j]; now != l.TaxAmount {
 			return problem.Conflict("payables.tax_changed", fmt.Sprintf("Line %d's tax code %s now gives %s %s of tax on its date %s; it was "+
 				"entered with %s. Enter the report again.", l.LineNo, *l.TaxCode, now.Plain(r.Exponent), r.Currency, l.ExpenseDate.Format(time.DateOnly),
 				l.TaxAmount.Plain(r.Exponent)))
@@ -253,7 +270,8 @@ func requireSameTax(r ExpenseReport, c expenseCalculation) error {
 // expenseLines are the report's debits: each line's net amount (its
 // gross less the tax charged in it, the base) and the tax its code does
 // not let the company recover (a non-deductible component's, the part
-// of a component's not recovered), on its account and cost center.
+// of a component's not recovered), on its account and cost center, in
+// the report's currency (a line paid in another: inReportCurrency).
 func expenseLines(r ExpenseReport, c expenseCalculation) []ledger.PostingLine {
 	debit := make([]money.Minor, len(r.Lines))
 	for i, l := range r.Lines {

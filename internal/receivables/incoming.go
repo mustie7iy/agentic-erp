@@ -231,6 +231,14 @@ func GetPayment(ctx context.Context, id uuid.UUID) (IncomingPayment, error) {
 // the payment pays of their invoices a bad debt relief relieved charges
 // the relieved tax again (recharge.go).
 func (e *Endpoints) ApplyPayment(ctx context.Context, in PaymentInput) (IncomingPayment, error) {
+	return e.applyPayment(ctx, in, uuid.Nil)
+}
+
+// applyPayment is ApplyPayment for a person's own application (accepting
+// uuid.Nil) or for the acceptance of the receipt proposal accepting
+// (V008): the receipt's open proposal is decided with the payment, in the
+// same transaction (settleProposals).
+func (e *Endpoints) applyPayment(ctx context.Context, in PaymentInput, accepting uuid.UUID) (IncomingPayment, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return IncomingPayment{}, err
@@ -278,11 +286,35 @@ func (e *Endpoints) ApplyPayment(ctx context.Context, in PaymentInput) (Incoming
 	if err := e.recharge(ctx, tx, p, relieved, recharging{payment: id, date: date}); err != nil {
 		return IncomingPayment{}, err
 	}
+	return e.applied(ctx, tx, appliedPayment{id: id, receipt: receipt.Item, accepting: accepting, le: le, names: names, entry: applied.Entry, by: p})
+}
+
+// appliedPayment is a payment just written: its receipt, the receipt
+// proposal whose acceptance it is, if any, what its record names and
+// who applied it.
+type appliedPayment struct {
+	id        uuid.UUID
+	receipt   ledger.ItemRef
+	accepting uuid.UUID
+	le        tenancy.Entity
+	names     map[uuid.UUID]partner.Named
+	entry     ledger.Entry
+	by        reqctx.Principal
+}
+
+// applied ends an application: the receipt's open proposals are decided
+// with the payment (settleProposals), and the payment is read back and
+// recorded.
+func (e *Endpoints) applied(ctx context.Context, tx pgx.Tx, a appliedPayment) (IncomingPayment, error) {
+	id := a.id
+	if err := settleProposals(ctx, tx, a.by, a.receipt, id, a.accepting); err != nil {
+		return IncomingPayment{}, err
+	}
 	v, err := scanPayment(tx.QueryRow(ctx, paymentSelect+` WHERE p.id = $1`, id))
 	if err != nil {
 		return IncomingPayment{}, fmt.Errorf("receivables: read incoming payment %s: %w", id, err)
 	}
-	return v, recordApplied(ctx, v, le, names, applied.Entry)
+	return v, recordApplied(ctx, v, a.le, a.names, a.entry)
 }
 
 // requireApplied refuses what the ledger posted when it is not what the

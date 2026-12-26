@@ -193,6 +193,69 @@ mean, or what happens when the tax changes between entry and posting.
   refuses rather than changes any report approved, rejected, withdrawn
   or waiting.
 
+- **V115, expenses paid in another currency (2026-12-25, approved list
+  V115, po:2026-12-02 · po:2026-12-20).** Migration 000687;
+  `internal/payables` (`expense_currency.go`); no new operation: a
+  line's `amount` of `createExpenseReport` and `submitExpenseReport` may
+  be in another currency, and a line answers `paid_amount` and
+  `exchange_rate`; walkthrough step 220
+  (`step_expense_foreign_currency`). Decided by default, from what the
+  ADRs settle for documents in a foreign currency:
+  - **The report stays in the company's currency** (decision 4 kept for
+    the document): a line paid in another currency keeps what was paid
+    (`paid_amount`, `paid_currency`) and the rate (`exchange_rate`, units
+    of the company's currency per unit of it), and its `amount` is that
+    converted, rounded once, half away from zero (ADR-0005). Totals, the
+    approval's routing amount (V111b), the posting and the employee's
+    open item are in the company's currency, so the ordinary payment run
+    reimburses the employee in it; a report may mix currencies line by
+    line, as a trip does. The supplier invoice's way, the whole document
+    and its open item in the foreign currency, was not taken: an
+    employee is reimbursed in the currency of the company, and one
+    report holds receipts of several currencies.
+  - **Which rate and which date.** The average rate valid on the line's
+    `expense_date`, the rate a posting dated that day converts at
+    (`ledger.Rates.Conversion`: the latest rate of the pair in either
+    direction, the exact reciprocal when only the reverse pair is
+    recorded, ADR-0005 F19). The expense's date is already the line's tax
+    date (decision 3). Without a rate: 422 `ledger.no_exchange_rate`
+    naming `lines[i].amount.currency`; a reciprocal that is zero to 12
+    decimals: 422 `ledger.rate_not_recordable`; an amount that converts
+    to nothing or out of range: 422 `payables.invalid_amount`,
+    `payables.amount_too_large`.
+  - **Converted once, when the report is entered** (ADR-0005:
+    conversions are done once and stored, never recomputed), not at
+    posting: the amount the approver saw and the tier routed is the
+    amount posted and owed. A rate recorded afterwards for the date
+    changes nothing. The entry is in the company's currency, so the
+    ledger keeps no transaction-currency amount of the line; the report
+    is where what was paid is read.
+  - **Tax.** A line's tax code is, as before, an input tax code of the
+    company on the line's date, chosen by whoever enters the report; the
+    tax is taken out of what was paid, in the currency paid in, at the
+    code's rates on the expense date (decision 3), and converted as a
+    supplier invoice's tax is: at the rate type the company's tax
+    settings name, valid on the tax date (ADR-0049 §8). For the
+    `average` type that is the line's own stored rate; for another type
+    (a bank's selling rate) the tax and the tax item's base are converted
+    at that type's rate, the gross stays at the average, and the expense
+    debit is what is left of the gross, so the entry balances on what the
+    employee is owed. Lines are calculated per date and currency paid in,
+    one tax line per code, component, date and currency. At posting the
+    tax is calculated again as before: a line whose tax now converts to
+    another amount (a rate of the settings' type recorded since) is
+    refused with 409 `payables.tax_changed`, and without a rate of that
+    type with 422 `ledger.no_exchange_rate`. Rates so far apart that the
+    converted tax is not below the converted gross are refused on entry
+    (422 `payables.invalid_amount`, `tax_not_below_amount`). A foreign
+    receipt's foreign tax (a hotel's UAE VAT for the Canadian company) is
+    no input tax of the company: the line names no tax code and its
+    gross is the expense, as every line without a code posts. No rule was
+    added; the tax part stays unsigned (for the specialist, below).
+  - The database keeps the three columns together or not at all
+    (`expense_report_line_paid`); the down of 000687 refuses rather than
+    strips a line paid in another currency.
+
 ## Defaults for the product owner's digest
 
 - Each expense's own date is its tax date; the report date is the
@@ -219,3 +282,11 @@ mean, or what happens when the tax changes between entry and posting.
 - V111b: "a manager" is the role the company's tier names, since the
   product has no reporting lines; a company without tiers has the
   `controller` role approve every report its employees submit.
+- V115: an expense paid in another currency is converted at the average
+  rate of its expense date when the report is entered and reimbursed in
+  the company's currency; the rate an employee's card statement actually
+  charged cannot be entered (a gap, not built). For the tax specialist,
+  unsigned: that domestic input tax on a receipt paid in a foreign
+  currency is recovered at the tax settings' rate type on the expense's
+  date (ADR-0049 §8 as built for supplier invoices), and that foreign tax
+  on a foreign receipt is a cost, entered without a tax code.

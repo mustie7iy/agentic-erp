@@ -3026,7 +3026,13 @@ report was entered, the gross amount (above zero), the input tax code and
 the tax the gross holds by the code's rates at the expense's date, the
 line's own tax date (product owner 2026-11-13; below the gross, none
 without a code, `expense_report_line_tax`), an optional cost center and
-text. Posting debits each line's net and the tax its code
+text. A line paid in another currency than the company's (V115, ADR-0074
+As built V115; migration 000687) also keeps what was paid there
+(`paid_amount`, above zero, in `paid_currency`) and the rate its gross was
+converted at when the report was entered (`exchange_rate`,
+`numeric(28,12)`, above zero: the average rate valid on the expense's
+date), all three or none (`expense_report_line_paid`); the gross and the
+tax stay in the report's currency, the company's. Posting debits each line's net and the tax its code
 does not let the company recover on its account and cost center, the
 recovered tax on the codes' accounts, each tax item dated by its line's
 date (`ledger.tax_item.tax_date`), and credits the employee's
@@ -5598,6 +5604,30 @@ erDiagram
   The refund reserves its items in `ledger.item_reservation`, whose
   `owner_context` takes `receivables` beside `payments` (000627, validated
   by 000628).
+- `receivables.receipt_proposal` (V008 slice A, migration 000688;
+  ADR-0063 As built V008): what the matching rules propose for a receipt
+  waiting on an incoming payments clearing account. Key tenant and id;
+  the company, the receipt's journal entry (fiscal year and id, ledger
+  context), the customer (partner context), the receipt's currency
+  (ref.currency) and amount (more than zero), the rule
+  (`invoice_reference`, `payer_amount`, `payer_items`, `amount`), its
+  confidence class (`high`, `medium`, `low`), its reason (not blank, at
+  most 1,000 characters), the signature of its customer and items (64
+  hexadecimal digits: a rejected proposal is not made again), status
+  `open`, `accepted`, `rejected` or `superseded`, and its decision: when
+  and by whom exactly when not open, the incoming payment
+  (`receipt_proposal_payment_fkey`) exactly when accepted, the reason
+  exactly when rejected (`receipt_proposal_decided`). One open proposal
+  per receipt (`receipt_proposal_open`). It is made open and decided
+  once (`receipt_proposal_lifecycle`); what was proposed never changes
+  (`receipt_proposal_fixed`); none is deleted.
+  `receivables.receipt_proposal_item` (key tenant, proposal, item number
+  1 to 999): the customer's open item (fiscal year, entry, line; once per
+  proposal, `receipt_proposal_item_once`) and what was open of it when
+  proposed (never zero); insert-only. A proposal posts and reserves
+  nothing: accepting it applies the receipt as `receivables.incoming_payment`.
+  No new permission: `receivables.payment.apply` and
+  `receivables.invoice.read`.
 - `receivables.outbox`, `receivables.inbox`: the context's events
   (`CustomerInvoiceChanged`, `CustomerInvoicePosted`,
   `CustomerInvoiceReversed`,

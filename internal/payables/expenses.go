@@ -60,7 +60,12 @@ type PartnerNames interface {
 // ExpenseLine is a line of an expense report: an expense of one day and
 // type, its gross amount with the tax its code takes out of it at the
 // line's own date (product owner 2026-11-13), on the type's expense
-// account as it was when the report was entered.
+// account as it was when the report was entered. Amount and TaxAmount
+// are in the report's currency, the company's; a line paid in another
+// (As built V115) also keeps what was paid there, PaidAmount in minor
+// units of PaidCurrency, whose digits are PaidExponent, and the rate its
+// gross was converted at, units of the company's currency per unit of
+// it: all four nil on a line paid in the company's currency.
 type ExpenseLine struct {
 	LineNo       int32        `json:"line_no"`
 	ExpenseDate  partner.Date `json:"expense_date"`
@@ -71,11 +76,16 @@ type ExpenseLine struct {
 	TaxAmount    money.Minor  `json:"tax_amount"`
 	CostCenterID *uuid.UUID   `json:"cost_center_id"`
 	Description  *string      `json:"description"`
+	PaidAmount   *money.Minor `json:"paid_amount"`
+	PaidCurrency *string      `json:"paid_currency"`
+	PaidExponent *int         `json:"paid_exponent"`
+	ExchangeRate *string      `json:"exchange_rate"`
 }
 
 // ExpenseReport is a row of payables.expense_report with its lines
 // (ADR-0074). Amounts are minor units of Currency, the company's, whose
-// minor-unit digits are Exponent.
+// minor-unit digits are Exponent, for a line paid in another currency
+// too (ExpenseLine).
 type ExpenseReport struct {
 	ID             uuid.UUID
 	DocumentNumber string
@@ -122,9 +132,10 @@ func (r ExpenseReport) Totals() (gross, tax, net money.Minor) {
 const expenseSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.employee_id, r.report_date, r.currency, c.exponent, r.description, r.status,
 		r.submitted_by_employee, r.workflow_request_id, r.posting_date, r.journal_entry_year, r.journal_entry_id, r.payment_term_code, r.net_due_date,
 		(SELECT json_agg(json_build_object('line_no', l.line_no, 'expense_date', l.expense_date, 'expense_type', l.expense_type, 'account_id', l.account_id,
-			'amount', l.amount, 'tax_code', l.tax_code, 'tax_amount', l.tax_amount, 'cost_center_id', l.cost_center_id, 'description', l.description)
+			'amount', l.amount, 'tax_code', l.tax_code, 'tax_amount', l.tax_amount, 'cost_center_id', l.cost_center_id, 'description', l.description,
+			'paid_amount', l.paid_amount, 'paid_currency', l.paid_currency, 'paid_exponent', pc.exponent, 'exchange_rate', trim_scale(l.exchange_rate)::text)
 			ORDER BY l.line_no)
-		 FROM payables.expense_report_line l WHERE l.tenant_id = r.tenant_id AND l.expense_report_id = r.id),
+		 FROM payables.expense_report_line l LEFT JOIN ref.currency pc ON pc.code = l.paid_currency WHERE l.tenant_id = r.tenant_id AND l.expense_report_id = r.id),
 		r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
 	FROM payables.expense_report r JOIN ref.currency c ON c.code = r.currency`
 
@@ -184,7 +195,9 @@ type ExpenseInput struct {
 
 // expenseEntry is what entering a report has established: its company
 // and the company's configuration (nil without one), its date, currency
-// and minor-unit digits, and its lines as they are stored.
+// and minor-unit digits, and its lines as they are stored; conversions
+// are the conversions its lines paid in another currency were converted
+// at, by currency and date (conversion).
 type expenseEntry struct {
 	le       tenancy.Entity
 	employee string // the employee's partner number
@@ -193,15 +206,18 @@ type expenseEntry struct {
 	exp      int
 	lines    []ExpenseLine
 	gross    money.Minor // the lines' gross amounts, summed once checked
+
+	conversions map[string]ledger.Conversion
 }
 
 // EnterExpenseReport enters an employee's expense report (ADR-0074): the
 // employee a supplier usable in the company, as a supplier invoice's;
 // each line dated not after the company's date today, of an expense type
 // of the company whose account is postable there, a gross amount above
-// zero in the company's currency, an input tax code of the company on
-// the line's date, whose tax is taken out of the gross at that date's
-// rates (expenseTax), and
+// zero in the company's currency or in another, converted into the
+// company's at its date's average rate (spent, As built V115), an input
+// tax code of the company on the line's date, whose tax is taken out of
+// the gross at that date's rates (expenseTax), and
 // a cost center the ledger accepts on the report date. The report is
 // entered, dated the company's date today and numbered from the
 // company's expense_report range of that date's fiscal year; its audit
@@ -287,7 +303,7 @@ func (e *Endpoints) checkExpenses(ctx context.Context, tx pgx.Tx, in ExpenseInpu
 	if err != nil {
 		return expenseEntry{}, err
 	}
-	x := expenseEntry{le: le, employee: sup.Number, co: co, day: day, exp: exp}
+	x := expenseEntry{le: le, employee: sup.Number, co: co, day: day, exp: exp, conversions: map[string]ledger.Conversion{}}
 	v := &invoiceCheck{e: e, ctx: ctx, tx: tx, le: le, exp: exp, c: &checked{currency: le.LocalCurrency}}
 	numbers := make([]string, len(in.Lines))
 	for i, l := range in.Lines {
@@ -306,7 +322,10 @@ func (e *Endpoints) checkExpenses(ctx context.Context, tx pgx.Tx, in ExpenseInpu
 	if x.gross, err = sumLines(x.lines); err != nil {
 		return expenseEntry{}, err
 	}
-	return x, e.expenseTax(ctx, x.report(), x.lines)
+	if err := e.expenseTax(ctx, x.report(), x.lines); err != nil {
+		return expenseEntry{}, err
+	}
+	return x, requireTaxBelowGross(x.report(), x.lines)
 }
 
 // report is the entry as a stored report reads, for the tax calculation.
@@ -336,20 +355,17 @@ func (x expenseEntry) line(v *invoiceCheck, i int, in ExpenseLineInput) (Expense
 		return ExpenseLine{}, "", problem.Invalid("payables.unknown_expense_type", field+".expense_type",
 			"Expense type "+in.ExpenseType+" is not configured for company "+x.le.Code+" (companies[].expense_types).")
 	}
-	amount, err := v.parse(in.Amount, field+".amount")
+	line, err := x.spent(v, in, field)
 	if err != nil {
 		return ExpenseLine{}, "", err
-	}
-	if amount <= 0 {
-		return ExpenseLine{}, "", problem.Unprocessable("payables.invalid_amount", "An expense is more than zero.",
-			problem.FieldError{Field: field + ".amount.amount", Code: "not_positive", Message: "an amount above 0"})
 	}
 	v.taxDate = in.ExpenseDate // a line's tax is its expense's date's (product owner 2026-11-13)
 	if err := v.taxCode(field, in.TaxCode); err != nil {
 		return ExpenseLine{}, "", err
 	}
-	return ExpenseLine{LineNo: int32(i + 1), ExpenseDate: partner.Date{Time: in.ExpenseDate}, ExpenseType: t.Code, Amount: amount,
-		TaxCode: in.TaxCode, CostCenterID: in.CostCenterID, Description: in.Description}, t.Account, nil
+	line.LineNo, line.ExpenseDate, line.ExpenseType = int32(i+1), partner.Date{Time: in.ExpenseDate}, t.Code
+	line.TaxCode, line.CostCenterID, line.Description = in.TaxCode, in.CostCenterID, in.Description
+	return line, t.Account, nil
 }
 
 // expenseAccounts sets each line's account: its expense type's, by
@@ -454,16 +470,19 @@ func insertExpense(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.U
 	n := len(x.lines)
 	nos, dates, types, accounts := make([]int32, n), make([]time.Time, n), make([]string, n), make([]uuid.UUID, n)
 	amounts, codes, taxes, centers, texts := make([]money.Minor, n), make([]*string, n), make([]money.Minor, n), make([]*uuid.UUID, n), make([]*string, n)
+	paid, currencies, rates := make([]*money.Minor, n), make([]*string, n), make([]*string, n)
 	for i, l := range x.lines {
 		nos[i], dates[i], types[i], accounts[i] = l.LineNo, l.ExpenseDate.Time, l.ExpenseType, l.AccountID
 		amounts[i], codes[i], taxes[i], centers[i], texts[i] = l.Amount, l.TaxCode, l.TaxAmount, l.CostCenterID, l.Description
+		paid[i], currencies[i], rates[i] = l.PaidAmount, l.PaidCurrency, l.ExchangeRate
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO payables.expense_report_line (tenant_id, expense_report_id, line_no, expense_date, expense_type, account_id,
-			amount, tax_code, tax_amount, cost_center_id, description)
-		SELECT $1, $2, n, d, t, a, m, c, x, cc, s
-		FROM unnest($3::int[], $4::date[], $5::text[], $6::uuid[], $7::bigint[], $8::text[], $9::bigint[], $10::uuid[], $11::text[])
-			AS u(n, d, t, a, m, c, x, cc, s)`,
-		p.TenantID, id, nos, dates, types, accounts, amounts, codes, taxes, centers, texts); err != nil {
+			amount, tax_code, tax_amount, cost_center_id, description, paid_amount, paid_currency, exchange_rate)
+		SELECT $1, $2, n, d, t, a, m, c, x, cc, s, pa, pc, pr::numeric
+		FROM unnest($3::int[], $4::date[], $5::text[], $6::uuid[], $7::bigint[], $8::text[], $9::bigint[], $10::uuid[], $11::text[],
+				$12::bigint[], $13::text[], $14::text[])
+			AS u(n, d, t, a, m, c, x, cc, s, pa, pc, pr)`,
+		p.TenantID, id, nos, dates, types, accounts, amounts, codes, taxes, centers, texts, paid, currencies, rates); err != nil {
 		return fmt.Errorf("payables: insert the lines of expense report %s: %w", number, err)
 	}
 	return nil
