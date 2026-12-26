@@ -26,6 +26,41 @@ const (
 	ContractCallOff   = "call-off"
 )
 
+// A contract's further decisions (lane scrpur): a draft's cancellation
+// and its change's page, a renewal, and a new line of a scheduling
+// agreement's schedule, with the field naming the line's item.
+const (
+	ContractCancel    = "cancel"
+	ContractRenew     = "renew"
+	ContractNewLine   = "new-line"
+	ContractEdit      = "edit"
+	FieldScheduleItem = "contract_item_no"
+)
+
+// ContractEditPath is the page that changes a draft contract.
+func ContractEditPath(id string) string { return ContractPath(id) + "/" + ContractEdit }
+
+// ContractRenewal is the form that renews a contract: the contract's
+// version and currency, the last day and the target typed, and what is
+// wrong with each.
+type ContractRenewal struct {
+	Action, CSRF, ETag, Key string
+	Currency                string
+	To, Target              string
+	ToError, TargetError    i18n.Key
+}
+
+// ScheduleEntry is the form that enters a line of a scheduling
+// agreement's schedule: the agreement's items to choose from (the one
+// chosen selected), the day and the quantity typed, and what is wrong
+// with each.
+type ScheduleEntry struct {
+	Action, CSRF, Key                   string
+	Items                               []Option
+	Date, Quantity                      string
+	ItemError, DateError, QuantityError i18n.Key
+}
+
 // The contract form's fields besides the shared ones (FieldCompany,
 // FieldSupplier, FieldCurrency, FieldValidFrom, and an item's
 // FieldItemDescription, FieldItemUnit, FieldItemAccount and
@@ -164,6 +199,10 @@ type ContractPage struct {
 	ScheduleRefusal *Refusal
 	Release         *ContractAction
 	Terminate       *ContractAction
+	Cancel          *ContractAction  // a draft's cancellation
+	Renew           *ContractRenewal // the renewal of an active or expired contract nothing renews
+	NewLine         *ScheduleEntry   // a new line of an active scheduling agreement's schedule
+	Edit            string           // the page that changes a draft; "" when not offered
 	Done            i18n.Key
 	Refusal         *Refusal
 }
@@ -181,9 +220,11 @@ type ContractLine struct {
 // each field by its name, the suppliers and the company's accounts it
 // suggests, its items, whether it takes another, the form's idempotency
 // key and the API's refusal. Barred is a person who may not manage
-// contracts: no form.
+// contracts: no form. Edit, when set, makes it the form that changes a
+// draft (updateContract).
 type ContractForm struct {
 	Barred     bool
+	Edit       *ContractDraft
 	Kinds      []LabelOption
 	Companies  []Option
 	Values     map[string]string
@@ -196,4 +237,14 @@ type ContractForm struct {
 	CSRF       string
 	Key        string
 	Refusal    *Refusal
+}
+
+// ContractDraft is the draft a contract form changes: where the form
+// posts and goes back to, the draft's number and version, and what the
+// change leaves as it is, shown beside the form.
+type ContractDraft struct {
+	Action, Back, Number, ETag string
+	Kind                       Label
+	Company, Supplier          string
+	Currency                   string
 }

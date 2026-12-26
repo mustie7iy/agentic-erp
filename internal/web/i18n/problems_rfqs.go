@@ -26,4 +26,8 @@ var RfqProblems = map[string]Key{
 	"procurement.award_reason_required":      RfqProblemReasonRequired,
 	"procurement.invalid_validity":           RfqProblemValidity,
 	"request.validation_failed":              RfqProblemValidation,
+	"procurement.award_not_withdrawable":     RfqProblemNotWithdrawable,
+	"procurement.order_received":             RfqProblemOrderReceived,
+	"procurement.order_invoiced":             RfqProblemOrderInvoiced,
+	"procurement.order_in_transit":           RfqProblemOrderInTransit,
 }

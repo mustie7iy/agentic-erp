@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 
@@ -62,8 +63,14 @@ func (s *Server) creditBlockPage(w http.ResponseWriter, r *http.Request, p *pers
 	for _, b := range page.Items {
 		row := ui.CreditBlockRow{Path: salesOrderPath(b.SalesOrderID), Number: b.DocumentNumber, Customer: ui.PartyName{Number: b.CustomerNumber, Name: b.CustomerName},
 			Date: b.OrderDate, BlockedOn: b.BlockedOn, Gross: optionalMoneyOf(b.GrossAmount), CompanyGross: optionalMoneyOf(b.CompanyGrossAmount), Age: b.AgeDays}
+		// The limit that blocked the order is its payer's (V251): the
+		// customer's own where the API names no other.
+		limitOf := b.CustomerID
+		if payer, ok := b.PayerID.Get(); ok {
+			limitOf, row.Payer = payer, ui.PartyName{Number: b.PayerNumber.Or(""), Name: cmp.Or(b.PayerName.Or(""), payer.String())}
+		}
 		if limits {
-			row.LimitPath = ui.CustomerCreditLimitPath(b.CustomerID.String())
+			row.LimitPath = ui.CustomerCreditLimitPath(limitOf.String())
 		}
 		l.Rows = append(l.Rows, row)
 	}

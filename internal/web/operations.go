@@ -478,6 +478,7 @@ var Screens = func() map[string][]Operation {
 	// Collections' and receivables' screens of the operations without one
 	// (lane scrcoll).
 	maps.Copy(screens, collRecordScreens)
+	maps.Copy(screens, dunningMailScreens)
 	maps.Copy(screens, arDocScreens)
 	// And the screens of sales and partners left to build (lane scrsales).
 	for _, more := range []map[string][]Operation{returnsScreens, memoRequestsScreens, salesDataScreens, privacyScreens,
@@ -489,5 +490,8 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, writeDownScreens)
 	maps.Copy(screens, creditLossScreens)
 	maps.Copy(screens, massChangeScreens)
+	// And Purchasing's remaining operations and the employees' expense
+	// pages (lane scrpur, scrpur.go).
+	maps.Copy(screens, scrpurScreens)
 	return screens
 }()

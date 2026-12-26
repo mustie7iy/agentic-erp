@@ -31,6 +31,7 @@ func orderEntryPage(f OrderEntryForm) templ.Component {
 	}
 	if f.Net != nil {
 		header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.OrderEntryCustomer), Value: ds.Data(f.Customer)},
+			{Label: ds.M(i18n.SalesOrderBillTo), Value: party(f.BillTo)}, {Label: ds.M(i18n.SalesOrderPayer), Value: party(f.Payer)},
 			{Label: ds.M(i18n.OrderEntryNetSaved), Value: money(*f.Net)}}}
 	}
 	crumbs = append(crumbs, ds.Crumb{Label: ds.M(title)})
@@ -96,7 +97,7 @@ func orderEntryForm(f OrderEntryForm) ds.Form {
 }
 
 // orderEntryHeader are the order's header: a new order's company,
-// customer, currency and plant, which a change keeps, and its requested
+// customer, bill-to party, payer, currency and plant, which a change keeps, and its requested
 // delivery date and payment terms, which a change may change with its
 // reason. The customer follows the company, the first field by keyboard
 // after the skip link and the menu (no autofocus: the skip link stays the
@@ -124,6 +125,8 @@ func orderEntryHeader(f OrderEntryForm) []ds.Field {
 				"hx-target": "#orderentry", "hx-swap": "outerHTML", "hx-vals": `{"` + FieldOp + `":"` + OpCompany + `"}`}}),
 		orderEntryField(f, ds.Field{ID: "orderentry-customer", Name: FieldOrderEntryCustomer, Label: ds.M(i18n.OrderEntryCustomer),
 			Help: ds.M(i18n.OrderEntryCustomerHint), Code: true, Attrs: templ.Attributes{"list": oeCustomers, "autocomplete": "off"}}),
+		orderEntryParty(f, "orderentry-bill-to", FieldOrderEntryBillTo, i18n.SalesOrderBillTo, i18n.OrderEntryBillToHint),
+		orderEntryParty(f, "orderentry-payer", FieldOrderEntryPayer, i18n.SalesOrderPayer, i18n.OrderEntryPayerHint),
 		requested,
 		orderEntryField(f, ds.Field{ID: "orderentry-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: currencyHelp, Code: true}),
 		term,
@@ -131,6 +134,15 @@ func orderEntryHeader(f OrderEntryForm) []ds.Field {
 			Code: true, Optional: true, Attrs: templ.Attributes{"list": oePlants, "autocomplete": "off"}}),
 		block,
 	}
+}
+
+// orderEntryParty is a new order's bill-to party or payer (V251): a
+// customer typed as the order's customer is, with the same suggestions;
+// left empty, the API names the party (the customer's own in the company,
+// else the customer), and the form sends none.
+func orderEntryParty(f OrderEntryForm, id, name string, label, help i18n.Key) ds.Field {
+	return orderEntryField(f, ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(help), Code: true, Optional: true,
+		Attrs: templ.Attributes{"list": oeCustomers, "autocomplete": "off"}})
 }
 
 // orderEntryDefaults are the defaults of the lines: each of a line's

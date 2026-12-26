@@ -109,11 +109,16 @@ func (s *Server) laterScreenRoutes(route func(string, http.HandlerFunc)) {
 		s.liquidityRoutes,
 		// Collections' and receivables' screens of the operations without one (lane scrcoll).
 		s.collRecordRoutes, s.arDocRoutes,
+		// Dunning letters, e-mails and their addresses (lane scrdun, dunning_mail.go).
+		s.dunningMailRoutes,
 		// The screens of sales and partners left to build (lane scrsales).
 		s.returnsRoutes, s.memoRequestsRoutes, s.salesDataRoutes, s.privacyRoutes, s.partnerChangeRoutes, s.icBillingPageRoutes, s.salesCaptureRoutes,
 		// The screens of batch 145's write-downs, credit losses and mass
 		// changes (lane scr147).
 		s.writeDownRoutes, s.creditLossRoutes, s.massChangeRoutes,
+		// Purchasing's remaining operations and the employees' expense
+		// pages (lane scrpur, scrpur.go).
+		s.scrpurRoutes,
 	} {
 		routes(route)
 	}

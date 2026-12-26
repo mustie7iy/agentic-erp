@@ -52,6 +52,9 @@ func stubbedSalesOrder(id, customer uuid.UUID, status, block string) gen.SalesOr
 		CustomerNumber: "C1", CustomerName: "Contoso", QuotationID: gen.NewOptUUID(uuid.New()), QuotationNumber: gen.NewOptString("QT1"), OrderDate: salesDay,
 		Currency: "EUR", PaymentTermCode: "NT30", NetAmount: eur("1200.00"), Status: status, RequestedDeliveryDate: gen.NewOptDate(salesDay),
 		PlantID: gen.NewOptUUID(uuid.New()), PlantCode: gen.NewOptString("1000"), PlantName: gen.NewOptString("Hamburg"), Changes: 2, CreditBlock: block,
+		// The API's own default: the customer is its bill-to party and its payer (V251).
+		BillTo: gen.SalesOrderParty{PartnerID: customer, PartnerNumber: "C1", PartnerName: "Contoso"},
+		Payer:  gen.SalesOrderParty{PartnerID: customer, PartnerNumber: "C1", PartnerName: "Contoso"},
 		Items: []gen.SalesOrderItem{
 			{ItemNo: 1, ItemKey: gen.NewOptString("SVC"), MaterialID: gen.NewOptUUID(uuid.New()), Description: "Consulting", Quantity: qty("10", "H"), UnitPrice: eur("120.00"), PriceUnit: 1,
 				PriceSource: "manual", NetAmount: eur("1200.00"), AccountNumber: "400000", AccountName: "Revenue", DeliveredQuantity: qty("4", "H"),
@@ -199,7 +202,7 @@ func TestSalesOrdersStubbed(t *testing.T) {
 	}{
 		"the orders": {"/sales-orders?page=n1&customer_id=" + ss.customer.String(), []string{"SO1", "Contoso C1", "Blocked for credit", "Customer Contoso",
 			`href="/sales-orders?customer_id=` + ss.customer.String() + `&amp;page=n2"`, `href="/sales-orders/new"`}},
-		"the order": {path, []string{"Sales order", "Blocked for credit", "QT1", "1000 Hamburg", "The customer's credit exposure", "Over the limit", "(300.00) EUR",
+		"the order": {path, []string{"Sales order", "Blocked for credit", "QT1", "1000 Hamburg", "The payer's credit exposure", "Over the limit", "(300.00) EUR",
 			"80000001", "Reversed", `href="/outbound-deliveries/` + ss.id.String() + `"`, `href="/stock-movements/` + ss.customer.String() + `"`,
 			`href="/stock-movements/` + ss.id.String() + `"`, "BD1", "INV1", "Rejected", "Removed", "per 10 EA", `href="/customers/` + ss.customer.String() + `/credit-limit"`,
 			`action="` + path + `/release-credit"`, `action="` + path + `/reject-credit"`, `action="` + path + `/cancel"`, `href="` + path + `/edit"`,

@@ -92,6 +92,8 @@ func salesOrderCrumbs(h SalesOrderHeader) ds.Breadcrumb {
 func salesOrderHeader(h SalesOrderHeader, edit, bill, ship, revenue string) ds.PageHeader {
 	facts := []ds.Fact{
 		{Label: ds.M(i18n.SalesOrderCustomer), Value: party(h.Customer)},
+		{Label: ds.M(i18n.SalesOrderBillTo), Value: party(h.BillTo)},
+		{Label: ds.M(i18n.SalesOrderPayer), Value: party(h.Payer)},
 		{Label: ds.M(i18n.InvoiceCompany), Value: party(h.Company)},
 		{Label: ds.M(i18n.SalesOrderDate), Value: ds.Date(h.Date)},
 		{Label: ds.M(i18n.SalesOrderRequested), Value: optionalDate(h.Requested)},
@@ -182,10 +184,10 @@ func salesOrderActionForm(a SalesOrderAction) ds.ActionForm {
 		Submit: ds.Button{Label: button, Kind: spec.Kind, Attrs: templ.Attributes{"id": id + "-button"}}}
 }
 
-// salesOrderExposure is the customer's credit exposure in the order's
-// company while the order is blocked, as the API sums it (the workspace
-// adds nothing), with the way to the customer's credit limit; or the
-// API's refusal of it.
+// salesOrderExposure is the credit exposure of the order's payer in the
+// order's company while the order is blocked, as the API sums it (the
+// workspace adds nothing), with the way to the payer's credit limit; or
+// the API's refusal of it.
 func salesOrderExposure(sp SalesOrderPage) ds.Card {
 	c := ds.Card{Title: ds.M(i18n.SalesOrderExposureTitle)}
 	if sp.ExposureRefusal != nil {
@@ -202,6 +204,7 @@ func salesOrderExposure(sp SalesOrderPage) ds.Card {
 		limit, available = optionalMoney(e.Limit), optionalMoney(e.Available)
 	}
 	c.Body = ds.Facts{Rows: true, Items: []ds.Fact{
+		{Label: ds.M(i18n.SalesOrderPayer), Value: party(e.Payer)},
 		{Label: ds.M(i18n.SalesOrderExposureOpenItems, e.OpenItemCount), Value: money(e.OpenItems)},
 		{Label: ds.M(i18n.SalesOrderExposureOpenOrders, e.OpenOrderCount), Value: money(e.OpenOrders)},
 		{Label: ds.M(i18n.SalesOrderExposureTotal), Value: money(e.Exposure)},

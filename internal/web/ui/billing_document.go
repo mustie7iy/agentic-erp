@@ -20,6 +20,8 @@ func BillingDocument(s Shell, bp BillingPage) templ.Component {
 func billingDocumentPage(bp BillingPage) ds.DocumentPage {
 	facts := []ds.Fact{
 		{Label: ds.M(i18n.BillingCustomer), Value: ds.Data(bp.Customer)},
+		{Label: ds.M(i18n.SalesOrderBillTo), Value: party(bp.BillTo)},
+		{Label: ds.M(i18n.SalesOrderPayer), Value: party(bp.Payer)},
 		{Label: ds.M(i18n.BillingOrder), Value: code(bp.Order)},
 		{Label: ds.M(i18n.InvoiceCompany), Value: ds.Data(bp.Company)},
 		{Label: ds.M(i18n.BillingDate), Value: ds.Date(bp.Date)},

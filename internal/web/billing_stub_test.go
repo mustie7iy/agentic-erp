@@ -41,8 +41,14 @@ func stubbedBilling(id, order uuid.UUID, number, status string) gen.BillingDocum
 		Currency: "EUR", NetAmount: eur("25.03"), Status: status, Items: []gen.BillingDocumentItem{{ItemNo: 1, OrderItemNo: 1, Description: "Bracket",
 			ItemKey: gen.NewOptString("BRACKET-M8"), Quantity: gen.Quantity{Value: "2.5", Unit: "KG"}, UnitPrice: eur("10.01"), PriceUnit: 1,
 			NetAmount: eur("25.03"), CreditedAmount: eur("0.00"), AccountNumber: "400000", AccountName: "Revenue", TaxCode: gen.NewOptString("S5"),
-			TaxJurisdiction: gen.NewOptString("DU")}}}
+			TaxJurisdiction: gen.NewOptString("DU")}},
+		BillTo: gen.NewOptSalesOrderParty(gen.SalesOrderParty{PartnerID: uuid.New(), PartnerNumber: "BP8", PartnerName: "Northwind Billing"}),
+		Payer:  gen.NewOptSalesOrderParty(gen.SalesOrderParty{PartnerID: billingPayer})}
 }
+
+// billingPayer is the payer of the stub's billing documents and order,
+// which the API gives no number or name of: the pages show its id.
+var billingPayer = uuid.New()
 
 // newBillingStub is the stub behind a signed-in browser, and its CSRF
 // token; the list has a next page, and every write answers 200 or 201
@@ -64,6 +70,7 @@ func newBillingStub(t *testing.T) (*billingStub, *browser, string) {
 	docs := map[string]*gen.BillingDocument{bs.open.String(): &open, bs.cancelledDoc.String(): &cancelled, bs.odd.String(): &odd}
 	order := gen.SalesOrder{ID: bs.order, Version: 2, DocumentNumber: "SO1", LegalEntityID: bs.company, CompanyCode: "2000", CompanyName: "Acme GmbH", CustomerNumber: "BP7",
 		CustomerName: "Northwind", OrderDate: day, Currency: "EUR", NetAmount: eur("50.05"), PaymentTermCode: "NT30", Status: "confirmed", CreditBlock: "none",
+		BillTo: gen.SalesOrderParty{PartnerID: uuid.New(), PartnerNumber: "BP8", PartnerName: "Northwind Billing"}, Payer: gen.SalesOrderParty{PartnerID: billingPayer},
 		Items: []gen.SalesOrderItem{{ItemNo: 1, Description: "Bracket", Quantity: gen.Quantity{Value: "5", Unit: "KG"},
 			UnitPrice: eur("10.01"), PriceUnit: 1, NetAmount: eur("50.05"), AccountNumber: "400000", AccountName: "Revenue",
 			DeliveredQuantity: gen.Quantity{Value: "2.5", Unit: "KG"}, InDeliveryQuantity: gen.Quantity{Value: "0", Unit: "KG"},

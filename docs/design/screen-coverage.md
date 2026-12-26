@@ -21,7 +21,7 @@ An operation without a screen is in one of four categories:
 | audit | 6 | 6 | 0 | 0 | 0 | 0 |
 | cash | 31 | 29 | 2 | 0 | 0 | 0 |
 | closing | 29 | 27 | 2 | 0 | 0 | 0 |
-| collections | 33 | 27 | 0 | 0 | 0 | 6 |
+| collections | 33 | 33 | 0 | 0 | 0 | 0 |
 | configuration | 18 | 17 | 0 | 0 | 1 | 0 |
 | consolidation | 14 | 13 | 1 | 0 | 0 | 0 |
 | controlling | 54 | 54 | 0 | 0 | 0 | 0 |
@@ -36,11 +36,11 @@ An operation without a screen is in one of four categories:
 | materials | 15 | 11 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
 | partner | 18 | 14 | 0 | 0 | 4 | 0 |
-| payables | 31 | 25 | 1 | 0 | 0 | 5 |
+| payables | 31 | 30 | 1 | 0 | 0 | 0 |
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
-| procurement | 66 | 45 | 0 | 0 | 9 | 12 |
+| procurement | 66 | 66 | 0 | 0 | 0 | 0 |
 | receivables | 43 | 43 | 0 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 852 | 763 | 20 | 5 | 15 | 49 |
+| **All** | 852 | 795 | 20 | 5 | 6 | 26 |
 
 ## agents
 
@@ -253,7 +253,7 @@ An operation without a screen is in one of four categories:
 
 ## collections
 
-### With a screen (27)
+### With a screen (33)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -275,26 +275,21 @@ An operation without a screen is in one of four categories:
 | `createDunningBlock` | Block a customer or one of its open items from dunning | `POST /dunning-blocks/new` |
 | `getDunningBlock` | Get a dunning block | `GET /dunning-blocks/{id}`, `POST /dunning-blocks/{id}/release` |
 | `releaseDunningBlock` | Release a dunning block | `POST /dunning-blocks/{id}/release` |
+| `listDunningRecipients` | List dunning e-mail addresses | `GET /dunning-recipients`, `GET /dunning-recipients/{id}/change`, `POST /dunning-recipients/{id}/change` |
+| `createDunningRecipient` | Add a customer's dunning e-mail address | `POST /dunning-recipients/new` |
+| `updateDunningRecipient` | Change a customer's dunning e-mail address | `POST /dunning-recipients/{id}/change` |
 | `listDunningRuns` | List dunning runs | `GET /dunning`, `POST /dunning/new` |
 | `createDunningRun` | Start a dunning run | `POST /dunning/new` |
-| `getDunningRun` | Get a dunning run | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm` |
-| `listDunningNotices` | List a dunning run's notices | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm` |
+| `getDunningRun` | Get a dunning run | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm`, and 2 more |
+| `listDunningEmails` | List a dunning run's e-mails | `GET /dunning/{id}/emails` |
+| `listDunningNotices` | List a dunning run's notices | `GET /dunning/{id}`, `POST /dunning/{id}/cancel`, `POST /dunning/{id}/confirm`, and 1 more |
+| `getDunningLetter` | Read a dunning notice written out as its letter | `GET /dunning/{id}/notices/{notice}/letter` |
 | `cancelDunningRun` | Cancel a confirmed dunning run | `POST /dunning/{id}/cancel` |
 | `confirmDunningRun` | Confirm a dunning run | `POST /dunning/{id}/confirm` |
+| `sendDunningRun` | E-mail a confirmed dunning run's notices | `POST /dunning/{id}/send` |
 | `listPromisesToPay` | List promises to pay | `GET /promises-to-pay` |
 | `createPromiseToPay` | Record a customer's promise to pay | `POST /promises-to-pay/new` |
 | `getPromiseToPay` | Get a promise to pay | `GET /promises-to-pay/{id}` |
-
-### Without a screen (6)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listDunningRecipients` | List dunning e-mail addresses | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `createDunningRecipient` | Add a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `updateDunningRecipient` | Change a customer's dunning e-mail address | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `listDunningEmails` | List a dunning run's e-mails | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `getDunningLetter` | Read a dunning notice written out as its letter | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
-| `sendDunningRun` | E-mail a confirmed dunning run's notices | undecided | No screen yet, and no tracker leaf plans one: dunning letters, their e-mails and their recipients. ADR-0052 §2 gives this area its screens in the step that builds its API, so this is a gap against that decision. |
 
 ## configuration
 
@@ -492,12 +487,12 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 868 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 908 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/sidebar` |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 175 more |
-| `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 28 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 178 more |
+| `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 30 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
 | `updatePrincipal` | Update a principal | `POST /users/{id}/edit` |
@@ -645,7 +640,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 81 more |
+| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 86 more |
 | `getAccount` | Get an account | `GET /accounts/{id}` |
 | `listBalanceCarryForwards` | List balance carry-forward runs | `GET /carry-forwards`, `POST /carry-forwards/run` |
 | `runBalanceCarryForward` | Carry a fiscal year's balances forward | `POST /carry-forwards/run` |
@@ -658,7 +653,7 @@ An operation without a screen is in one of four categories:
 | `createClearing` | Clear open items | `POST /clearings/new` |
 | `getClearing` | Get a clearing | `GET /clearings/{id}` |
 | `listCostCenterBalances` | List cost center balances | `GET /center-balances` |
-| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 48 more |
+| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 49 more |
 | `createCostCenter` | Request a new cost center | `POST /cost-centers/new` |
 | `getCostCenter` | Get a cost center | `GET /center-changes/{id}`, `GET /cost-centers/{id}`, `GET /cost-centers/{id}/edit`, and 7 more |
 | `updateCostCenter` | Update the texts of a cost center | `POST /cost-centers/{id}/edit` |
@@ -743,7 +738,7 @@ An operation without a screen is in one of four categories:
 | `listMaterialMassChanges` | List material mass changes | `GET /material-mass-changes` |
 | `createMaterialMassChange` | Change many materials at once | `POST /material-mass-changes/new` |
 | `getMaterialMassChange` | Get a material mass change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
-| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 20 more |
+| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 22 more |
 | `createMaterial` | Create a material | `POST /materials/new` |
 | `getMaterial` | Get a material | `GET /materials/{id}`, `GET /materials/{id}/edit`, `POST /materials/{id}/edit` |
 | `updateMaterial` | Request a change of a material | `POST /materials/{id}/edit` |
@@ -784,7 +779,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 67 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 77 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /customers/{id}/personal-data`, `POST /customers/{id}/personal-data/block`, and 15 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -810,19 +805,24 @@ An operation without a screen is in one of four categories:
 
 ## payables
 
-### With a screen (25)
+### With a screen (30)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listDownPaymentRequests` | List down payment requests | `GET /down-payment-requests`, `GET /invoices/{id}/down-payments`, `POST /invoices/{id}/down-payments`, and 4 more |
+| `listDownPaymentRequests` | List down payment requests | `GET /down-payment-requests`, `GET /invoices/{id}/down-payments`, `POST /invoices/{id}/down-payments`, and 5 more |
 | `createDownPaymentRequest` | Request a down payment | `POST /down-payment-requests/new` |
 | `getDownPaymentRequest` | Get a down payment request | `GET /down-payment-requests/{id}`, `POST /down-payment-requests/{id}/cancel` |
 | `cancelDownPaymentRequest` | Cancel a down payment request | `POST /down-payment-requests/{id}/cancel` |
+| `listExpenseEmployees` | List expense employees | `GET /expense-employees`, `POST /expense-employees/{id}/remove` |
+| `createExpenseEmployee` | Name the person who is an employee | `POST /expense-employees/new` |
+| `removeExpenseEmployee` | Remove an expense employee | `POST /expense-employees/{id}/remove` |
 | `listExpenseReports` | List expense reports | `GET /expense-reports` |
 | `createExpenseReport` | Enter an employee's expense report | `POST /expense-reports/new` |
 | `getExpenseReport` | Get an expense report | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 3 more |
 | `postExpenseReport` | Post an expense report | `POST /expense-reports/{id}/post` |
 | `enterIntercompanySupplierInvoice` | Enter the receiving company's supplier invoice from an intercompany billing | `POST /intercompany-billings/{id}/enter` |
+| `listMyExpenseReports` | List my expense reports | `GET /my-expense-reports` |
+| `submitExpenseReport` | Submit my own expense report | `POST /my-expense-reports/new` |
 | `listSupplierInvoices` | List supplier invoices | `POST /e-invoices/{id}/link`, `GET /invoices`, `GET /purchasing/orders/{id}/match` |
 | `createSupplierInvoice` | Enter a supplier invoice | `POST /invoices/new` |
 | `getSupplierInvoice` | Get a supplier invoice | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 14 more |
@@ -840,16 +840,11 @@ An operation without a screen is in one of four categories:
 | `createUpload` | Start a direct upload | `POST /invoices/capture` |
 | `getUpload` | Get an upload | `POST /invoices/capture` |
 
-### Without a screen (6)
+### Without a screen (1)
 
 | Operation | What it does | Category | Why |
 |---|---|---|---|
-| `listExpenseEmployees` | List expense employees | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
-| `createExpenseEmployee` | Name the person who is an employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
-| `removeExpenseEmployee` | Remove an expense employee | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 | `getMatchResult` | Get a match result | machine | Its list's screen shows it; reading one by its id serves API consumers. |
-| `listMyExpenseReports` | List my expense reports | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
-| `submitExpenseReport` | Submit my own expense report | undecided | No screen yet, and no tracker leaf plans one: employees' expense reports, their submission by the employees and who is an employee (an approval request's page summarises a submitted report). |
 
 ## payments
 
@@ -914,37 +909,51 @@ An operation without a screen is in one of four categories:
 
 ## procurement
 
-### With a screen (45)
+### With a screen (66)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listCatalogItems` | Search a company's catalog | `GET /purchasing/catalog`, `POST /purchasing/catalog/map-materials` |
+| `createCatalogItem` | Load a catalog item | `POST /purchasing/catalog/new` |
+| `getCatalogItem` | Get a catalog item | `GET /purchasing/catalog/{id}`, `POST /purchasing/catalog/{id}/prices`, `POST /purchasing/catalog/{id}/retire` |
+| `addCatalogItemPrice` | Add a price to a catalog item from a day | `POST /purchasing/catalog/{id}/prices` |
+| `retireCatalogItem` | Retire a catalog item | `POST /purchasing/catalog/{id}/retire` |
+| `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | `POST /purchasing/catalog/map-materials` |
 | `listContracts` | List contracts | `GET /purchasing/contracts`, `POST /purchasing/orders/new`, `POST /purchasing/orders/{id}/edit` |
 | `createContract` | Create a contract | `POST /purchasing/contracts/new` |
-| `getContract` | Get a contract | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `GET /purchasing/contracts/{id}/lines/{line}`, and 4 more |
-| `listScheduleLines` | List a scheduling agreement's schedule lines | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `GET /purchasing/contracts/{id}/lines/{line}`, and 4 more |
+| `getContract` | Get a contract | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `POST /purchasing/contracts/{id}/cancel`, and 9 more |
+| `updateContract` | Update a draft contract | `POST /purchasing/contracts/{id}/edit` |
+| `listScheduleLines` | List a scheduling agreement's schedule lines | `GET /purchasing/contracts/{id}`, `POST /purchasing/contracts/{id}/call-off`, `POST /purchasing/contracts/{id}/cancel`, and 7 more |
+| `createScheduleLine` | Enter a schedule line of a scheduling agreement | `POST /purchasing/contracts/{id}/new-line` |
 | `updateScheduleLine` | Change a schedule line's date or quantity | `POST /purchasing/contracts/{id}/lines/{line}` |
 | `callOffScheduleLine` | Call off a schedule line as a purchase order | `POST /purchasing/contracts/{id}/call-off` |
 | `deleteScheduleLine` | Delete a schedule line | `POST /purchasing/contracts/{id}/lines/{line}/delete` |
+| `cancelContract` | Cancel a contract | `POST /purchasing/contracts/{id}/cancel` |
 | `releaseContract` | Release a contract | `POST /purchasing/contracts/{id}/release` |
+| `renewContract` | Renew a contract | `POST /purchasing/contracts/{id}/renew` |
 | `terminateContract` | Terminate a contract | `POST /purchasing/contracts/{id}/terminate` |
-| `listGoodsReceipts` | List goods receipts | `GET /invoices/{id}/order`, `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, and 4 more |
+| `listGoodsReceipts` | List goods receipts | `GET /invoices/{id}/order`, `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, and 5 more |
 | `postGoodsReceipt` | Post a goods receipt | `POST /purchasing/receipts/new`, `POST /purchasing/receipts/return` |
 | `getGoodsReceipt` | Get a goods receipt | `GET /purchasing/receipts/{id}`, `POST /purchasing/receipts/{id}/reverse` |
 | `reverseGoodsReceipt` | Reverse a goods receipt | `POST /purchasing/receipts/{id}/reverse` |
 | `getGrIrClearing` | Get a GR/IR clearing | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
 | `listPurchaseOrders` | List purchase orders | `POST /down-payment-requests/new`, `GET /purchasing/orders` |
 | `createPurchaseOrder` | Create a purchase order | `POST /purchasing/orders/new` |
-| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 25 more |
+| `getPurchaseOrder` | Get a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 30 more |
 | `updatePurchaseOrder` | Update a draft purchase order | `POST /purchasing/orders/{id}/edit` |
-| `listPurchaseOrderChanges` | List the changes of a purchase order | `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, `GET /purchasing/orders/{id}/changes`, and 2 more |
+| `listPurchaseOrderChanges` | List the changes of a purchase order | `GET /purchasing/orders/{id}`, `POST /purchasing/orders/{id}/cancel`, `GET /purchasing/orders/{id}/changes`, and 3 more |
 | `createPurchaseOrderChange` | Draft a change of a released purchase order | `POST /purchasing/orders/{id}/changes/new` |
 | `getPurchaseOrderChange` | Get a change of a purchase order | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 6 more |
 | `updatePurchaseOrderChange` | Change a drafted order change | `POST /purchasing/orders/{id}/changes/{change}/edit` |
 | `cancelPurchaseOrderChange` | Cancel a drafted order change | `POST /purchasing/orders/{id}/changes/{change}/cancel` |
 | `submitPurchaseOrderChange` | Submit a drafted order change | `POST /purchasing/orders/{id}/changes/{change}/submit` |
 | `getPurchaseOrderDocument` | Get the purchase order document for the supplier | `GET /purchasing/orders/{id}/document` |
+| `listGrIrClearings` | List the GR/IR clearings of a purchase order | `GET /purchasing/orders/{id}/gr-ir-clearings`, `POST /purchasing/orders/{id}/gr-ir-clearings` |
+| `createGrIrClearing` | Propose clearing the residual GR/IR positions of a closed purchase order | `POST /purchasing/orders/{id}/gr-ir-clearings` |
+| `setPurchaseOrderItemDeliveryCompleted` | Set or take off a purchase order item's delivery-completed indicator by hand | `POST /purchasing/orders/{id}/items/{item}/delivery-completed` |
 | `cancelPurchaseOrder` | Cancel a purchase order | `POST /purchasing/orders/{id}/cancel` |
 | `closePurchaseOrder` | Close a purchase order | `POST /purchasing/orders/{id}/close` |
+| `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | `POST /purchasing/orders/{id}/intercompany-goods-issue` |
 | `releasePurchaseOrder` | Release a purchase order | `POST /purchasing/orders/{id}/release` |
 | `listRequisitions` | List requisitions | `GET /purchasing/requisitions` |
 | `createRequisition` | Create a requisition | `POST /purchasing/requisitions/new` |
@@ -954,41 +963,22 @@ An operation without a screen is in one of four categories:
 | `submitRequisition` | Submit a requisition | `POST /purchasing/requisitions/{id}/submit` |
 | `listRfqs` | List requests for quotation | `GET /purchasing/rfqs` |
 | `createRfq` | Create a request for quotation | `POST /purchasing/rfqs/new` |
-| `getRfq` | Get a request for quotation | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/award`, `POST /purchasing/rfqs/{id}/cancel`, and 5 more |
+| `getRfq` | Get a request for quotation | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/award`, `POST /purchasing/rfqs/{id}/cancel`, and 6 more |
 | `getRfqComparison` | Compare an RFQ's quotations | `POST /purchasing/rfqs/{id}/award`, `GET /purchasing/rfqs/{id}/comparison` |
-| `listSupplierQuotations` | List an RFQ's supplier quotations | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/cancel`, `POST /purchasing/rfqs/{id}/close`, and 1 more |
+| `listSupplierQuotations` | List an RFQ's supplier quotations | `GET /purchasing/rfqs/{id}`, `POST /purchasing/rfqs/{id}/cancel`, `POST /purchasing/rfqs/{id}/close`, and 2 more |
 | `createSupplierQuotation` | Record a supplier's quotation | `POST /purchasing/rfqs/{id}/quotations/new` |
 | `awardRfq` | Award a request for quotation | `POST /purchasing/rfqs/{id}/award` |
 | `cancelRfq` | Cancel a request for quotation | `POST /purchasing/rfqs/{id}/cancel` |
 | `closeRfq` | Close a request for quotation without an award | `POST /purchasing/rfqs/{id}/close` |
 | `publishRfq` | Publish a request for quotation | `POST /purchasing/rfqs/{id}/publish` |
+| `withdrawRfqAward` | Withdraw the award of a request for quotation | `POST /purchasing/rfqs/{id}/withdraw-award` |
+| `listStockTransportOrders` | List stock transport orders | `GET /purchasing/stock-transport-orders` |
+| `createStockTransportOrder` | Order stock from one plant to another of the company | `POST /purchasing/stock-transport-orders/new` |
+| `getStockTransportOrder` | Get a stock transport order | `GET /purchasing/stock-transport-orders/{id}`, `POST /purchasing/stock-transport-orders/{id}/cancel`, `POST /purchasing/stock-transport-orders/{id}/goods-issue`, and 1 more |
+| `cancelStockTransportOrder` | Cancel a stock transport order | `POST /purchasing/stock-transport-orders/{id}/cancel` |
+| `postStockTransportGoodsIssue` | Post the goods issue of a stock transport order | `POST /purchasing/stock-transport-orders/{id}/goods-issue` |
+| `postStockTransportGoodsReceipt` | Post the goods receipt of a stock transport order | `POST /purchasing/stock-transport-orders/{id}/goods-receipt` |
 | `getSupplierDeliveryPerformance` | Get suppliers' delivery performance for a material at a plant | `GET /purchasing/delivery-performance` |
-
-### Without a screen (21)
-
-| Operation | What it does | Category | Why |
-|---|---|---|---|
-| `listCatalogItems` | Search a company's catalog | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `createCatalogItem` | Load a catalog item | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `getCatalogItem` | Get a catalog item | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `addCatalogItemPrice` | Add a price to a catalog item from a day | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `retireCatalogItem` | Retire a catalog item | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `mapCatalogItemMaterials` | Map a company's catalog item keys onto materials | undecided | No screen yet, and no tracker leaf plans one: loading and maintaining catalog items. |
-| `updateContract` | Update a draft contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `createScheduleLine` | Enter a schedule line of a scheduling agreement | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `cancelContract` | Cancel a contract | undecided | No screen yet, and no tracker leaf plans one: cancelling a contract. |
-| `renewContract` | Renew a contract | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `listGrIrClearings` | List the GR/IR clearings of a purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `createGrIrClearing` | Propose clearing the residual GR/IR positions of a closed purchase order | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `setPurchaseOrderItemDeliveryCompleted` | Set or take off a purchase order item's delivery-completed indicator by hand | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `postIntercompanyGoodsIssue` | Post the goods issue of an intercompany stock transport order | undecided | No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves. |
-| `withdrawRfqAward` | Withdraw the award of a request for quotation | later | Planned among the Purchasing screens left for later (batch 118). Tracker: Purchasing screens left for later (batch 118's plan). |
-| `listStockTransportOrders` | List stock transport orders | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
-| `createStockTransportOrder` | Order stock from one plant to another of the company | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
-| `getStockTransportOrder` | Get a stock transport order | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
-| `cancelStockTransportOrder` | Cancel a stock transport order | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
-| `postStockTransportGoodsIssue` | Post the goods issue of a stock transport order | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
-| `postStockTransportGoodsReceipt` | Post the goods receipt of a stock transport order | undecided | No screen yet, and no tracker leaf plans one: stock transport orders between plants. |
 
 ## receivables
 
@@ -1198,7 +1188,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 347 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 372 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
@@ -1206,7 +1196,7 @@ An operation without a screen is in one of four categories:
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
-| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 45 more |
+| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 49 more |
 | `createOrgUnit` | Create an org unit | `POST /org-units/new` |
 | `getOrgUnit` | Get an org unit | `GET /org-units/{id}`, `POST /org-units/{id}/activate`, `POST /org-units/{id}/block`, and 4 more |
 | `updateOrgUnit` | Update an org unit | `POST /org-units/{id}/edit` |

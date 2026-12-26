@@ -106,6 +106,7 @@ type ArInvoicePage struct {
 	Number                   string
 	Kind, Status             Label
 	Company, Customer        string
+	SoldTo                   string // the party the source document sold to, when the customer pays for another (V251); "" otherwise
 	CustomerPath, Statement  string // the customer's page and statement; "" for a person who may not read them
 	Date                     time.Time
 	Posting, Due             *time.Time
