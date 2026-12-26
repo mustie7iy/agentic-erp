@@ -68,7 +68,8 @@ func mrpPlanDoc(full bool) MrpPlanDoc {
 		days := int32(7)
 		q := MrpQuantity{Value: "10", Unit: "EA"}
 		d.LotSize, d.Period, d.LotDate = Label{Key: i18n.MrpLotWeekly, Raw: "weekly"}, true, Label{Key: i18n.MrpLotDateStart, Raw: "period_start"}
-		d.FixedLot, d.MaxStock, d.MinLot, d.MaxLot, d.Rounding, d.LeadTime = q, q, q, q, q, &days
+		tolerance := int32(4)
+		d.FixedLot, d.MaxStock, d.MinLot, d.MaxLot, d.Rounding, d.LeadTime, d.PushOut = q, q, q, q, q, &days, &tolerance
 		d.StockHidden, d.StockPath = false, StockFor("MA000009", "p1")
 		d.Stock = []MrpStockRow{{Location: "S100 Main", Unrestricted: MrpQuantity{Value: "200", Unit: "EA"}, QI: MrpQuantity{Value: "0", Unit: "EA"},
 			Blocked: MrpQuantity{Value: "1.5", Unit: "EA"}}}
@@ -126,8 +127,15 @@ func mrpRunDoc(done bool) MrpRunDoc {
 		d.Error, d.Done = &r, i18n.MrpDoneStarted
 		d.Lines = []MrpRunLine{{Material: "MA000009", Description: "Hinge H30", Unit: "EA", Reorder: "30", Demand: "50", Stock: "20", Receipts: "0",
 			Shortage: "60", Proposed: "60", LotSize: Label{Key: i18n.MrpLotFixed, Raw: "fixed"}, Lots: &lots, OrderBy: &day, Requisition: "0010000001",
-			RequisitionPath: RequisitionPath("q1")},
+			RequisitionPath: RequisitionPath("q1"), PushOut: &n},
 			{Material: "MA000010", Unit: "KG", Reorder: "0", Demand: "0", Stock: "5", Receipts: "0", Shortage: "0", Proposed: "0", LotSize: Label{Raw: "dynamic"}}}
+		item := int32(10)
+		d.Reschedules = []MrpReschedule{{Material: "MA000009", Action: Label{Key: i18n.MrpReschedForward, Raw: "bring_forward"},
+			Kind: Label{Key: i18n.MrpReschedOrder, Raw: "purchase_order"}, Number: "4500000017", Path: PurchaseOrderPath("o1"), Item: &item,
+			Open: MrpQuantity{Value: "30", Unit: "EA"}, Present: day.AddDate(0, 0, 14), Proposed: day.AddDate(0, 0, 7),
+			Requirement: Label{Key: i18n.MrpNeedSales, Raw: "sales_order"}},
+			{Material: "MA000009", Action: Label{Raw: "cancel"}, Kind: Label{Key: i18n.MrpLineRequisition, Raw: "requisition"}, Number: "0010000007",
+				Open: MrpQuantity{Value: "5", Unit: "EA"}, Present: day, Proposed: day, Requirement: Label{Raw: "forecast"}}}
 		d.Replaced = []MrpReplaced{{Requisition: "0010000000", Path: RequisitionPath("q0"), Material: "MA000009"}, {Requisition: "0010000002", Material: "MA000010"}}
 	}
 	return d
@@ -205,10 +213,12 @@ func TestMrpPages(t *testing.T) {
 		"plan without": {mrpPlanDocument(mrpPlanDoc(false)), []string{"Lot for lot", "None", `href="/planning/runs?plant_id=p1"`},
 			[]string{"/edit", "/planning/runs/new", "Stock at the plant", "Period lot needed by", "Fixed lot size"}},
 		"run done": {mrpRunDocument(mrpRunDoc(true)), []string{`href="/purchasing/requisitions/q1"`, `href="/purchasing/requisitions/q0"`, "0010000002",
-			"Version 2", "Materials planned"}, []string{"hx-get", "updates on its own"}},
+			"Version 2", "Materials planned", "Rescheduling proposals", `href="/purchasing/orders/o1"`, "4500000017", "Bring forward", "Sales orders",
+			"0010000007", "cancel", "forecast", "These proposals inform only", "2 days"}, []string{"hx-get", "updates on its own", "<form"}},
 		"run queued": {mrpRunDocument(mrpRunDoc(false)), []string{`hx-get="/planning/runs/r1?part=status"`, "every 2s", "updates on its own",
-			"Asked for; the company had fixed no plan"}, []string{"<table"}},
-		"run not by plan": {mrpRunDocument(MrpRunDoc{ID: "r3"}), []string{"Not counted"}, nil},
+			"Asked for; the company had fixed no plan"}, []string{"<table", "Rescheduling proposals"}},
+		"run not by plan": {mrpRunDocument(MrpRunDoc{ID: "r3"}), []string{"Not counted", "This run proposes no rescheduling."},
+			[]string{"These proposals inform only"}},
 		"plans refused material": {mrpPlansPage(MrpPlanList{Material: "M9", MaterialError: i18n.MrpMaterialUnknown}).Filters,
 			[]string{"No material has this number."}, nil},
 	} {

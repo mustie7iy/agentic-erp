@@ -99,7 +99,7 @@ func mrpRunDocument(d MrpRunDoc) ds.DocumentPage {
 			ds.Note{Body: ds.M(i18n.MrpRunAuto), Muted: true}),
 			Foot: ds.Link{Label: ds.M(i18n.MrpRunRefresh), Href: PlanningRunPath(d.ID), Standalone: true}})
 	} else {
-		body = append(body, ds.Card{Title: ds.M(i18n.MrpRunLinesTitle), Body: mrpRunLines(d)})
+		body = append(body, ds.Card{Title: ds.M(i18n.MrpRunLinesTitle), Body: mrpRunLines(d)}, mrpRescheduling(d))
 	}
 	if len(d.Replaced) > 0 {
 		body = append(body, ds.Card{Title: ds.M(i18n.MrpRunReplacedTitle), Body: mrpRunReplaced(d)})
@@ -141,8 +141,9 @@ func mrpRunFacts(d MrpRunDoc) ds.Facts {
 func mrpRunLines(d MrpRunDoc) ds.Table {
 	t := ds.Table{Caption: ds.M(i18n.MrpRunLinesTitle), Density: "compact",
 		Columns: columns([]i18n.Key{i18n.MrpMaterial, i18n.MrpDescription, i18n.MrpUnit, i18n.MrpReorder, i18n.MrpLineDemand, i18n.MrpLineStock,
-			i18n.MrpLineReceipts, i18n.MrpLineShortage, i18n.MrpLotSize, i18n.MrpLineProposed, i18n.MrpLineLots, i18n.MrpLineOrderBy, i18n.MrpLineRequisition},
-			i18n.MrpReorder, i18n.MrpLineDemand, i18n.MrpLineStock, i18n.MrpLineReceipts, i18n.MrpLineShortage, i18n.MrpLineProposed, i18n.MrpLineLots),
+			i18n.MrpLineReceipts, i18n.MrpLineShortage, i18n.MrpLotSize, i18n.MrpLineProposed, i18n.MrpLineLots, i18n.MrpLineOrderBy, i18n.MrpPushOut,
+			i18n.MrpLineRequisition}, i18n.MrpReorder, i18n.MrpLineDemand, i18n.MrpLineStock, i18n.MrpLineReceipts, i18n.MrpLineShortage,
+			i18n.MrpLineProposed, i18n.MrpLineLots, i18n.MrpPushOut),
 		Empty: ds.Empty{Icon: "data-line", Title: ds.M(i18n.MrpRunLinesEmpty)}}
 	for _, l := range d.Lines {
 		lots := templ.Component(none)
@@ -155,7 +156,7 @@ func mrpRunLines(d MrpRunDoc) ds.Table {
 		}
 		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(l.Material), ds.Excerpt(l.Description), ds.Code(l.Unit), ds.Number(l.Reorder),
 			ds.Number(l.Demand), ds.Number(l.Stock), ds.Number(l.Receipts), ds.Number(l.Shortage), labelMsg(l.LotSize), ds.Number(l.Proposed), lots,
-			optionalDate(l.OrderBy), req}})
+			optionalDate(l.OrderBy), mrpDays(l.PushOut), req}})
 	}
 	return t
 }
