@@ -63443,6 +63443,71 @@ func (s *ExpenseEmployeePage) SetNextPageToken(val OptString) {
 
 func (*ExpenseEmployeePage) listExpenseEmployeesRes() {}
 
+// Something about an expense line for a person to check before the report is posted: a warning, never
+// a refusal (ADR-0074 As built V115b).
+// Ref: #/components/schemas/ExpenseLineWarning
+type ExpenseLineWarning struct {
+	// What the warning is about. `tax_code_in_foreign_currency`: the line was paid in another currency
+	// than the company's and carries a tax code of the company, so its receipt should show the tax of the
+	// company's country (its `supply_country`); the currency alone does not say so. Open enumeration:
+	// clients must accept and preserve values not listed here; values may be added within /v1.
+	Code string `json:"code"`
+	// The warning in words, for a person.
+	Message string `json:"message"`
+}
+
+// GetCode returns the value of Code.
+func (s *ExpenseLineWarning) GetCode() string {
+	return s.Code
+}
+
+// GetMessage returns the value of Message.
+func (s *ExpenseLineWarning) GetMessage() string {
+	return s.Message
+}
+
+// SetCode sets the value of Code.
+func (s *ExpenseLineWarning) SetCode(val string) {
+	s.Code = val
+}
+
+// SetMessage sets the value of Message.
+func (s *ExpenseLineWarning) SetMessage(val string) {
+	s.Message = val
+}
+
+// The tax a receipt shows for one component of the line's tax code (ADR-0074 As built V115b).
+// Ref: #/components/schemas/ExpenseReceiptTax
+type ExpenseReceiptTax struct {
+	// The component's key in the tax code, as the company's configuration names it
+	// (`companies[].tax_codes[].components[].key`: `gst`, `qst`; `tax` for a code configured with one
+	// rate): one the supplier charges, named once.
+	Component string `json:"component"`
+	// The tax shown for the component, zero or more, in the currency the line was paid in or in the
+	// company's currency; every entry of a line in the same currency.
+	Amount Money `json:"amount"`
+}
+
+// GetComponent returns the value of Component.
+func (s *ExpenseReceiptTax) GetComponent() string {
+	return s.Component
+}
+
+// GetAmount returns the value of Amount.
+func (s *ExpenseReceiptTax) GetAmount() Money {
+	return s.Amount
+}
+
+// SetComponent sets the value of Component.
+func (s *ExpenseReceiptTax) SetComponent(val string) {
+	s.Component = val
+}
+
+// SetAmount sets the value of Amount.
+func (s *ExpenseReceiptTax) SetAmount(val Money) {
+	s.Amount = val
+}
+
 // Merged schema.
 // Ref: #/components/schemas/ExpenseReport
 type ExpenseReport struct {
@@ -63894,6 +63959,21 @@ type ExpenseReportLine struct {
 	LineNo int32 `json:"line_no"`
 	// The day of the expense.
 	ExpenseDate time.Time `json:"expense_date"`
+	// The country the supply was made in (ISO 3166-1 alpha-2): the one entered, else the company's
+	// country.
+	SupplyCountry string `json:"supply_country"`
+	// The subdivision of the country of supply (ISO 3166-2, a Canadian province: `CA-ON`); absent when
+	// none was entered.
+	SupplyRegion OptString `json:"supply_region"`
+	// The date of supply, the line's tax date: the one entered, else `expense_date`. The tax code's rates
+	// are those in force on it, the tax of a line paid in another currency is converted on it, and the
+	// line's tax items are dated by it.
+	SupplyDate time.Time `json:"supply_date"`
+	// The tax as the receipt shows it, per component of the tax code, as entered; absent when the line's
+	// tax is the calculated one.
+	ReceiptTax []ExpenseReceiptTax `json:"receipt_tax"`
+	// What a person should check on the line: warnings, never refusals. Empty when there is none.
+	Warnings []ExpenseLineWarning `json:"warnings"`
 	// The expense type's code.
 	ExpenseType string `json:"expense_type"`
 	// The expense type's name, as the configuration now gives it; absent once the type is no longer
@@ -63921,11 +64001,14 @@ type ExpenseReportLine struct {
 	ExchangeRate OptDecimal `json:"exchange_rate"`
 	// The input tax code; absent when the line holds no tax.
 	TaxCode OptString `json:"tax_code"`
-	// The tax the gross holds by the code's rates on the line's `expense_date`, as calculated when the
-	// report was entered, in the company's currency; 0 without a code. On a line paid in another currency
-	// it is the tax `paid_amount` holds, converted at the rate type the company's tax settings name
-	// (`companies[].tax_settings.rate_type`; the average: at `exchange_rate`) on the line's
-	// `expense_date`.
+	// The line's tax in the company's currency, as established when the report was entered; 0 without a
+	// code. Without `receipt_tax` it is the tax the gross holds by the code's rates on the line's
+	// `supply_date`; on a line paid in another currency that tax is taken out of `paid_amount`, kept
+	// unrounded, converted at the rate type the company's tax settings name
+	// (`companies[].tax_settings.rate_type`) valid on `supply_date` (the average on the line's own
+	// `expense_date`: at `exchange_rate`) and rounded once, half away from zero, in the company's
+	// currency. With `receipt_tax` it is the stated tax: as stated when it is in the company's currency,
+	// else converted the same way, once. `net_amount` takes the rest of `amount`.
 	TaxAmount Money `json:"tax_amount"`
 	// `amount` less `tax_amount`.
 	NetAmount Money `json:"net_amount"`
@@ -63947,6 +64030,31 @@ func (s *ExpenseReportLine) GetLineNo() int32 {
 // GetExpenseDate returns the value of ExpenseDate.
 func (s *ExpenseReportLine) GetExpenseDate() time.Time {
 	return s.ExpenseDate
+}
+
+// GetSupplyCountry returns the value of SupplyCountry.
+func (s *ExpenseReportLine) GetSupplyCountry() string {
+	return s.SupplyCountry
+}
+
+// GetSupplyRegion returns the value of SupplyRegion.
+func (s *ExpenseReportLine) GetSupplyRegion() OptString {
+	return s.SupplyRegion
+}
+
+// GetSupplyDate returns the value of SupplyDate.
+func (s *ExpenseReportLine) GetSupplyDate() time.Time {
+	return s.SupplyDate
+}
+
+// GetReceiptTax returns the value of ReceiptTax.
+func (s *ExpenseReportLine) GetReceiptTax() []ExpenseReceiptTax {
+	return s.ReceiptTax
+}
+
+// GetWarnings returns the value of Warnings.
+func (s *ExpenseReportLine) GetWarnings() []ExpenseLineWarning {
+	return s.Warnings
 }
 
 // GetExpenseType returns the value of ExpenseType.
@@ -64032,6 +64140,31 @@ func (s *ExpenseReportLine) SetLineNo(val int32) {
 // SetExpenseDate sets the value of ExpenseDate.
 func (s *ExpenseReportLine) SetExpenseDate(val time.Time) {
 	s.ExpenseDate = val
+}
+
+// SetSupplyCountry sets the value of SupplyCountry.
+func (s *ExpenseReportLine) SetSupplyCountry(val string) {
+	s.SupplyCountry = val
+}
+
+// SetSupplyRegion sets the value of SupplyRegion.
+func (s *ExpenseReportLine) SetSupplyRegion(val OptString) {
+	s.SupplyRegion = val
+}
+
+// SetSupplyDate sets the value of SupplyDate.
+func (s *ExpenseReportLine) SetSupplyDate(val time.Time) {
+	s.SupplyDate = val
+}
+
+// SetReceiptTax sets the value of ReceiptTax.
+func (s *ExpenseReportLine) SetReceiptTax(val []ExpenseReceiptTax) {
+	s.ReceiptTax = val
+}
+
+// SetWarnings sets the value of Warnings.
+func (s *ExpenseReportLine) SetWarnings(val []ExpenseLineWarning) {
+	s.Warnings = val
 }
 
 // SetExpenseType sets the value of ExpenseType.
@@ -64121,9 +64254,32 @@ type ExpenseReportLineCreate struct {
 	// or another the platform knows, which is converted into the company's at the average exchange rate
 	// valid on `expense_date` when the report is entered (the line's `paid_amount` and `exchange_rate`).
 	Amount Money `json:"amount"`
-	// An input tax code of the company on the line's `expense_date`; its tax is taken out of the gross.
-	// Absent: the line holds no tax.
+	// An input tax code of the company on the line's tax date (`supply_date`, else `expense_date`); its
+	// tax is taken out of the gross, unless `receipt_tax` states it. Absent: the line holds no tax.
+	// Refused on a line whose `supply_country` is not the company's country (422
+	// `payables.tax_code_foreign_supply`).
 	TaxCode OptString `json:"tax_code"`
+	// The country the supply was made in (ISO 3166-1 alpha-2): whose tax the receipt shows. Absent: the
+	// company's country. The currency paid in does not say it: a supply in the company's country may be
+	// paid in another currency, and keeps its tax code. A supply in another country takes no tax code of
+	// the company (422 `payables.tax_code_foreign_supply`): its whole amount is the expense.
+	SupplyCountry OptString `json:"supply_country"`
+	// The subdivision of the country of supply the supply was made in, an ISO 3166-2 code of that country
+	// (a Canadian province, `CA-ON`); optional, and recorded only: the tax code is the caller's choice.
+	SupplyRegion OptString `json:"supply_region"`
+	// The date of supply, when it is another day than `expense_date`: the line's tax date, on which its
+	// tax code is read, its rates are taken and its tax is converted, and by which its tax items are
+	// dated. Not after the company's date today. Absent: `expense_date`. The gross amount is converted on
+	// `expense_date` either way.
+	SupplyDate OptDate `json:"supply_date"`
+	// The tax as the receipt shows it, one entry for each component the line's tax code charges (a code of
+	// GST and QST: both), all in one currency: the currency the line was paid in, or the company's
+	// currency when the receipt states its tax there, which is then kept as stated and not converted. Only
+	// with `tax_code`. Each stated amount is held to the tax calculated for its component within the
+	// company's tolerance (`companies[].invoice_tolerance.tax_units_per_code` minor units of the stated
+	// currency, 1 by default; beyond it 422 `payables.tax_mismatch` naming both figures) and is then what
+	// the line posts as tax: never more than the receipt states. Absent: the calculated tax stands.
+	ReceiptTax []ExpenseReceiptTax `json:"receipt_tax"`
 	// The cost center the expense is charged to; absent: the account's default.
 	CostCenterID OptUUID `json:"cost_center_id"`
 	// What was spent, in words; optional. It is the line's text.
@@ -64148,6 +64304,26 @@ func (s *ExpenseReportLineCreate) GetAmount() Money {
 // GetTaxCode returns the value of TaxCode.
 func (s *ExpenseReportLineCreate) GetTaxCode() OptString {
 	return s.TaxCode
+}
+
+// GetSupplyCountry returns the value of SupplyCountry.
+func (s *ExpenseReportLineCreate) GetSupplyCountry() OptString {
+	return s.SupplyCountry
+}
+
+// GetSupplyRegion returns the value of SupplyRegion.
+func (s *ExpenseReportLineCreate) GetSupplyRegion() OptString {
+	return s.SupplyRegion
+}
+
+// GetSupplyDate returns the value of SupplyDate.
+func (s *ExpenseReportLineCreate) GetSupplyDate() OptDate {
+	return s.SupplyDate
+}
+
+// GetReceiptTax returns the value of ReceiptTax.
+func (s *ExpenseReportLineCreate) GetReceiptTax() []ExpenseReceiptTax {
+	return s.ReceiptTax
 }
 
 // GetCostCenterID returns the value of CostCenterID.
@@ -64178,6 +64354,26 @@ func (s *ExpenseReportLineCreate) SetAmount(val Money) {
 // SetTaxCode sets the value of TaxCode.
 func (s *ExpenseReportLineCreate) SetTaxCode(val OptString) {
 	s.TaxCode = val
+}
+
+// SetSupplyCountry sets the value of SupplyCountry.
+func (s *ExpenseReportLineCreate) SetSupplyCountry(val OptString) {
+	s.SupplyCountry = val
+}
+
+// SetSupplyRegion sets the value of SupplyRegion.
+func (s *ExpenseReportLineCreate) SetSupplyRegion(val OptString) {
+	s.SupplyRegion = val
+}
+
+// SetSupplyDate sets the value of SupplyDate.
+func (s *ExpenseReportLineCreate) SetSupplyDate(val OptDate) {
+	s.SupplyDate = val
+}
+
+// SetReceiptTax sets the value of ReceiptTax.
+func (s *ExpenseReportLineCreate) SetReceiptTax(val []ExpenseReceiptTax) {
+	s.ReceiptTax = val
 }
 
 // SetCostCenterID sets the value of CostCenterID.

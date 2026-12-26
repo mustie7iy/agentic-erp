@@ -93,7 +93,8 @@ func expenseAPI(r ExpenseReport, refs expenseRefs) gen.ExpenseReport {
 		line := gen.ExpenseReportLine{LineNo: l.LineNo, ExpenseDate: l.ExpenseDate.Time, ExpenseType: l.ExpenseType, AccountID: l.AccountID,
 			AccountNumber: account.Number, AccountName: account.Name, Amount: amount(l.Amount), TaxCode: apitypes.OptString(l.TaxCode),
 			TaxAmount: amount(l.TaxAmount), NetAmount: amount(l.Amount - l.TaxAmount), CostCenterID: apitypes.OptUUID(l.CostCenterID),
-			Description: apitypes.OptString(l.Description)}
+			Description: apitypes.OptString(l.Description), SupplyCountry: l.country(le.CountryCode), SupplyRegion: apitypes.OptString(l.SupplyRegion),
+			SupplyDate: l.taxDay(), ReceiptTax: receiptTaxAPI(r, l), Warnings: warningsAPI(l)}
 		if co != nil {
 			if t, ok := co.ExpenseType(l.ExpenseType); ok {
 				line.ExpenseTypeName = gen.NewOptString(t.Name)
@@ -108,6 +109,32 @@ func expenseAPI(r ExpenseReport, refs expenseRefs) gen.ExpenseReport {
 			line.CostCenterCode, line.CostCenterName = gen.NewOptString(c.Code), gen.NewOptString(c.Name)
 		}
 		out.Lines[i] = line
+	}
+	return out
+}
+
+// receiptTaxAPI is the tax a line's receipt states, per component, in
+// the currency stated: the report's, or the one the line was paid in.
+func receiptTaxAPI(r ExpenseReport, l ExpenseLine) []gen.ExpenseReceiptTax {
+	if l.ReceiptTaxCurrency == nil {
+		return nil
+	}
+	exp := r.Exponent
+	if *l.ReceiptTaxCurrency != r.Currency {
+		exp = *l.PaidExponent
+	}
+	out := make([]gen.ExpenseReceiptTax, len(l.ReceiptTaxComponents))
+	for k, key := range l.ReceiptTaxComponents {
+		out[k] = gen.ExpenseReceiptTax{Component: key, Amount: gen.Money{Amount: l.ReceiptTaxAmounts[k].Plain(exp), Currency: *l.ReceiptTaxCurrency}}
+	}
+	return out
+}
+
+// warningsAPI are a line's warnings, an empty list for none.
+func warningsAPI(l ExpenseLine) []gen.ExpenseLineWarning {
+	out := []gen.ExpenseLineWarning{}
+	for _, w := range expenseWarnings(l) {
+		out = append(out, gen.ExpenseLineWarning{Code: w.Code, Message: w.Message})
 	}
 	return out
 }
@@ -142,7 +169,12 @@ func expenseLinesIn(lines []gen.ExpenseReportLineCreate) []ExpenseLineInput {
 	in := make([]ExpenseLineInput, len(lines))
 	for i, l := range lines {
 		in[i] = ExpenseLineInput{ExpenseDate: l.ExpenseDate, ExpenseType: l.ExpenseType, Amount: Amount{l.Amount.Amount, l.Amount.Currency},
-			TaxCode: apitypes.Ptr[string](l.TaxCode), CostCenterID: apitypes.Ptr[uuid.UUID](l.CostCenterID), Description: apitypes.Ptr[string](l.Description)}
+			TaxCode: apitypes.Ptr[string](l.TaxCode), CostCenterID: apitypes.Ptr[uuid.UUID](l.CostCenterID), Description: apitypes.Ptr[string](l.Description),
+			SupplyCountry: apitypes.Ptr[string](l.SupplyCountry), SupplyRegion: apitypes.Ptr[string](l.SupplyRegion),
+			SupplyDate: apitypes.Ptr[time.Time](l.SupplyDate)}
+		for _, t := range l.ReceiptTax {
+			in[i].ReceiptTax = append(in[i].ReceiptTax, ReceiptTaxInput{Component: t.Component, Amount: Amount{t.Amount.Amount, t.Amount.Currency}})
+		}
 	}
 	return in
 }

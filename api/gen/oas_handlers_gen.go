@@ -27797,12 +27797,29 @@ func (s *Server) handleCreateExpenseEmployeeRequest(args [0]string, argsEscaped 
 // date; 422 `ledger.no_exchange_rate` without a rate of that type, `payables.invalid_amount` when the
 // converted tax is not below the converted gross); and optionally a cost center, checked as the
 // posting will check it, a line without one taking its account's default (the ledger's 422 naming
-// `lines[i].cost_center_id`). The report is created `entered`, dated the company's date today in its
-// time zone (`report_date`: its document date and its payment term's baseline), with a document number
-// from the company's `expense_report` number range of that date's fiscal year (422
-// `config.no_number_range` for a company without the range). Nothing is posted. Audited, and published
-// as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the report created.
-// Human-only (`x-agent: false`).
+// `lines[i].cost_center_id`). A line may also say where and when the supply was made and what tax its
+// receipt shows (ADR-0074 As built V115b; the tax rules in it are not yet confirmed by the tax
+// specialist): `supply_country`, a country the platform knows (422 `payables.unknown_country`), the
+// company's when absent, with an optional `supply_region` of that country (422
+// `payables.invalid_supply_region`); a tax code on a line whose country of supply is not the company's
+// is refused (422 `payables.tax_code_foreign_supply` naming `lines[i].tax_code`), whatever currency it
+// was paid in, while a supply in the company's country paid in another currency keeps its code and
+// answers the warning `tax_code_in_foreign_currency` (`lines[].warnings`); `supply_date`, not after
+// the company's date today (422 `payables.supply_date_in_future`), the line's tax date in place of
+// `expense_date`: the code is read, its rates are taken and the tax is converted on it, the gross
+// staying converted on `expense_date`; and `receipt_tax`, the tax the receipt shows for each component
+// the code charges, in the currency paid in or in the company's (422 `payables.invalid_receipt_tax`
+// naming the entry otherwise: without a tax code, a component the code does not charge or one named
+// twice or left out, another currency), which is held to the calculated tax within the company's
+// tolerance (422 `payables.tax_mismatch` naming `lines[i].receipt_tax[k].amount` with both figures)
+// and then posted in its place, a tax stated in the company's currency as stated and not converted.
+// The tax of a line paid in another currency is kept unrounded through its conversion and rounded
+// once, in the company's currency; the expense takes the rest of the converted gross. The report is
+// created `entered`, dated the company's date today in its time zone (`report_date`: its document date
+// and its payment term's baseline), with a document number from the company's `expense_report` number
+// range of that date's fiscal year (422 `config.no_number_range` for a company without the range).
+// Nothing is posted. Audited, and published as ExpenseReportChanged. A retry with the same
+// `Idempotency-Key` answers the report created. Human-only (`x-agent: false`).
 //
 // POST /v1/expense-reports
 func (s *Server) handleCreateExpenseReportRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -140295,26 +140312,29 @@ func (s *Server) handlePostCustomerInvoiceRequest(args [1]string, argsEscaped bo
 // read under a row lock and moves to `posted` once (409 `payables.invalid_status` otherwise). Each
 // line debits its expense account with its net amount, and with the tax its code does not let the
 // company recover, on its cost center; the input tax goes to its codes' accounts, one line per code,
-// component and expense date (and, on a date, per currency its lines were paid in), as a supplier
+// component and tax date (and, on a date, per currency its lines were paid in), as a supplier
 // invoice's does; the employee's reconciliation account is credited with the report's gross amount,
 // naming the employee. The entry is in the company's currency: a line paid in another currency posts
 // the amount it was converted to when the report was entered (`lines[].amount`, `exchange_rate`),
 // which is not converted again, so the employee is owed what the report showed when it was approved.
 // The entry has the document type `KR`, the report's number as its reference, the report date as its
-// document and tax date and `source_context` `payables`; each line's tax items carry the line's date
-// as their tax date, the period they are reported in. Its credit line is the employee's open item
-// (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's payment
-// term in the company counted from the report date (`payment_term_code`, `net_due_date`). The posting
-// date is the request's, else today, the company's date in its time zone; it must be in an open period
-// (409 `ledger.period_not_open`). An employee no longer usable in the company is refused (422
-// `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line
-// whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the
-// report then entered again (so is a line paid in another currency whose tax now converts to another
-// amount, a rate of the tax settings' rate type on its date recorded since; 422
-// `ledger.no_exchange_rate` when none of that type is valid on it). The entry is not reversed through
-// the ledger (409 `ledger.entry_owned_elsewhere`), nor through the report in the first version.
-// Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the
-// posted report. Human-only (`x-agent: false`).
+// document and tax date and `source_context` `payables`; each line's tax items carry the line's tax
+// date (`lines[].supply_date`) as their tax date, the period they are reported in. Its credit line is
+// the employee's open item (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with
+// the employee's payment term in the company counted from the report date (`payment_term_code`,
+// `net_due_date`). The posting date is the request's, else today, the company's date in its time zone;
+// it must be in an open period (409 `ledger.period_not_open`). An employee no longer usable in the
+// company is refused (422 `payables.supplier_not_usable`); the tax is calculated again, each line at
+// its own tax date (`lines[].supply_date`), and a line whose code no longer gives the tax it was
+// entered with is refused (409 `payables.tax_changed`), as is one whose receipt's tax
+// (`lines[].receipt_tax`) is no longer within the company's tolerance of the calculated tax or no
+// longer names the components its code charges (422 `payables.tax_mismatch`,
+// `payables.invalid_receipt_tax`), the report then entered again (so is a line paid in another
+// currency whose tax now converts to another amount, a rate of the tax settings' rate type on its date
+// recorded since; 422 `ledger.no_exchange_rate` when none of that type is valid on it). The entry is
+// not reversed through the ledger (409 `ledger.entry_owned_elsewhere`), nor through the report in the
+// first version. Audited, and published as ExpenseReportChanged. A retry with the same
+// `Idempotency-Key` answers the posted report. Human-only (`x-agent: false`).
 //
 // POST /v1/expense-reports/{id}:post
 func (s *Server) handlePostExpenseReportRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -167578,7 +167598,11 @@ func (s *Server) handleSubmitChangeRequestRequest(args [1]string, argsEscaped bo
 // platform knows, converted into the company's at the average exchange rate valid on the line's date
 // (422 `ledger.no_exchange_rate` naming `lines[i].amount.currency` without one; the line's
 // `paid_amount` and `exchange_rate`), an optional input tax code of the company on the line's date
-// whose tax is taken out of the gross, and an optional cost center. The report is marked
+// whose tax is taken out of the gross, an optional cost center, and the supply's country, region and
+// date and the receipt's tax as `createExpenseReport` takes them (422
+// `payables.tax_code_foreign_supply` for a tax code on a supply outside the company's country,
+// `payables.unknown_country`, `payables.invalid_supply_region`, `payables.supply_date_in_future`,
+// `payables.invalid_receipt_tax`, `payables.tax_mismatch`). The report is marked
 // `submitted_by_employee`, dated the company's date today in its time zone and numbered from the
 // company's `expense_report` range, as an entered one, and goes to its approval (ADR-0074 As built
 // V111b): it is routed by its gross amount in the company's currency through the company's

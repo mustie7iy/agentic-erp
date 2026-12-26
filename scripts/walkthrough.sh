@@ -31182,10 +31182,14 @@ step_order_parties() {
 # converted into CAD at the average AED rate of its date, 0.37 since step
 # 41, and keeps what was paid and the rate; the GST is taken out of what
 # was paid and converted with it. A currency without a rate is refused,
-# naming the line's currency. Carla posts the report: one entry in CAD,
-# the gross Ben's open item.
+# naming the line's currency. Since V115b (ADR-0074 As built V115b,
+# unsigned) the hotel names its country of supply, the UAE, where a tax
+# code of Maple's is refused, and the fee, supplied in Canada and paid in
+# dirhams, keeps its code with a warning and states the GST its receipt
+# shows, which is what the line holds. Carla posts the report: one entry
+# in CAD, the gross Ben's open item.
 step_expense_foreign_currency() {
-  heading "Step 220 — Expenses paid in another currency: a hotel and a fee paid in dirhams converted into CAD at the average rate of their date, each line keeping what was paid and the rate, the GST taken out of what was paid; a currency without a rate refused; posted in CAD to the employee's open item"
+  heading "Step 220 — Expenses paid in another currency: a hotel and a fee paid in dirhams converted into CAD at the average rate of their date, each line keeping what was paid and the rate; a currency without a rate refused; a tax code refused on the hotel, supplied in the UAE; the fee, supplied in Canada, keeping its code with a warning and the GST its receipt shows; posted in CAD to the employee's open item"
   local employee day report entry
   as alex
   QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Ben Buyer" -p role=supplier
@@ -31198,18 +31202,28 @@ step_expense_foreign_currency() {
   refused 422 ledger.no_exchange_rate createExpenseReport \
     -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"100.00\", \"currency\": \"SEK\"}}]}"
   expect "the field refused" "$(field '.errors[0].field')" "lines[0].amount.currency"
+  say "The currency does not say whose tax a receipt shows, so a line names the country its supply was made in (ADR-0074"
+  say "As built V115b, not yet confirmed by the tax specialist). The hotel was supplied in the UAE: a tax code of Maple's,"
+  say "a Canadian code, is refused on it, naming the tax code:"
+  refused 422 payables.tax_code_foreign_supply createExpenseReport \
+    -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"tax_code\": \"V1\", \"supply_country\": \"AE\"}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "lines[0].tax_code"
   say "Alex enters the report. Each dirham line is converted into CAD at the average AED rate valid on its date, 0.37,"
   say "once: the line keeps what was paid and the rate, and the report stays in CAD, which Ben is owed. The hotel names"
-  say "no tax code, the UAE's VAT being no input tax of Maple's; the fee's GST on V1 is taken out of the dirhams paid"
-  say "and converted with them:"
-  api 201 '"expense report \(.document_number) of \(.employee_name): \(.status), gross \(.gross_amount.amount), tax \(.tax_amount.amount), net \(.net_amount.amount) \(.gross_amount.currency)", (.lines[] | "  line \(.line_no) \(.description): \(if .paid_amount then "\(.paid_amount.amount) \(.paid_amount.currency) at \(.exchange_rate) = " else "" end)\(.amount.amount) \(.amount.currency), \(.tax_code // "no tax code") \(.tax_amount.amount), net \(.net_amount.amount)")' \
-    createExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"description\": \"Customer visit, Dubai\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"description\": \"Hotel, Dubai\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"210.00\", \"currency\": \"AED\"}, \"tax_code\": \"V1\", \"description\": \"Rebooking fee\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"30.00\", \"currency\": \"CAD\"}, \"description\": \"Taxi home\"}]}"
+  say "no tax code and Dubai as its place of supply, the UAE's VAT being no input tax of Maple's. The fee was supplied in"
+  say "Canada, the default, and paid in dirhams: it keeps V1 with a warning to check the receipt, and states the GST the"
+  say "receipt shows, AED 10.00, which is held to the calculated tax within Maple's tolerance and converted once:"
+  api 201 '"expense report \(.document_number) of \(.employee_name): \(.status), gross \(.gross_amount.amount), tax \(.tax_amount.amount), net \(.net_amount.amount) \(.gross_amount.currency)", (.lines[] | "  line \(.line_no) \(.description), supplied in \(.supply_region // .supply_country) on \(.supply_date): \(if .paid_amount then "\(.paid_amount.amount) \(.paid_amount.currency) at \(.exchange_rate) = " else "" end)\(.amount.amount) \(.amount.currency), \(.tax_code // "no tax code") \(.tax_amount.amount)\(if .receipt_tax then " (receipt: " + ([.receipt_tax[] | "\(.component) \(.amount.amount) \(.amount.currency)"] | join(", ")) + ")" else "" end), net \(.net_amount.amount)", (.warnings[] | "    warning \(.code): \(.message)"))' \
+    createExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"description\": \"Customer visit, Dubai\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"supply_country\": \"AE\", \"supply_region\": \"AE-DU\", \"description\": \"Hotel, Dubai\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"210.00\", \"currency\": \"AED\"}, \"tax_code\": \"V1\", \"receipt_tax\": [{\"component\": \"tax\", \"amount\": {\"amount\": \"10.00\", \"currency\": \"AED\"}}], \"description\": \"Rebooking fee\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"30.00\", \"currency\": \"CAD\"}, \"description\": \"Taxi home\"}]}"
   report=$(field .id)
   expect "the report's totals, in CAD" "$(field '"\(.status) \(.gross_amount.amount) \(.tax_amount.amount) \(.net_amount.amount) \(.gross_amount.currency)"')" \
     "entered 477.70 3.70 474.00 CAD"
   expect "the lines: what was paid, the rate, and gross, tax and net in CAD" \
     "$(field '[.lines[] | "\(.paid_amount.amount // "-") \(.paid_amount.currency // "-") \(.exchange_rate // "-") \(.amount.amount) \(.tax_amount.amount) \(.net_amount.amount)"] | join(", ")')" \
     "1000.00 AED 0.37 370.00 0.00 370.00, 210.00 AED 0.37 77.70 3.70 74.00, - - - 30.00 0.00 30.00"
+  expect "the lines: where and when supplied, the receipt's tax and the warnings" \
+    "$(field '[.lines[] | "\(.supply_country) \(.supply_region // "-") \(.supply_date) \(if .receipt_tax then (.receipt_tax[0] | "\(.component) \(.amount.amount) \(.amount.currency)") else "-" end) \(.warnings | map(.code) | join("+") | if . == "" then "-" else . end)"] | join(", ")')" \
+    "AE AE-DU $day - -, CA - $day tax 10.00 AED tax_code_in_foreign_currency, CA - $day - -"
   as carla
   say "Carla posts it at the version she read: one entry in CAD, nothing converted again; the gross is Ben's open item:"
   QUIET=1 api 200 '' getExpenseReport -p "id=$report"

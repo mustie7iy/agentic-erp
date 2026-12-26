@@ -65,7 +65,13 @@ type PartnerNames interface {
 // (As built V115) also keeps what was paid there, PaidAmount in minor
 // units of PaidCurrency, whose digits are PaidExponent, and the rate its
 // gross was converted at, units of the company's currency per unit of
-// it: all four nil on a line paid in the company's currency.
+// it: all four nil on a line paid in the company's currency. A line may
+// name where and when its supply was made and the tax its receipt shows
+// (As built V115b, expense_supply.go): SupplyCountry, nil for the
+// company's own country without a region; SupplyRegion; SupplyDate, nil
+// for the expense date; and the receipt's tax per component of the tax
+// code, in minor units of ReceiptTaxCurrency, nil when the calculated tax
+// stands.
 type ExpenseLine struct {
 	LineNo       int32        `json:"line_no"`
 	ExpenseDate  partner.Date `json:"expense_date"`
@@ -80,6 +86,13 @@ type ExpenseLine struct {
 	PaidCurrency *string      `json:"paid_currency"`
 	PaidExponent *int         `json:"paid_exponent"`
 	ExchangeRate *string      `json:"exchange_rate"`
+
+	SupplyCountry        *string       `json:"supply_country"`
+	SupplyRegion         *string       `json:"supply_region"`
+	SupplyDate           *partner.Date `json:"supply_date"`
+	ReceiptTaxCurrency   *string       `json:"receipt_tax_currency"`
+	ReceiptTaxComponents []string      `json:"receipt_tax_components"`
+	ReceiptTaxAmounts    []money.Minor `json:"receipt_tax_amounts"`
 }
 
 // ExpenseReport is a row of payables.expense_report with its lines
@@ -133,7 +146,9 @@ const expenseSelect = `SELECT r.id, r.document_number, r.legal_entity_id, r.empl
 		r.submitted_by_employee, r.workflow_request_id, r.posting_date, r.journal_entry_year, r.journal_entry_id, r.payment_term_code, r.net_due_date,
 		(SELECT json_agg(json_build_object('line_no', l.line_no, 'expense_date', l.expense_date, 'expense_type', l.expense_type, 'account_id', l.account_id,
 			'amount', l.amount, 'tax_code', l.tax_code, 'tax_amount', l.tax_amount, 'cost_center_id', l.cost_center_id, 'description', l.description,
-			'paid_amount', l.paid_amount, 'paid_currency', l.paid_currency, 'paid_exponent', pc.exponent, 'exchange_rate', trim_scale(l.exchange_rate)::text)
+			'paid_amount', l.paid_amount, 'paid_currency', l.paid_currency, 'paid_exponent', pc.exponent, 'exchange_rate', trim_scale(l.exchange_rate)::text,
+			'supply_country', l.supply_country, 'supply_region', l.supply_region, 'supply_date', l.supply_date, 'receipt_tax_currency', l.receipt_tax_currency,
+			'receipt_tax_components', l.receipt_tax_components, 'receipt_tax_amounts', l.receipt_tax_amounts)
 			ORDER BY l.line_no)
 		 FROM payables.expense_report_line l LEFT JOIN ref.currency pc ON pc.code = l.paid_currency WHERE l.tenant_id = r.tenant_id AND l.expense_report_id = r.id),
 		r.version, r.created_at, r.created_by, r.updated_at, r.updated_by
@@ -175,14 +190,20 @@ func GetExpenseReport(ctx context.Context, id uuid.UUID) (ExpenseReport, error) 
 	return expenseReport(ctx, tx, id, false)
 }
 
-// ExpenseLineInput is an expense as a client sends it.
+// ExpenseLineInput is an expense as a client sends it: SupplyCountry,
+// SupplyRegion, SupplyDate and ReceiptTax are what it says of its supply
+// and its receipt's tax (supplied, receiptTax).
 type ExpenseLineInput struct {
-	ExpenseDate  time.Time
-	ExpenseType  string
-	Amount       Amount
-	TaxCode      *string
-	CostCenterID *uuid.UUID
-	Description  *string
+	ExpenseDate   time.Time
+	ExpenseType   string
+	Amount        Amount
+	TaxCode       *string
+	CostCenterID  *uuid.UUID
+	Description   *string
+	SupplyCountry *string
+	SupplyRegion  *string
+	SupplyDate    *time.Time
+	ReceiptTax    []ReceiptTaxInput
 }
 
 // ExpenseInput is an expense report as a client sends it.
@@ -208,6 +229,9 @@ type expenseEntry struct {
 	gross    money.Minor // the lines' gross amounts, summed once checked
 
 	conversions map[string]ledger.Conversion
+	// countries are the countries of supply its lines named, by code, and
+	// whether the platform knows each (supplied).
+	countries map[string]bool
 }
 
 // EnterExpenseReport enters an employee's expense report (ADR-0074): the
@@ -216,8 +240,10 @@ type expenseEntry struct {
 // of the company whose account is postable there, a gross amount above
 // zero in the company's currency or in another, converted into the
 // company's at its date's average rate (spent, As built V115), an input
-// tax code of the company on the line's date, whose tax is taken out of
-// the gross at that date's rates (expenseTax), and
+// tax code of the company on the line's tax date, its date of supply or
+// else its expense date, whose tax is taken out of the gross at that
+// date's rates or is the tax its receipt states (expenseTax, As built
+// V115b), no tax code on a supply outside the company's country, and
 // a cost center the ledger accepts on the report date. The report is
 // entered, dated the company's date today and numbered from the
 // company's expense_report range of that date's fiscal year; its audit
@@ -303,7 +329,7 @@ func (e *Endpoints) checkExpenses(ctx context.Context, tx pgx.Tx, in ExpenseInpu
 	if err != nil {
 		return expenseEntry{}, err
 	}
-	x := expenseEntry{le: le, employee: sup.Number, co: co, day: day, exp: exp, conversions: map[string]ledger.Conversion{}}
+	x := expenseEntry{le: le, employee: sup.Number, co: co, day: day, exp: exp, conversions: map[string]ledger.Conversion{}, countries: map[string]bool{}}
 	v := &invoiceCheck{e: e, ctx: ctx, tx: tx, le: le, exp: exp, c: &checked{currency: le.LocalCurrency}}
 	numbers := make([]string, len(in.Lines))
 	for i, l := range in.Lines {
@@ -359,12 +385,20 @@ func (x expenseEntry) line(v *invoiceCheck, i int, in ExpenseLineInput) (Expense
 	if err != nil {
 		return ExpenseLine{}, "", err
 	}
-	v.taxDate = in.ExpenseDate // a line's tax is its expense's date's (product owner 2026-11-13)
+	line.LineNo, line.ExpenseDate, line.ExpenseType = int32(i+1), partner.Date{Time: in.ExpenseDate}, t.Code
+	line.TaxCode, line.CostCenterID, line.Description = in.TaxCode, in.CostCenterID, in.Description
+	if err := x.supplied(v, in, field, &line); err != nil {
+		return ExpenseLine{}, "", err
+	}
+	// A line's tax is its date of supply's, which is its expense's date
+	// unless it names another (product owner 2026-11-13, As built V115b).
+	v.taxDate = line.taxDay()
 	if err := v.taxCode(field, in.TaxCode); err != nil {
 		return ExpenseLine{}, "", err
 	}
-	line.LineNo, line.ExpenseDate, line.ExpenseType = int32(i+1), partner.Date{Time: in.ExpenseDate}, t.Code
-	line.TaxCode, line.CostCenterID, line.Description = in.TaxCode, in.CostCenterID, in.Description
+	if err := x.receiptTax(in, field, &line); err != nil {
+		return ExpenseLine{}, "", err
+	}
 	return line, t.Account, nil
 }
 
@@ -467,25 +501,62 @@ func insertExpense(ctx context.Context, tx pgx.Tx, p reqctx.Principal, id uuid.U
 		p.TenantID, id, number, x.le.ID, in.EmployeeID, x.day, x.le.LocalCurrency, in.Description, w.status, w.byEmployee, w.request, p.ID); err != nil {
 		return fmt.Errorf("payables: insert expense report %s: %w", number, err)
 	}
-	n := len(x.lines)
-	nos, dates, types, accounts := make([]int32, n), make([]time.Time, n), make([]string, n), make([]uuid.UUID, n)
-	amounts, codes, taxes, centers, texts := make([]money.Minor, n), make([]*string, n), make([]money.Minor, n), make([]*uuid.UUID, n), make([]*string, n)
-	paid, currencies, rates := make([]*money.Minor, n), make([]*string, n), make([]*string, n)
-	for i, l := range x.lines {
-		nos[i], dates[i], types[i], accounts[i] = l.LineNo, l.ExpenseDate.Time, l.ExpenseType, l.AccountID
-		amounts[i], codes[i], taxes[i], centers[i], texts[i] = l.Amount, l.TaxCode, l.TaxAmount, l.CostCenterID, l.Description
-		paid[i], currencies[i], rates[i] = l.PaidAmount, l.PaidCurrency, l.ExchangeRate
-	}
+	c := expenseColumns(x.lines)
 	if _, err := tx.Exec(ctx, `INSERT INTO payables.expense_report_line (tenant_id, expense_report_id, line_no, expense_date, expense_type, account_id,
-			amount, tax_code, tax_amount, cost_center_id, description, paid_amount, paid_currency, exchange_rate)
-		SELECT $1, $2, n, d, t, a, m, c, x, cc, s, pa, pc, pr::numeric
+			amount, tax_code, tax_amount, cost_center_id, description, paid_amount, paid_currency, exchange_rate, supply_country, supply_region,
+			supply_date, receipt_tax_currency, receipt_tax_components, receipt_tax_amounts)
+		SELECT $1, $2, n, d, t, a, m, c, x, cc, s, pa, pc, pr::numeric, sc, sr, sd, rc,
+			(SELECT array_agg(f.c ORDER BY f.o) FROM unnest($19::int[], $20::text[]) WITH ORDINALITY AS f(n, c, o) WHERE f.n = u.n),
+			(SELECT array_agg(f.a ORDER BY f.o) FROM unnest($19::int[], $21::bigint[]) WITH ORDINALITY AS f(n, a, o) WHERE f.n = u.n)
 		FROM unnest($3::int[], $4::date[], $5::text[], $6::uuid[], $7::bigint[], $8::text[], $9::bigint[], $10::uuid[], $11::text[],
-				$12::bigint[], $13::text[], $14::text[])
-			AS u(n, d, t, a, m, c, x, cc, s, pa, pc, pr)`,
-		p.TenantID, id, nos, dates, types, accounts, amounts, codes, taxes, centers, texts, paid, currencies, rates); err != nil {
+				$12::bigint[], $13::text[], $14::text[], $15::text[], $16::text[], $17::date[], $18::text[])
+			AS u(n, d, t, a, m, c, x, cc, s, pa, pc, pr, sc, sr, sd, rc)`,
+		p.TenantID, id, c.nos, c.dates, c.types, c.accounts, c.amounts, c.codes, c.taxes, c.centers, c.texts, c.paid, c.currencies, c.rates,
+		c.countries, c.regions, c.supplyDates, c.receiptCurrencies, c.statedLines, c.statedComponents, c.statedAmounts); err != nil {
 		return fmt.Errorf("payables: insert the lines of expense report %s: %w", number, err)
 	}
 	return nil
+}
+
+// lineColumns are a report's lines as the insert's arrays, one element
+// per line; the receipt's tax, of several components per line, one
+// element per stated component with its line's number, in the order
+// stated.
+type lineColumns struct {
+	nos               []int32
+	dates             []time.Time
+	types             []string
+	accounts          []uuid.UUID
+	amounts, taxes    []money.Minor
+	codes, texts      []*string
+	centers           []*uuid.UUID
+	paid              []*money.Minor
+	currencies, rates []*string
+
+	countries, regions, receiptCurrencies []*string
+	supplyDates                           []*time.Time
+	statedLines                           []int32
+	statedComponents                      []string
+	statedAmounts                         []money.Minor
+}
+
+func expenseColumns(lines []ExpenseLine) lineColumns {
+	var c lineColumns
+	for _, l := range lines {
+		c.nos, c.dates, c.types, c.accounts = append(c.nos, l.LineNo), append(c.dates, l.ExpenseDate.Time), append(c.types, l.ExpenseType), append(c.accounts, l.AccountID)
+		c.amounts, c.taxes, c.codes, c.texts = append(c.amounts, l.Amount), append(c.taxes, l.TaxAmount), append(c.codes, l.TaxCode), append(c.texts, l.Description)
+		c.centers, c.paid, c.currencies, c.rates = append(c.centers, l.CostCenterID), append(c.paid, l.PaidAmount), append(c.currencies, l.PaidCurrency), append(c.rates, l.ExchangeRate)
+		c.countries, c.regions, c.receiptCurrencies = append(c.countries, l.SupplyCountry), append(c.regions, l.SupplyRegion), append(c.receiptCurrencies, l.ReceiptTaxCurrency)
+		var supplied *time.Time
+		if l.SupplyDate != nil {
+			supplied = &l.SupplyDate.Time
+		}
+		c.supplyDates = append(c.supplyDates, supplied)
+		for k, key := range l.ReceiptTaxComponents {
+			c.statedLines, c.statedComponents, c.statedAmounts = append(c.statedLines, l.LineNo), append(c.statedComponents, key), append(c.statedAmounts, l.ReceiptTaxAmounts[k])
+		}
+	}
+	return c
 }
 
 // recordExpense audits a report's change and publishes

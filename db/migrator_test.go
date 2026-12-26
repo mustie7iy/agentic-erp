@@ -145,7 +145,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // document) and 000673 and 000672 (its kind), and payer's of 000683 and
 // 000682 (a billing document's bill-to party and payer), and finexp's of
 // 000686 (an expense line paid in another currency) and of 000687
-// (receipt proposals) revert
+// (receipt proposals), and v115b's of 000688 (an expense line's supply
+// and receipt tax) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -309,6 +310,7 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000683_billing_parties_validate", "000682_billing_parties"}, "receivables", "customer_invoice", "sold_to_id", ""},
 		{[]string{"000686_expense_line_paid_currency"}, "payables", "expense_report_line", "paid_currency", ""},
 		{[]string{"000687_receipt_proposals"}, "receivables", "receipt_proposal", "signature", ""},
+		{[]string{"000688_expense_line_supply"}, "payables", "expense_report_line", "supply_country", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

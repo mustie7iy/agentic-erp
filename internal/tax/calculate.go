@@ -177,7 +177,7 @@ type group struct {
 // calculate works out the code's tax on its lines, fills them in lines
 // and returns its items.
 func (g group) calculate(lines []LineTax) ([]ComponentTax, error) {
-	bases, taxes, err := g.taxes()
+	bases, taxes, exact, err := g.taxes()
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +191,7 @@ func (g group) calculate(lines []LineTax) ([]ComponentTax, error) {
 		}
 		var local []Amounts
 		if g.conv != nil {
-			if local, item.Local, err = g.local(amounts); err != nil {
+			if local, item.Local, err = g.local(amounts, exact.of(g.doc.Local, c, k)); err != nil {
 				return nil, err
 			}
 		}
@@ -211,30 +211,56 @@ func (g group) calculate(lines []LineTax) ([]ComponentTax, error) {
 	return items, nil
 }
 
+// unrounded is a code's tax before any rounding, in transaction minor
+// units: each line's base and each component's tax per line (nil for a
+// self-assessed component, whose tax is taken on the rounded bases).
+type unrounded struct {
+	bases []*big.Rat
+	taxes [][]*big.Rat
+}
+
+// exactLine is what a component's local amounts are converted from when
+// the document's conversion is exact (Conversion.Exact): the unrounded
+// bases and tax of its lines and its recoverable share; nil otherwise,
+// and for a self-assessed component.
+type exactLine struct {
+	bases, taxes []*big.Rat
+	recoverable  *big.Rat
+}
+
+// of is component k's exact amounts under the conversion, nil when the
+// conversion converts the rounded amounts.
+func (u unrounded) of(conv *Conversion, c rated, k int) *exactLine {
+	if !conv.Exact || u.taxes[k] == nil {
+		return nil
+	}
+	return &exactLine{bases: u.bases, taxes: u.taxes[k], recoverable: c.recoverable}
+}
+
 // taxes are the lines' bases and each component's tax per line: the
 // charged components' (charged), then the self-assessed pair's on the
-// bases (selfAssess).
-func (g group) taxes() ([]money.Minor, [][]money.Minor, error) {
+// bases (selfAssess); and the same before rounding.
+func (g group) taxes() ([]money.Minor, [][]money.Minor, unrounded, error) {
 	amounts := make([]money.Minor, len(g.lines))
 	for j, i := range g.lines {
 		amounts[j] = g.doc.Lines[i].Amount
 	}
 	taxes := make([][]money.Minor, len(g.comps))
-	bases, err := g.charged(amounts, taxes)
+	bases, exact, err := g.charged(amounts, taxes)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, unrounded{}, err
 	}
 	if err := g.selfAssess(bases, taxes); err != nil {
-		return nil, nil, err
+		return nil, nil, unrounded{}, err
 	}
-	return bases, taxes, nil
+	return bases, taxes, exact, nil
 }
 
-// charged fills in the charged components' tax and returns the bases. A
-// charged component's exact tax is the base × rate / 100, or, on an
-// inclusive document, the gross × rate / (100 + the charged rates), the
-// base then being the gross less the tax charged.
-func (g group) charged(amounts []money.Minor, taxes [][]money.Minor) ([]money.Minor, error) {
+// charged fills in the charged components' tax and returns the bases,
+// rounded and not. A charged component's exact tax is the base × rate /
+// 100, or, on an inclusive document, the gross × rate / (100 + the
+// charged rates), the base then being the gross less the tax charged.
+func (g group) charged(amounts []money.Minor, taxes [][]money.Minor) ([]money.Minor, unrounded, error) {
 	divisor := new(big.Rat).Set(hundred)
 	if g.doc.Inclusive {
 		for _, c := range g.comps {
@@ -244,21 +270,27 @@ func (g group) charged(amounts []money.Minor, taxes [][]money.Minor) ([]money.Mi
 		}
 	}
 	bases := slices.Clone(amounts)
+	exact := unrounded{bases: make([]*big.Rat, len(amounts)), taxes: make([][]*big.Rat, len(g.comps))}
+	for j, a := range amounts {
+		exact.bases[j] = new(big.Rat).SetInt64(int64(a))
+	}
 	for k, c := range g.comps {
 		if selfAssessed(c.AccountKey) {
 			continue
 		}
+		exact.taxes[k] = exactTax(amounts, c.rate, divisor)
 		var err error
-		if taxes[k], err = round(exactTax(amounts, c.rate, divisor), g.doc.Rounding); err != nil {
-			return nil, err
+		if taxes[k], err = round(exact.taxes[k], g.doc.Rounding); err != nil {
+			return nil, unrounded{}, err
 		}
 		if g.doc.Inclusive {
 			for j := range bases {
 				bases[j] -= taxes[k][j] // the tax is of the gross's sign and within a unit per component of it: no wrap
+				exact.bases[j].Sub(exact.bases[j], exact.taxes[k][j])
 			}
 		}
 	}
-	return bases, nil
+	return bases, exact, nil
 }
 
 // selfAssess fills in the self-assessed pair's tax on the bases:
@@ -328,12 +360,18 @@ func total(lines []Amounts) (Amounts, error) {
 // for the item and allocated to the lines, so the lines add up to the
 // item; each line's recoverable part is its share of the line's local tax,
 // rounded as the tax is, so it stays of the tax's sign and no larger.
-func (g group) local(lines []Amounts) ([]Amounts, Amounts, error) {
+// With exact amounts (Conversion.Exact) the unrounded bases and tax are
+// converted, so the local tax is rounded once, and the recoverable part
+// is the code's recoverable share of the local tax.
+func (g group) local(lines []Amounts, exact *exactLine) ([]Amounts, Amounts, error) {
 	n := len(lines)
 	bases, taxes := make([]*big.Rat, n), make([]*big.Rat, n)
 	for j, a := range lines {
-		bases[j] = new(big.Rat).Mul(new(big.Rat).SetInt64(int64(a.Base)), g.conv)
-		taxes[j] = new(big.Rat).Mul(new(big.Rat).SetInt64(int64(a.Tax)), g.conv)
+		base, tax := new(big.Rat).SetInt64(int64(a.Base)), new(big.Rat).SetInt64(int64(a.Tax))
+		if exact != nil {
+			base, tax = exact.bases[j], exact.taxes[j]
+		}
+		bases[j], taxes[j] = new(big.Rat).Mul(base, g.conv), new(big.Rat).Mul(tax, g.conv)
 	}
 	localBases, err := money.Allocate(bases)
 	if err != nil {
@@ -346,7 +384,11 @@ func (g group) local(lines []Amounts) ([]Amounts, Amounts, error) {
 	shares := make([]*big.Rat, n)
 	for j, a := range lines {
 		shares[j] = new(big.Rat)
-		if a.Tax != 0 {
+		switch {
+		case exact != nil:
+			shares[j].Quo(exact.recoverable, hundred)
+			shares[j].Mul(shares[j], new(big.Rat).SetInt64(int64(localTaxes[j])))
+		case a.Tax != 0:
 			shares[j].SetFrac(big.NewInt(int64(a.Recoverable)), big.NewInt(int64(a.Tax)))
 			shares[j].Mul(shares[j], new(big.Rat).SetInt64(int64(localTaxes[j])))
 		}

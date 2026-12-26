@@ -134,10 +134,18 @@ type Line struct {
 // Conversion converts transaction-currency amounts to the local currency
 // at Rate (a plain decimal, local per transaction unit, of the rate type
 // and date the country names), from FromExp to ToExp minor-unit digits.
+// By default the amounts rounded in the transaction currency are
+// converted, as a document that states them there posts them. Exact
+// converts the unrounded base and tax instead and rounds them once, in
+// the local currency: for a document that is kept and posted in the
+// local currency alone, so that its tax is not rounded twice (ADR-0074
+// As built V115b); a line's local recoverable part is then the code's
+// recoverable share of its local tax.
 type Conversion struct {
 	Rate    string
 	FromExp int
 	ToExp   int
+	Exact   bool
 }
 
 // Code is a tax code with its components and their dated rates, as the

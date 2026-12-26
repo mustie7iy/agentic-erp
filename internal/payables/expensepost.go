@@ -41,7 +41,8 @@ type expenseDay struct {
 
 // calculateExpenses calculates the tax the gross amounts of a report's
 // coded lines hold (tax.Document.Inclusive), each line at its own date,
-// its expense's (product owner 2026-11-13): one calculation per date and
+// its expense's unless it names another date of supply (product owner
+// 2026-11-13, As built V115b): one calculation per tax date and
 // currency paid in, at its codes' rates then and the company's rounding,
 // in the report's currency, the company's (taxConversionOf; a line paid
 // in another, As built V115, has its tax calculated there and
@@ -49,14 +50,13 @@ type expenseDay struct {
 // line's date is refused naming the line, as entering it is.
 func (e *Endpoints) calculateExpenses(ctx context.Context, r ExpenseReport) (expenseCalculation, error) {
 	var out expenseCalculation
-	groups := map[string]*expenseGroup{} // the coded lines of a date and currency
+	groups := map[string]*expenseGroup{} // the coded lines of a tax date and currency
 	for i, l := range r.Lines {
 		if l.TaxCode != nil {
 			out.coded = append(out.coded, i)
-			paidIn, _ := l.paidIn(r.Currency)
-			k := l.ExpenseDate.Format(time.DateOnly) + " " + paidIn
+			k, g := groupOf(l, r.Currency)
 			if groups[k] == nil {
-				groups[k] = &expenseGroup{day: l.ExpenseDate.Time, currency: paidIn}
+				groups[k] = &g
 			}
 			groups[k].lines = append(groups[k].lines, i)
 		}
@@ -75,7 +75,7 @@ func (e *Endpoints) calculateExpenses(ctx context.Context, r ExpenseReport) (exp
 	lines := map[int]tax.LineTax{}
 	for _, k := range slices.Sorted(maps.Keys(groups)) { // ISO dates sort as the days, then the currency codes
 		g := *groups[k]
-		res, err := e.calculateExpenseDay(ctx, r, g, settingsOf(co))
+		res, err := e.calculateExpenseDay(ctx, r, g, settingsOf(co), toleranceOf(co))
 		if err != nil {
 			return out, err
 		}
@@ -91,9 +91,11 @@ func (e *Endpoints) calculateExpenses(ctx context.Context, r ExpenseReport) (exp
 }
 
 // calculateExpenseDay calculates the tax of a group of a report's coded
-// lines, of one date and currency paid in, at their codes' rates on that
-// day, and gives it in the report's currency.
-func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, g expenseGroup, settings config.TaxSettings) (tax.Result, error) {
+// lines, of one tax date and currency paid in, at their codes' rates on
+// that day, puts the tax their receipts state in the calculated tax's
+// place where it is within units of it (receiptStated, tax.Restate), and
+// gives it in the report's currency.
+func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, g expenseGroup, settings config.TaxSettings, units int) (tax.Result, error) {
 	day := g.day
 	local, err := e.taxConversionOf(ctx, r, g, settings.RateTypeOrAverage())
 	if err != nil {
@@ -114,7 +116,7 @@ func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, g 
 		}
 		if !ok || t.Direction != config.TaxInput {
 			return tax.Result{}, problem.Invalid("payables.unknown_tax_code", fmt.Sprintf("lines[%d].tax_code", i), "Tax code "+code+
-				" is not an input tax code of the legal entity on the line's date "+day.Format(time.DateOnly)+".")
+				" is not an input tax code of the legal entity on the line's tax date "+day.Format(time.DateOnly)+".")
 		}
 		doc.Codes[code] = t.Calculable()
 	}
@@ -122,10 +124,7 @@ func (e *Endpoints) calculateExpenseDay(ctx context.Context, r ExpenseReport, g 
 	if err != nil {
 		return tax.Result{}, calculationFailed(r.ID, err)
 	}
-	if g.currency != r.Currency {
-		res = inReportCurrency(res)
-	}
-	return res, nil
+	return withReceiptTax(r, g, doc, res, units)
 }
 
 // expenseTax sets each line's tax: what its code charges in its gross
@@ -260,7 +259,7 @@ func requireSameTax(r ExpenseReport, c expenseCalculation) error {
 		l := r.Lines[i]
 		if now := c.charged[j]; now != l.TaxAmount {
 			return problem.Conflict("payables.tax_changed", fmt.Sprintf("Line %d's tax code %s now gives %s %s of tax on its date %s; it was "+
-				"entered with %s. Enter the report again.", l.LineNo, *l.TaxCode, now.Plain(r.Exponent), r.Currency, l.ExpenseDate.Format(time.DateOnly),
+				"entered with %s. Enter the report again.", l.LineNo, *l.TaxCode, now.Plain(r.Exponent), r.Currency, l.taxDay().Format(time.DateOnly),
 				l.TaxAmount.Plain(r.Exponent)))
 		}
 	}
