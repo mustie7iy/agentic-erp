@@ -19,9 +19,12 @@ import (
 // spent there and is converted once, when the report is entered, at the
 // average rate valid on its expense date, the rate a posting dated that
 // day converts at (ADR-0005; ledger.Rates). Its tax is calculated in the
-// currency paid in and converted as a supplier invoice's is, at the rate
-// type the company's tax settings name, on the line's tax date, its
-// expense date (ADR-0049 §8, ADR-0074 decision 3).
+// currency paid in and converted at the rate type the company's tax
+// settings name, on the line's tax date: its date of supply when it
+// names one, otherwise its expense date (ADR-0049 §8, ADR-0074 decision
+// 3 and As built V115b). Unlike a supplier invoice's, the tax is kept
+// exact through the conversion and rounded once, in the company's
+// currency.
 
 // noRateCode is the ledger's refusal of a conversion without a rate.
 const noRateCode = "ledger.no_exchange_rate"

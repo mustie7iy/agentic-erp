@@ -155,9 +155,12 @@ func TestExpenseDateOfSupply(t *testing.T) {
 	e.exchangeRate(t, "average", "GBP", "EUR", "2026-04-01", "1.2")
 	const march = `, "tax_code": "R9", "supply_date": "2026-03-20"`
 	r, tag := e.Must(201, "POST", "/v1/expense-reports", e.report(e.Supplier, paidLine("USD", "2026-04-10", "TRAVEL", "110.00", march),
-		expenseLine("2026-04-10", "TRAVEL", "110.00", march), paidLine("USD", "2026-04-10", "TRAVEL", "112.00", `, "tax_code": "R9", "supply_date": "2026-04-10"`)), "")
+		expenseLine("2026-04-10", "TRAVEL", "110.00", march), paidLine("USD", "2026-04-10", "TRAVEL", "112.00", `, "tax_code": "R9", "supply_date": "2026-04-10"`),
+		// Paid in the first line's currency on its date of supply: a group
+		// of its own, converting at its own expense date's rate.
+		paidLine("USD", "2026-03-20", "TRAVEL", "110.00", `, "tax_code": "R9"`)), "")
 	want := "88.00 9.00 79.00 DE - 2026-03-20 - tax_code_in_foreign_currency, 110.00 10.00 100.00 DE - 2026-03-20 - -, " +
-		"89.60 9.60 80.00 DE - 2026-04-10 - tax_code_in_foreign_currency"
+		"89.60 9.60 80.00 DE - 2026-04-10 - tax_code_in_foreign_currency, 99.00 9.00 90.00 DE - 2026-03-20 - tax_code_in_foreign_currency"
 	if got := supplyLines(r); got != want {
 		t.Errorf("entered: got %s, want %s", got, want)
 	}
@@ -170,7 +173,7 @@ func TestExpenseDateOfSupply(t *testing.T) {
 	var items string
 	pgtest.Scan(t, `SELECT string_agg(code || ' ' || tax_date || ' ' || trim_scale(rate_pct) || ' ' || tax_lc, ', ' ORDER BY tax_date, tax_lc)
 		FROM ledger.tax_item WHERE journal_entry_id = $1`, []any{posted["journal_entry_id"]}, &items)
-	if want := "R9 2026-03-20 10 900, R9 2026-03-20 10 1000, R9 2026-04-10 12 960"; items != want {
+	if want := "R9 2026-03-20 10 900, R9 2026-03-20 10 900, R9 2026-03-20 10 1000, R9 2026-04-10 12 960"; items != want {
 		t.Errorf("tax items: got %s, want %s", items, want)
 	}
 	p := e.Problem(422, "payables.supply_date_in_future", "POST", "/v1/expense-reports",
@@ -249,8 +252,12 @@ func TestExpenseReceiptTaxTolerance(t *testing.T) {
 		if got := refusedField(p); got != "lines[0].receipt_tax[0].amount.amount" {
 			t.Errorf("%s: refused field: got %s, want lines[0].receipt_tax[0].amount.amount", name, got)
 		}
-		if detail := fmt.Sprint(p["detail"]); !strings.Contains(detail, "states tax of "+stated+" EUR") || !strings.Contains(detail, "is 7.00 EUR") && gross == "107.00" {
-			t.Errorf("%s: detail: got %q, want the stated %s EUR and the calculated 7.00 EUR", name, detail, stated)
+		detail := fmt.Sprint(p["detail"])
+		if !strings.Contains(detail, "states tax of "+stated+" EUR") {
+			t.Errorf("%s: detail: got %q, want the stated %s EUR", name, detail, stated)
+		}
+		if gross == "107.00" && !strings.Contains(detail, "is 7.00 EUR") {
+			t.Errorf("%s: detail: got %q, want the calculated 7.00 EUR", name, detail)
 		}
 	}
 	try("one unit above", 201, "107.00", "7.01")
@@ -264,6 +271,21 @@ func TestExpenseReceiptTaxTolerance(t *testing.T) {
 	e.withTaxTolerance(t, 2)
 	try("two units of tolerance, two above", 201, "107.00", "7.02")
 	try("two units of tolerance, three below", 422, "107.00", "6.97")
+	// The tolerance is the code's: components each within it whose sum is
+	// beyond it are refused naming the two totals.
+	e.withTaxTolerance(t, 1)
+	both := e.report(e.Supplier, expenseLine("2026-03-20", "TRAVEL", "114.98", `, "tax_code": "QC"`+receipt("EUR", "gst", "5.01", "qst", "9.99")))
+	p := e.Problem(422, "payables.tax_mismatch", "POST", "/v1/expense-reports", both, "")
+	if got := refusedField(p); got != "lines[0].receipt_tax" {
+		t.Errorf("each component a unit above, refused field: got %s, want lines[0].receipt_tax", got)
+	}
+	detail := fmt.Sprint(p["detail"])
+	if !strings.Contains(detail, "states tax in all of 15.00 EUR") {
+		t.Errorf("each component a unit above, detail: got %q, want the stated total 15.00 EUR", detail)
+	}
+	if !strings.Contains(detail, "is 14.98 EUR") {
+		t.Errorf("each component a unit above, detail: got %q, want the calculated total 14.98 EUR", detail)
+	}
 }
 
 // TestExpenseReceiptTaxRefused: what a receipt's tax is refused for

@@ -31,9 +31,9 @@ type expenseCalculation struct {
 	days    []expenseDay
 }
 
-// expenseDay is the tax items of the coded lines of one expense date,
-// the date their rates apply on and they are reported in, paid in one
-// currency.
+// expenseDay is the tax items of the coded lines of one tax date (a
+// line's date of supply, otherwise its expense date), the date their
+// rates apply on and they are reported in, paid in one currency.
 type expenseDay struct {
 	day   time.Time
 	items []tax.ComponentTax

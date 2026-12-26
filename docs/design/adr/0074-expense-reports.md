@@ -293,7 +293,8 @@ mean, or what happens when the tax changes between entry and posting.
     one the line was paid in, or the company's when the receipt states
     its tax there. ADR-0049 §6's rule for a supplier's stated tax is
     followed, not a new one: each stated amount is held to the
-    calculated tax of its component within
+    calculated tax of its component, and the stated amounts together
+    to the code's calculated tax, within
     `companies[].invoice_tolerance.tax_units_per_code` minor units of
     the stated currency (1 by default), then posted in the calculated
     tax's place, the recoverable part the code's share of the stated
@@ -392,8 +393,9 @@ mean, or what happens when the tax changes between entry and posting.
   on a foreign receipt is a cost, entered without a tax code.
 - V115b (unsigned, product owner's research of 2026-12-25): a receipt's
   tax is stated for every component its code charges or for none, in
-  one currency, and each component is held to its own calculated figure
-  within the company's invoice tax tolerance (ADR-0049 §6's setting,
+  one currency, and each component is held to its own calculated figure,
+  and the components together to the code's (review round 1), within the
+  company's invoice tax tolerance (ADR-0049 §6's setting,
   not the research's fixed AED 0.01 per line); the date of supply is
   the whole tax date of the line, so its tax is also reported in that
   date's period; a region of supply is optional and recorded only, for

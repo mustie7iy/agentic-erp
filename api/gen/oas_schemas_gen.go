@@ -64275,10 +64275,11 @@ type ExpenseReportLineCreate struct {
 	// The tax as the receipt shows it, one entry for each component the line's tax code charges (a code of
 	// GST and QST: both), all in one currency: the currency the line was paid in, or the company's
 	// currency when the receipt states its tax there, which is then kept as stated and not converted. Only
-	// with `tax_code`. Each stated amount is held to the tax calculated for its component within the
-	// company's tolerance (`companies[].invoice_tolerance.tax_units_per_code` minor units of the stated
-	// currency, 1 by default; beyond it 422 `payables.tax_mismatch` naming both figures) and is then what
-	// the line posts as tax: never more than the receipt states. Absent: the calculated tax stands.
+	// with `tax_code`. Each stated amount is held to the tax calculated for its component, and the stated
+	// amounts together to the tax calculated for the code, within the company's tolerance
+	// (`companies[].invoice_tolerance.tax_units_per_code` minor units of the stated currency, 1 by
+	// default; beyond it 422 `payables.tax_mismatch` naming both figures) and is then what the line posts
+	// as tax: never more than the receipt states. Absent: the calculated tax stands.
 	ReceiptTax []ExpenseReceiptTax `json:"receipt_tax"`
 	// The cost center the expense is charged to; absent: the account's default.
 	CostCenterID OptUUID `json:"cost_center_id"`

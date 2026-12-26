@@ -168,7 +168,8 @@ func (x expenseEntry) receiptTax(in ExpenseLineInput, field string, line *Expens
 // charges and no other (422 payables.invalid_receipt_tax), each within
 // the company's tolerance of the calculated tax of the component, in the
 // currency stated (ADR-0049 §6: units minor units per code, a line having
-// one code and each of its components stated on its own; beyond it 422
+// one code: each of its components is held to them, and so is their
+// sum; beyond it 422
 // payables.tax_mismatch naming both figures). A tax stated in the
 // report's currency on a line paid in another is the receipt's own
 // figure in the company's currency: it is compared with the calculated
@@ -205,6 +206,7 @@ func lineStated(r ExpenseReport, i int, g expenseGroup, components []tax.Compone
 		}
 	}
 	out := make([]tax.StatedTax, len(l.ReceiptTaxComponents))
+	var statedAll, calculatedAll money.Minor
 	for k, key := range l.ReceiptTaxComponents {
 		at := slices.IndexFunc(components, func(c tax.ComponentTax) bool { return c.Key == key && onReceipt(c) })
 		if at < 0 {
@@ -221,7 +223,16 @@ func lineStated(r ExpenseReport, i int, g expenseGroup, components []tax.Compone
 		if (stated - calculated).Abs() > money.Minor(units) {
 			return nil, receiptMismatch(r, l, fmt.Sprintf("%s[%d].amount.amount", field, k), key, stated, calculated)
 		}
+		// Each is within the tolerance of a calculated tax in range, a
+		// hundred minor units at most, over ten components at most: the
+		// sums are amounts.
+		statedAll, calculatedAll = statedAll+stated, calculatedAll+calculated
 		out[k] = tax.StatedTax{Key: key, Tax: stated, Local: local}
+	}
+	// The tolerance is the code's (ADR-0049 §6), not each component's:
+	// components each a unit above would otherwise add up beyond it.
+	if (statedAll - calculatedAll).Abs() > money.Minor(units) {
+		return nil, receiptMismatch(r, l, field, "tax in all", statedAll, calculatedAll)
 	}
 	return out, nil
 }
