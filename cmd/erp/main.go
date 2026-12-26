@@ -184,8 +184,7 @@ agents (ERP_AGENT_TOKEN; models through the cell's gateway, ERP_AGENT_MODEL an a
                  | replenish -run ID
                  | count-plan -company CODE -plant CODE
                  | demand-forecast -company CODE -material NUMBER
-                 | repost -company CODE -year YYYY -period P
-                 | receipt-match -legal-entity ID -receipt ID
+                 | repost -company CODE -year YYYY -period P | receipt-match -legal-entity ID -receipt ID
 
 agent hosts (ERP_AGENT_TOKEN):
   mcp            serve the API's operations open to agents as MCP tools over standard input and output
