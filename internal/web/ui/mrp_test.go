@@ -173,7 +173,7 @@ func TestMrpPaths(t *testing.T) {
 // token and a key, a change the plan's version as If-Match.
 func TestMrpForms(t *testing.T) {
 	plan := " mrp_type reorder_point lot_size fixed_lot_size maximum_stock_level minimum_lot_size maximum_lot_size rounding_value period_lot_date" +
-		" account replenishment_lead_time_days"
+		" account replenishment_lead_time_days push_out_tolerance_days"
 	for name, tc := range map[string]struct {
 		form   templ.Component
 		action string
@@ -209,7 +209,8 @@ func TestMrpPages(t *testing.T) {
 		has, not []string
 	}{
 		"plan with everything": {mrpPlanDocument(mrpPlanDoc(true)), []string{`href="/planning/plans/1/edit"`, `href="/planning/runs/new?plant_id=p1"`,
-			`href="/stock?material=MA000009&amp;plant_id=p1"`, `href="/planning/runs/r1"`, "Weekly lots", "Start of the period", "7 days", "S100 Main"}, nil},
+			`href="/stock?material=MA000009&amp;plant_id=p1"`, `href="/planning/runs/r1"`, "Weekly lots", "Start of the period", "7 days", "S100 Main",
+			"Push-out tolerance", "4 days"}, nil},
 		"plan without": {mrpPlanDocument(mrpPlanDoc(false)), []string{"Lot for lot", "None", `href="/planning/runs?plant_id=p1"`},
 			[]string{"/edit", "/planning/runs/new", "Stock at the plant", "Period lot needed by", "Fixed lot size"}},
 		"run done": {mrpRunDocument(mrpRunDoc(true)), []string{`href="/purchasing/requisitions/q1"`, `href="/purchasing/requisitions/q0"`, "0010000002",
