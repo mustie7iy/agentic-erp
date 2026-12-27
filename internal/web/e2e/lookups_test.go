@@ -145,8 +145,8 @@ func TestExpensePickListsInTheBrowser(t *testing.T) {
 	}
 	holdsValue(t, desk, "expense-line-1-exp_type", "TRAVEL")
 	pick(t, desk, "expense-line-1-exp_currency", "expense-currencies", "ae", "AED", "AED UAE dirham")
-	pick(t, desk, "expense-line-1-exp_center", "expense-line-1-exp_center-list", "cost center t", "CC-TRAVEL", "CC-TRAVEL Cost center CC-TRAVEL")
-	sameAsTheOperation(t, desk, s, f, "#expense-line-1-exp_center-list option", "/v1/lookups/cost_center?page_size=20&q=cost+center+t&"+de)
+	pick(t, desk, "expense-line-1-exp_center", "expense-line-1-exp_center-list", "cost center cc-t", "CC-TRAVEL", "CC-TRAVEL Cost center CC-TRAVEL")
+	sameAsTheOperation(t, desk, s, f, "#expense-line-1-exp_center-list option", "/v1/lookups/cost_center?page_size=20&q=cost+center+cc-t&"+de)
 	for _, id := range []string{"expense-employee", "expense-currency", "expense-line-1-exp_type", "expense-line-1-exp_tax", "expense-line-1-exp_currency",
 		"expense-line-1-exp_center"} {
 		mode, err := chromedp.Run(desk, chromedp.Evaluate[string](fmt.Sprintf(`document.getElementById(%q).dataset.erpPick || ""`, id)))
