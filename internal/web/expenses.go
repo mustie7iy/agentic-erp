@@ -69,7 +69,7 @@ func (s *Server) expenseRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opExpList = []Operation{opMe, opCompanies, {ID: "listExpenseReports", HiddenBy: permReadExpenses}}
 	opExpDoc  = []Operation{opMe, {ID: "getExpenseReport", HiddenBy: permReadExpenses}}
-	opExpNew  = []Operation{opMe, opCompanies, opSupplier}
+	opExpNew  = []Operation{opMe, opCompanies}
 )
 
 // expenseScreens are the operations each route calls.
@@ -325,8 +325,9 @@ func (s *Server) showExpenseForm(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	ctx := r.Context()
 	f := ui.ExpenseForm{CSRF: p.CSRF, Key: keptOrNew(t.key), Companies: companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany]),
-		Employees: s.supplierSuggestions(ctx, m), Values: t.values, Errors: t.errs, LinesError: t.linesErr, CanAdd: len(t.lines) < maxExpLines,
+		Employee: s.lookupOf(m, ui.LookupEmployee), Values: t.values, Errors: t.errs, LinesError: t.linesErr, CanAdd: len(t.lines) < maxExpLines,
 		Refusal: refused}
+	s.expLookups(ctx, m, &f)
 	if len(t.lines) == 0 {
 		t.lines = make([]expLine, 1)
 	}
@@ -334,6 +335,17 @@ func (s *Server) showExpenseForm(w http.ResponseWriter, r *http.Request, p *pers
 		f.Lines = append(f.Lines, ui.ExpenseLine{No: i + 1, Values: l.values, Errors: l.errs, Refused: l.refused, Said: l.said})
 	}
 	s.render(w, r, status, ui.NewExpense(shell, f))
+}
+
+// expLookups are the pick lists an accountant's form and an employee's
+// own share: the currencies, the company's cost centers, and its expense
+// types and tax codes once the workspace lists those kinds.
+func (s *Server) expLookups(ctx context.Context, m me, f *ui.ExpenseForm) {
+	company := uuidOr(f.Values[ui.FieldCompany])
+	f.Currency = s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)
+	f.Centers = s.lookupOf(m, ui.LookupCostCenter)
+	f.Types = s.lookupList(ctx, m, ui.LookupExpenseType, company)
+	f.TaxCodes = s.lookupList(ctx, m, ui.LookupTaxCode, company)
 }
 
 // createExpense enters the report as typed: a line added draws the form

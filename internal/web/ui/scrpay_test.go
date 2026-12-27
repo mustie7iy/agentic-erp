@@ -8,6 +8,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // scrpayComponents are the screens lane scrpay added (received and
@@ -53,7 +54,9 @@ func scrpayPayables() map[string]templ.Component {
 	postedExp.Post, postedExp.Refusal, postedExp.Done, postedExp.Posted, postedExp.NetDue = nil, nil, "", &posted, &posted
 	postedExp.Entry, postedExp.EntryPath, postedExp.Term = "1400000001", "/journal/entries/1", "NT30"
 	expForm := ExpenseForm{CSRF: "c", Key: "k", Companies: companies, Values: map[string]string{FieldExpEmployee: ""},
-		Errors: map[string]FormSaid{FieldExpEmployee: {Key: i18n.ExpEmployeeNeeded}}, CanAdd: true, LinesError: i18n.ExpLinesNeeded, Refusal: &r,
+		Employee: Lookup{Kind: LookupEmployee, Listed: true}, Centers: Lookup{Kind: LookupCostCenter, Listed: true},
+		Currency: Lookup{Kind: LookupCurrency, Listed: true, Entries: []ds.Entry{{Code: "CAD"}, {Code: "EUR"}}},
+		Errors:   map[string]FormSaid{FieldExpEmployee: {Key: i18n.ExpEmployeeNeeded}}, CanAdd: true, LinesError: i18n.ExpLinesNeeded, Refusal: &r,
 		Lines: []ExpenseLine{{No: 1, Values: map[string]string{FieldExpLineAmount: "x"}, Errors: map[string]i18n.Key{FieldExpLineAmount: i18n.ScrAmountInvalid},
 			Refused: []string{"The expense type is unknown."}}, {No: 2}}}
 	newInv := NewInvoiceForm{CSRF: "c", Key: "k", Companies: companies, Values: map[string]string{FieldNewInvKind: "invoice"},
