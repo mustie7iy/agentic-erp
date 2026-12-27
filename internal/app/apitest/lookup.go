@@ -1,0 +1,215 @@
+package apitest
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
+	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+)
+
+// LookupFixture is what a pick list's test set up, for Lookup to hold the
+// kind's provider against (ADR-0087).
+type LookupFixture struct {
+	// As reads the list: a person who may act in Company. The tenant's
+	// human when left out.
+	As pgtest.Actor
+	// Company is the legal entity the entries are read for, "" for a
+	// kind that reads none. Required says the kind refuses a query
+	// without one.
+	Company  string
+	Required bool
+	// Want is every entry of the kind for Company, in code order. An
+	// entry's ID is compared when it is given.
+	Want []lookup.Entry
+	// Elsewhere is another company of the tenant and WantElsewhere its
+	// entries; "" for a kind no company narrows.
+	Elsewhere     string
+	WantElsewhere []lookup.Entry
+	// Outsider is a person of the tenant who may not act in Company; the
+	// list is empty for them. Left out for a kind no company narrows.
+	Outsider pgtest.Actor
+	// Shared are the entries of Want every tenant has (the standard
+	// units of measure); another tenant sees these and nothing else of
+	// Want.
+	Shared []lookup.Entry
+}
+
+// Lookup checks a pick list provider against the fixture: the whole list
+// in code order, a prefix of each code and of each name in either case,
+// wildcards taken as text, pages by After, the limit, the company
+// filter, the caller's company access, another tenant's view
+// (row-level security) and every database failure.
+func Lookup(t *testing.T, ten pgtest.Tenant, p lookup.Provider, f LookupFixture) {
+	t.Helper()
+	if f.As == (pgtest.Actor{}) {
+		f.As = ten.Human
+	}
+	if len(f.Want) < 3 {
+		t.Fatalf("lookup fixture: %d entries, want at least 3 so that pages and prefixes are judged", len(f.Want))
+	}
+	read := func(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, q lookup.Query) []lookup.Entry {
+		t.Helper()
+		var got []lookup.Entry
+		if err := InRequest(t, ten, as, func(ctx context.Context) (err error) {
+			got, err = p(ctx, q)
+			return err
+		}); err != nil {
+			t.Fatalf("lookup %+v: %v", q, err)
+		}
+		return got
+	}
+	all := lookup.Query{Company: f.Company, Limit: len(f.Want) + 5}
+	t.Run("whole list", func(t *testing.T) { sameEntries(t, "whole list", read(t, ten, f.As, all), f.Want) })
+	t.Run("prefixes", func(t *testing.T) {
+		for _, prefix := range lookupPrefixes(f.Want) {
+			q := all
+			q.Prefix = prefix
+			sameEntries(t, "prefix "+prefix, read(t, ten, f.As, q), prefixed(f.Want, prefix))
+		}
+	})
+	t.Run("pages", func(t *testing.T) {
+		var got []lookup.Entry
+		q := lookup.Query{Company: f.Company, Limit: 2}
+		for range len(f.Want) + 1 {
+			page := read(t, ten, f.As, q)
+			if len(page) == 0 {
+				break
+			}
+			if len(page) > 2 {
+				t.Fatalf("page after %q: got %d entries, want at most 2", q.After, len(page))
+			}
+			got = append(got, page...)
+			q.After = page[len(page)-1].Code
+		}
+		sameEntries(t, "pages of two", got, f.Want)
+		q.Limit, q.After = 0, ""
+		if got := read(t, ten, f.As, q); len(got) != 0 {
+			t.Errorf("limit 0: got %d entries, want none", len(got))
+		}
+	})
+	t.Run("companies", func(t *testing.T) { lookupCompanies(t, ten, p, f, read) })
+	t.Run("another tenant", func(t *testing.T) {
+		other := pgtest.NewTenant(t)
+		other.AllCompanies(t, other.Human)
+		for _, e := range read(t, other, other.Human, all) {
+			if slices.ContainsFunc(f.Want, func(w lookup.Entry) bool { return sameEntry(e, w) }) && !slices.ContainsFunc(f.Shared, func(w lookup.Entry) bool { return sameEntry(e, w) }) {
+				t.Errorf("another tenant reads %+v", e)
+			}
+		}
+	})
+	t.Run("database failures", func(t *testing.T) {
+		EveryFailure(t, ten, f.As, "lookup", func(ctx context.Context) error {
+			_, err := p(ctx, all)
+			return err
+		})
+	})
+}
+
+// lookupCompanies checks what a kind makes of the company: another
+// company's entries, a person who may not act in it, one that is no id
+// and none where one is required.
+func lookupCompanies(t *testing.T, ten pgtest.Tenant, p lookup.Provider, f LookupFixture,
+	read func(*testing.T, pgtest.Tenant, pgtest.Actor, lookup.Query) []lookup.Entry) {
+	t.Helper()
+	if f.Elsewhere != "" {
+		sameEntries(t, "another company", read(t, ten, f.As, lookup.Query{Company: f.Elsewhere, Limit: 100}), f.WantElsewhere)
+	}
+	if f.Outsider != (pgtest.Actor{}) {
+		if got := read(t, ten, f.Outsider, lookup.Query{Company: f.Company, Limit: 100}); len(got) != 0 {
+			t.Errorf("a person who may not act in the company: got %d entries, want none", len(got))
+		}
+	}
+	refused := func(name string, q lookup.Query) {
+		err := InRequest(t, ten, f.As, func(ctx context.Context) error {
+			_, err := p(ctx, q)
+			return err
+		})
+		if got := problem.From(err); err == nil || got.Code != "request.invalid_parameter" {
+			t.Errorf("%s: got %v, want request.invalid_parameter", name, err)
+		}
+	}
+	if f.Company != "" {
+		refused("a company that is no id", lookup.Query{Company: "1000", Limit: 10})
+	}
+	if f.Required {
+		refused("no company", lookup.Query{Limit: 10})
+	}
+}
+
+// lookupPrefixes are the prefixes a fixture is searched by: each code
+// whole and its first character, each name's first word, in capitals and
+// in small letters, and the two LIKE wildcards.
+func lookupPrefixes(want []lookup.Entry) []string {
+	out := []string{"%", "_", "no such entry"}
+	for _, e := range want {
+		word, _, _ := strings.Cut(e.Name, " ")
+		for _, p := range []string{e.Code, e.Code[:1], word} {
+			if p != "" {
+				out = append(out, strings.ToUpper(p), strings.ToLower(p))
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func prefixed(want []lookup.Entry, prefix string) []lookup.Entry {
+	prefix = strings.ToLower(prefix)
+	out := []lookup.Entry{}
+	for _, e := range want {
+		if strings.HasPrefix(strings.ToLower(e.Code), prefix) || strings.HasPrefix(strings.ToLower(e.Name), prefix) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// sameEntry compares the ids only where the fixture gives one.
+func sameEntry(got, want lookup.Entry) bool {
+	if want.ID == "" {
+		got.ID = ""
+	}
+	return got == want
+}
+
+func sameEntries(t *testing.T, what string, got, want []lookup.Entry) {
+	t.Helper()
+	if !slices.EqualFunc(got, want, sameEntry) {
+		t.Errorf("%s:\n got  %+v\n want %+v", what, got, want)
+	}
+}
+
+// LookupTenant is a tenant for a pick list's test: two companies, 1000
+// and 2000, that its human may act in. Its agent may act in neither (the
+// fixture's Outsider).
+type LookupTenant struct {
+	pgtest.Tenant
+	First, Second uuid.UUID
+}
+
+// NewLookupTenant creates a LookupTenant.
+func NewLookupTenant(tb testing.TB) LookupTenant {
+	tb.Helper()
+	ten := LookupTenant{Tenant: pgtest.NewTenant(tb), First: uuid.Must(uuid.NewV7()), Second: uuid.Must(uuid.NewV7())}
+	ten.AllCompanies(tb, ten.Human)
+	pgtest.Exec(tb, `INSERT INTO tenancy.legal_entity (tenant_id, id, code, name, country_code, local_currency, fiscal_calendar_id, status, created_by, updated_by)
+		VALUES ($1, $2, '1000', 'Acme Corp US', 'US', 'USD', gen_random_uuid(), 'active', $4, $4), ($1, $3, '2000', 'Acme GmbH', 'DE', 'EUR', gen_random_uuid(), 'active', $4, $4)`,
+		ten.ID, ten.First, ten.Second, ten.Human.ID)
+	return ten
+}
+
+// IDs are n new ids as text, for a fixture's rows and the entries
+// expected of them.
+func IDs(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = uuid.Must(uuid.NewV7()).String()
+	}
+	return out
+}
