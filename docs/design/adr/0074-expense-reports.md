@@ -258,6 +258,107 @@ mean, or what happens when the tax changes between entry and posting.
     (`expense_report_line_paid`); the down of 000687 refuses rather than
     strips a line paid in another currency.
 
+- **V115b, the country of supply, the receipt's tax and the date of
+  supply (2026-12-26, the V115 correction slice, po:2026-12-25).
+  UNSIGNED.** Migration 000690; `internal/payables`
+  (`expense_supply.go`), `internal/tax` (`Conversion.Exact`, `Restate`);
+  no new operation: a line of `createExpenseReport` and
+  `submitExpenseReport` may name `supply_country`, `supply_region`,
+  `supply_date` and `receipt_tax`, and a line answers them with
+  `warnings`; walkthrough step 220. The only source of the tax rules
+  below is the product owner's research of 2026-12-25, unsigned
+  (`coordinator/state/musto-questions-2026-12-25.md`): it is research,
+  not the tax specialist's sign-off, it marks several points as its own
+  reading, and nothing here is stated as a rule of law. What was built:
+  - **Country of supply.** The currency a line was paid in does not say
+    whose tax its receipt shows, so a line names the country the supply
+    was made in (`supply_country`, a country the platform knows, 422
+    `payables.unknown_country`; the company's when absent) and,
+    optionally, a subdivision of it in ISO 3166-2's form
+    (`supply_region`, a Canadian province; 422
+    `payables.invalid_supply_region`). A tax code, which is a code of
+    the company's country, is refused on a line whose country of supply
+    is another (422 `payables.tax_code_foreign_supply` naming
+    `lines[i].tax_code`), whatever it was paid in: the line is entered
+    without a code and its whole amount is the expense. A supply in the
+    company's country paid in another currency keeps its code and
+    answers the warning `tax_code_in_foreign_currency`
+    (`lines[].warnings`, a warning on the document as a supplier
+    invoice's `documentary_warnings` are; derived when the report is
+    read, not stored). The region is recorded only: which code a line
+    carries stays the caller's choice. The line keeps a country only
+    when it is another than the company's or has a region; the read
+    answers the company's country otherwise.
+  - **The receipt's tax.** `receipt_tax` states the tax the receipt
+    shows for each component its code charges (the tax engine's
+    components: `gst` and `qst` of one code), all in one currency: the
+    one the line was paid in, or the company's when the receipt states
+    its tax there. ADR-0049 §6's rule for a supplier's stated tax is
+    followed, not a new one: each stated amount is held to the
+    calculated tax of its component, and the stated amounts together
+    to the code's calculated tax, within
+    `companies[].invoice_tolerance.tax_units_per_code` minor units of
+    the stated currency (1 by default), then posted in the calculated
+    tax's place, the recoverable part the code's share of the stated
+    amount, so never more input tax than stated; beyond the tolerance
+    422 `payables.tax_mismatch` names the stated amount and both
+    figures. A tax stated in the company's currency on a line paid in
+    another is compared with the calculated tax as converted and kept
+    as stated, not converted; one stated in the currency paid in is
+    converted once, from the amount as stated. A structure the rule
+    cannot take is 422 `payables.invalid_receipt_tax` naming the entry
+    (no tax code, a component the code does not charge, one named twice
+    or left out, a third currency, an amount below zero). The check
+    runs again at posting with the calculation, so a report whose
+    stated tax the rates no longer bear out is refused there and
+    entered again.
+  - **Date of supply.** `supply_date`, not after the company's date
+    today (422 `payables.supply_date_in_future`), is the line's tax
+    date in place of its expense date (decision 3): the code is read,
+    its rates taken and the tax converted on it, and the line's tax
+    items are dated by it, as the ledger writes an item with the rate
+    in force on its date. The gross stays converted at the average rate
+    of the expense date, as V115 built it. Lines are calculated per tax
+    date and currency paid in; a line naming a date of supply of its
+    own has its tax converted at the rate read on that date, whatever
+    the rate type, and is refused at posting if that rate has changed
+    since (409 `payables.tax_changed`).
+  - **One rounding.** The tax of a line paid in another currency is
+    kept unrounded through its conversion and rounded once, half away
+    from zero, in the company's currency (`tax.Conversion.Exact`,
+    ADR-0005); the expense debit is the converted gross less that tax,
+    so tax plus expense is the converted gross. V115 rounded the tax in
+    the currency paid in first and converted the rounded amount.
+  - **The tax rate type.** Unchanged, verified: the tax is converted at
+    `companies[].tax_settings.rate_type`, the gross at the average
+    (`TestExpenseForeignTaxAtTheTaxSettingsRateType`,
+    `TestExpenseDateOfSupply`). Both countries' packs name `average`;
+    no pack was changed.
+  - **The database** holds what it can check on its own: a country and
+    a currency the platform knows, a region of the line's country, the
+    receipt's tax all there or not at all, only with a tax code, one to
+    ten components with as many amounts, none below zero
+    (`expense_report_line_supply_region`,
+    `expense_report_line_receipt_tax`); the down of 000690 refuses
+    rather than strips a line naming any of them.
+  - **The ten answers of the research, as built** (all unsigned):
+    1 and 5, foreign tax is not claimed: built as the refusal above;
+    the research's manual review of tax paid in another GCC
+    implementing state is NOT built, such a supply is refused like any
+    foreign one. 2 and 6, which rate and date: the date of supply is
+    built; which rate source a company records under its tax rate type
+    is the company's, and no pack names a central bank's type (listed
+    below). 3 and 8, rounding: built as one rounding. 4, Canada's
+    simplified factors: not built. 7, the stated figure wins: built,
+    with ADR-0049 §6's configurable tolerance in place of the
+    research's fixed one. 9, the rate recorded: unchanged; reimbursing
+    what a card actually charged is not built. 10, the credit check's
+    pricing date: unchanged (T77g).
+  - **Not built, on the later list:** Canada's simplified factors;
+    reimbursement of what the card charged with an exchange
+    difference; Quebec's shared GST and QST base; recovery limits
+    (meals and entertainment, cash purchases).
+
 ## Defaults for the product owner's digest
 
 - Each expense's own date is its tax date; the report date is the
@@ -292,3 +393,17 @@ mean, or what happens when the tax changes between entry and posting.
   currency is recovered at the tax settings' rate type on the expense's
   date (ADR-0049 §8 as built for supplier invoices), and that foreign tax
   on a foreign receipt is a cost, entered without a tax code.
+- V115b (unsigned, product owner's research of 2026-12-25): a receipt's
+  tax is stated for every component its code charges or for none, in
+  one currency, and each component is held to its own calculated figure,
+  and the components together to the code's (review round 1), within the
+  company's invoice tax tolerance (ADR-0049 §6's setting,
+  not the research's fixed AED 0.01 per line); the date of supply is
+  the whole tax date of the line, so its tax is also reported in that
+  date's period; a region of supply is optional and recorded only, for
+  any country and not Canada alone; a receipt whose gross holds a tip
+  is entered as two lines, the tip without a tax code; a supply in
+  another GCC implementing state is refused like any foreign supply.
+  For the tax specialist: all of the above, and whether the UAE
+  company's tax rate type should be one that holds the Central Bank's
+  rates only (the packs name `average`).

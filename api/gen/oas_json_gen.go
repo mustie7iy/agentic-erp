@@ -153857,6 +153857,230 @@ func (s *ExpenseEmployeePage) UnmarshalJSON(data []byte) error {
 }
 
 // Encode implements json.Marshaler.
+func (s *ExpenseLineWarning) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ExpenseLineWarning) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("code")
+		e.Str(s.Code)
+	}
+	{
+		e.FieldStart("message")
+		e.Str(s.Message)
+	}
+}
+
+var jsonFieldsNameOfExpenseLineWarning = [2]string{
+	0: "code",
+	1: "message",
+}
+
+// Decode decodes ExpenseLineWarning from json.
+func (s *ExpenseLineWarning) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ExpenseLineWarning to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "code":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Code = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"code\"")
+			}
+		case "message":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Message = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"message\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ExpenseLineWarning")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfExpenseLineWarning) {
+					name = jsonFieldsNameOfExpenseLineWarning[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ExpenseLineWarning) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ExpenseLineWarning) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ExpenseReceiptTax) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ExpenseReceiptTax) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("component")
+		e.Str(s.Component)
+	}
+	{
+		e.FieldStart("amount")
+		s.Amount.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfExpenseReceiptTax = [2]string{
+	0: "component",
+	1: "amount",
+}
+
+// Decode decodes ExpenseReceiptTax from json.
+func (s *ExpenseReceiptTax) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ExpenseReceiptTax to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "component":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Component = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"component\"")
+			}
+		case "amount":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.Amount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"amount\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ExpenseReceiptTax")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfExpenseReceiptTax) {
+					name = jsonFieldsNameOfExpenseReceiptTax[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ExpenseReceiptTax) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ExpenseReceiptTax) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
 func (s *ExpenseReport) Encode(e *jx.Encoder) {
 	e.ObjStart()
 	s.encodeFields(e)
@@ -154576,6 +154800,38 @@ func (s *ExpenseReportLine) encodeFields(e *jx.Encoder) {
 		json.EncodeDate(e, s.ExpenseDate)
 	}
 	{
+		e.FieldStart("supply_country")
+		e.Str(s.SupplyCountry)
+	}
+	{
+		if s.SupplyRegion.Set {
+			e.FieldStart("supply_region")
+			s.SupplyRegion.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("supply_date")
+		json.EncodeDate(e, s.SupplyDate)
+	}
+	{
+		if s.ReceiptTax != nil {
+			e.FieldStart("receipt_tax")
+			e.ArrStart()
+			for _, elem := range s.ReceiptTax {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		e.FieldStart("warnings")
+		e.ArrStart()
+		for _, elem := range s.Warnings {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+	{
 		e.FieldStart("expense_type")
 		e.Str(s.ExpenseType)
 	}
@@ -154653,24 +154909,29 @@ func (s *ExpenseReportLine) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfExpenseReportLine = [17]string{
+var jsonFieldsNameOfExpenseReportLine = [22]string{
 	0:  "line_no",
 	1:  "expense_date",
-	2:  "expense_type",
-	3:  "expense_type_name",
-	4:  "account_id",
-	5:  "account_number",
-	6:  "account_name",
-	7:  "amount",
-	8:  "paid_amount",
-	9:  "exchange_rate",
-	10: "tax_code",
-	11: "tax_amount",
-	12: "net_amount",
-	13: "cost_center_id",
-	14: "cost_center_code",
-	15: "cost_center_name",
-	16: "description",
+	2:  "supply_country",
+	3:  "supply_region",
+	4:  "supply_date",
+	5:  "receipt_tax",
+	6:  "warnings",
+	7:  "expense_type",
+	8:  "expense_type_name",
+	9:  "account_id",
+	10: "account_number",
+	11: "account_name",
+	12: "amount",
+	13: "paid_amount",
+	14: "exchange_rate",
+	15: "tax_code",
+	16: "tax_amount",
+	17: "net_amount",
+	18: "cost_center_id",
+	19: "cost_center_code",
+	20: "cost_center_name",
+	21: "description",
 }
 
 // Decode decodes ExpenseReportLine from json.
@@ -154706,8 +154967,77 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"expense_date\"")
 			}
-		case "expense_type":
+		case "supply_country":
 			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.SupplyCountry = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_country\"")
+			}
+		case "supply_region":
+			if err := func() error {
+				s.SupplyRegion.Reset()
+				if err := s.SupplyRegion.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_region\"")
+			}
+		case "supply_date":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := json.DecodeDate(d)
+				s.SupplyDate = v
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_date\"")
+			}
+		case "receipt_tax":
+			if err := func() error {
+				s.ReceiptTax = make([]ExpenseReceiptTax, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ExpenseReceiptTax
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.ReceiptTax = append(s.ReceiptTax, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receipt_tax\"")
+			}
+		case "warnings":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				s.Warnings = make([]ExpenseLineWarning, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ExpenseLineWarning
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Warnings = append(s.Warnings, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"warnings\"")
+			}
+		case "expense_type":
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				v, err := d.Str()
 				s.ExpenseType = string(v)
@@ -154729,7 +155059,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"expense_type_name\"")
 			}
 		case "account_id":
-			requiredBitSet[0] |= 1 << 4
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := json.DecodeUUID(d)
 				s.AccountID = v
@@ -154741,7 +155071,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_id\"")
 			}
 		case "account_number":
-			requiredBitSet[0] |= 1 << 5
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountNumber = string(v)
@@ -154753,7 +155083,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_number\"")
 			}
 		case "account_name":
-			requiredBitSet[0] |= 1 << 6
+			requiredBitSet[1] |= 1 << 3
 			if err := func() error {
 				v, err := d.Str()
 				s.AccountName = string(v)
@@ -154765,7 +155095,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"account_name\"")
 			}
 		case "amount":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				if err := s.Amount.Decode(d); err != nil {
 					return err
@@ -154805,7 +155135,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_code\"")
 			}
 		case "tax_amount":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[2] |= 1 << 0
 			if err := func() error {
 				if err := s.TaxAmount.Decode(d); err != nil {
 					return err
@@ -154815,7 +155145,7 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"tax_amount\"")
 			}
 		case "net_amount":
-			requiredBitSet[1] |= 1 << 4
+			requiredBitSet[2] |= 1 << 1
 			if err := func() error {
 				if err := s.NetAmount.Decode(d); err != nil {
 					return err
@@ -154874,9 +155204,9 @@ func (s *ExpenseReportLine) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [3]uint8{
-		0b11110111,
-		0b00011000,
-		0b00000000,
+		0b11010111,
+		0b00011110,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -154950,6 +155280,34 @@ func (s *ExpenseReportLineCreate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.SupplyCountry.Set {
+			e.FieldStart("supply_country")
+			s.SupplyCountry.Encode(e)
+		}
+	}
+	{
+		if s.SupplyRegion.Set {
+			e.FieldStart("supply_region")
+			s.SupplyRegion.Encode(e)
+		}
+	}
+	{
+		if s.SupplyDate.Set {
+			e.FieldStart("supply_date")
+			s.SupplyDate.Encode(e, json.EncodeDate)
+		}
+	}
+	{
+		if s.ReceiptTax != nil {
+			e.FieldStart("receipt_tax")
+			e.ArrStart()
+			for _, elem := range s.ReceiptTax {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		if s.CostCenterID.Set {
 			e.FieldStart("cost_center_id")
 			s.CostCenterID.Encode(e)
@@ -154963,13 +155321,17 @@ func (s *ExpenseReportLineCreate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfExpenseReportLineCreate = [6]string{
+var jsonFieldsNameOfExpenseReportLineCreate = [10]string{
 	0: "expense_date",
 	1: "expense_type",
 	2: "amount",
 	3: "tax_code",
-	4: "cost_center_id",
-	5: "description",
+	4: "supply_country",
+	5: "supply_region",
+	6: "supply_date",
+	7: "receipt_tax",
+	8: "cost_center_id",
+	9: "description",
 }
 
 // Decode decodes ExpenseReportLineCreate from json.
@@ -154977,7 +155339,7 @@ func (s *ExpenseReportLineCreate) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode ExpenseReportLineCreate to nil")
 	}
-	var requiredBitSet [1]uint8
+	var requiredBitSet [2]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -155025,6 +155387,53 @@ func (s *ExpenseReportLineCreate) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tax_code\"")
 			}
+		case "supply_country":
+			if err := func() error {
+				s.SupplyCountry.Reset()
+				if err := s.SupplyCountry.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_country\"")
+			}
+		case "supply_region":
+			if err := func() error {
+				s.SupplyRegion.Reset()
+				if err := s.SupplyRegion.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_region\"")
+			}
+		case "supply_date":
+			if err := func() error {
+				s.SupplyDate.Reset()
+				if err := s.SupplyDate.Decode(d, json.DecodeDate); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"supply_date\"")
+			}
+		case "receipt_tax":
+			if err := func() error {
+				s.ReceiptTax = make([]ExpenseReceiptTax, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ExpenseReceiptTax
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.ReceiptTax = append(s.ReceiptTax, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"receipt_tax\"")
+			}
 		case "cost_center_id":
 			if err := func() error {
 				s.CostCenterID.Reset()
@@ -155054,8 +155463,9 @@ func (s *ExpenseReportLineCreate) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [1]uint8{
+	for i, mask := range [2]uint8{
 		0b00000111,
+		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

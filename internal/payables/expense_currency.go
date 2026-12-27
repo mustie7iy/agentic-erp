@@ -19,9 +19,12 @@ import (
 // spent there and is converted once, when the report is entered, at the
 // average rate valid on its expense date, the rate a posting dated that
 // day converts at (ADR-0005; ledger.Rates). Its tax is calculated in the
-// currency paid in and converted as a supplier invoice's is, at the rate
-// type the company's tax settings name, on the line's tax date, its
-// expense date (ADR-0049 §8, ADR-0074 decision 3).
+// currency paid in and converted at the rate type the company's tax
+// settings name, on the line's tax date: its date of supply when it
+// names one, otherwise its expense date (ADR-0049 §8, ADR-0074 decision
+// 3 and As built V115b). Unlike a supplier invoice's, the tax is kept
+// exact through the conversion and rounded once, in the company's
+// currency.
 
 // noRateCode is the ledger's refusal of a conversion without a rate.
 const noRateCode = "ledger.no_exchange_rate"
@@ -113,13 +116,25 @@ func (x expenseEntry) conversion(v *invoiceCheck, from string, day time.Time, fi
 	return c, nil
 }
 
-// expenseGroup is the coded lines of a report, by index, that share an
-// expense date and the currency they were paid in: one calculation of
-// the tax their gross amounts hold.
+// expenseGroup is the coded lines of a report, by index, that share a
+// tax date (ExpenseLine.taxDay) and the currency they were paid in: one
+// calculation of the tax their gross amounts hold. supplied says the
+// lines name a date of supply of their own, another day than their
+// expense's, so that their tax is converted at a rate read on it and not
+// at the rate their gross was converted at.
 type expenseGroup struct {
 	day      time.Time
 	currency string
+	supplied bool
 	lines    []int
+}
+
+// groupOf is the key and the head of the group a coded line belongs to;
+// the keys sort as the tax dates (ISO), then the currency codes.
+func groupOf(l ExpenseLine, company string) (string, expenseGroup) {
+	paidIn, _ := l.paidIn(company)
+	g := expenseGroup{day: l.taxDay(), currency: paidIn, supplied: l.SupplyDate != nil}
+	return fmt.Sprintf("%s %s %t", g.day.Format(time.DateOnly), paidIn, g.supplied), g
 }
 
 // paidIn is the currency a line was paid in and its gross there: the
@@ -133,19 +148,24 @@ func (l ExpenseLine) paidIn(company string) (string, money.Minor) {
 
 // taxConversionOf is how a group's tax is converted into the report's
 // currency: at 1 for lines paid in it; for lines paid in another, at the
-// rate type the company's tax settings name, valid on the lines' date
-// (ADR-0049 §8), which for the average is the rate the lines' gross was
-// converted at when the report was entered, kept on them, so that a rate
-// recorded since changes neither. Without a rate of the type, 422
-// ledger.no_exchange_rate names the group's first line (a posting, whose
-// request has none, drops the field: noRateAtPosting).
+// rate type the company's tax settings name, valid on the lines' tax
+// date (ADR-0049 §8), exactly: the unrounded tax is converted and
+// rounded once, in the report's currency (tax.Conversion.Exact, As built
+// V115b). For the average on the lines' own expense date that is the
+// rate their gross was converted at when the report was entered, kept on
+// them, so that a rate recorded since changes neither; lines naming
+// another date of supply have their tax converted at the rate read on
+// it, whatever the type, their gross staying at the expense date's.
+// Without a rate of the type, 422 ledger.no_exchange_rate names the
+// group's first line (a posting, whose request has none, drops the
+// field: noRateAtPosting).
 func (e *Endpoints) taxConversionOf(ctx context.Context, r ExpenseReport, g expenseGroup, rateType string) (*tax.Conversion, error) {
 	first := r.Lines[g.lines[0]]
 	switch {
 	case g.currency == r.Currency:
 		return &tax.Conversion{Rate: "1", FromExp: r.Exponent, ToExp: r.Exponent}, nil
-	case rateType == "average":
-		return &tax.Conversion{Rate: *first.ExchangeRate, FromExp: *first.PaidExponent, ToExp: r.Exponent}, nil
+	case rateType == "average" && !g.supplied:
+		return &tax.Conversion{Rate: *first.ExchangeRate, FromExp: *first.PaidExponent, ToExp: r.Exponent, Exact: true}, nil
 	}
 	conv, err := e.taxConversion(ctx, g.currency, r.Currency, g.day, rateType)
 	var p *problem.Problem
@@ -157,7 +177,7 @@ func (e *Endpoints) taxConversionOf(ctx context.Context, r ExpenseReport, g expe
 	if err != nil {
 		return nil, err
 	}
-	return &tax.Conversion{Rate: conv.Rate, FromExp: conv.FromExp, ToExp: conv.ToExp}, nil
+	return &tax.Conversion{Rate: conv.Rate, FromExp: conv.FromExp, ToExp: conv.ToExp, Exact: true}, nil
 }
 
 // noRateAtPosting is the refusal of a report's posting, whose request
@@ -173,10 +193,12 @@ func noRateAtPosting(err error) error {
 	return err
 }
 
-// inReportCurrency is the tax of a group paid in another currency as the
-// report keeps and posts it, in the company's: each component's amounts
-// its converted ones (tax.ComponentTax.Local). The lines' bases follow
-// from them (expenseCalculation.charge).
+// inReportCurrency is the tax of a group as the report keeps and posts
+// it, in the company's currency: each component's amounts its converted
+// ones (tax.ComponentTax.Local), which for a group paid in the company's
+// currency, converted at 1, are the amounts themselves, and which carry
+// a receipt's tax stated in the company's currency (tax.Restate). The
+// lines' bases follow from them (expenseCalculation.charge).
 func inReportCurrency(res tax.Result) tax.Result {
 	for j := range res.Lines {
 		for k := range res.Lines[j].Components {
@@ -191,12 +213,13 @@ func inReportCurrency(res tax.Result) tax.Result {
 
 // charge sets the calculation's lines, in the coded lines' order, and
 // the tax each is charged (tax.LineTax.Charged, the self-assessed
-// aside). A line paid in another currency has its base set to its gross
-// in the company's currency less that tax, so that the line's debit and
-// its tax add up to the gross whatever rate type converted the tax. Its
-// converted components are each in range but, at a rate type far from
-// the average, need not add up to an amount: 422
-// payables.amount_too_large then, as for an invoice's tax.
+// aside). A line's base is its gross in the company's currency less that
+// tax, so that the line's debit and its tax add up to the gross whatever
+// rate type converted the tax and whatever its receipt stated: the
+// expense takes the remainder. The converted components of a line paid
+// in another currency are each in range but, at a rate type far from the
+// average, need not add up to an amount: 422 payables.amount_too_large
+// then, as for an invoice's tax.
 func (c *expenseCalculation) charge(r ExpenseReport, lines map[int]tax.LineTax) error {
 	for _, i := range c.coded {
 		l := lines[i]
@@ -204,9 +227,7 @@ func (c *expenseCalculation) charge(r ExpenseReport, lines map[int]tax.LineTax) 
 		if err != nil {
 			return calculationFailed(r.ID, err)
 		}
-		if r.Lines[i].PaidCurrency != nil {
-			l.Base = r.Lines[i].Amount - charged
-		}
+		l.Base = r.Lines[i].Amount - charged // the tax is zero or more: no wrap
 		c.lines, c.charged = append(c.lines, l), append(c.charged, charged)
 	}
 	return nil

@@ -85,9 +85,9 @@ func expenseJSON(id, company uuid.UUID, status string) string {
 	return fmt.Sprintf(`{%s,"document_number":"ER100001","legal_entity_id":%q,"company_code":"3000","company_name":"Maple","employee_id":%q,
 		"employee_number":"BP100061","employee_name":"Sam Sales","report_date":"2026-12-01","description":"Montreal visit","gross_amount":%s,
 		"tax_amount":%s,"net_amount":%s,"status":%q%s,"lines":[
-		{"line_no":1,"expense_date":"2026-11-24","expense_type":"LODGING","expense_type_name":"Lodging","account_id":%q,"account_number":"6410",
+		{"line_no":1,"expense_date":"2026-11-24","supply_country":"CA","supply_date":"2026-11-24","warnings":[],"expense_type":"LODGING","expense_type_name":"Lodging","account_id":%q,"account_number":"6410",
 		"account_name":"Travel","amount":%s,"tax_code":"P1","tax_amount":%s,"net_amount":%s,"cost_center_id":%q,"cost_center_code":"SALES","cost_center_name":"Sales"},
-		{"line_no":2,"expense_date":"2026-11-24","expense_type":"OLD","account_id":%q,"account_number":"6420","account_name":"Meals","amount":%s,
+		{"line_no":2,"expense_date":"2026-11-24","supply_country":"CA","supply_date":"2026-11-24","warnings":[],"expense_type":"OLD","account_id":%q,"account_number":"6420","account_name":"Meals","amount":%s,
 		"tax_amount":%s,"net_amount":%s,"description":"Dinner"}]}`,
 		stubAudit(id, 1), company, uuid.NewString(), cad("282.50"), cad("26.00"), cad("256.50"), status, posted, uuid.NewString(), cad("226.00"), cad("26.00"),
 		cad("200.00"), uuid.NewString(), uuid.NewString(), cad("56.50"), cad("0.00"), cad("56.50"))
