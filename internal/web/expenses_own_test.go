@@ -78,11 +78,12 @@ func TestMyExpenseReportsStubbed(t *testing.T) {
 	}
 	c.st.routes["POST /v1/me/expense-reports"] = answer(422, `{"type":"about:blank","title":"Stubbed","status":422,"code":"payables.not_an_employee",`+
 		`"errors":[{"field":"lines[0].expense_type","code":"invalid","message":"LODGING is no expense type of the company."},`+
+		`{"field":"lines[0].amount.currency","code":"invalid","message":"No average exchange rate from SEK on 2026-11-24."},`+
 		`{"field":"lines[9].x","code":"invalid","message":"far"}]}`)
 	r = b.do(http.MethodPost, ui.NewMyExpensePath, form(nil))
 	status(t, "refused", r, http.StatusUnprocessableEntity)
 	holds(t, "refused", r.page(t).mainText(), "The expense report was not submitted", "You are not named an employee of this company.",
-		"LODGING is no expense type of the company.")
+		"LODGING is no expense type of the company.", "No average exchange rate from SEK on 2026-11-24.")
 	if kept := formValues(r.page(t).form(ui.NewMyExpensePath)); kept.Get(ui.FieldExpText) != "Montreal visit" || kept.Get(ui.FieldIdempotency) == v.Get(ui.FieldIdempotency) {
 		t.Errorf("refused: got %v, want what was typed kept under a new key", kept)
 	}

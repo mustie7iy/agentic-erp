@@ -154,7 +154,8 @@ func (s *Server) mrpPollAnswer(w http.ResponseWriter, r *http.Request, d ui.MrpR
 
 // mrpRunOf is the run as its page shows it: who started it by name, its
 // lines with their requisitions linked for a person who may read
-// requisitions, and the problem that failed it in the person's words.
+// requisitions, its rescheduling proposals (mrp_resched.go), and the
+// problem that failed it in the person's words.
 func (s *Server) mrpRunOf(ctx context.Context, p *person, m me, run gen.MrpRun) ui.MrpRunDoc {
 	d := ui.MrpRunDoc{ID: run.ID.String(), Plant: run.PlantCode + " " + run.PlantName, Company: run.CompanyCode, Status: labelOf(mrpStatuses, run.Status),
 		Queued: run.Status == "queued", RunDate: optionalDay(run.RunDate), Planned: optionalInt32(run.MaterialsPlanned),
@@ -173,12 +174,14 @@ func (s *Server) mrpRunOf(ctx context.Context, p *person, m me, run gen.MrpRun) 
 	for _, l := range run.Lines {
 		line := ui.MrpRunLine{Material: l.MaterialNumber, Description: l.MaterialDescription, Unit: l.Proposed.Unit, Reorder: l.ReorderPoint.Value,
 			Demand: l.Demand.Value, Stock: l.Stock.Value, Receipts: l.Receipts.Value, Shortage: l.Shortage.Value, Proposed: l.Proposed.Value,
-			LotSize: labelOf(mrpLots, l.LotSize), Lots: optionalInt32(l.Lots), OrderBy: optionalDay(l.OrderBy), Requisition: l.RequisitionNumber.Or("")}
+			LotSize: labelOf(mrpLots, l.LotSize), Lots: optionalInt32(l.Lots), OrderBy: optionalDay(l.OrderBy),
+			PushOut: optionalInt32(l.PushOutToleranceDays), Requisition: l.RequisitionNumber.Or("")}
 		if id, ok := l.RequisitionID.Get(); ok {
 			line.RequisitionPath = requisition(id)
 		}
 		d.Lines = append(d.Lines, line)
 	}
+	d.Reschedules = mrpReschedules(m, run.Lines)
 	for _, x := range run.Replaced {
 		d.Replaced = append(d.Replaced, ui.MrpReplaced{Requisition: x.RequisitionNumber, Path: requisition(x.RequisitionID), Material: x.MaterialNumber})
 	}

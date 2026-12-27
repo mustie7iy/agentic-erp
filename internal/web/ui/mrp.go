@@ -79,6 +79,7 @@ const (
 	FieldMrpLotDate   = "period_lot_date"
 	FieldMrpAccount   = "account"
 	FieldMrpLeadTime  = "replenishment_lead_time_days"
+	FieldMrpPushOut   = "push_out_tolerance_days"
 	FieldMrpSopDemand = "sop_plan_demand"
 )
 
@@ -136,7 +137,9 @@ type MrpRunRow struct {
 
 // MrpPlanDoc is one material plan (getMaterialPlan): its plant, company
 // and material, how runs plan it, its lot sizing with the quantities it
-// uses, the account its proposals name and its lead time; the material's
+// uses, the account its proposals name, its lead time and the days a
+// receipt may be due early before a run proposes pushing it out (PushOut,
+// nil: none; V462); the material's
 // stock at the plant (StockRefusal in its place when it could not be
 // read, StockHidden for a person who may not read stock) with the way to
 // the stock's page; the plant's latest runs (RunsRefusal likewise) with
@@ -153,7 +156,7 @@ type MrpPlanDoc struct {
 	LotDate               Label
 	Period                bool
 	Account               string
-	LeadTime              *int32
+	LeadTime, PushOut     *int32
 	Created, Updated      time.Time
 	Stock                 []MrpStockRow
 	StockPath             string
@@ -206,7 +209,8 @@ type MrpRunList struct {
 // MrpRunLine is what a run counted and proposed of one material, in its
 // base unit (Unit): the proposed requisition by number, linked to its
 // page for a person who may read requisitions; OrderBy the day it must be
-// ordered by (nil: no planned delivery time).
+// ordered by (nil: no planned delivery time); PushOut the plan's push-out
+// tolerance in days the run proposed by (nil: none).
 type MrpRunLine struct {
 	Material, Description string
 	Unit                  string
@@ -216,6 +220,7 @@ type MrpRunLine struct {
 	LotSize               Label
 	Lots                  *int32
 	OrderBy               *time.Time
+	PushOut               *int32
 	Requisition           string
 	RequisitionPath       string
 }
@@ -228,7 +233,8 @@ type MrpReplaced struct {
 
 // MrpRunDoc is one planning run (getMrpRun): its plant and company, its
 // status and what it planned, the S&OP plan it counted, the problem that
-// failed it, its lines and the requisitions it replaced; Queued while it
+// failed it, its lines, its rescheduling proposals for open receipts
+// (mrp_resched.go) and the requisitions it replaced; Queued while it
 // waits to be carried out (its page asks for its status again); what was
 // just done.
 type MrpRunDoc struct {
@@ -245,6 +251,7 @@ type MrpRunDoc struct {
 	By                Name
 	Error             *Refusal
 	Lines             []MrpRunLine
+	Reschedules       []MrpReschedule
 	Replaced          []MrpReplaced
 	Done              i18n.Key
 }

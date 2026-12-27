@@ -172,6 +172,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleSales, Group: navSalesBilling, Path: MemoRequestsPath, Label: i18n.MemoRequestsNav, Icon: "receipt", Any: []string{"sales.credit_memo_request.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ArReceiptsPath, Label: i18n.ArReceiptNav, Icon: "money-hand", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: CustomerRefundsPath, Under: ArReceiptsPath, Label: i18n.RefundTitle, Icon: "arrow-undo", Any: []string{"receivables.invoice.read"}},
+	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceiptProposalsPath, Label: i18n.RcptPropTitle, Icon: "money-hand", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesAgingPath, Under: ArInvoicesPath, Label: i18n.ReceivableNavAging, Icon: "data-histogram", Any: []string{"receivables.invoice.read"}},
 	{Module: i18n.ModuleSales, Group: navReceivables, Path: ReceivablesStatementPath, Under: ArInvoicesPath, Label: i18n.ReceivableNavStatement, Icon: "document-table", Any: []string{"receivables.invoice.read"}},
 	// The allowance for expected credit losses (V020, lane scr147); the

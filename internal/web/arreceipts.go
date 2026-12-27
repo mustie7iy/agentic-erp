@@ -52,7 +52,7 @@ var (
 	opArReceipt      = Operation{ID: "getIncomingPayment", HiddenBy: permReadReceivables}
 	opArReceipts     = []Operation{opMe, opCompanies, {ID: "listIncomingPayments", HiddenBy: permReadReceivables}}
 	opArUnapplied    = Operation{ID: "listUnappliedReceipts", HiddenBy: permReadReceivables}
-	opArReceiptForm  = []Operation{opMe, opArUnapplied, opSupplier, opListItems}
+	opArReceiptForm  = []Operation{opMe, opArUnapplied, opSupplier, opListItems, opRcptProposals}
 	opArReceiptPage  = []Operation{opMe, opArReceipt}
 	opArReceiptApply = []Operation{opMe, opArReceipt, opListItems}
 )
@@ -63,7 +63,7 @@ var (
 // is x-agent: false.
 var arReceiptScreens = map[string][]Operation{
 	"GET /receipts":           opArReceipts,
-	"GET /receipts/unapplied": {opMe, opCompanies, opArUnapplied},
+	"GET /receipts/unapplied": {opMe, opCompanies, opArUnapplied, opRcptProposals},
 	"GET /receipts/new":       opArReceiptForm,
 	"POST /receipts/new": append([]Operation{{ID: "createIncomingPayment", HiddenBy: permApplyArReceipts, HumanOnly: true}},
 		opArReceiptForm...),
@@ -150,6 +150,9 @@ func (s *Server) arUnappliedList(w http.ResponseWriter, r *http.Request, p *pers
 		if v := q.Get(ui.FieldPage); v != "" {
 			params.PageToken = gen.NewOptString(v)
 		}
+		// Each receipt's open proposal, to link it: read first, so that the
+		// receipts' own read is the one the page's answer follows.
+		links := s.openProposals(ctx, m, company, gen.OptUUID{})
 		res, err := s.API.ListUnappliedReceipts(ctx, params)
 		page, ok := readList[gen.UnappliedReceiptPage](s, w, r, p, m, "listUnappliedReceipts", res, err, i18n.ArReceiptUnappliedRefused, &l.Refusal, &status)
 		if !ok {
@@ -157,8 +160,11 @@ func (s *Server) arUnappliedList(w http.ResponseWriter, r *http.Request, p *pers
 		}
 		if page != nil {
 			for _, u := range page.Items {
-				l.Rows = append(l.Rows, unappliedRow(u, m, m.may(permApplyArReceipts)))
+				row := unappliedRow(u, m, m.may(permApplyArReceipts))
+				row.Proposal = links[u.JournalEntryID]
+				l.Rows = append(l.Rows, row)
 			}
+			l.Proposals, l.Run = s.unappliedProposals(p, m, company)
 			l.More = nextList(ui.UnappliedArReceiptsFor, q, page.NextPageToken)
 		}
 	}
