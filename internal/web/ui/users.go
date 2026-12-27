@@ -75,7 +75,7 @@ var (
 	UserAgentTypes = []string{"ap_exceptions", "configuration", "migration", "test", "analytics", "reconciliation", "close",
 		"cash_forecast", "tax", "credit_scoring", "access", "bid_comparison", "regulatory", "support", "collections", "integration",
 		"savings", "control_monitoring", "risk", "planning", "enablement", "replenishment", "count_planning", "demand_forecast",
-		"controlling"}
+		"controlling", "receipt_matching"}
 )
 
 // UserRow is a principal as the list shows it: its name, kind, e-mail,

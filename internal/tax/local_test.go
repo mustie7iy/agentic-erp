@@ -17,12 +17,12 @@ func TestLocalSharesOutOfRange(t *testing.T) {
 		lines = append(lines, Amounts{Tax: 1, Recoverable: 1}, Amounts{Tax: -1})
 	}
 	g := group{conv: new(big.Rat).SetInt64(4e18)}
-	if _, _, err := g.local(lines); !errors.Is(err, money.ErrOverflow) {
+	if _, _, err := g.local(lines, nil); !errors.Is(err, money.ErrOverflow) {
 		t.Errorf("shares: got %v, want money.ErrOverflow", err)
 	}
 	// Bases that cancel with a tax that does not (a calculation never
 	// produces them; local checks each conversion all the same).
-	if _, _, err := g.local([]Amounts{{Base: 1, Tax: 3}, {Base: -1}}); !errors.Is(err, money.ErrOverflow) {
+	if _, _, err := g.local([]Amounts{{Base: 1, Tax: 3}, {Base: -1}}, nil); !errors.Is(err, money.ErrOverflow) {
 		t.Errorf("taxes: got %v, want money.ErrOverflow", err)
 	}
 }

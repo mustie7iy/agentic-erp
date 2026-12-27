@@ -227,12 +227,16 @@ type Endpoints struct {
 	Statements    Statements
 	Remittances   Remittances
 	Payers        Payers
-	Accounts      Accounts
-	References    References
-	Numbers       Numbers
-	Calendar      Calendar
-	Settings      Settings
-	WriteOffs     WriteOffs
+	// Sessions checks the session an assistant's receipt proposal is made
+	// in, and People names the agent it came from (V008).
+	Sessions   Sessions
+	People     People
+	Accounts   Accounts
+	References References
+	Numbers    Numbers
+	Calendar   Calendar
+	Settings   Settings
+	WriteOffs  WriteOffs
 	// LossHistory reads what write-offs wrote off of customer items, for
 	// the loss rates a provision matrix is proposed (V020).
 	LossHistory LossHistory

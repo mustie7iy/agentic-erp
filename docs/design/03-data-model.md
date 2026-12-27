@@ -3032,10 +3032,20 @@ As built V115; migration 000687) also keeps what was paid there
 converted at when the report was entered (`exchange_rate`,
 `numeric(28,12)`, above zero: the average rate valid on the expense's
 date), all three or none (`expense_report_line_paid`); the gross and the
-tax stay in the report's currency, the company's. Posting debits each line's net and the tax its code
+tax stay in the report's currency, the company's. A line may also name
+its supply and its receipt's tax (V115b, ADR-0074 As built V115b,
+unsigned; migration 000690): `supply_country` (`ref.country`; none: the
+company's country), `supply_region` (an ISO 3166-2 code of that country,
+`expense_report_line_supply_region`), `supply_date` (the line's tax date
+in place of the expense's date; none: the expense's date) and the tax
+its receipt shows per component of its code, `receipt_tax_components`
+and `receipt_tax_amounts` (minor units of `receipt_tax_currency`, one to
+ten, none below zero, only with a tax code, all three or none:
+`expense_report_line_receipt_tax`), which is then the tax the line
+holds. Posting debits each line's net and the tax its code
 does not let the company recover on its account and cost center, the
 recovered tax on the codes' accounts, each tax item dated by its line's
-date (`ledger.tax_item.tax_date`), and credits the employee's
+tax date (`ledger.tax_item.tax_date`), and credits the employee's
 reconciliation account with the gross (document type KR); the credit is
 the employee's open item, which a payment run pays. Entering and posting
 need `payables.expense.write` and `payables.expense.post`, reading
@@ -5628,6 +5638,16 @@ erDiagram
   nothing: accepting it applies the receipt as `receivables.incoming_payment`.
   No new permission: `receivables.payment.apply` and
   `receivables.invoice.read`.
+  The assistant's proposals (V008's second half, migration 000689;
+  ADR-0063 As built V008, the assistant): `rule` takes `assistant`, and
+  `session_id` (uuid, the agent session of the agents context, no
+  foreign key across contexts) is set exactly for that rule
+  (`receipt_proposal_assistant`); a session proposes once per receipt
+  (unique `receipt_proposal_session` on tenant, session, receipt year
+  and entry, where a session is named); the session is part of what was
+  proposed and never changes (`receipt_proposal_fixed`). `created_by`
+  is the agent. Permission `receivables.receipt.propose` (no approval,
+  granted to no role by the migration): the receipt matching agent's.
 - `receivables.outbox`, `receivables.inbox`: the context's events
   (`CustomerInvoiceChanged`, `CustomerInvoicePosted`,
   `CustomerInvoiceReversed`,

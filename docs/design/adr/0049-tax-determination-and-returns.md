@@ -858,6 +858,20 @@ sales invoice or a daily summary per code and jurisdiction) is decision P2.
   (`payables.unknown_tax_code`), not held. The invoice read already leaves
   its `calculated_tax` out then (ADR-0052 T73e3).
 
+- **As built (V115b, 2026-12-26, ADR-0074 As built V115b; unsigned):**
+  two additions to `internal/tax` for a document kept and posted in the
+  local currency alone, an expense report. `Conversion.Exact` converts
+  the unrounded base and tax and rounds once, in the local currency, the
+  local recoverable part the code's share of the local tax; without it,
+  as before and for every other caller, the amounts rounded in the
+  transaction currency are converted. `Restate` puts a partner's stated
+  tax in the calculated tax's place per line and component (a receipt's
+  GST and QST), in the document's currency, converted once, or in the
+  local currency, kept as stated; the recoverable part is the code's
+  share of the stated amount and the items are their lines' sums again.
+  How near a stated tax must be to the calculated one stays the
+  caller's rule (§6's tolerance for expense lines as for invoices).
+
 ### 9. Reverse charge and self-assessment
 A `reverse_charge` or `import` code has a `self_output` and a `self_input`
 component: posting writes the tax payable (output) and the recoverable share

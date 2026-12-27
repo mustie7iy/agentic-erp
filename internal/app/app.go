@@ -615,7 +615,7 @@ func Receivables(cfg Config) *receivables.Endpoints {
 	return &receivables.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
 		Postings: receivablesPostings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{}, Remittances: receivablesStatements{},
-		Payers:  partner.Payers{Keys: cfg.FieldKeys},
+		Payers: partner.Payers{Keys: cfg.FieldKeys}, Sessions: agents.Sessions{}, People: LedgerPeople{},
 		Numbers: configuration.Numbers{}, Calendar: calendar(), Settings: configuration.Settings{}, WriteOffs: collections.WriteOffs{},
 		LossHistory: collections.WriteOffs{}, TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, Runs: payments.Reservations{}, Now: cfg.Now}
 }

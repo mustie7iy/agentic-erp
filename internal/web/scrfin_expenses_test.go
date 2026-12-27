@@ -23,9 +23,9 @@ func paidExpenseJSON(id, company uuid.UUID) string {
 	return fmt.Sprintf(`{%s,"document_number":"ER100002","legal_entity_id":%q,"company_code":"3000","company_name":"Maple","employee_id":%q,
 		"employee_number":"BP100061","employee_name":"Sam Sales","report_date":"2026-12-01","gross_amount":%s,"tax_amount":%s,"net_amount":%s,
 		"status":"entered","submitted_by_employee":false,"lines":[
-		{"line_no":1,"expense_date":"2026-11-24","expense_type":"TRAVEL","account_id":%q,"account_number":"6410","account_name":"Travel","amount":%s,
+		{"line_no":1,"expense_date":"2026-11-24","supply_country":"CA","supply_date":"2026-11-24","warnings":[],"expense_type":"TRAVEL","account_id":%q,"account_number":"6410","account_name":"Travel","amount":%s,
 		"paid_amount":{"amount":"1000.00","currency":"AED"},"exchange_rate":"0.37","tax_amount":%s,"net_amount":%s},
-		{"line_no":2,"expense_date":"2026-11-24","expense_type":"TRAVEL","account_id":%q,"account_number":"6410","account_name":"Travel","amount":%s,
+		{"line_no":2,"expense_date":"2026-11-24","supply_country":"CA","supply_date":"2026-11-24","warnings":[],"expense_type":"TRAVEL","account_id":%q,"account_number":"6410","account_name":"Travel","amount":%s,
 		"tax_amount":%s,"net_amount":%s}]}`,
 		stubAudit(id, 1), company, u(), cad("400.00"), cad("0.00"), cad("400.00"), u(), cad("370.00"), cad("0.00"), cad("370.00"), u(), cad("30.00"),
 		cad("0.00"), cad("30.00"))

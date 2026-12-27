@@ -15,7 +15,7 @@
 //	erp capture -order -legal-entity ID -file F -account ID   capture a customer's purchase order into a draft sales order
 //	erp mcp                        the API as MCP tools for an agent host, over stdin and stdout
 //	erp agent serve [-every 5s]     the agents' runner: runs the runs people ask for (ADR-0086)
-//	erp agent invoices|config|migration|test|reconcile|cash-variance|credit-score|access-roles|access-sod|access-review|bid-compare|regulatory-notice|regulatory-draft|support-ask|support-diagnose|support-fix|collections|integration-monitor|savings|control-monitor|risk|plan|enablement-docs|enablement-help|replenish|count-plan|demand-forecast|repost
+//	erp agent invoices|config|migration|test|reconcile|cash-variance|credit-score|access-roles|access-sod|access-review|bid-compare|regulatory-notice|regulatory-draft|support-ask|support-diagnose|support-fix|collections|integration-monitor|savings|control-monitor|risk|plan|enablement-docs|enablement-help|replenish|count-plan|demand-forecast|repost|receipt-match
 //	erp metrics | query | ask | report
 //	erp gen-mock-sap | config generate | config validate
 //	erp tenants list|get|create|suspend|resume|offboard   (operators: the control plane)
@@ -184,7 +184,7 @@ agents (ERP_AGENT_TOKEN; models through the cell's gateway, ERP_AGENT_MODEL an a
                  | replenish -run ID
                  | count-plan -company CODE -plant CODE
                  | demand-forecast -company CODE -material NUMBER
-                 | repost -company CODE -year YYYY -period P
+                 | repost -company CODE -year YYYY -period P | receipt-match -legal-entity ID -receipt ID
 
 agent hosts (ERP_AGENT_TOKEN):
   mcp            serve the API's operations open to agents as MCP tools over standard input and output

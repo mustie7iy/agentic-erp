@@ -36,6 +36,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/integrationagent"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/planningagent"
+	"github.com/mustie7iy/agentic-erp/internal/receiptagent"
 	"github.com/mustie7iy/agentic-erp/internal/reconagent"
 	"github.com/mustie7iy/agentic-erp/internal/regulatoryagent"
 	"github.com/mustie7iy/agentic-erp/internal/replenishmentagent"
@@ -58,7 +59,8 @@ var evalAgents = map[string]eval.Agent{"analytics": analyticsEval, agent.Type: a
 	replenishmentagent.Type: replenishmentEval,
 	countagent.Type:         countPlanningEval,
 	demandagent.Type:        demandForecastEval,
-	controllingagent.Type:   controllingEval}
+	controllingagent.Type:   controllingEval,
+	receiptagent.Type:       receiptMatchingEval}
 
 // analyticsEval asks the task's question as erp ask does, its session
 // reading what the API gives the agent principal and no more. Its reply

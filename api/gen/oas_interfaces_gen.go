@@ -1505,6 +1505,10 @@ type GetQuotationRes interface {
 	getQuotationRes()
 }
 
+type GetReceiptMatchCandidatesRes interface {
+	getReceiptMatchCandidatesRes()
+}
+
 type GetReceiptProposalRes interface {
 	getReceiptProposalRes()
 }
@@ -2751,6 +2755,10 @@ type ProposePaymentRunRes interface {
 
 type ProposeReceiptApplicationsRes interface {
 	proposeReceiptApplicationsRes()
+}
+
+type ProposeReceiptMatchRes interface {
+	proposeReceiptMatchRes()
 }
 
 type ProposeVarianceCommentRes interface {

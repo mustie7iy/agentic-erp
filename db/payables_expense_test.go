@@ -56,13 +56,27 @@ func (s expenseScene) paid(no, amount int, paidAmount, currency, rate any) stmt 
 		s.tenant, s.report, no, amount, paidAmount, currency, rate)
 }
 
+// supply is what a line names of its supply and its receipt's tax
+// (000690); nil: not named.
+type supply struct{ country, region, date, currency, components, amounts any }
+
+// supplied is a TRAVEL line of 100.00 with the tax code (nil: none) and
+// 10.00 of tax with one, naming its supply and its receipt's tax.
+func (s expenseScene) supplied(no int, code any, v supply) stmt {
+	return step(`INSERT INTO payables.expense_report_line (tenant_id, expense_report_id, line_no, expense_date, expense_type, account_id,
+		amount, tax_code, tax_amount, supply_country, supply_region, supply_date, receipt_tax_currency, receipt_tax_components, receipt_tax_amounts)
+		VALUES ($1, $2, $3, '2026-03-18', 'TRAVEL', gen_random_uuid(), 10000, $4::text, CASE WHEN $4::text IS NULL THEN 0 ELSE 1000 END, $5, $6, $7::date, $8,
+			$9::text[], $10::bigint[])`,
+		s.tenant, s.report, no, code, v.country, v.region, v.date, v.currency, v.components, v.amounts)
+}
+
 func (s expenseScene) line(no int, expenseType string, amount int, code any, tax int, text any) stmt {
 	return step(expenseLineSQL, s.tenant, s.report, no, expenseType, amount, code, tax, text)
 }
 
-// TestExpenseReportRules (T87a, migrations 000329, 000648 to 000651 and
-// 000687; ADR-0074): a report is numbered once per company, entered by an
-// accountant, or submitted marked as its employee's own (V111a) naming
+// TestExpenseReportRules (T87a, migrations 000329, 000648 to 000651,
+// 000687 and 000690; ADR-0074): a report is numbered once per company,
+// entered by an accountant, or submitted marked as its employee's own (V111a) naming
 // its approval request, or approved at once (V111b); a submitted one is
 // approved, rejected or withdrawn once, and an entered or approved one
 // posted once, naming its entry, posting date and terms then and not
@@ -72,8 +86,12 @@ func (s expenseScene) line(no int, expenseType string, amount int, code any, tax
 // tax it holds below the gross, none without a code; they are never
 // changed or deleted. A line paid in another currency (V115) names what
 // was paid there, above zero, a currency the platform knows and a rate
-// above zero, all three or none. Texts are not blank and at most 200
-// characters.
+// above zero, all three or none. A line may name its supply (V115b): a
+// country the platform knows, a region that is a subdivision of that
+// country, a date; and its receipt's tax, for a line with a tax code: a
+// currency the platform knows with one to ten named components and as
+// many amounts, none below zero, all three or none. Texts are not blank
+// and at most 200 characters.
 func TestExpenseReportRules(t *testing.T) {
 	need(t)
 	owner := step(`SET LOCAL ROLE erp_owner`)
@@ -235,6 +253,67 @@ func TestExpenseReportRules(t *testing.T) {
 		}, "expense_report_line_paid_currency_fkey"},
 		{"what was paid changed afterwards", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), s.paid(1, 9200, 10000, "USD", "0.92"), step(`UPDATE payables.expense_report_line SET exchange_rate = 1`))
+		}, "permission denied"},
+		{"a line naming its supply's country, region and date and its receipt's tax", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{"CA", "CA-QC", "2026-03-17", "EUR", "{gst,qst}", "{500,998}"}),
+				s.supplied(2, nil, supply{country: "AE"}), s.supplied(3, "V1", supply{currency: "USD", components: "{vat}", amounts: "{0}"}))
+		}, ""},
+		{"a country of supply the platform does not know", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, nil, supply{country: "XQ"}))
+		}, "expense_report_line_supply_country_fkey"},
+		{"a region without its country", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, nil, supply{region: "CA-QC"}))
+		}, "expense_report_line_supply_region"},
+		{"a region of another country than the supply's", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, nil, supply{country: "AE", region: "CA-QC"}))
+		}, "expense_report_line_supply_region"},
+		{"a region that is no subdivision code", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, nil, supply{country: "CA", region: "CA-quebec"}))
+		}, "expense_report_line_supply_region"},
+		{"a receipt's tax in a currency the platform does not know", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "XQQ", components: "{vat}", amounts: "{500}"}))
+		}, "expense_report_line_receipt_tax_currency_fkey"},
+		{"a receipt's tax without a tax code", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, nil, supply{currency: "EUR", components: "{vat}", amounts: "{0}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a receipt's tax without its currency", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{components: "{vat}", amounts: "{500}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a receipt's components without their amounts", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{vat}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a receipt's amounts without their components", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", amounts: "{500}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a receipt's tax of no component", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{}", amounts: "{}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a receipt's tax of eleven components", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{a,b,c,d,e,f,g,h,i,j,k}", amounts: "{1,1,1,1,1,1,1,1,1,1,1}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"more amounts than components", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{gst}", amounts: "{500,998}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"components in two dimensions", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{{gst},{qst}}", amounts: "{500,998}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"amounts in two dimensions", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{gst,qst}", amounts: "{{500},{998}}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a component that is null", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{gst,NULL}", amounts: "{500,998}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"an amount that is null", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{gst,qst}", amounts: "{500,NULL}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a component without a name", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: `{gst,""}`, amounts: "{500,998}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a receipt's tax below zero", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, "V1", supply{currency: "EUR", components: "{gst,qst}", amounts: "{500,-1}"}))
+		}, "expense_report_line_receipt_tax"},
+		{"a line's supply changed afterwards", func(tx pgx.Tx, s expenseScene) error {
+			return all(tx, s.entered(), s.supplied(1, nil, supply{country: "AE"}), step(`UPDATE payables.expense_report_line SET supply_country = 'CA'`))
 		}, "permission denied"},
 		{"negative tax", func(tx pgx.Tx, s expenseScene) error {
 			return all(tx, s.entered(), s.line(1, "TRAVEL", 100, "V1", -1, nil))
@@ -430,6 +509,32 @@ func TestExpensePaidCurrencyDownRefused(t *testing.T) {
 	tenant := id()
 	s := expenseScene{tenant: tenant, actor: id(), company: id(), employee: id(), report: id()}
 	downRefused(t, down, tenant, []stmt{s.entered(), s.paid(1, 9200, 10000, "USD", "0.92")}, "expense report lines paid in another currency exist")
+}
+
+// TestExpenseSupplyDownRefused (V115b, migration 000690): the down
+// refuses, rather than strips, a line naming its supply's country (with
+// or without a region), its date of supply or its receipt's tax, reading
+// every tenant's rows (06 §6.4: a down migration loses no data).
+func TestExpenseSupplyDownRefused(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000690_expense_line_supply").Down
+	const refused = "expense report lines naming a country, region or date of supply or a receipt's tax exist"
+	for name, c := range map[string]struct {
+		code any
+		v    supply
+	}{
+		"a country of supply":         {nil, supply{country: "AE"}},
+		"a country and its region":    {nil, supply{country: "CA", region: "CA-QC"}},
+		"a date of supply":            {nil, supply{date: "2026-03-17"}},
+		"a receipt's tax":             {"V1", supply{currency: "EUR", components: "{vat}", amounts: "{1000}"}},
+		"a receipt's tax of no value": {"V1", supply{currency: "EUR", components: "{vat}", amounts: "{0}"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tenant := id()
+			s := expenseScene{tenant: tenant, actor: id(), company: id(), employee: id(), report: id()}
+			downRefused(t, down, tenant, []stmt{s.entered(), s.supplied(1, c.code, c.v)}, refused)
+		})
+	}
 }
 
 // TestExpenseApprovePermission (V111b, migration 000650): approving an

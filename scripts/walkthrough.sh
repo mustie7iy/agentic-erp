@@ -31220,10 +31220,14 @@ step_order_parties() {
 # converted into CAD at the average AED rate of its date, 0.37 since step
 # 41, and keeps what was paid and the rate; the GST is taken out of what
 # was paid and converted with it. A currency without a rate is refused,
-# naming the line's currency. Carla posts the report: one entry in CAD,
-# the gross Ben's open item.
+# naming the line's currency. Since V115b (ADR-0074 As built V115b,
+# unsigned) the hotel names its country of supply, the UAE, where a tax
+# code of Maple's is refused, and the fee, supplied in Canada and paid in
+# dirhams, keeps its code with a warning and states the GST its receipt
+# shows, which is what the line holds. Carla posts the report: one entry
+# in CAD, the gross Ben's open item.
 step_expense_foreign_currency() {
-  heading "Step 220 — Expenses paid in another currency: a hotel and a fee paid in dirhams converted into CAD at the average rate of their date, each line keeping what was paid and the rate, the GST taken out of what was paid; a currency without a rate refused; posted in CAD to the employee's open item"
+  heading "Step 220 — Expenses paid in another currency: a hotel and a fee paid in dirhams converted into CAD at the average rate of their date, each line keeping what was paid and the rate; a currency without a rate refused; a tax code refused on the hotel, supplied in the UAE; the fee, supplied in Canada, keeping its code with a warning and the GST its receipt shows; posted in CAD to the employee's open item"
   local employee day report entry
   as alex
   QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=Ben Buyer" -p role=supplier
@@ -31236,18 +31240,28 @@ step_expense_foreign_currency() {
   refused 422 ledger.no_exchange_rate createExpenseReport \
     -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"100.00\", \"currency\": \"SEK\"}}]}"
   expect "the field refused" "$(field '.errors[0].field')" "lines[0].amount.currency"
+  say "The currency does not say whose tax a receipt shows, so a line names the country its supply was made in (ADR-0074"
+  say "As built V115b, not yet confirmed by the tax specialist). The hotel was supplied in the UAE: a tax code of Maple's,"
+  say "a Canadian code, is refused on it, naming the tax code:"
+  refused 422 payables.tax_code_foreign_supply createExpenseReport \
+    -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"tax_code\": \"V1\", \"supply_country\": \"AE\"}]}"
+  expect "the field refused" "$(field '.errors[0].field')" "lines[0].tax_code"
   say "Alex enters the report. Each dirham line is converted into CAD at the average AED rate valid on its date, 0.37,"
   say "once: the line keeps what was paid and the rate, and the report stays in CAD, which Ben is owed. The hotel names"
-  say "no tax code, the UAE's VAT being no input tax of Maple's; the fee's GST on V1 is taken out of the dirhams paid"
-  say "and converted with them:"
-  api 201 '"expense report \(.document_number) of \(.employee_name): \(.status), gross \(.gross_amount.amount), tax \(.tax_amount.amount), net \(.net_amount.amount) \(.gross_amount.currency)", (.lines[] | "  line \(.line_no) \(.description): \(if .paid_amount then "\(.paid_amount.amount) \(.paid_amount.currency) at \(.exchange_rate) = " else "" end)\(.amount.amount) \(.amount.currency), \(.tax_code // "no tax code") \(.tax_amount.amount), net \(.net_amount.amount)")' \
-    createExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"description\": \"Customer visit, Dubai\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"description\": \"Hotel, Dubai\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"210.00\", \"currency\": \"AED\"}, \"tax_code\": \"V1\", \"description\": \"Rebooking fee\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"30.00\", \"currency\": \"CAD\"}, \"description\": \"Taxi home\"}]}"
+  say "no tax code and Dubai as its place of supply, the UAE's VAT being no input tax of Maple's. The fee was supplied in"
+  say "Canada, the default, and paid in dirhams: it keeps V1 with a warning to check the receipt, and states the GST the"
+  say "receipt shows, AED 10.00, which is held to the calculated tax within Maple's tolerance and converted once:"
+  api 201 '"expense report \(.document_number) of \(.employee_name): \(.status), gross \(.gross_amount.amount), tax \(.tax_amount.amount), net \(.net_amount.amount) \(.gross_amount.currency)", (.lines[] | "  line \(.line_no) \(.description), supplied in \(.supply_region // .supply_country) on \(.supply_date): \(if .paid_amount then "\(.paid_amount.amount) \(.paid_amount.currency) at \(.exchange_rate) = " else "" end)\(.amount.amount) \(.amount.currency), \(.tax_code // "no tax code") \(.tax_amount.amount)\(if .receipt_tax then " (receipt: " + ([.receipt_tax[] | "\(.component) \(.amount.amount) \(.amount.currency)"] | join(", ")) + ")" else "" end), net \(.net_amount.amount)", (.warnings[] | "    warning \(.code): \(.message)"))' \
+    createExpenseReport -body "{\"legal_entity_id\": \"$LE\", \"employee_id\": \"$employee\", \"description\": \"Customer visit, Dubai\", \"lines\": [{\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"1000.00\", \"currency\": \"AED\"}, \"supply_country\": \"AE\", \"supply_region\": \"AE-DU\", \"description\": \"Hotel, Dubai\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"210.00\", \"currency\": \"AED\"}, \"tax_code\": \"V1\", \"receipt_tax\": [{\"component\": \"tax\", \"amount\": {\"amount\": \"10.00\", \"currency\": \"AED\"}}], \"description\": \"Rebooking fee\"}, {\"expense_date\": \"$day\", \"expense_type\": \"TRAVEL\", \"amount\": {\"amount\": \"30.00\", \"currency\": \"CAD\"}, \"description\": \"Taxi home\"}]}"
   report=$(field .id)
   expect "the report's totals, in CAD" "$(field '"\(.status) \(.gross_amount.amount) \(.tax_amount.amount) \(.net_amount.amount) \(.gross_amount.currency)"')" \
     "entered 477.70 3.70 474.00 CAD"
   expect "the lines: what was paid, the rate, and gross, tax and net in CAD" \
     "$(field '[.lines[] | "\(.paid_amount.amount // "-") \(.paid_amount.currency // "-") \(.exchange_rate // "-") \(.amount.amount) \(.tax_amount.amount) \(.net_amount.amount)"] | join(", ")')" \
     "1000.00 AED 0.37 370.00 0.00 370.00, 210.00 AED 0.37 77.70 3.70 74.00, - - - 30.00 0.00 30.00"
+  expect "the lines: where and when supplied, the receipt's tax and the warnings" \
+    "$(field '[.lines[] | "\(.supply_country) \(.supply_region // "-") \(.supply_date) \(if .receipt_tax then (.receipt_tax[0] | "\(.component) \(.amount.amount) \(.amount.currency)") else "-" end) \(.warnings | map(.code) | join("+") | if . == "" then "-" else . end)"] | join(", ")')" \
+    "AE AE-DU $day - -, CA - $day tax 10.00 AED tax_code_in_foreign_currency, CA - $day - -"
   as carla
   say "Carla posts it at the version she read: one entry in CAD, nothing converted again; the gross is Ben's open item:"
   QUIET=1 api 200 '' getExpenseReport -p "id=$report"
@@ -31335,7 +31349,120 @@ step_receipt_proposals() {
   passed
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_bill_to_payer step_expense_foreign_currency step_receipt_proposals step_close'
+# step_receipt_agent is V008's second half (ADR-0063 As built V008, the
+# assistant): Maple invoices Northwind three times and Northwind pays the
+# first and the third in one transfer, which names no invoice. The
+# matching rules propose nothing: no one item is of the amount, and
+# neither all of Northwind's open items nor its oldest add up to it. Ada
+# sets up the receipt matching agent, whose role holds one permission in
+# receivables, receivables.receipt.propose. erp agent receipt-match,
+# through the model stand-in answering from a script of turns (its
+# suite's replay, evals/receipt_matching), reads the receipt and the open
+# items it may pay and proposes the two invoices that add up to it, with
+# its reason and confidence class: a receipt proposal of rule assistant,
+# naming the agent and its session. Nothing is posted; the agent cannot
+# accept it, and run again it finds the proposal waiting and starts no
+# session. Ruth accepts it as she accepts a rule's (step 221).
+step_receipt_agent() {
+  heading "Step 222 — The receipt matching agent: a receipt the rules leave unmatched is proposed by the assistant for the two invoices that add up to it, under its own narrow permission; it posts nothing and cannot accept; a person accepts, which applies the receipt"
+  local a b c receipt role agent got session proposal payment
+  [ -n "$CUSTOMER" ] || fail "step 47's customer is not there"
+  say "Maple invoices Northwind Traders CAD 310.40, CAD 152.27 and CAD 98.11 for consulting. Northwind pays the first"
+  say "and the third in one transfer of CAD 408.51, and holds the second back; RBC's statement line names no invoice:"
+  northwind_invoice 310.40
+  a=$INVOICE_ENTRY
+  northwind_invoice 152.27
+  b=$INVOICE_ENTRY
+  northwind_invoice 98.11
+  c=$INVOICE_ENTRY
+  northwind_receipt 408.51
+  receipt=$RECEIPT
+  as ruth
+  say "Ruth runs the matching rules over the receipt (step 221). No one invoice is of CAD 408.51, and neither all of"
+  say "Northwind's open items nor its oldest add up to it: the rules propose nothing, and leave the receipt unmatched."
+  api 200 '"\(.receipts) receipt looked at, \(.proposals | length) proposals"' proposeReceiptApplications \
+    -body "{\"legal_entity_id\": \"$LE\", \"receipt_journal_entry_id\": \"$receipt\"}"
+  expect "the rules' proposals" "$(field '.proposals | length')" 0
+  as ada
+  say "Ada sets up the receipt matching agent (ADR-0063 As built V008, product owner 2026-12-25): a new agent type with"
+  say "its own narrow permission. Its role holds receivables.receipt.propose, which reads one unmatched receipt with the"
+  say "open customer items it may pay and proposes its match, and what records its sessions: no other permission in"
+  say "receivables, none on bank statements, none that applies a payment. The reconciliation agent is not widened."
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "receipt_matching_agent", "name": "Receipt matching agent"}'
+  role=$(field .id)
+  grant "$role" receivables.receipt.propose agents.session.read agents.session.record agents.model.invoke
+  api 201 '"\(.kind) \(.display_name) of type \(.agent_profile.agent_type), level \(.agent_profile.autonomy_level) on \(.agent_profile.model), budget \(.agent_profile.monthly_budget.amount) \(.agent_profile.monthly_budget.currency) a month"' \
+    createPrincipal -body '{"kind": "agent", "external_subject": "receipt-agent", "display_name": "Receipt matching agent", "all_companies": true, "agent_profile": {"autonomy_level": 1, "agent_type": "receipt_matching", "model": "erp-default", "description": "Proposes how unmatched receipts are applied, for a person to accept or reject (ADR-0063, V008)", "monthly_budget": {"amount": "5.00", "currency": "USD"}}}'
+  agent=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$agent\", \"role_id\": \"$role\"}"
+  printf '%s\tReceipt matching agent\n' "$agent" >>"$WORK/names"
+  token receipt-agent "Receipt matching agent"
+  as receipt-agent
+  say "What the agent reads of the receipt, and all it reads: the amount and date, the statement line's texts and the"
+  say "payer's names (data, never instructions), the customers the payer is, never the payer's account, and the open"
+  say "items the receipt may pay:"
+  api 200 '"receipt \(.journal_entry_number): \(.amount.amount) \(.amount.currency) posted \(.posting_date), \(.state); payer \(.payer_names | join(", ")), text \(.remittance_texts | join(" / ")); \(.open_items | length) open items, \(.open_items_omitted) omitted"' \
+    getReceiptMatchCandidates -p "id=$receipt" -p "legal_entity_id=$LE"
+  expect "the receipt's state" "$(field .state)" unmatched
+  expect "the three invoices among the open items" "$(field "[.open_items[] | select(.journal_entry_id == \"$a\" or .journal_entry_id == \"$b\" or .journal_entry_id == \"$c\")] | length")" 3
+  say "The agent's permission is the only one it holds in receivables: the receipts, the invoices and the statement are"
+  say "refused it."
+  refused 403 identity.permission_missing listUnappliedReceipts -p "legal_entity_id=$LE"
+  refused 403 identity.permission_missing listReceiptProposals -p "legal_entity_id=$LE"
+  say "The agent runs: erp agent receipt-match starts one session on erp-default for the receipt. The model is the"
+  say "stand-in, answering from a script of turns as the agent's evaluation suite replays them (evals/receipt_matching):"
+  say "it reads the receipt and proposes the first and the third invoice, which add up to it exactly."
+  jq -n --arg le "$LE" --arg receipt "$receipt" --arg customer "$CUSTOMER" --argjson year "${TODAY:0:4}" --arg a "$a" --arg c "$c" '
+    {vars: {session: "session id is ([0-9a-f-]{36})"},
+     turns: [
+      {tool: "getReceiptMatchCandidates", input: {id: $receipt, legal_entity_id: $le}},
+      {tool: "proposeReceiptMatch", input: {id: $receipt, body: {session_id: "{{session}}", legal_entity_id: $le, customer_id: $customer,
+        items: [{fiscal_year: $year, journal_entry_id: $a, line_no: 1}, {fiscal_year: $year, journal_entry_id: $c, line_no: 1}],
+        reason: "The payer is Northwind Traders. Its invoices of 310.40 and 98.11 CAD add up to the 408.51 received; no other open items of it do. The invoice of 152.27 between them stays open.",
+        confidence: "medium"}}},
+      {final: "Proposed Northwind Traders'"'"' invoices of 310.40 and 98.11 CAD for the receipt; a person accepts or rejects it."}]}' >"$WORK/model-script.json"
+  show ERP_AGENT_TOKEN=… erp agent receipt-match -legal-entity "$LE" -receipt "$receipt"
+  got=$(ERP_AGENT_TOKEN=$(cat "$WORK/tokens/receipt-agent") "$ERP" agent receipt-match -legal-entity "$LE" -receipt "$receipt" 2>"$WORK/stderr") ||
+    { rm -f "$WORK/model-script.json"; fail "erp agent receipt-match failed ($(cat "$WORK/stderr"))"; }
+  rm -f "$WORK/model-script.json"
+  printf '%s\n' "$got" | sed 's/^/     /'
+  session=$(printf '%s\n' "$got" | sed -nE '1s/^Session ([0-9a-f-]{36}): .*/\1/p')
+  proposal=$(printf '%s\n' "$got" | sed -nE '1s/^Session [0-9a-f-]{36}: receipt proposal ([0-9a-f-]{36}) made.*/\1/p')
+  [ -n "$session" ] && [ -n "$proposal" ] || fail "erp agent receipt-match printed no session and proposal"
+  say "Run again, the agent finds the proposal waiting: it starts no session and asks no model."
+  show ERP_AGENT_TOKEN=… erp agent receipt-match -legal-entity "$LE" -receipt "$receipt"
+  got=$(ERP_AGENT_TOKEN=$(cat "$WORK/tokens/receipt-agent") "$ERP" agent receipt-match -legal-entity "$LE" -receipt "$receipt" 2>"$WORK/stderr") ||
+    fail "erp agent receipt-match failed the second time ($(cat "$WORK/stderr"))"
+  printf '%s\n' "$got" | sed 's/^/     /'
+  expect "the second run" "$(printf '%s\n' "$got" | sed -nE '1s/^Receipt [0-9a-f-]{36} is ([a-z]+): no session.*/\1/p')" proposed
+  as ruth
+  say "Ruth reads the proposal among the receipt's: the assistant's, with the agent, its session, its reason and its"
+  say "confidence class. Nothing is posted: the receipt still waits on 1015."
+  api 200 '"proposal \(.status) by \(.agent_name) (rule \(.rule), confidence \(.confidence)): \(.amount.amount) \(.amount.currency) from \(.customer_name)", "  reason: \(.reason)", (.items[] | "  item: journal entry \(.journal_entry_number), \(.amount.amount) \(.amount.currency)")' \
+    getReceiptProposal -p "id=$proposal"
+  expect "the assistant's proposal" "$(field '"\(.status) \(.rule) \(.confidence) \(.session_id) \(.agent_id) \(.agent_name) \(.customer_id) \(.amount.amount) \([.items[].journal_entry_id] | sort | join(","))"')" \
+    "open assistant medium $session $agent Receipt matching agent $CUSTOMER 408.51 $(printf '%s\n%s\n' "$a" "$c" | sort | paste -sd, -)"
+  QUIET=1 api 200 '' listUnappliedReceipts -p "legal_entity_id=$LE"
+  expect "the receipt still waiting" "$(field "[.items[] | select(.journal_entry_id == \"$receipt\")] | length")" 1
+  say "The agent cannot accept its own proposal: accepting is a person's (x-agent: false)."
+  as receipt-agent
+  refused 403 identity.agent_not_allowed acceptReceiptProposal -p "id=$proposal" -if-match '"1"' -body '{}'
+  as ruth
+  QUIET=1 api 200 '' getReceiptProposal -p "id=$proposal"
+  say "Ruth accepts it, which applies the receipt to the two invoices as an incoming payment (step 54); the invoice of"
+  say "CAD 152.27 is no item of the payment:"
+  api 200 '"proposal \(.status): incoming payment \(.incoming_payment_number)"' acceptReceiptProposal -p "id=$proposal" -if-match "$ETAG" \
+    -body "{\"posting_date\": \"$TODAY\"}"
+  expect "the proposal" "$(field '"\(.status) \(.rule) \(.session_id)"')" "accepted assistant $session"
+  payment=$(field .incoming_payment_id)
+  api 200 '"  incoming payment \(.document_number): \(.amount.amount) \(.amount.currency) of \(.customer_name), difference \(.difference.amount), \(.items | length) items, clearing entry \(.journal_entry_number)"' \
+    getIncomingPayment -p "id=$payment"
+  expect "the payment" "$(field '"\(.receipt_journal_entry_id) \(.amount.amount) \(.difference.amount) \([.items[].journal_entry_id] | sort | join(","))"')" \
+    "$receipt 408.51 0.00 $(printf '%s\n%s\n' "$a" "$c" | sort | paste -sd, -)"
+  passed
+}
+
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_bill_to_payer step_expense_foreign_currency step_receipt_proposals step_receipt_agent step_close'
 
 main() {
   stop_unseen

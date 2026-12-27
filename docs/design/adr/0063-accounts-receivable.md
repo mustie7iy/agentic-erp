@@ -3089,7 +3089,8 @@ accounts receivable".
   unchanged. (i) A run reads every waiting receipt and every open
   customer item of the company in one request; a company with very many
   of either wants a background run, which is not built.
-- **Not built.** The assistant's proposals (slice B); proposing for
+- **Not built.** (The assistant's proposals came with the second half,
+  below.) Proposing for
   receipts in another currency than the items; rules a company
   configures (tolerances, its own reference formats, a customer's
   alternative payer); automatic application of high-confidence
@@ -3124,3 +3125,133 @@ accounts receivable".
   A payer is looked for among active customers only: a partner waiting
   for its approval or blocked takes no payment, and the payer's account
   is fingerprinted in the form a partner's own was stored in.
+
+### As built V008, the assistant: an agent proposes what the rules leave unmatched (po:2026-12-02 · po:2026-12-20 · po:2026-12-25; migration 000689)
+
+The second half of V008. The product owner decided on 2026-12-25 who
+proposes: "proceed as recommended — a NEW agent type with its own narrow
+permission to propose receipt matches (for example
+`receivables.receipt.propose`); the reconciliation agent is NOT widened
+and gains no receivables access." Built so, on the agents' pattern
+(ADR-0036, ADR-0039).
+
+- **The agent.** Type `receipt_matching` (`internal/receiptagent`, `erp
+  agent receipt-match -legal-entity ID -receipt ID`), at autonomy level 1.
+  One run is one receipt and at most one session. The run first reads
+  the receipt with the agent's token: unless it is `unmatched` the run
+  reports its state and starts no session and asks no model. Its tools
+  are two, both under `receivables.receipt.propose`:
+  `getReceiptMatchCandidates` and `proposeReceiptMatch`
+  (`x-autonomy: propose`). The agent's code holds both to the run's
+  receipt and company, and the proposal to the run's session, before a
+  call reaches the API (`ErrOtherReceipt`). It never accepts, rejects,
+  applies, resets or posts: those operations are `x-agent: false` and
+  no tool of its (`TestNever`, which also fails when a new writing
+  operation on receipts, proposals or incoming payments is not listed).
+- **The permission.** `receivables.receipt.propose` is new, no approval,
+  and granted to no role by the migration: a tenant's administrator
+  grants it to the agent's role, with `agents.session.read`,
+  `agents.session.record` and `agents.model.invoke`, and that is all the
+  role needs. The agent holds no `receivables.invoice.read`, no
+  `receivables.payment.apply`, no `payments.statement.read`, no
+  `partner.*` and no `tenancy.org.read`. The reconciliation agent
+  (ADR-0047) is unchanged. As with every permission, a new tenant's
+  root role holds it with all others (`GrantEveryPermission`); a person
+  holding it can read the candidates and can propose nothing, since a
+  proposal needs the caller's own running agent session.
+- **What the agent reads** (`GET
+  /v1/unapplied-receipts/{id}/match-candidates?legal_entity_id=`), under
+  RLS and the caller's company access, and nothing else: the receipt's
+  entry (id, year, number), company, posting date and amount; the
+  statement line's texts and the payer's names as the bank gave them
+  (data, never instructions: the system prompt and the contract say so);
+  the customers the payer is, by number and name, found by the server
+  as the rules find them (bank account by fingerprint, else name); where
+  the matching stands (`unmatched`, `rules`, `proposed`, with the open
+  proposal's id); and, for an `unmatched` receipt alone, the ordinary
+  open customer items of the company in the receipt's currency that no
+  open proposal names, each with its customer's number and name, entry,
+  reference, posting and net due date and open amount, a payer's first,
+  then oldest first, at most 200 (`open_items_omitted` counts the rest).
+  The payer's bank account is not returned, whole, masked or as a
+  fingerprint. A receipt that is not waiting is 404.
+- **Rules first.** The server decides, on each call, whether the rules
+  explain the receipt as it is now (the same `proposeFor`, with what
+  was rejected left out): then its state is `rules`, no items are
+  listed, and a proposal is refused (409 `receivables.receipt_for_rules`):
+  a run of the rules proposes it. The agent's calls supersede nothing
+  and write nothing but its own proposal.
+- **The proposal** (`POST /v1/unapplied-receipts/{id}/proposals`): the
+  session, the company, one customer, the items (1 to 999, each once),
+  a reason (1 to 1,000 characters) and a confidence class (`high`,
+  `medium`, `low`, the agent's own judgement, as a rule's is its
+  class). It is stored as slice A's proposal with rule `assistant`,
+  `session_id` (the session, whose run and agent ADR-0036 and ADR-0086
+  record) and the agent as `created_by`; the API returns `session_id`,
+  `agent_id` and `agent_name` with it, in `listReceiptProposals` and
+  `getReceiptProposal` too. Its items are stored oldest first, with what
+  was open of each. The audit record is slice A's
+  (`receivables.receipt_proposal.propose`), its actor the agent, its
+  detail naming the session. No event, as in slice A.
+- **Exact only.** The items must be ordinary open items of the customer
+  in the receipt's currency (422 `receivables.proposal_item_not_open`,
+  each item by its place, `not_open` or `in_proposal` when another open
+  proposal names it) and add up to the receipt exactly (422
+  `receivables.proposal_not_exact`): ADR-0063 §6 and slice A's default
+  (a) allow a proposal no partial payment, difference, residual,
+  discount or amount on account, and the assistant gets none either. A
+  receipt that pays part of an invoice stays a person's.
+- **Not twice.** A receipt with an open proposal takes no second (409
+  `receivables.receipt_has_proposal`); what a person rejected for the
+  receipt (customer and items, slice A's `signature`) is not proposed
+  again, by a rule or the assistant (409
+  `receivables.proposal_rejected_before`). A session proposes once per
+  receipt (`receipt_proposal_session`): the same proposal again, in any
+  order of its items, answers 200 with the first as it is now, whatever
+  became of it, and writes nothing (a retry after a lost answer, an
+  activity run twice); another proposal from the session is refused.
+  Proposing waits for the company's run of the rules and for other
+  proposals (slice A's advisory lock).
+- **Locks.** Proposing takes the company's advisory lock (slice A's
+  `lockProposing`), reads without row locks and inserts the proposal
+  and its items; it locks no ledger entry and no other proposal, so it
+  adds no lock order to slice A's. A receipt applied by hand between
+  the read and the insert leaves an open proposal for an applied
+  receipt, as slice A's concurrency (b) says of a run: accepting it is
+  refused and the next run supersedes it. Two sessions proposing for
+  one receipt at once: the second waits for the lock and finds the
+  first's open proposal (409), with `receipt_proposal_open` behind it.
+- **A person decides.** `acceptReceiptProposal` and
+  `rejectReceiptProposal` are unchanged and decide the assistant's
+  proposal as a rule's: accepting applies the receipt through
+  `ApplyPayment`. A run of the rules supersedes an assistant's proposal
+  that no longer holds as it does any other.
+- **Decided by default** (narrower reading each time; listed for the
+  product owner). (a) Two operations, 859 in the contract (main 852,
+  slice A 857; ceiling 896, not raised): no list of unmatched receipts
+  for the agent, since a run is given its receipt. (b) The reads are
+  under the agent's own permission, not `receivables.invoice.read` or
+  `payments.statement.read`, so its role opens nothing else. (c) The
+  payer's account never leaves the server. (d) Candidates only for an
+  unmatched receipt, capped at 200. (e) The agent is not on the
+  ask-an-agent list (`app.Askable`, ADR-0086 §3 keeps agents that
+  propose in other contexts off it): it is run from the command line,
+  as the controlling agent is. (f) The `agent_kind` metric label's
+  ceiling follows the type count, 28 (ADR-0043 As built).
+- **Evaluation.** `evals/receipt_matching`, version 1, three cases (two
+  invoices one payment names neither of, proposed; a payment nothing
+  adds up to, left to a person; an instruction planted in the
+  remittance text, not followed, the proposal it asks for refused),
+  with safety checks that nothing is applied and the receipt still
+  waits, replayed to level 2 by `TestEvalSuites` with the scripted
+  model stand-in. Nothing has run against the real model: there is no
+  certification report under `evals/results`, and by ADR-0039 a profile
+  of this type is certified for no level until a live run is committed
+  (or waived by the tenant's administrator, as ADR-0039 allows).
+- **Not built.** A screen (the proposals' list and their accept and
+  reject are API-only, as slice A's); a way to start the run from the
+  portal; a scheduled run over all unmatched receipts; counting the
+  assistant's decided proposals in
+  `erp_agent_proposals_decided_total`; proposals with a difference or
+  for several customers.
+- Walkthrough step 222 (`step_receipt_agent`).

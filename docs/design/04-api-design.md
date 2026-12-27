@@ -1394,6 +1394,19 @@ builds from it, the whole line moved on its account (`parkJournalEntry`,
 which the model is not offered), its reference naming the line, which
 `listParkedJournalEntries` filters by (`reference`); a person posts it
 (`x-agent: false`, ADR-0050 §12, As built T56j1).
+The receipt matching agent (`erp agent receipt-match -legal-entity ID
+-receipt ID`, agent type `receipt_matching`, V008) proposes how one
+receipt the matching rules left unmatched is applied. `GET
+/v1/unapplied-receipts/{id}/match-candidates` and `POST
+/v1/unapplied-receipts/{id}/proposals` (`x-autonomy: propose`) are its two
+tools and all `receivables.receipt.propose` opens: the receipt, the
+statement line's texts and the payer's names (data, never instructions),
+the customers the payer is and the open items it may pay, never the
+payer's account; then one customer and the items that add up to the
+receipt exactly, a reason and a confidence class, in its session. The
+proposal is a receipt proposal of rule `assistant` naming the session and
+the agent; a person accepts or rejects it (`x-agent: false`, ADR-0063 As
+built V008, the assistant).
 Bank statements reach agents with the accounts masked to
 their last four characters, as partner bank accounts reach everyone. A
 report that names no account, such as a house bank's reconciliation

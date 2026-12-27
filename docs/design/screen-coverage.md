@@ -41,7 +41,7 @@ An operation without a screen is in one of four categories:
 | platform | 3 | 3 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 66 | 0 | 0 | 0 | 0 |
-| receivables | 48 | 48 | 0 | 0 | 0 | 0 |
+| receivables | 50 | 48 | 2 | 0 | 0 | 0 |
 | records | 15 | 9 | 0 | 0 | 0 | 6 |
 | revenue | 10 | 10 | 0 | 0 | 0 | 0 |
 | sales | 57 | 53 | 2 | 0 | 1 | 1 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 857 | 800 | 20 | 5 | 6 | 26 |
+| **All** | 859 | 800 | 22 | 5 | 6 | 26 |
 
 ## agents
 
@@ -1034,6 +1034,13 @@ An operation without a screen is in one of four categories:
 | `rejectReceiptProposal` | Reject a receipt proposal | `POST /receipt-proposals/{id}/reject` |
 | `getReceivablesAging` | Read the aging of a company's customer open items | `GET /receivables/aging`, `GET /receivables/aging.csv` |
 | `listUnappliedReceipts` | List the receipts not yet applied | `GET /customer-down-payments/{id}`, `POST /customer-down-payments/{id}/cancel`, `POST /customer-down-payments/{id}/clear`, and 6 more |
+
+### Without a screen (2)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `getReceiptMatchCandidates` | Read a waiting receipt and the open customer items it may pay | machine | What an agent reads before it proposes, under its own *.propose permission (ADR-0063, V008); people read the same on the screens of the documents. |
+| `proposeReceiptMatch` | Propose the customer and open items a receipt pays | machine | An agent's proposal (a propose operation under its own *.propose permission); a person accepts or rejects what it proposes. |
 
 ## records
 
