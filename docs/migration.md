@@ -920,6 +920,7 @@ the run.
 | MARM-BRGEW, GEWEI, VOLUM, VOLEH, LAENG, BREIT, HOEHE, MEABM, EAN11 | `alternative_units[].measures` (S1a3; MARM has no net weight) |
 | MARC-WERKS, MARD-LGORT | `plants[]` with their `storage_locations` |
 | MARC-MMSTA, MMSTD (YYYYMMDD; empty or zeros for none) | `plants[].status`, `status_valid_from` (V335): a status the configuration lists (`materials.plant_statuses`); one it does not list, or a day that is no date, is left out with a warning and the material still extended to the plant; a later run does not change the status of a plant an earlier run extended the material to. Configure only the statuses you mean to keep before the run: a listed status that refuses goods movements on the cutover day refuses the material's initial stock entry at that plant (ADR-0082 As built V330), so the run holds that stock back |
+| MARC-PLIFZ (calendar days, a whole number; empty or zero for none; from memory) | `plants[].planned_delivery_days` (V474): one to 999 days, which the planning run dates the material's proposals at the plant back by; a value that is no whole number or is more than 999 is left out with a warning and the material still extended to the plant; a later run does not change the days of a plant an earlier run extended the material to: give those by a material change, or the reconciliation keeps showing SAP's days as a difference |
 | MARA/MARC/MARD-LVORM `X` | not migrated (a warning) |
 | T001W-WERKS, NAME1 | org unit `plant`, code and name |
 | T001L-LGORT, LGOBE | org unit `storage_location` under its plant, code and name |
@@ -1333,7 +1334,9 @@ others record a confirmation.
   and whether MARM keeps a net weight on the pilot's release), each
   quantity a QUAN 13,3, and GEWEI, VOLEH and MEABM in the unit keys the
   extract writes;
-  MARC-MATNR, WERKS, LVORM, MMSTA, MMSTD (V335); MARD-MATNR, WERKS, LGORT, LVORM; T001W-WERKS,
+  MARC-MATNR, WERKS, LVORM, MMSTA, MMSTD (V335), PLIFZ (V474: that it is
+  the planned delivery time per plant, in calendar days, zero when not
+  maintained, and how the extract writes it); MARD-MATNR, WERKS, LGORT, LVORM; T001W-WERKS,
   NAME1, BWKEY, with the plant's company code taken from T001K-BUKRS by
   BWKEY; T001L-WERKS, LGORT, LGOBE. To confirm as well: whether a table
   export writes MATNR with its leading zeros (internal form) and MEINS as

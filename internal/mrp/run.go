@@ -64,7 +64,10 @@ type RunError struct {
 // time (PlannedDeliveryDays, OrderBy, ProposedLate, delivery.go; nil
 // without one); on a run that read an S&OP plan, what the plan gave the
 // material and what of it the run counted as demand (PlanQuantity,
-// PlanDemand, plandemand.go; nil on the other runs).
+// PlanDemand, plandemand.go; nil on the other runs); and the rescheduling
+// it proposes for the material's dated receipts, by the plan's tolerance
+// for pushing one out (Rescheduling, PushOutToleranceDays, reschedule.go;
+// none and nil on a line of a server before).
 type Line struct {
 	MaterialID                                      uuid.UUID
 	Unit                                            string
@@ -79,6 +82,8 @@ type Line struct {
 	ProposedLate                                    *string
 	PlanQuantity, PlanDemand                        *string
 	Schedule                                        []LotDue
+	PushOutToleranceDays                            *int32
+	Rescheduling                                    []Reschedule
 }
 
 // LotDue is a lot a run proposed by period: its quantity in the line's
@@ -191,9 +196,10 @@ func readRun(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Run, error) {
 	return runs[0], nil
 }
 
-// withDetails reads the runs' lines, by material, each with its lots, and
-// replacements, by requisition number, into them. A line's lots are read
-// in the statement that reads the line, so they are always the lots of
+// withDetails reads the runs' lines, by material, each with its lots and
+// rescheduling proposals, and replacements, by requisition number, into
+// them. A line's lots and proposals are read
+// in the statement that reads the line, so they are always those of
 // the lines the read holds: read in a statement of their own at READ
 // COMMITTED, a run completed between the two gave lots of lines the read
 // did not hold (a 500). getMrpRun and listMrpRuns read
@@ -216,7 +222,8 @@ func withDetails(ctx context.Context, tx pgx.Tx, runs []Run) error {
 			ARRAY(SELECT x.needed_by FROM mrp.run_line_lot x WHERE x.tenant_id = l.tenant_id AND x.run_id = l.run_id
 				AND x.material_id = l.material_id ORDER BY x.lot_no),
 			ARRAY(SELECT x.order_by FROM mrp.run_line_lot x WHERE x.tenant_id = l.tenant_id AND x.run_id = l.run_id
-				AND x.material_id = l.material_id ORDER BY x.lot_no)
+				AND x.material_id = l.material_id ORDER BY x.lot_no),
+			l.push_out_tolerance_days, `+reschedulingSQL+`
 		FROM mrp.run_line l WHERE l.run_id = ANY($1) ORDER BY l.run_id, l.material_id`, ids)
 	var run uuid.UUID
 	var l Line
@@ -225,7 +232,7 @@ func withDetails(ctx context.Context, tx pgx.Tx, runs []Run) error {
 	var orderBy []*time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&run, &l.MaterialID, &l.Unit, &l.ReorderPoint, &l.Demand, &l.Stock, &l.Receipts, &l.Shortage,
 		&l.RequisitionID, &l.RequisitionNumber, &l.LotSize, &l.Proposed, &l.Lots, &l.ReceiptsLate, &l.PeriodLotDate, &l.PlannedDeliveryDays, &l.OrderBy,
-		&l.ProposedLate, &l.PlanQuantity, &l.PlanDemand, &quantities, &days, &orderBy}, func() error {
+		&l.ProposedLate, &l.PlanQuantity, &l.PlanDemand, &quantities, &days, &orderBy, &l.PushOutToleranceDays, &l.Rescheduling}, func() error {
 		l.Schedule = nil
 		for i, q := range quantities { // the three arrays are of the same lots, in lot order
 			l.Schedule = append(l.Schedule, LotDue{Quantity: q, NeededBy: days[i], OrderBy: orderBy[i]})
@@ -234,6 +241,7 @@ func withDetails(ctx context.Context, tx pgx.Tx, runs []Run) error {
 		// pgx scans the next row's into the pointers the line just kept holds
 		l.RequisitionID, l.RequisitionNumber, l.Lots, l.ReceiptsLate, l.PeriodLotDate = nil, nil, nil, nil, nil
 		l.PlannedDeliveryDays, l.OrderBy, l.ProposedLate, l.PlanQuantity, l.PlanDemand = nil, nil, nil, nil, nil
+		l.PushOutToleranceDays, l.Rescheduling = nil, nil
 		return nil
 	}); err != nil {
 		return fmt.Errorf("mrp: lines of %d planning runs: %w", len(runs), err)

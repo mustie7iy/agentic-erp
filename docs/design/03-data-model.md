@@ -3026,7 +3026,13 @@ report was entered, the gross amount (above zero), the input tax code and
 the tax the gross holds by the code's rates at the expense's date, the
 line's own tax date (product owner 2026-11-13; below the gross, none
 without a code, `expense_report_line_tax`), an optional cost center and
-text. Posting debits each line's net and the tax its code
+text. A line paid in another currency than the company's (V115, ADR-0074
+As built V115; migration 000687) also keeps what was paid there
+(`paid_amount`, above zero, in `paid_currency`) and the rate its gross was
+converted at when the report was entered (`exchange_rate`,
+`numeric(28,12)`, above zero: the average rate valid on the expense's
+date), all three or none (`expense_report_line_paid`); the gross and the
+tax stay in the report's currency, the company's. Posting debits each line's net and the tax its code
 does not let the company recover on its account and cost center, the
 recovered tax on the codes' accounts, each tax item dated by its line's
 date (`ledger.tax_item.tax_date`), and credits the employee's
@@ -5598,6 +5604,30 @@ erDiagram
   The refund reserves its items in `ledger.item_reservation`, whose
   `owner_context` takes `receivables` beside `payments` (000627, validated
   by 000628).
+- `receivables.receipt_proposal` (V008 slice A, migration 000688;
+  ADR-0063 As built V008): what the matching rules propose for a receipt
+  waiting on an incoming payments clearing account. Key tenant and id;
+  the company, the receipt's journal entry (fiscal year and id, ledger
+  context), the customer (partner context), the receipt's currency
+  (ref.currency) and amount (more than zero), the rule
+  (`invoice_reference`, `payer_amount`, `payer_items`, `amount`), its
+  confidence class (`high`, `medium`, `low`), its reason (not blank, at
+  most 1,000 characters), the signature of its customer and items (64
+  hexadecimal digits: a rejected proposal is not made again), status
+  `open`, `accepted`, `rejected` or `superseded`, and its decision: when
+  and by whom exactly when not open, the incoming payment
+  (`receipt_proposal_payment_fkey`) exactly when accepted, the reason
+  exactly when rejected (`receipt_proposal_decided`). One open proposal
+  per receipt (`receipt_proposal_open`). It is made open and decided
+  once (`receipt_proposal_lifecycle`); what was proposed never changes
+  (`receipt_proposal_fixed`); none is deleted.
+  `receivables.receipt_proposal_item` (key tenant, proposal, item number
+  1 to 999): the customer's open item (fiscal year, entry, line; once per
+  proposal, `receipt_proposal_item_once`) and what was open of it when
+  proposed (never zero); insert-only. A proposal posts and reserves
+  nothing: accepting it applies the receipt as `receivables.incoming_payment`.
+  No new permission: `receivables.payment.apply` and
+  `receivables.invoice.read`.
 - `receivables.outbox`, `receivables.inbox`: the context's events
   (`CustomerInvoiceChanged`, `CustomerInvoicePosted`,
   `CustomerInvoiceReversed`,
@@ -9137,6 +9167,7 @@ procurement's, audited there). Nothing is deleted.
 erDiagram
   run ||--o{ run_line : "lines"
   run_line ||--o{ run_line_lot : "period lots"
+  run_line ||--o{ run_line_reschedule : "rescheduling proposals"
   run ||--o{ proposal : "proposed"
   run |o--o{ proposal : "replaced"
   material_plan { uuid id PK
@@ -9154,6 +9185,7 @@ erDiagram
     text period_lot_date "first_requirement; period_start with daily, weekly, monthly"
     uuid account_id "ledger: its proposals'"
     integer replenishment_lead_time_days "optional, 1 to 999 (S2j2)"
+    integer push_out_tolerance_days "optional, 1 to 999 (V462)"
     integer version }
   run { uuid id PK
     uuid legal_entity_id "tenancy"
@@ -9182,8 +9214,21 @@ erDiagram
     integer planned_delivery_days "the material's at the plant (S2l2); null for none and before 000527"
     date order_by "its first lot's order-by day: with a requisition and the days"
     numeric proposed_late "what cannot arrive in time; null for none"
+    integer push_out_tolerance_days "the plan's (V462); null for none and before 000686"
     uuid requisition_id "procurement"
     text requisition_number }
+  run_line_reschedule { uuid run_id PK
+    uuid material_id PK
+    integer proposal_no PK "from 1, in the order the run counted the receipts"
+    text action "bring_forward, push_out"
+    text receipt_kind "purchase_order, requisition"
+    uuid document_id "procurement"
+    text document_number
+    integer item_no "a purchase order's item; null for a requisition"
+    numeric quantity "above 0, base unit"
+    date present_date "the day it is due now"
+    date proposed_date "the requirement's day"
+    text requirement_kind "sales_order, intercompany_order, stock_transport_order, sop_plan, stock" }
   run_line_lot { uuid run_id PK
     uuid material_id PK
     integer lot_no PK "1 to 100, within the line's lots"
@@ -9222,6 +9267,9 @@ erDiagram
   `first_requirement`, the default, or `period_start`
   (`material_plan_period_lot_date_check`), the latter with `daily`,
   `weekly` or `monthly` alone (`material_plan_period_lot_date_fields`).
+  Since 000686 (rescheduling proposals, V462) its push-out tolerance is
+  absent or 1 to 999 calendar days
+  (`material_plan_push_out_tolerance_days_check`).
   A material's read shows its plans at its plants (V311), read for a page
   of materials by `material_plan_by_material` (000663, built
   concurrently), without a lock.
@@ -9267,8 +9315,11 @@ erDiagram
   plan gave the material (`plan_quantity`) and what of it the run counted
   as demand after consumption (`plan_demand`), both or neither, the demand
   not below zero nor above the plan's quantity or the line's demand
-  (`run_line_plan_demand`); null on the other runs' lines. Insert-only
-  (`run_line_immutable`).
+  (`run_line_plan_demand`); null on the other runs' lines. Since 000686
+  the plan's push-out tolerance the run proposed rescheduling by
+  (`push_out_tolerance_days`, 1 to 999,
+  `run_line_push_out_tolerance_days_check`); null for none and before
+  000686. Insert-only (`run_line_immutable`).
 - `mrp.run_line_lot` (migration 000506, period lot sizes): a lot a
   period-sized line proposed (`run_line_lot_line_fkey`), numbered 1 to
   100 (`run_line_lot_no_check`) within the line's lots, of a line sized
@@ -9278,6 +9329,21 @@ erDiagram
   it (`run_line_lot_order_by`), exactly when its line names a planned
   delivery time (the same trigger); read with its run's lines by its key. Insert-only
   (`run_line_lot_immutable`).
+- `mrp.run_line_reschedule` (migration 000686, V462): a rescheduling
+  proposal of a run's line (`run_line_reschedule_line_fkey`), numbered
+  from 1 (`run_line_reschedule_no_check`) in the order the run counted
+  the receipts: to bring forward or push out
+  (`run_line_reschedule_action_check`) a purchase order or a requisition
+  (`run_line_reschedule_receipt_kind_check`), by id and number
+  (`run_line_reschedule_document_number_check`; the id is procurement's,
+  no key across schemas), a purchase order's with its item from 1 and a
+  requisition's without (`run_line_reschedule_item`), once per document
+  and item in a line (`run_line_reschedule_once`), what it still brings
+  above zero (`run_line_reschedule_quantity_check`), the day it is due
+  now and the day proposed, earlier to bring forward and later to push
+  out (`run_line_reschedule_dates`), and the kind of the requirement that
+  sets it (`run_line_reschedule_requirement_kind_check`); read with its
+  run's lines by its key. Insert-only (`run_line_reschedule_immutable`).
 - `mrp.proposal`: a requisition a run proposed (`proposal_run_fkey`), with
   its number (`proposal_requisition_number_check`) and the version it was
   created in (`proposal_requisition_version_check`), `open`, `replaced`

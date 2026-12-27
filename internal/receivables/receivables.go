@@ -150,6 +150,28 @@ type Statements interface {
 	Lines(ctx context.Context, entries []ledger.ItemRef) (map[uuid.UUID]StatementLine, error)
 }
 
+// Remittance is what a bank statement line says of the payment it
+// posted: the line's text and its transactions' remittance texts, and the
+// payer's names and accounts as the bank gave them.
+type Remittance struct {
+	Texts, Names, Accounts []string
+}
+
+// Remittances reads what the statement lines behind receipts' entries
+// (fiscal year and id) say of the payments, keyed by entry: what the
+// matching rules read (receipt proposals, V008; payments context, wired
+// by the composition root as Statements is).
+type Remittances interface {
+	Remittances(ctx context.Context, entries []ledger.ItemRef) (map[uuid.UUID]Remittance, error)
+}
+
+// Payers finds the customers a payment came from, by the payer's bank
+// accounts or, when none is a customer's, names (partner context:
+// partner.Payers).
+type Payers interface {
+	Customers(ctx context.Context, on time.Time, accounts, names []string) ([]uuid.UUID, error)
+}
+
 // Partners names business partners by number and name (partner context).
 type Partners interface {
 	Names(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]partner.Named, error)
@@ -203,6 +225,8 @@ type Endpoints struct {
 	Receipts      Receipts
 	OpenItems     OpenItems
 	Statements    Statements
+	Remittances   Remittances
+	Payers        Payers
 	Accounts      Accounts
 	References    References
 	Numbers       Numbers

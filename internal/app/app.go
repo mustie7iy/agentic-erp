@@ -614,7 +614,8 @@ func payablesEndpoints(cfg Config, uploads *payables.Uploads) *payables.Endpoint
 func Receivables(cfg Config) *receivables.Endpoints {
 	return &receivables.Endpoints{Pages: cfg.Pages, LegalEntities: tenancy.Directory{}, Customers: partner.Postings{}, CustomerData: partner.Customers{},
 		Terms: partner.Suppliers{Settings: configuration.Settings{}}, Partners: partner.Payees{}, Accounts: ledger.Accounts{}, References: ledger.AssetReads{},
-		Postings: receivablesPostings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{},
+		Postings: receivablesPostings(), Entries: ledger.OpenItems{}, Receipts: ledger.OpenItems{}, OpenItems: ledger.OpenItems{}, Statements: receivablesStatements{}, Remittances: receivablesStatements{},
+		Payers:  partner.Payers{Keys: cfg.FieldKeys},
 		Numbers: configuration.Numbers{}, Calendar: calendar(), Settings: configuration.Settings{}, WriteOffs: collections.WriteOffs{},
 		LossHistory: collections.WriteOffs{}, TaxItems: ledger.TaxItems{}, EInvoices: einvoiceFinality{}, Methods: payments.PaymentMethods{LegalEntities: tenancy.Directory{}}, Runs: payments.Reservations{}, Now: cfg.Now}
 }
@@ -686,6 +687,17 @@ func (receivablesStatements) Lines(ctx context.Context, entries []ledger.ItemRef
 	out := make(map[uuid.UUID]receivables.StatementLine, len(lines))
 	for entry, l := range lines {
 		out[entry] = receivables.StatementLine{StatementID: l.StatementID, StatementRef: l.StatementRef, LineNo: l.LineNo}
+	}
+	return out, err
+}
+
+// Remittances gives receivables what the statement lines behind its
+// receipts say of the payments, for the matching rules (V008).
+func (receivablesStatements) Remittances(ctx context.Context, entries []ledger.ItemRef) (map[uuid.UUID]receivables.Remittance, error) {
+	said, err := payments.StatementPostings{}.Remittances(ctx, entries)
+	out := make(map[uuid.UUID]receivables.Remittance, len(said))
+	for entry, r := range said {
+		out[entry] = receivables.Remittance{Texts: r.Texts, Names: r.Names, Accounts: r.Accounts}
 	}
 	return out, err
 }

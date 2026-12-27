@@ -103,6 +103,20 @@ func encodeAcceptMemoRecordProposalRequest(
 	return nil
 }
 
+func encodeAcceptReceiptProposalRequest(
+	req *ReceiptProposalAccept,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeAcceptVarianceCommentRequest(
 	req OptVarianceCommentAccept,
 	r *http.Request,
@@ -3428,6 +3442,20 @@ func encodeProposePaymentRunRequest(
 	return nil
 }
 
+func encodeProposeReceiptApplicationsRequest(
+	req *ReceiptProposalRunCreate,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
 func encodeProposeVarianceCommentRequest(
 	req *VarianceCommentProposal,
 	r *http.Request,
@@ -3645,6 +3673,20 @@ func encodeRejectMemoRecordProposalRequest(
 }
 
 func encodeRejectPaymentRunRequest(
+	req *ReasonInput,
+	r *http.Request,
+) error {
+	const contentType = "application/json"
+	e := new(jx.Encoder)
+	{
+		req.Encode(e)
+	}
+	encoded := e.Bytes()
+	ht.SetBody(r, bytes.NewReader(encoded), contentType)
+	return nil
+}
+
+func encodeRejectReceiptProposalRequest(
 	req *ReasonInput,
 	r *http.Request,
 ) error {

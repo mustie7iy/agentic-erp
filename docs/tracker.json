@@ -1324,8 +1324,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V008 slice A receipts matched to customer invoices by rules: for a receipt waiting on an incoming payments clearing account the matching rules propose the customer and the open items it pays, each proposal with its rule (the remittance text naming open invoices, the payer by bank account or name with the one open item of the amount, the payer's open items adding up to it, the one open item of the amount), a reason in words and a confidence class (high, medium, low); a proposal posts nothing; a person who may apply incoming payments accepts it, which applies the receipt through the incoming payment's application and names the payment, or rejects it with a reason, after which it is not made again; a receipt applied by hand or an item cleared supersedes its proposal",
+        "r": "V008 · db/migrations/000688 · receivables.receipt_proposal, receipt_proposal_item · POST /v1/receipt-proposals, GET /v1/receipt-proposals, GET /v1/receipt-proposals/{id}, :acceptProposal, :rejectProposal · internal/receivables/receipt_rules.go, receipt_proposals.go · partner.Payers · payments.StatementPostings.Remittances · TestProposeReceiptsByRules · TestAcceptReceiptProposal · TestRejectReceiptProposal · TestReceiptProposalSuperseded · TestReceiptProposalRuleDetails · TestReceiptProposalRefusals · TestReceiptProposalDatabaseFailures · TestMentions · TestRuleEdges · TestReceiptProposals · walkthrough step_receipt_proposals (step 221) · ADR-0063 As built V008",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0063 · adr:ADR-0047",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: incoming payment variants: matching by rule and agent proposals from statement lines, receipts without a statement, direct debits, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items, reason codes from configuration and the output tax of a written-off difference are T75f, T75g, T75h, T75i, T75n, T75o and V012; after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: incoming payment variants: agent proposals for receipts (V008 slice B: the assistant proposing what the rules could not, through the agent pattern), rules a company configures, automatic application of high-confidence proposals, receipts without a statement, direct debits, resetting a clearing without reversing it and resetting clearings other than incoming payments' (partial payments with residual items, payment differences and tolerances, payments on account, one receipt for several customers, undoing an application, a receipt in another currency than the items, reason codes from configuration and the output tax of a written-off difference are T75f, T75g, T75h, T75i, T75n, T75o and V012; after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week1.md §T75c, Later · docs/design/plan-depth-1.md §recv, Later · docs/design/plan-depth-2.md §recv2, Later · docs/design/plan-depth-3.md §rcpt, Later",
         "src": "po:2026-11-10 · design:03 §3.16 · adr:ADR-0047",
         "c": []
@@ -3961,8 +3968,15 @@
         "c": []
        },
        {
+        "s": "D",
+        "t": "V115 expenses paid in another currency: a line of an expense report, entered by an accountant or submitted by the employee, names its amount in the currency it was paid in; it is converted into the company's currency at the average rate valid on its expense date when the report is entered and keeps what was paid and the rate (paid_amount, exchange_rate); the report, its approval, its posting and the employee's open item stay in the company's currency; its tax is taken out of what was paid and converted at the tax settings' rate type on the expense date (unsigned); a currency without a rate is refused naming the line (422 ledger.no_exchange_rate)",
+        "r": "V115 · db/migrations/000687 · payables.expense_report_line paid_amount, paid_currency, exchange_rate · expense_report_line_paid · ExpenseReportLine.paid_amount, exchange_rate · internal/payables/expense_currency.go · TestExpensePaidInAnotherCurrency · TestExpensePaidInAnotherCurrencyRefused · TestExpenseForeignTaxAtTheTaxSettingsRateType · TestExpenseReportRules · TestExpensePaidCurrencyDownRefused · walkthrough step_expense_foreign_currency (step 220) · ADR-0074 As built V115",
+        "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0074",
+        "c": []
+       },
+       {
         "s": "T",
-        "t": "later: expense posting variants: receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, expenses in another currency, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
+        "t": "later: expense posting variants: receipts attached and read by capture, per diems and mileage rates, corporate cards and their statements, advances and their clearing, policy checks, employees from human capital (outside the required scope), expense reports loaded from an expense system (after 1 December 2026: depth phase, not to be picked up before)",
         "r": "docs/design/plan-breadth-week3.md §T87a, Later",
         "src": "po:2026-11-10 · design:01 §1.2",
         "c": []
@@ -7595,8 +7609,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V462 Rescheduling proposals for receipts due late or early: a planning run proposes, for each open purchase order item and each requisition a person took over that carries a date, bringing it forward to the day the stock and the earlier receipts no longer cover the demand when it is due after it, and pushing it out to the day they no longer hold the reorder point when it is due before it by more than the plan's tolerance in days (none by default); each proposal names the document and item, what it still brings, the day it is due now, the day proposed and the kind of the requirement that sets it; nothing changes a document",
+      "r": "V462 · docs/design/plan-supply-chain.md §S2k4, Later · ADR-0084 As built V462 · db/migrations/000686 · mrp.run_line_reschedule, mrp.material_plan.push_out_tolerance_days, mrp.run_line.push_out_tolerance_days · internal/mrp/reschedule.go · procurement.Orders.OpenReceipts · MaterialPlan.push_out_tolerance_days, MrpRunLine.rescheduling, MrpRunLine.push_out_tolerance_days, MrpRunReschedule · TestReschedule, TestPlanningRunRescheduling, TestPlanningRunPushOut, TestPushOutToleranceChecks, TestReschedulingDatabaseFailures, TestMRPRescheduling, TestMRPReschedulingAsOwner, TestMRPReschedulingDownRefused · walkthrough step_mrp (step 152)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0084",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's end (its start split off as S2k5), scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), a stock transport order's delivery date for its receipt and its demand at the supplying plant (the order carries none; both count on the run's day), rescheduling proposals for a receipt due late or early (the run reports receipts due late on its line, S2k4), reorder point planning with receipts by their dates (it compares the reorder point with every open receipt whatever its date, S2k4), the S&OP review's receipts by their delivery dates (its first month counts every open purchase order, S2k4), firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3, purchase orders' and taken-over proposals' receipts by their dates as S2k4, a period lot's date at the period's start as S2k5)",
+      "t": "later: MRP variants: optimising lot sizing procedures (part period, least unit cost, Groff), a period lot's date at the period's end (its start split off as S2k5), scrap, safety stock calculation, MRP areas, planned orders for production, scheduling with calendars (a factory calendar for periods and need dates), a stock transport order's delivery date for its receipt and its demand at the supplying plant (the order carries none; both count on the run's day), a proposal to cancel a receipt nothing needs, a tolerance for bringing a receipt forward and the requirement's document on a rescheduling proposal (bringing forward and pushing out are V462), reorder point planning with receipts by their dates (it compares the reorder point with every open receipt whatever its date, S2k4), the S&OP review's receipts by their delivery dates (its first month counts every open purchase order, S2k4), firming in a planning time fence (after the plan's slices; product owner 2026-11-17; lot for lot, fixed and replenish-to-maximum lot sizes split off as S2k2, period lot sizes as S2k3, purchase orders' and taken-over proposals' receipts by their dates as S2k4, a period lot's date at the period's start as S2k5)",
       "r": "docs/design/plan-supply-chain.md §S2k, Later; §S2k2, Later; §S2k3, Later; §S2k4, Later; §S2k5, Later",
       "src": "baseline",
       "c": []
@@ -7623,8 +7644,15 @@
       "c": []
      },
      {
+      "s": "D",
+      "t": "V474 The SAP load takes a material's planned delivery time: each plant the load extends a material to takes MARC-PLIFZ (from memory) as its planned delivery days, one to 999, empty or zero for none; a value that is no whole number or is more than 999 days is left out with a warning and the material still extended to the plant; the reconciliation compares each plant's days; a later run keeps the days of a plant an earlier run extended the material to",
+      "r": "V474 · docs/design/plan-supply-chain.md §S2l2 · ADR-0082 As built V474 · sap.MARC PLIFZ · integration materialPlan.plannedDelivery, materialPlantText · TestMigratedPlannedDeliveryTimes, TestPlannedDeliveryOfSAP, TestPlantStatusText · docs/migration.md · walkthrough step 3 (cutover_delivery_time, migrated_materials)",
+      "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
       "s": "T",
-      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now, the order-by day on the requisition, the planned delivery time loaded from SAP (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466)",
+      "t": "later: replenishment agent variants: an accepted order's storage location chosen when the material is kept at several (the first is taken), a weighted supplier score (price, quantity reliability, quality), source lists and quota arrangements, a supplier's own delivery time from a purchasing info record, goods receipt and purchasing processing times, working days by a factory calendar, forward scheduling of a proposal needed now and the order-by day on the requisition (supplier choice by lead time and on-time share is S2l1; a planned delivery time kept as master data and the proposal dated back by it is S2l2; after the plan's slices; product owner 2026-11-17; orders created on acceptance as V466; the planned delivery time loaded from SAP as V474)",
       "r": "docs/design/plan-supply-chain.md §S2l, Later",
       "src": "baseline",
       "c": []

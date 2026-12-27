@@ -156,6 +156,7 @@ func (e *Endpoints) prepare(ctx context.Context, tx pgx.Tx, r Run) (work, error)
 // taken over.
 type earlier struct {
 	requisition, material uuid.UUID
+	number                string
 	version               int32
 	status                string
 }
@@ -173,11 +174,11 @@ var counted = map[string]bool{"draft": true, "pending_approval": true, "approved
 // day it is needed by, and one ordered, cancelled or rejected is closed,
 // counted no more.
 func (e *Endpoints) settle(ctx context.Context, tx pgx.Tx, w *work) error {
-	rows, _ := tx.Query(ctx, `SELECT requisition_id, material_id, requisition_version, status FROM mrp.proposal
+	rows, _ := tx.Query(ctx, `SELECT requisition_id, material_id, requisition_number, requisition_version, status FROM mrp.proposal
 		WHERE plant_id = $1 AND status IN ('open', 'taken_over') ORDER BY requisition_id FOR UPDATE`, w.run.PlantID)
 	ps, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (earlier, error) {
 		var x earlier
-		return x, r.Scan(&x.requisition, &x.material, &x.version, &x.status)
+		return x, r.Scan(&x.requisition, &x.material, &x.number, &x.version, &x.status)
 	})
 	if err != nil || len(ps) == 0 {
 		return errs.Wrapf(err, "mrp: proposals of plant %s", w.plant.Code)
@@ -204,7 +205,9 @@ func (e *Endpoints) settle(ctx context.Context, tx pgx.Tx, w *work) error {
 
 // settled is what becomes of an earlier proposal (settle), the
 // requisition as it stands: replaced, taken over (counting its items,
-// due on the day it is needed by, else the run's) or closed.
+// due on the day it is needed by, a receipt the run may propose to
+// reschedule (V462), else the run's, one without a date to move) or
+// closed.
 func (e *Endpoints) settled(ctx context.Context, w *work, x earlier, r Requisition) (string, error) {
 	if x.status == proposalOpen && r.Status == "draft" && r.Version == x.version {
 		withdrawn, err := e.Supply.Withdraw(ctx, x.requisition, x.version)
@@ -227,12 +230,12 @@ func (e *Endpoints) settled(ctx context.Context, w *work, x earlier, r Requisiti
 	if !counted[r.Status] {
 		return proposalClosed, nil
 	}
-	day := w.day
+	day, src := w.day, Source{}
 	if r.NeededBy != nil {
-		day = *r.NeededBy
+		day, src = *r.NeededBy, Source{Kind: TakenRequisition, ID: x.requisition, Number: x.number}
 	}
 	for _, it := range r.Items {
-		w.taken = append(w.taken, Due{Open: it, Day: day})
+		w.taken = append(w.taken, Due{Open: it, Day: day, Source: src})
 	}
 	return proposalTaken, nil
 }
@@ -286,7 +289,7 @@ func inBase(ms map[uuid.UUID]materials.Material, o Open, plant, counter string) 
 }
 
 // tally adds the open quantities up per material in its base unit into
-// into and keeps each by its day in due: one conversion for the demand
+// into and keeps each by its day in due, with its source: one conversion for the demand
 // and the receipts, so a unit no longer the material's is refused alike
 // for both.
 func (w *work) tally(open []Due, into map[uuid.UUID]*big.Rat, due map[uuid.UUID][]dated) error {
@@ -298,7 +301,7 @@ func (w *work) tally(open []Due, into map[uuid.UUID]*big.Rat, due map[uuid.UUID]
 		if q != nil { // nil: a material the run does not plan
 			into[o.MaterialID] = new(big.Rat).Add(orZero(into[o.MaterialID]), q)
 			if due != nil {
-				due[o.MaterialID] = append(due[o.MaterialID], dated{day: o.Day, quantity: q})
+				due[o.MaterialID] = append(due[o.MaterialID], dated{day: o.Day, quantity: q, src: o.Source})
 			}
 		}
 	}

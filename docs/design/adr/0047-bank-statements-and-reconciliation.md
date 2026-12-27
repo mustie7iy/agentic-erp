@@ -411,7 +411,14 @@ Canadian bank may only offer BAI2.
   credits that a posting rule takes (interest) are matched by the
   `transaction_code` rule and posted as charges are; matching a credit to
   a customer's open items, by rule or agent, waits for accounts
-  receivable (Phase 3).
+  receivable (Phase 3). The rules came with V008 slice A (ADR-0063 As
+  built V008): receivables proposes, for a receipt waiting on the
+  incoming clearing account, the customer and open items it pays, from
+  what the statement line says (`StatementPostings.Remittances`: its
+  text, its transactions' remittance texts, the payer's names and
+  accounts, read by the composition root for receivables, which does not
+  import this context); the statement, its matches and its posting are
+  unchanged. The agent's proposals for receipts are slice B, not built.
 - Reconciliation (T49h, 000129-000131): on a statement's closing date the
   bank's closing balance and the ledger's balance of the main bank account
   (the leading ledger, in the house bank's currency: its local amounts

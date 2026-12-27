@@ -113,6 +113,24 @@ type Invoker interface {
 	//
 	// POST /v1/quotations/{id}:accept
 	AcceptQuotation(ctx context.Context, params AcceptQuotationParams) (AcceptQuotationRes, error)
+	// AcceptReceiptProposal invokes acceptReceiptProposal operation.
+	//
+	// Accepts an open proposal: the receipt is applied to the proposal's items of its customer by the
+	// incoming payment's application, exactly as `createIncomingPayment` applies it with those items and
+	// nothing else (ADR-0063 §6; no second way of posting), on `posting_date` or, without one, the
+	// company's date now; the proposal becomes `accepted` and names the incoming payment
+	// (`incoming_payment_id`), which `getIncomingPayment` shows and `resetIncomingPayment` undoes.
+	// Requires status `open` (409 `receivables.invalid_status`). What the application refuses is refused
+	// here with its own code, its detail led by `The receipt proposal was not applied.`, and without the
+	// fields of a request the caller did not make, `posting_date` excepted; nothing is posted and the
+	// proposal stays open. A proposal whose receipt or items are no longer as proposed is refused that way
+	// (409 `receivables.receipt_already_applied`, 409 `ledger.item_already_cleared`, 422
+	// `ledger.clearing_not_balanced` and the others of `createIncomingPayment`); the next
+	// `proposeReceiptApplications` supersedes it. A receipt a person applies with `createIncomingPayment`
+	// while its proposal is open supersedes the proposal. Human-only (`x-agent: false`).
+	//
+	// POST /v1/receipt-proposals/{id}:acceptProposal
+	AcceptReceiptProposal(ctx context.Context, request *ReceiptProposalAccept, params AcceptReceiptProposalParams) (AcceptReceiptProposalRes, error)
 	// AcceptVarianceComment invokes acceptVarianceComment operation.
 	//
 	// A person accepts an agent's proposed comment (409 `closing.comment_not_proposed` for any other)
@@ -2818,12 +2836,20 @@ type Invoker interface {
 	// configuration (`companies[].expense_types[]`; 422 `payables.unknown_expense_type` naming
 	// `lines[i].expense_type`), whose expense account it posts to and which must be postable in the
 	// company (422 `payables.account_not_postable` naming `lines[i].expense_type`); a gross amount, more
-	// than zero, in the company's currency (422 `payables.currency_mismatch` naming
-	// `lines[i].amount.currency`, `payables.invalid_amount` naming `lines[i].amount.amount`); optionally
-	// an input tax code of the company on the line's date (422 `payables.unknown_tax_code` naming
-	// `lines[i].tax_code`), whose tax is taken out of the gross as the code's rates on that date give it:
-	// a line's tax is dated by its expense, not by the report; and optionally a cost center, checked as
-	// the posting will check it, a line without one taking its account's default (the ledger's 422 naming
+	// than zero (422 `payables.invalid_amount` naming `lines[i].amount.amount`), in the company's currency
+	// or in another currency the platform knows (422 `payables.unknown_currency` naming
+	// `lines[i].amount.currency`): an expense paid in another currency is converted into the company's at
+	// the average exchange rate valid on its `expense_date` (422 `ledger.no_exchange_rate` naming
+	// `lines[i].amount.currency` without one; `payables.invalid_amount` when it converts to nothing) and
+	// the line keeps what was paid and the rate (`paid_amount`, `exchange_rate`), the report, its totals,
+	// its approval and its posting staying in the company's currency; optionally an input tax code of the
+	// company on the line's date (422 `payables.unknown_tax_code` naming `lines[i].tax_code`), whose tax
+	// is taken out of the gross as the code's rates on that date give it: a line's tax is dated by its
+	// expense, not by the report (on a line paid in another currency the tax is taken out of what was paid
+	// and converted as a supplier invoice's tax is, at the rate type of the company's tax settings on that
+	// date; 422 `ledger.no_exchange_rate` without a rate of that type, `payables.invalid_amount` when the
+	// converted tax is not below the converted gross); and optionally a cost center, checked as the
+	// posting will check it, a line without one taking its account's default (the ledger's 422 naming
 	// `lines[i].cost_center_id`). The report is created `entered`, dated the company's date today in its
 	// time zone (`report_date`: its document date and its payment term's baseline), with a document number
 	// from the company's `expense_report` number range of that date's fiscal year (422
@@ -7169,6 +7195,12 @@ type Invoker interface {
 	//
 	// GET /v1/quotations/{id}
 	GetQuotation(ctx context.Context, params GetQuotationParams) (GetQuotationRes, error)
+	// GetReceiptProposal invokes getReceiptProposal operation.
+	//
+	// Returns one receipt proposal. One of a company the caller may not act in is not found.
+	//
+	// GET /v1/receipt-proposals/{id}
+	GetReceiptProposal(ctx context.Context, params GetReceiptProposalParams) (GetReceiptProposalRes, error)
 	// GetReceivablesAging invokes getReceivablesAging operation.
 	//
 	// The AR aging (ADR-0063 §10, T75e): a company's open items on customer reconciliation accounts on a
@@ -9628,6 +9660,14 @@ type Invoker interface {
 	//
 	// GET /v1/quotations
 	ListQuotations(ctx context.Context, params ListQuotationsParams) (ListQuotationsRes, error)
+	// ListReceiptProposals invokes listReceiptProposals operation.
+	//
+	// The proposals of how receipts are applied, in the companies the caller may act in (approved list
+	// V008; ADR-0063 As built V008), each as `getReceiptProposal` gives it. Filtered by company, customer,
+	// receipt and status; a person works the `open` ones. Sortable by: `created_at`.
+	//
+	// GET /v1/receipt-proposals
+	ListReceiptProposals(ctx context.Context, params ListReceiptProposalsParams) (ListReceiptProposalsRes, error)
 	// ListRecommendations invokes listRecommendations operation.
 	//
 	// Agent recommendations, newest first. Sortable by: `created_at`.
@@ -10659,21 +10699,26 @@ type Invoker interface {
 	// read under a row lock and moves to `posted` once (409 `payables.invalid_status` otherwise). Each
 	// line debits its expense account with its net amount, and with the tax its code does not let the
 	// company recover, on its cost center; the input tax goes to its codes' accounts, one line per code,
-	// component and expense date, as a supplier invoice's does; the employee's reconciliation account is
-	// credited with the report's gross amount, naming the employee. The entry has the document type `KR`,
-	// the report's number as its reference, the report date as its document and tax date and
-	// `source_context` `payables`; each line's tax items carry the line's date as their tax date, the
-	// period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`),
-	// which a payment run pays as a supplier's, kept with the employee's payment term in the company
-	// counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the
-	// request's, else today, the company's date in its time zone; it must be in an open period (409
-	// `ledger.period_not_open`). An employee no longer usable in the company is refused (422
+	// component and expense date (and, on a date, per currency its lines were paid in), as a supplier
+	// invoice's does; the employee's reconciliation account is credited with the report's gross amount,
+	// naming the employee. The entry is in the company's currency: a line paid in another currency posts
+	// the amount it was converted to when the report was entered (`lines[].amount`, `exchange_rate`),
+	// which is not converted again, so the employee is owed what the report showed when it was approved.
+	// The entry has the document type `KR`, the report's number as its reference, the report date as its
+	// document and tax date and `source_context` `payables`; each line's tax items carry the line's date
+	// as their tax date, the period they are reported in. Its credit line is the employee's open item
+	// (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's payment
+	// term in the company counted from the report date (`payment_term_code`, `net_due_date`). The posting
+	// date is the request's, else today, the company's date in its time zone; it must be in an open period
+	// (409 `ledger.period_not_open`). An employee no longer usable in the company is refused (422
 	// `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line
 	// whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the
-	// report then entered again. The entry is not reversed through the ledger (409
-	// `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published
-	// as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report.
-	// Human-only (`x-agent: false`).
+	// report then entered again (so is a line paid in another currency whose tax now converts to another
+	// amount, a rate of the tax settings' rate type on its date recorded since; 422
+	// `ledger.no_exchange_rate` when none of that type is valid on it). The entry is not reversed through
+	// the ledger (409 `ledger.entry_owned_elsewhere`), nor through the report in the first version.
+	// Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the
+	// posted report. Human-only (`x-agent: false`).
 	//
 	// POST /v1/expense-reports/{id}:post
 	PostExpenseReport(ctx context.Context, request OptExpenseReportPost, params PostExpenseReportParams) (PostExpenseReportRes, error)
@@ -11330,6 +11375,43 @@ type Invoker interface {
 	//
 	// POST /v1/payment-runs:propose
 	ProposePaymentRun(ctx context.Context, request *PaymentRunPropose, params ProposePaymentRunParams) (ProposePaymentRunRes, error)
+	// ProposeReceiptApplications invokes proposeReceiptApplications operation.
+	//
+	// Runs the matching rules over the receipts waiting on the incoming payments clearing accounts of the
+	// company's house banks (`listUnappliedReceipts`: the credits bank statement lines matched as incoming
+	// posted, ADR-0047), or over the one `receipt_journal_entry_id` names, and makes a proposal for each
+	// the rules explain (approved list V008; ADR-0063 As built V008). A proposal names the customer and
+	// the customer's open items the receipt pays, the rule that found them, its reason in words and a
+	// confidence class; it posts nothing. The rules read what the statement line says of the payment (its
+	// text, its transactions' remittance texts, the payer's bank account and name) and the company's
+	// ordinary open customer items in the receipt's currency, and propose only what explains the receipt
+	// exactly, the items adding up to its amount, so that accepting applies the receipt in full. They are
+	// tried in this order and the first that finds its one answer decides: `invoice_reference` (confidence
+	// `high`): the texts name open invoices by document number or reference, of one customer, adding up to
+	// the receipt; `payer_amount` (`medium`): the payer is one customer, by a bank account of the
+	// customer's valid on the receipt's posting date or, when the line gives no account that is a
+	// customer's, by the customer's name or an account holder's name, and exactly one open item of that
+	// customer is of the receipt's amount; `payer_items` (`medium`): the payer is one customer and all of
+	// that customer's open items, credits netted, add up to the receipt, or else the customer's oldest
+	// open invoices by due date do (the customer's items another open proposal names are left aside, and
+	// the reason says so); `amount` (`low`): exactly one open item in the company is of the receipt's
+	// amount, whoever paid. A receipt no rule explains gets no proposal and stays for a person to apply
+	// (`createIncomingPayment`), as does one whose proposal would be the one a person rejected for it
+	// before. A receipt with an open proposal is left as it is and is not among the proposals the answer
+	// gives: `listReceiptProposals` with `receipt_journal_entry_id` finds it. An item an open proposal
+	// names is not proposed for a second receipt, and still counts where a rule asks for the only item of
+	// an amount: a receipt two open items could explain gets no proposal, and neither does one whose text
+	// names an item another open proposal names. Before the rules run, each open proposal of the company
+	// that is no longer as proposed (its receipt applied or reversed, an item of it cleared, paid in part
+	// or reversed) is superseded (status `superseded`), so the receipt is looked at afresh. Runs of one
+	// company wait for each other. The answer counts the receipts waiting and the proposals superseded and
+	// gives the proposals made, oldest receipt first. A receipt named that is not waiting is refused, 422
+	// `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409
+	// `receivables.receipt_already_applied` when an incoming payment applied it. Each proposal made or
+	// superseded writes an audit record. Human-only (`x-agent: false`).
+	//
+	// POST /v1/receipt-proposals
+	ProposeReceiptApplications(ctx context.Context, request *ReceiptProposalRunCreate, params ProposeReceiptApplicationsParams) (ProposeReceiptApplicationsRes, error)
 	// ProposeVarianceComment invokes proposeVarianceComment operation.
 	//
 	// The close agent proposes a comment explaining one row of a period close's variance report (ADR-0058
@@ -11610,6 +11692,15 @@ type Invoker interface {
 	//
 	// POST /v1/payment-runs/{id}:reject
 	RejectPaymentRun(ctx context.Context, request *ReasonInput, params RejectPaymentRunParams) (RejectPaymentRunRes, error)
+	// RejectReceiptProposal invokes rejectReceiptProposal operation.
+	//
+	// Rejects an open proposal with the reason, not blank (422 `receivables.proposal_reason_required`;
+	// status `rejected`). Nothing is posted: the receipt stays waiting for a person to apply, and the
+	// rules do not propose the same customer and items for it again, though a later run may propose
+	// others. Requires status `open` (409 `receivables.invalid_status`). Human-only (`x-agent: false`).
+	//
+	// POST /v1/receipt-proposals/{id}:rejectProposal
+	RejectReceiptProposal(ctx context.Context, request *ReasonInput, params RejectReceiptProposalParams) (RejectReceiptProposalRes, error)
 	// RejectSalesOrderCreditBlock invokes rejectSalesOrderCreditBlock operation.
 	//
 	// Rejects a sales order blocked for credit (ADR-0066, As built T77f): the credit manager's decision
@@ -13301,18 +13392,21 @@ type Invoker interface {
 	// probed): the report's employee is always that one, never another. The employee must be usable in the
 	// company (422 `payables.supplier_not_usable`), and the lines are checked as `createExpenseReport`
 	// checks them: the date not after the company's date today, an expense type of the company whose
-	// account is postable there, a gross amount above zero in the company's currency, an optional input
-	// tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost
-	// center. The report is marked `submitted_by_employee`, dated the company's date today in its time
-	// zone and numbered from the company's `expense_report` range, as an entered one, and goes to its
-	// approval (ADR-0074 As built V111b): it is routed by its gross amount in the company's currency
-	// through the company's `expense_approval_tiers` (none: the `controller` role approves every report).
-	// Where the tier names steps, the report is created `submitted` with an approval request (object type
-	// `expense_report`, `workflow_request_id`; approval permission `payables.expense.approve`, never the
-	// employee's own: the requester cannot decide it), whose approval makes it `approved`, whose rejection
-	// makes it `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it
-	// `withdrawn`; where the tier names none, it is created `approved`. An approved report is then posted
-	// once (`postExpenseReport`). A policy naming a role that is not an active role is 422
+	// account is postable there, a gross amount above zero in the company's currency or in another the
+	// platform knows, converted into the company's at the average exchange rate valid on the line's date
+	// (422 `ledger.no_exchange_rate` naming `lines[i].amount.currency` without one; the line's
+	// `paid_amount` and `exchange_rate`), an optional input tax code of the company on the line's date
+	// whose tax is taken out of the gross, and an optional cost center. The report is marked
+	// `submitted_by_employee`, dated the company's date today in its time zone and numbered from the
+	// company's `expense_report` range, as an entered one, and goes to its approval (ADR-0074 As built
+	// V111b): it is routed by its gross amount in the company's currency through the company's
+	// `expense_approval_tiers` (none: the `controller` role approves every report). Where the tier names
+	// steps, the report is created `submitted` with an approval request (object type `expense_report`,
+	// `workflow_request_id`; approval permission `payables.expense.approve`, never the employee's own: the
+	// requester cannot decide it), whose approval makes it `approved`, whose rejection makes it
+	// `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it `withdrawn`;
+	// where the tier names none, it is created `approved`. An approved report is then posted once
+	// (`postExpenseReport`). A policy naming a role that is not an active role is 422
 	// `workflow.unknown_role`. Whoever approves a report must be able to act in its company: to another
 	// approver the decision answers 404, as every read of the report does. Nothing is posted here.
 	// Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the
@@ -15408,6 +15502,178 @@ func (c *Client) sendAcceptQuotation(ctx context.Context, params AcceptQuotation
 
 	stage = "DecodeResponse"
 	result, err := decodeAcceptQuotationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// AcceptReceiptProposal invokes acceptReceiptProposal operation.
+//
+// Accepts an open proposal: the receipt is applied to the proposal's items of its customer by the
+// incoming payment's application, exactly as `createIncomingPayment` applies it with those items and
+// nothing else (ADR-0063 §6; no second way of posting), on `posting_date` or, without one, the
+// company's date now; the proposal becomes `accepted` and names the incoming payment
+// (`incoming_payment_id`), which `getIncomingPayment` shows and `resetIncomingPayment` undoes.
+// Requires status `open` (409 `receivables.invalid_status`). What the application refuses is refused
+// here with its own code, its detail led by `The receipt proposal was not applied.`, and without the
+// fields of a request the caller did not make, `posting_date` excepted; nothing is posted and the
+// proposal stays open. A proposal whose receipt or items are no longer as proposed is refused that way
+// (409 `receivables.receipt_already_applied`, 409 `ledger.item_already_cleared`, 422
+// `ledger.clearing_not_balanced` and the others of `createIncomingPayment`); the next
+// `proposeReceiptApplications` supersedes it. A receipt a person applies with `createIncomingPayment`
+// while its proposal is open supersedes the proposal. Human-only (`x-agent: false`).
+//
+// POST /v1/receipt-proposals/{id}:acceptProposal
+func (c *Client) AcceptReceiptProposal(ctx context.Context, request *ReceiptProposalAccept, params AcceptReceiptProposalParams) (AcceptReceiptProposalRes, error) {
+	res, err := c.sendAcceptReceiptProposal(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendAcceptReceiptProposal(ctx context.Context, request *ReceiptProposalAccept, params AcceptReceiptProposalParams) (res AcceptReceiptProposalRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("acceptReceiptProposal"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/receipt-proposals/{id}:acceptProposal"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AcceptReceiptProposalOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/receipt-proposals/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":acceptProposal"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAcceptReceiptProposalRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, AcceptReceiptProposalOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeAcceptReceiptProposalResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -35036,12 +35302,20 @@ func (c *Client) sendCreateExpenseEmployee(ctx context.Context, request *Expense
 // configuration (`companies[].expense_types[]`; 422 `payables.unknown_expense_type` naming
 // `lines[i].expense_type`), whose expense account it posts to and which must be postable in the
 // company (422 `payables.account_not_postable` naming `lines[i].expense_type`); a gross amount, more
-// than zero, in the company's currency (422 `payables.currency_mismatch` naming
-// `lines[i].amount.currency`, `payables.invalid_amount` naming `lines[i].amount.amount`); optionally
-// an input tax code of the company on the line's date (422 `payables.unknown_tax_code` naming
-// `lines[i].tax_code`), whose tax is taken out of the gross as the code's rates on that date give it:
-// a line's tax is dated by its expense, not by the report; and optionally a cost center, checked as
-// the posting will check it, a line without one taking its account's default (the ledger's 422 naming
+// than zero (422 `payables.invalid_amount` naming `lines[i].amount.amount`), in the company's currency
+// or in another currency the platform knows (422 `payables.unknown_currency` naming
+// `lines[i].amount.currency`): an expense paid in another currency is converted into the company's at
+// the average exchange rate valid on its `expense_date` (422 `ledger.no_exchange_rate` naming
+// `lines[i].amount.currency` without one; `payables.invalid_amount` when it converts to nothing) and
+// the line keeps what was paid and the rate (`paid_amount`, `exchange_rate`), the report, its totals,
+// its approval and its posting staying in the company's currency; optionally an input tax code of the
+// company on the line's date (422 `payables.unknown_tax_code` naming `lines[i].tax_code`), whose tax
+// is taken out of the gross as the code's rates on that date give it: a line's tax is dated by its
+// expense, not by the report (on a line paid in another currency the tax is taken out of what was paid
+// and converted as a supplier invoice's tax is, at the rate type of the company's tax settings on that
+// date; 422 `ledger.no_exchange_rate` without a rate of that type, `payables.invalid_amount` when the
+// converted tax is not below the converted gross); and optionally a cost center, checked as the
+// posting will check it, a line without one taking its account's default (the ledger's 422 naming
 // `lines[i].cost_center_id`). The report is created `entered`, dated the company's date today in its
 // time zone (`report_date`: its document date and its payment term's baseline), with a document number
 // from the company's `expense_report` number range of that date's fiscal year (422
@@ -73437,6 +73711,137 @@ func (c *Client) sendGetQuotation(ctx context.Context, params GetQuotationParams
 
 	stage = "DecodeResponse"
 	result, err := decodeGetQuotationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// GetReceiptProposal invokes getReceiptProposal operation.
+//
+// Returns one receipt proposal. One of a company the caller may not act in is not found.
+//
+// GET /v1/receipt-proposals/{id}
+func (c *Client) GetReceiptProposal(ctx context.Context, params GetReceiptProposalParams) (GetReceiptProposalRes, error) {
+	res, err := c.sendGetReceiptProposal(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetReceiptProposal(ctx context.Context, params GetReceiptProposalParams) (res GetReceiptProposalRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getReceiptProposal"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/receipt-proposals/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetReceiptProposalOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/receipt-proposals/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetReceiptProposalOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetReceiptProposalResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -120446,6 +120851,244 @@ func (c *Client) sendListQuotations(ctx context.Context, params ListQuotationsPa
 	return result, nil
 }
 
+// ListReceiptProposals invokes listReceiptProposals operation.
+//
+// The proposals of how receipts are applied, in the companies the caller may act in (approved list
+// V008; ADR-0063 As built V008), each as `getReceiptProposal` gives it. Filtered by company, customer,
+// receipt and status; a person works the `open` ones. Sortable by: `created_at`.
+//
+// GET /v1/receipt-proposals
+func (c *Client) ListReceiptProposals(ctx context.Context, params ListReceiptProposalsParams) (ListReceiptProposalsRes, error) {
+	res, err := c.sendListReceiptProposals(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListReceiptProposals(ctx context.Context, params ListReceiptProposalsParams) (res ListReceiptProposalsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listReceiptProposals"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/receipt-proposals"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListReceiptProposalsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/receipt-proposals"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "customer_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "customer_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CustomerID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "receipt_journal_entry_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "receipt_journal_entry_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.ReceiptJournalEntryID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "status" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "status",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Status.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListReceiptProposalsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListReceiptProposalsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListRecommendations invokes listRecommendations operation.
 //
 // Agent recommendations, newest first. Sortable by: `created_at`.
@@ -135163,21 +135806,26 @@ func (c *Client) sendPostCustomerInvoice(ctx context.Context, request OptCustome
 // read under a row lock and moves to `posted` once (409 `payables.invalid_status` otherwise). Each
 // line debits its expense account with its net amount, and with the tax its code does not let the
 // company recover, on its cost center; the input tax goes to its codes' accounts, one line per code,
-// component and expense date, as a supplier invoice's does; the employee's reconciliation account is
-// credited with the report's gross amount, naming the employee. The entry has the document type `KR`,
-// the report's number as its reference, the report date as its document and tax date and
-// `source_context` `payables`; each line's tax items carry the line's date as their tax date, the
-// period they are reported in. Its credit line is the employee's open item (`GET /v1/open-items`),
-// which a payment run pays as a supplier's, kept with the employee's payment term in the company
-// counted from the report date (`payment_term_code`, `net_due_date`). The posting date is the
-// request's, else today, the company's date in its time zone; it must be in an open period (409
-// `ledger.period_not_open`). An employee no longer usable in the company is refused (422
+// component and expense date (and, on a date, per currency its lines were paid in), as a supplier
+// invoice's does; the employee's reconciliation account is credited with the report's gross amount,
+// naming the employee. The entry is in the company's currency: a line paid in another currency posts
+// the amount it was converted to when the report was entered (`lines[].amount`, `exchange_rate`),
+// which is not converted again, so the employee is owed what the report showed when it was approved.
+// The entry has the document type `KR`, the report's number as its reference, the report date as its
+// document and tax date and `source_context` `payables`; each line's tax items carry the line's date
+// as their tax date, the period they are reported in. Its credit line is the employee's open item
+// (`GET /v1/open-items`), which a payment run pays as a supplier's, kept with the employee's payment
+// term in the company counted from the report date (`payment_term_code`, `net_due_date`). The posting
+// date is the request's, else today, the company's date in its time zone; it must be in an open period
+// (409 `ledger.period_not_open`). An employee no longer usable in the company is refused (422
 // `payables.supplier_not_usable`); the tax is calculated again, each line at its own date, and a line
 // whose code no longer gives the tax it was entered with is refused (409 `payables.tax_changed`), the
-// report then entered again. The entry is not reversed through the ledger (409
-// `ledger.entry_owned_elsewhere`), nor through the report in the first version. Audited, and published
-// as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the posted report.
-// Human-only (`x-agent: false`).
+// report then entered again (so is a line paid in another currency whose tax now converts to another
+// amount, a rate of the tax settings' rate type on its date recorded since; 422
+// `ledger.no_exchange_rate` when none of that type is valid on it). The entry is not reversed through
+// the ledger (409 `ledger.entry_owned_elsewhere`), nor through the report in the first version.
+// Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the
+// posted report. Human-only (`x-agent: false`).
 //
 // POST /v1/expense-reports/{id}:post
 func (c *Client) PostExpenseReport(ctx context.Context, request OptExpenseReportPost, params PostExpenseReportParams) (PostExpenseReportRes, error) {
@@ -139248,6 +139896,167 @@ func (c *Client) sendProposePaymentRun(ctx context.Context, request *PaymentRunP
 	return result, nil
 }
 
+// ProposeReceiptApplications invokes proposeReceiptApplications operation.
+//
+// Runs the matching rules over the receipts waiting on the incoming payments clearing accounts of the
+// company's house banks (`listUnappliedReceipts`: the credits bank statement lines matched as incoming
+// posted, ADR-0047), or over the one `receipt_journal_entry_id` names, and makes a proposal for each
+// the rules explain (approved list V008; ADR-0063 As built V008). A proposal names the customer and
+// the customer's open items the receipt pays, the rule that found them, its reason in words and a
+// confidence class; it posts nothing. The rules read what the statement line says of the payment (its
+// text, its transactions' remittance texts, the payer's bank account and name) and the company's
+// ordinary open customer items in the receipt's currency, and propose only what explains the receipt
+// exactly, the items adding up to its amount, so that accepting applies the receipt in full. They are
+// tried in this order and the first that finds its one answer decides: `invoice_reference` (confidence
+// `high`): the texts name open invoices by document number or reference, of one customer, adding up to
+// the receipt; `payer_amount` (`medium`): the payer is one customer, by a bank account of the
+// customer's valid on the receipt's posting date or, when the line gives no account that is a
+// customer's, by the customer's name or an account holder's name, and exactly one open item of that
+// customer is of the receipt's amount; `payer_items` (`medium`): the payer is one customer and all of
+// that customer's open items, credits netted, add up to the receipt, or else the customer's oldest
+// open invoices by due date do (the customer's items another open proposal names are left aside, and
+// the reason says so); `amount` (`low`): exactly one open item in the company is of the receipt's
+// amount, whoever paid. A receipt no rule explains gets no proposal and stays for a person to apply
+// (`createIncomingPayment`), as does one whose proposal would be the one a person rejected for it
+// before. A receipt with an open proposal is left as it is and is not among the proposals the answer
+// gives: `listReceiptProposals` with `receipt_journal_entry_id` finds it. An item an open proposal
+// names is not proposed for a second receipt, and still counts where a rule asks for the only item of
+// an amount: a receipt two open items could explain gets no proposal, and neither does one whose text
+// names an item another open proposal names. Before the rules run, each open proposal of the company
+// that is no longer as proposed (its receipt applied or reversed, an item of it cleared, paid in part
+// or reversed) is superseded (status `superseded`), so the receipt is looked at afresh. Runs of one
+// company wait for each other. The answer counts the receipts waiting and the proposals superseded and
+// gives the proposals made, oldest receipt first. A receipt named that is not waiting is refused, 422
+// `receivables.receipt_not_open` naming `receipt_journal_entry_id`, or 409
+// `receivables.receipt_already_applied` when an incoming payment applied it. Each proposal made or
+// superseded writes an audit record. Human-only (`x-agent: false`).
+//
+// POST /v1/receipt-proposals
+func (c *Client) ProposeReceiptApplications(ctx context.Context, request *ReceiptProposalRunCreate, params ProposeReceiptApplicationsParams) (ProposeReceiptApplicationsRes, error) {
+	res, err := c.sendProposeReceiptApplications(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendProposeReceiptApplications(ctx context.Context, request *ReceiptProposalRunCreate, params ProposeReceiptApplicationsParams) (res ProposeReceiptApplicationsRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("proposeReceiptApplications"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/receipt-proposals"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ProposeReceiptApplicationsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/receipt-proposals"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeProposeReceiptApplicationsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ProposeReceiptApplicationsOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeProposeReceiptApplicationsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ProposeVarianceComment invokes proposeVarianceComment operation.
 //
 // The close agent proposes a comment explaining one row of a period close's variance report (ADR-0058
@@ -142405,6 +143214,169 @@ func (c *Client) sendRejectPaymentRun(ctx context.Context, request *ReasonInput,
 
 	stage = "DecodeResponse"
 	result, err := decodeRejectPaymentRunResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// RejectReceiptProposal invokes rejectReceiptProposal operation.
+//
+// Rejects an open proposal with the reason, not blank (422 `receivables.proposal_reason_required`;
+// status `rejected`). Nothing is posted: the receipt stays waiting for a person to apply, and the
+// rules do not propose the same customer and items for it again, though a later run may propose
+// others. Requires status `open` (409 `receivables.invalid_status`). Human-only (`x-agent: false`).
+//
+// POST /v1/receipt-proposals/{id}:rejectProposal
+func (c *Client) RejectReceiptProposal(ctx context.Context, request *ReasonInput, params RejectReceiptProposalParams) (RejectReceiptProposalRes, error) {
+	res, err := c.sendRejectReceiptProposal(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendRejectReceiptProposal(ctx context.Context, request *ReasonInput, params RejectReceiptProposalParams) (res RejectReceiptProposalRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("rejectReceiptProposal"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/receipt-proposals/{id}:rejectProposal"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, RejectReceiptProposalOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [3]string
+	pathParts[0] = "/v1/receipt-proposals/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	pathParts[2] = ":rejectProposal"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeRejectReceiptProposalRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, RejectReceiptProposalOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeRejectReceiptProposalResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -156127,18 +157099,21 @@ func (c *Client) sendSubmitChangeRequest(ctx context.Context, params SubmitChang
 // probed): the report's employee is always that one, never another. The employee must be usable in the
 // company (422 `payables.supplier_not_usable`), and the lines are checked as `createExpenseReport`
 // checks them: the date not after the company's date today, an expense type of the company whose
-// account is postable there, a gross amount above zero in the company's currency, an optional input
-// tax code of the company on the line's date whose tax is taken out of the gross, and an optional cost
-// center. The report is marked `submitted_by_employee`, dated the company's date today in its time
-// zone and numbered from the company's `expense_report` range, as an entered one, and goes to its
-// approval (ADR-0074 As built V111b): it is routed by its gross amount in the company's currency
-// through the company's `expense_approval_tiers` (none: the `controller` role approves every report).
-// Where the tier names steps, the report is created `submitted` with an approval request (object type
-// `expense_report`, `workflow_request_id`; approval permission `payables.expense.approve`, never the
-// employee's own: the requester cannot decide it), whose approval makes it `approved`, whose rejection
-// makes it `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it
-// `withdrawn`; where the tier names none, it is created `approved`. An approved report is then posted
-// once (`postExpenseReport`). A policy naming a role that is not an active role is 422
+// account is postable there, a gross amount above zero in the company's currency or in another the
+// platform knows, converted into the company's at the average exchange rate valid on the line's date
+// (422 `ledger.no_exchange_rate` naming `lines[i].amount.currency` without one; the line's
+// `paid_amount` and `exchange_rate`), an optional input tax code of the company on the line's date
+// whose tax is taken out of the gross, and an optional cost center. The report is marked
+// `submitted_by_employee`, dated the company's date today in its time zone and numbered from the
+// company's `expense_report` range, as an entered one, and goes to its approval (ADR-0074 As built
+// V111b): it is routed by its gross amount in the company's currency through the company's
+// `expense_approval_tiers` (none: the `controller` role approves every report). Where the tier names
+// steps, the report is created `submitted` with an approval request (object type `expense_report`,
+// `workflow_request_id`; approval permission `payables.expense.approve`, never the employee's own: the
+// requester cannot decide it), whose approval makes it `approved`, whose rejection makes it
+// `rejected`, and whose withdrawal by the employee (`cancelApprovalRequest`) makes it `withdrawn`;
+// where the tier names none, it is created `approved`. An approved report is then posted once
+// (`postExpenseReport`). A policy naming a role that is not an active role is 422
 // `workflow.unknown_role`. Whoever approves a report must be able to act in its company: to another
 // approver the decision answers 404, as every read of the report does. Nothing is posted here.
 // Audited, and published as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the
