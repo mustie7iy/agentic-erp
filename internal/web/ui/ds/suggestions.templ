@@ -2,10 +2,6 @@ package ds
 
 templ (s Suggestions) view() {
 	<datalist translate="no" { idAttr(s.ID)... }>
-		for i, o := range s.Options {
-			<option { s.option(i)... }>
-				@o.Label
-			</option>
-		}
+		@listOptions(s.Options)
 	</datalist>
 }

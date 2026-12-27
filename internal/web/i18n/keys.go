@@ -1402,6 +1402,9 @@ const (
 	DSAutomated          Key = "ds.automated" // on everything an agent did or suggests
 	DSSortBy             Key = "ds.sort"      // a column's label
 	DSOptional           Key = "ds.optional"
+	DSPickChoose         Key = "ds.pick.choose" // a drop-down's empty choice on a required field
+	DSPickNone           Key = "ds.pick.none"   // and on an optional one
+	DSPickUnread         Key = "ds.pick.unread" // under a field typed because the person may not read its list
 	DSFilters            Key = "ds.filters"
 	DSShowResults        Key = "ds.filters.apply"
 	DSClearFilters       Key = "ds.filters.clear"

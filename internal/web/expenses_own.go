@@ -136,6 +136,7 @@ func (s *Server) showMyExpenseForm(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	f := ui.ExpenseForm{Own: true, CSRF: p.CSRF, Key: keptOrNew(t.key), Companies: companyOptions(s.companies(r.Context(), m), t.values[ui.FieldCompany]),
 		Values: t.values, Errors: t.errs, LinesError: t.linesErr, CanAdd: len(t.lines) < maxExpLines, Refusal: refused}
+	s.expLookups(r.Context(), m, &f)
 	if len(t.lines) == 0 {
 		t.lines = make([]expLine, 1)
 	}
