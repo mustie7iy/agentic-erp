@@ -174,9 +174,7 @@ func (s *Server) mrpPlanDoc(w http.ResponseWriter, r *http.Request, p *person) {
 		MaxLot: mrpOptQuantity(plan.MaximumLotSize), Rounding: mrpOptQuantity(plan.RoundingValue), LotDate: labelOf(mrpLotDates, plan.PeriodLotDate),
 		Period: mrpPeriodLots[plan.LotSize], Account: plan.AccountNumber, Created: plan.CreatedAt, Updated: plan.UpdatedAt,
 		RunsPath: ui.PlanningRunsFor(url.Values{ui.FieldPlant: {plan.PlantID.String()}}), Done: mrpDone[r.URL.Query().Get("done")]}
-	if days, ok := plan.ReplenishmentLeadTimeDays.Get(); ok {
-		d.LeadTime = &days
-	}
+	d.LeadTime, d.PushOut = optionalInt32(plan.ReplenishmentLeadTimeDays), optionalInt32(plan.PushOutToleranceDays)
 	if m.may(permMrpPlanWrite) {
 		d.Edit = ui.MaterialPlanEditPath(id.String())
 	}

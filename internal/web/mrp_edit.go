@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/google/uuid"
 
@@ -13,8 +12,9 @@ import (
 
 // A material plan's change (updateMaterialPlan): the form shows the plan
 // as it is, its quantities in the person's locale; sent, only the fields
-// that differ from the plan are patched (a quantity or lead time left
-// empty is removed, null), at the ETag the form was opened with. The
+// that differ from the plan are patched (a quantity, lead time or
+// push-out tolerance left empty is removed, null), at the ETag the form
+// was opened with. The
 // plant and the material do not change. A form that changes nothing is
 // said so on the form, and nothing is sent.
 
@@ -33,10 +33,8 @@ func mrpTypedOf(plan gen.MaterialPlan, tag string, loc i18n.Locale) mrpTyped {
 		ui.FieldMrpLotSize: plan.LotSize, ui.FieldMrpLotDate: plan.PeriodLotDate, ui.FieldMrpAccount: plan.AccountNumber,
 		ui.FieldMrpFixedLot: mrpOptText(plan.FixedLotSize, loc), ui.FieldMrpMaxStock: mrpOptText(plan.MaximumStockLevel, loc),
 		ui.FieldMrpMinLot: mrpOptText(plan.MinimumLotSize, loc), ui.FieldMrpMaxLot: mrpOptText(plan.MaximumLotSize, loc),
-		ui.FieldMrpRounding: mrpOptText(plan.RoundingValue, loc)}}
-	if days, ok := plan.ReplenishmentLeadTimeDays.Get(); ok {
-		t.values[ui.FieldMrpLeadTime] = strconv.Itoa(int(days))
-	}
+		ui.FieldMrpRounding: mrpOptText(plan.RoundingValue, loc), ui.FieldMrpLeadTime: mrpDaysText(plan.ReplenishmentLeadTimeDays),
+		ui.FieldMrpPushOut: mrpDaysText(plan.PushOutToleranceDays)}}
 	return t
 }
 
@@ -115,6 +113,7 @@ func (s *Server) mrpPlanSave(w http.ResponseWriter, r *http.Request, p *person) 
 	}
 	if prob, show := s.refusal(w, r, p, "updateMaterialPlan", res, err); show {
 		t.refusal = explainIn(i18n.MrpProblems, i18n.MrpPlanFormRefusedTitle, prob, m)
+		mrpPushOutRefused(&t, prob)
 		s.showMrpPlanEdit(w, r, p, m, plan, int(prob.Status), t)
 	}
 }
@@ -150,12 +149,11 @@ func mrpPatch(plan gen.MaterialPlan, t mrpTyped, c mrpChecked, account uuid.UUID
 			*q.set, changed = gen.NewOptNilString(typed), true
 		}
 	}
-	now, had := plan.ReplenishmentLeadTimeDays.Get()
-	switch {
-	case c.lead == nil && had:
-		patch.ReplenishmentLeadTimeDays, changed = gen.OptNilInt32{Set: true, Null: true}, true
-	case c.lead != nil && (!had || *c.lead != now):
-		patch.ReplenishmentLeadTimeDays, changed = gen.NewOptNilInt32(*c.lead), true
+	if days, is := mrpDaysPatch(plan.ReplenishmentLeadTimeDays, c.lead); is {
+		patch.ReplenishmentLeadTimeDays, changed = days, true
+	}
+	if days, is := mrpDaysPatch(plan.PushOutToleranceDays, c.pushOut); is {
+		patch.PushOutToleranceDays, changed = days, true
 	}
 	return patch, changed
 }
