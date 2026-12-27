@@ -991,46 +991,52 @@ type Handler interface {
 	// that stand again. A change that raises a confirmed order's net value checks the customer's credit
 	// for the increase, as a confirmation checks the order (`confirmSalesOrder`): an order that no longer
 	// fits the limit is blocked again (`credit_block` `blocked`, published as SalesOrderCreditBlocked),
-	// whatever an earlier release; a lower value leaves the block as it is. A change that moves the value
-	// of an order blocked for credit, up or down, checks the order again whole, as its confirmation did
-	// (V063): within the limit the block is lifted (`credit_block` `none`, the change kept with
-	// `credit_block_before` `blocked`), over it the order stays blocked, its block keeping the day it
-	// began and taking the value checked (`getCreditBlockWorklist`). A confirmed order without a plant
-	// takes no item of a material kept in stock that the change adds or whose quantity it changes (422
-	// `sales.plant_required` naming `plant_id`; product owner 2026-11-21): its availability could not be
-	// checked. A confirmed order with a plant has the items the change adds, and those whose quantity it
-	// changes, checked for availability again as a confirmation checks them (`confirmSalesOrder`, S2j),
-	// keeping what each was promised (S2j5, product owner 2026-11-30): an item keeps what it had
-	// confirmed, up to its new quantity, each schedule line on its day, a lower quantity taken off its
-	// later line (its part on the lead time) first; only the rest, the quantity added with what its last
-	// check left unconfirmed, is checked: confirmed as far as the plant has it available beyond the item's
-	// promise, or in full on the material's replenishment lead time when the order, as changed, asks for
-	// delivery on or after the company's date today plus that lead time (S2j2), or, where its company
-	// confirms on a later date than asked for, sooner (S2j3): the rest then on the lead time's end from
-	// the change's day, a later schedule line. That rest joins the item's part on the lead time where the
-	// item has one in time (both on the requested date's line) or one confirmed later for the same day,
-	// and is otherwise left unconfirmed, as a shortage is: an item rests one part on the lead time, in at
-	// most two schedule lines. A change of quantity and requested date together keeps the promise so too,
-	// and never moves a part on the lead time later. A change of the requested delivery date checks again,
-	// by the same rules, the items of a material with a replenishment lead time at the order's plant,
-	// whose confirmation the date decides (an item keeps at least what it had confirmed, so what is
-	// delivered or in an outbound delivery stays confirmed, and a part on the lead time keeps its day
-	// while it does not grow, and the open rest is confirmed in full, the rest on the lead time, when the
-	// new date reaches it, or in a later schedule line where the company confirms later); an item of a
-	// material without a lead time keeps what it has, and a cleared date checks nothing. An item a change
-	// does not check again keeps its later line on its day, and a date asked for on or after that day
-	// takes the line onto the requested date's. The change is kept, numbered within the order, with its
-	// reason and its values before and after (`listSalesOrderChanges`), and the order's `changes` counts
-	// it. Nothing is posted. Audited, and published as SalesOrderChanged. A retry with the same
-	// `Idempotency-Key` answers the changed order. Human-only (`x-agent: false`). An item billed as
-	// ordered (`billing_basis` `order`, V287) with more billed than delivered holds as a delivery does: it
-	// is not removed (422 `sales.order_item_delivered`) and its rest is not rejected (422
-	// `sales.order_item_not_rejectable`) until its billing documents are cancelled. `delivery_block_code`
-	// sets one of the configuration's delivery blocks (422 `sales.unknown_delivery_block` otherwise) or,
-	// null, removes the order's block (V259); the change keeps the block before and after. Of an order
-	// delivered `complete_item` (V260) an item something of which is delivered or held keeps its quantity
-	// (422 `sales.partial_delivery_not_allowed`). An item's own requested delivery date (V253) is set,
-	// changed or cleared by `items[i].requested_delivery_date`, the order's date or later (422
+	// whatever an earlier release; a lower value leaves the block as it is. A repricing that moves a
+	// confirmed order's `pricing_date` moves the day its output tax is valued on for the customer's credit
+	// (T77g), so it is checked like a change of its value though its net value stays: an increase of what
+	// is open of it (not yet billed) with its tax is checked, as at every change, though the whole order's
+	// value may fall when part of it is billed, an order blocked for credit is checked again whole, and an
+	// item whose tax code is no output tax code with a rate on the new day refuses the repricing (422
+	// `sales.unknown_tax_code`). A change that moves the value of an order blocked for credit, up or down,
+	// checks the order again whole, as its confirmation did (V063): within the limit the block is lifted
+	// (`credit_block` `none`, the change kept with `credit_block_before` `blocked`), over it the order
+	// stays blocked, its block keeping the day it began and taking the value checked
+	// (`getCreditBlockWorklist`). A confirmed order without a plant takes no item of a material kept in
+	// stock that the change adds or whose quantity it changes (422 `sales.plant_required` naming
+	// `plant_id`; product owner 2026-11-21): its availability could not be checked. A confirmed order with
+	// a plant has the items the change adds, and those whose quantity it changes, checked for availability
+	// again as a confirmation checks them (`confirmSalesOrder`, S2j), keeping what each was promised
+	// (S2j5, product owner 2026-11-30): an item keeps what it had confirmed, up to its new quantity, each
+	// schedule line on its day, a lower quantity taken off its later line (its part on the lead time)
+	// first; only the rest, the quantity added with what its last check left unconfirmed, is checked:
+	// confirmed as far as the plant has it available beyond the item's promise, or in full on the
+	// material's replenishment lead time when the order, as changed, asks for delivery on or after the
+	// company's date today plus that lead time (S2j2), or, where its company confirms on a later date than
+	// asked for, sooner (S2j3): the rest then on the lead time's end from the change's day, a later
+	// schedule line. That rest joins the item's part on the lead time where the item has one in time (both
+	// on the requested date's line) or one confirmed later for the same day, and is otherwise left
+	// unconfirmed, as a shortage is: an item rests one part on the lead time, in at most two schedule
+	// lines. A change of quantity and requested date together keeps the promise so too, and never moves a
+	// part on the lead time later. A change of the requested delivery date checks again, by the same
+	// rules, the items of a material with a replenishment lead time at the order's plant, whose
+	// confirmation the date decides (an item keeps at least what it had confirmed, so what is delivered or
+	// in an outbound delivery stays confirmed, and a part on the lead time keeps its day while it does not
+	// grow, and the open rest is confirmed in full, the rest on the lead time, when the new date reaches
+	// it, or in a later schedule line where the company confirms later); an item of a material without a
+	// lead time keeps what it has, and a cleared date checks nothing. An item a change does not check
+	// again keeps its later line on its day, and a date asked for on or after that day takes the line onto
+	// the requested date's. The change is kept, numbered within the order, with its reason and its values
+	// before and after (`listSalesOrderChanges`), and the order's `changes` counts it. Nothing is posted.
+	// Audited, and published as SalesOrderChanged. A retry with the same `Idempotency-Key` answers the
+	// changed order. Human-only (`x-agent: false`). An item billed as ordered (`billing_basis` `order`,
+	// V287) with more billed than delivered holds as a delivery does: it is not removed (422
+	// `sales.order_item_delivered`) and its rest is not rejected (422 `sales.order_item_not_rejectable`)
+	// until its billing documents are cancelled. `delivery_block_code` sets one of the configuration's
+	// delivery blocks (422 `sales.unknown_delivery_block` otherwise) or, null, removes the order's block
+	// (V259); the change keeps the block before and after. Of an order delivered `complete_item` (V260) an
+	// item something of which is delivered or held keeps its quantity (422
+	// `sales.partial_delivery_not_allowed`). An item's own requested delivery date (V253) is set, changed
+	// or cleared by `items[i].requested_delivery_date`, the order's date or later (422
 	// `sales.invalid_requested_delivery_date` naming it): sent alone it changes nothing else of the item,
 	// which is not priced again and may have something billed, and the change keeps it as `redated` with
 	// the date before and after; a removed item, or one whose rest is rejected, is refused as for any
@@ -1537,23 +1543,24 @@ type Handler interface {
 	// (409 `sales.invalid_status`). Confirming is by permission, without an approval; a confirmed order is
 	// changed (`changeSalesOrder`) and cancelled (`cancelSalesOrder`) as a draft is. Nothing is posted.
 	// The confirmation checks the customer's credit (ADR-0066, T77b), once: the order's gross value, its
-	// net value plus the output tax its items' tax codes give on the order's date, in the company's
-	// currency (an order in another currency at the average rate valid on its date), is compared with the
-	// credit limit in the company of the order's payer (V251 billing: the customer itself unless the order
-	// names another payer, whose open items its invoices become) less the payer's exposure, its open items
-	// and the other confirmed orders not yet billed it pays for, as `getCreditExposure` gives them. An
-	// order that is within the limit, and every order of a customer without a limit, is confirmed with
+	// net value plus the output tax its items' tax codes give on the order's pricing date (`pricing_date`,
+	// the day its items are priced, its date until a repricing moves it; T77g), in the company's currency
+	// (an order in another currency at the average rate valid on its date), is compared with the credit
+	// limit in the company of the order's payer (V251 billing: the customer itself unless the order names
+	// another payer, whose open items its invoices become) less the payer's exposure, its open items and
+	// the other confirmed orders not yet billed it pays for, as `getCreditExposure` gives them. An order
+	// that is within the limit, and every order of a customer without a limit, is confirmed with
 	// `credit_block` `none`. One that is not is confirmed all the same, with `credit_block` `blocked`: it
 	// takes no delivery, and so no billing, until a person holding `sales.order.credit_release` releases
 	// it (`releaseSalesOrderCreditBlock`). Two orders of one customer confirmed at once are checked one
 	// after the other, so they cannot both take the room only one fits. The order is checked again when an
 	// outbound delivery of it is created and when a change moves its value (V063), and a blocked order
 	// when a payment of its customer is applied (V064). The value must be calculable: a tax code that is
-	// no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), an order in another
-	// currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`) or a value
-	// with its tax too large for an amount (422 `sales.amount_too_large`) refuses the confirmation,
-	// whether the customer has a limit or not, since a confirmed order counts in its exposure. An exposure
-	// that adds up, with the order, to more than an amount holds is refused too (422
+	// no output tax code with a rate on the order's pricing date (422 `sales.unknown_tax_code`), an order
+	// in another currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`) or
+	// a value with its tax too large for an amount (422 `sales.amount_too_large`) refuses the
+	// confirmation, whether the customer has a limit or not, since a confirmed order counts in its
+	// exposure. An exposure that adds up, with the order, to more than an amount holds is refused too (422
 	// `credit.amount_too_large`). An order with a plant (`plant_id`) has the availability of its items of
 	// a material kept in stock checked there (S2j, available-to-promise): each item is confirmed as far as
 	// the plant has the material available, its unrestricted stock at the plant's storage locations (stock
@@ -5873,29 +5880,31 @@ type Handler interface {
 	// that the customer pays for (V251 billing: those whose payer it is, its own unless they name another
 	// payer, and other customers' naming it as their payer): of each order of the company that is
 	// confirmed and not blocked for credit, the part not yet posted as a customer invoice, at its net
-	// value plus the output tax its items' tax codes give on the order's date, converted into the
-	// company's currency at the average rate valid on the order's date when the order is in another; what
-	// is posted as an invoice counts as an open item from then on, never twice. `exposure` is the two
-	// together. With a credit limit of the customer in the company that is valid on the company's day
-	// (`day`, in its time zone; T77c), `has_limit` is true, `limit` is the limit and `available` the limit
-	// less the exposure, negative when the exposure exceeds it. `amount` is an amount to check, zero or
-	// more, in the company's currency; without it nothing is added. `is_within_limit` says whether the
-	// exposure and the amount together are no more than the limit. A customer without a limit is not
-	// restricted: `has_limit` is false, `limit` and `available` are absent and `is_within_limit` is true;
-	// so is a customer whose limit is not valid on `day` or still `pending` its approval (T77d), which
-	// `credit_limit_id` still names. The check changes nothing and blocks nothing: what a consumer does
-	// with the answer is its own; confirming a sales order makes the same check on the order's gross value
-	// and blocks the order when it is not within the limit (`confirmSalesOrder`). It is computed at the
-	// read from one database state (a repeatable-read snapshot) and stores nothing. Any business partner
-	// can be asked about; one without open items or orders in the company has an exposure of zero. An open
-	// order whose value cannot be calculated refuses the read rather than being left out: one whose tax
-	// code is no longer an output tax code on the order's date (422 `sales.unknown_tax_code`), one in
-	// another currency without a rate into the company's on its date (422 `ledger.no_exchange_rate`), one
-	// too large for an amount (422 `sales.amount_too_large`). An amount below zero is refused (422
-	// `credit.invalid_amount`, naming `amount`), and one without exactly the currency's minor-unit digits
-	// is 400 `request.invalid_amount`. Open items and orders that add up, alone or with the limit or the
-	// amount, to more than an amount holds are refused too (422 `credit.amount_too_large`). A legal entity
-	// the caller cannot act in is 404, as a business partner that does not exist.
+	// value plus the output tax its items' tax codes give on the order's pricing date (`pricing_date`, the
+	// day its items are priced: its date until a repricing moves it; T77g), whatever day the exposure is
+	// read, converted into the company's currency at the average rate valid on the order's date when the
+	// order is in another; what is posted as an invoice counts as an open item from then on, never twice.
+	// `exposure` is the two together. With a credit limit of the customer in the company that is valid on
+	// the company's day (`day`, in its time zone; T77c), `has_limit` is true, `limit` is the limit and
+	// `available` the limit less the exposure, negative when the exposure exceeds it. `amount` is an
+	// amount to check, zero or more, in the company's currency; without it nothing is added.
+	// `is_within_limit` says whether the exposure and the amount together are no more than the limit. A
+	// customer without a limit is not restricted: `has_limit` is false, `limit` and `available` are absent
+	// and `is_within_limit` is true; so is a customer whose limit is not valid on `day` or still `pending`
+	// its approval (T77d), which `credit_limit_id` still names. The check changes nothing and blocks
+	// nothing: what a consumer does with the answer is its own; confirming a sales order makes the same
+	// check on the order's gross value and blocks the order when it is not within the limit
+	// (`confirmSalesOrder`). It is computed at the read from one database state (a repeatable-read
+	// snapshot) and stores nothing. Any business partner can be asked about; one without open items or
+	// orders in the company has an exposure of zero. An open order whose value cannot be calculated
+	// refuses the read rather than being left out: one whose tax code is no output tax code with a rate on
+	// the order's pricing date (422 `sales.unknown_tax_code`), one in another currency without a rate into
+	// the company's on its date (422 `ledger.no_exchange_rate`), one too large for an amount (422
+	// `sales.amount_too_large`). An amount below zero is refused (422 `credit.invalid_amount`, naming
+	// `amount`), and one without exactly the currency's minor-unit digits is 400 `request.invalid_amount`.
+	// Open items and orders that add up, alone or with the limit or the amount, to more than an amount
+	// holds are refused too (422 `credit.amount_too_large`). A legal entity the caller cannot act in is
+	// 404, as a business partner that does not exist.
 	//
 	// GET /v1/credit-exposure
 	GetCreditExposure(ctx context.Context, params GetCreditExposureParams) (GetCreditExposureRes, error)
@@ -6596,61 +6605,63 @@ type Handler interface {
 	// date (the read date when overdue), netted the same way and kept apart from the totals as
 	// `payable_blocked` is, summed per currency in `blocked_receipts`. `sales_order` (`planned`), each
 	// confirmed sales order not blocked for credit with a part not yet posted as a customer invoice: its
-	// open net values plus their output tax on the order date (as the customer's credit exposure values
-	// it), billed on the order's `delivery_date`, else its order date plus `cash.order_lead_days`, and
-	// received its payment term's net days later (the read date when that is past), moved to the next
-	// working day; one flow per order. An order whose payment term is not configured does not refuse the
-	// forecast (T53l2, product owner 2026-11-30): it is received by its customer's payment term in the
-	// company, else on its billing day (net 0), and listed in `term_exceptions` with the fallback that
-	// dated it. Amounts are signed: a payment out is negative. Each currency gives its flows per bucket by
-	// source, certainty and lateness with the bucket's total, the total over the horizon, and what is
-	// expected after the last bucket (`beyond`, in no bucket). Each currency also gives its rows by
-	// liquidity item and its hierarchy (`items`, T53e3; ADR-0051 §4, §9): every flow is split over the
-	// liquidity items (`cash.liquidity_items`) its documents derive by the configuration's
-	// `cash.derivation`: a supplier payment over the documents it pays, each at what the payment pays of
-	// it, and each document over its offsetting lines (a posted item's expense, asset and tax lines, an
-	// unposted invoice's items; never the supplier's line nor a withholding tax withheld at invoice), in
-	// proportion to their signed amounts, a line taking the item of the first account rule covering its
-	// account, else its supplier's planning group's, else the default of the flow's direction; a tax line
-	// follows the base lines of its tax code in proportion to their amounts, and a self-assessed pair
-	// (`self_output`/`self_input` of a reverse charge or import code), which moves no cash, is left out
-	// before the split. A down payment request, and a run's payment of one, has no lines and takes its
-	// supplier's planning group's item or the default. A receipt from a customer (`receivable`,
-	// `receivable_blocked`, `sales_order`, T53l1) has no lines and takes the inflows' default
-	// (`cash.derivation.defaults.inflow`), whatever its document's revenue accounts, as the actuals
-	// classify a statement line matched as incoming. Each split rounds once to minor units by largest
-	// remainder (ties to the item named first), so an item's shares add up to the flow. Each row gives the
-	// item's code, name, parent and level, its flows and its descendants' per bucket (`buckets`, in the
-	// forecast's buckets' order), over the horizon (`total`) and after the last bucket (`beyond`), counted
-	// as the buckets' totals count them, so the top rows add up to each bucket's `total`, and the item's
-	// own flows by source and certainty; a row without `liquidity_item` holds what no rule assigns and no
-	// default covers. `min_certainty` cuts the less certain flows (actual, confirmed, expected, planned;
-	// default planned, every flow). T53e4 adds two sources, the opening position, one grain over a range,
-	// conversion and drill-down. `in_transit` (`confirmed`): the payments released from the company's
-	// active house banks whose line on the bank's clearing account is still open and that no statement
-	// line up to the bank's opening statement matches, as in the cash position (`getCashPosition`), on
-	// their run date plus the bank's value days moved to the next working day, `late` before the read
-	// date. `memo`: the `active` memo records of the legal entity, with or without a house bank, at their
-	// own certainty and liquidity item, each on its value date moved to the next working day (`late`
-	// before the read date) and not after it expires; a series' occurrences up to the last bucket's end,
-	// each once (an override replacing its occurrence), a one-off record also after the last bucket
-	// (`beyond`). Each currency gives its `opening`, the cash position's opening of the read date: the sum
-	// of its active house banks' latest statement closing balances before the read date (zero without a
-	// bank; a currency with a bank and no flow is listed too), and each bucket its `closing`, the opening
-	// plus the bucket's `total` and those of every bucket before it. `grain` with `to` asks for one grain
-	// over a range instead of the company's buckets: periods of the grain from the read date up to the one
-	// holding `to`, at most 92 days, 104 weeks or 36 months (the configuration's limits); one without the
-	// other, a `to` before the read date or more periods are 422. `display_currency` adds `converted`
-	// (ADR-0051 §10): each currency's opening, buckets' totals and `beyond` converted into it at one rate
-	// for every bucket, the latest of the company's `cash.rate_type` valid on the read date (default
-	// `planning`; with no planning rate, `average`), each amount rounded once to the display currency's
-	// minor unit, half away from zero, then summed over the currencies; the converted `closing` is the
-	// converted opening plus the converted totals so far, so it adds up as the currencies' own do. A rate
-	// valid from more than `cash.rate_max_age_days` (default 7) before the read date is used and marked
-	// `stale`; a currency without a rate is left out of the converted figures and listed in
-	// `incomplete_currencies` (its own figures stand), never counted as zero. A display currency the
-	// reference data does not know is 422 `cash.unknown_currency`. The flows and documents behind a bucket
-	// and liquidity item are `listLiquidityForecastFlows`. A legal entity the caller cannot act in is 404.
+	// open net values plus their output tax on the order date (the customer's credit exposure takes the
+	// tax on the order's pricing date from T77g, so an order repriced on a later day may count with
+	// another tax there), billed on the order's `delivery_date`, else its order date plus
+	// `cash.order_lead_days`, and received its payment term's net days later (the read date when that is
+	// past), moved to the next working day; one flow per order. An order whose payment term is not
+	// configured does not refuse the forecast (T53l2, product owner 2026-11-30): it is received by its
+	// customer's payment term in the company, else on its billing day (net 0), and listed in
+	// `term_exceptions` with the fallback that dated it. Amounts are signed: a payment out is negative.
+	// Each currency gives its flows per bucket by source, certainty and lateness with the bucket's total,
+	// the total over the horizon, and what is expected after the last bucket (`beyond`, in no bucket).
+	// Each currency also gives its rows by liquidity item and its hierarchy (`items`, T53e3; ADR-0051 §4,
+	// §9): every flow is split over the liquidity items (`cash.liquidity_items`) its documents derive by
+	// the configuration's `cash.derivation`: a supplier payment over the documents it pays, each at what
+	// the payment pays of it, and each document over its offsetting lines (a posted item's expense, asset
+	// and tax lines, an unposted invoice's items; never the supplier's line nor a withholding tax withheld
+	// at invoice), in proportion to their signed amounts, a line taking the item of the first account rule
+	// covering its account, else its supplier's planning group's, else the default of the flow's
+	// direction; a tax line follows the base lines of its tax code in proportion to their amounts, and a
+	// self-assessed pair (`self_output`/`self_input` of a reverse charge or import code), which moves no
+	// cash, is left out before the split. A down payment request, and a run's payment of one, has no lines
+	// and takes its supplier's planning group's item or the default. A receipt from a customer
+	// (`receivable`, `receivable_blocked`, `sales_order`, T53l1) has no lines and takes the inflows'
+	// default (`cash.derivation.defaults.inflow`), whatever its document's revenue accounts, as the
+	// actuals classify a statement line matched as incoming. Each split rounds once to minor units by
+	// largest remainder (ties to the item named first), so an item's shares add up to the flow. Each row
+	// gives the item's code, name, parent and level, its flows and its descendants' per bucket (`buckets`,
+	// in the forecast's buckets' order), over the horizon (`total`) and after the last bucket (`beyond`),
+	// counted as the buckets' totals count them, so the top rows add up to each bucket's `total`, and the
+	// item's own flows by source and certainty; a row without `liquidity_item` holds what no rule assigns
+	// and no default covers. `min_certainty` cuts the less certain flows (actual, confirmed, expected,
+	// planned; default planned, every flow). T53e4 adds two sources, the opening position, one grain over
+	// a range, conversion and drill-down. `in_transit` (`confirmed`): the payments released from the
+	// company's active house banks whose line on the bank's clearing account is still open and that no
+	// statement line up to the bank's opening statement matches, as in the cash position
+	// (`getCashPosition`), on their run date plus the bank's value days moved to the next working day,
+	// `late` before the read date. `memo`: the `active` memo records of the legal entity, with or without
+	// a house bank, at their own certainty and liquidity item, each on its value date moved to the next
+	// working day (`late` before the read date) and not after it expires; a series' occurrences up to the
+	// last bucket's end, each once (an override replacing its occurrence), a one-off record also after the
+	// last bucket (`beyond`). Each currency gives its `opening`, the cash position's opening of the read
+	// date: the sum of its active house banks' latest statement closing balances before the read date
+	// (zero without a bank; a currency with a bank and no flow is listed too), and each bucket its
+	// `closing`, the opening plus the bucket's `total` and those of every bucket before it. `grain` with
+	// `to` asks for one grain over a range instead of the company's buckets: periods of the grain from the
+	// read date up to the one holding `to`, at most 92 days, 104 weeks or 36 months (the configuration's
+	// limits); one without the other, a `to` before the read date or more periods are 422.
+	// `display_currency` adds `converted` (ADR-0051 §10): each currency's opening, buckets' totals and
+	// `beyond` converted into it at one rate for every bucket, the latest of the company's
+	// `cash.rate_type` valid on the read date (default `planning`; with no planning rate, `average`), each
+	// amount rounded once to the display currency's minor unit, half away from zero, then summed over the
+	// currencies; the converted `closing` is the converted opening plus the converted totals so far, so it
+	// adds up as the currencies' own do. A rate valid from more than `cash.rate_max_age_days` (default 7)
+	// before the read date is used and marked `stale`; a currency without a rate is left out of the
+	// converted figures and listed in `incomplete_currencies` (its own figures stand), never counted as
+	// zero. A display currency the reference data does not know is 422 `cash.unknown_currency`. The flows
+	// and documents behind a bucket and liquidity item are `listLiquidityForecastFlows`. A legal entity
+	// the caller cannot act in is 404.
 	//
 	// GET /v1/liquidity-forecast
 	GetLiquidityForecast(ctx context.Context, params GetLiquidityForecastParams) (GetLiquidityForecastRes, error)
@@ -6833,12 +6844,12 @@ type Handler interface {
 	//
 	// The caller's own preferences for the web workspace (ADR-0085 As built shellnav): the screens pinned
 	// at the top of its side bar, in the caller's order, the screens opened last (newest first, at most
-	// five, as `recordScreenVisit` keeps them) and the side bar's colour. A caller who never changed them
-	// has the defaults, version 0: nothing pinned, `indigo`. They are the caller's alone: no operation
-	// reads or changes another principal's. Paths are the workspace's screens' paths, which the API does
-	// not interpret: a client shows a path only where the caller's own navigation offers its screen, so a
-	// preference never widens what anyone sees. Every principal may read its own (`identity.self.read` is
-	// held by everyone).
+	// five, as `recordScreenVisit` keeps them, less those the caller removed with `updateMyPreferences`)
+	// and the side bar's colour. A caller who never changed them has the defaults, version 0: nothing
+	// pinned, `indigo`. They are the caller's alone: no operation reads or changes another principal's.
+	// Paths are the workspace's screens' paths, which the API does not interpret: a client shows a path
+	// only where the caller's own navigation offers its screen, so a preference never widens what anyone
+	// sees. Every principal may read its own (`identity.self.read` is held by everyone).
 	//
 	// GET /v1/me/preferences
 	GetMyPreferences(ctx context.Context) (GetMyPreferencesRes, error)
@@ -11392,10 +11403,11 @@ type Handler interface {
 	//
 	// Makes the screen at `path` the newest of the caller's recent screens (`getMyPreferences`); a screen
 	// opened before moves to the front rather than appearing twice. The web workspace calls it when a
-	// person opens a screen of their navigation; agents are refused (`x-agent: false`). A visit is
-	// activity, as a session's last use is: it moves no version and is not recorded in the audit trail.
-	// The answer is the caller's preferences with the visit among the recent screens. Every person may
-	// record their own (`identity.self.read` is held by everyone).
+	// person opens a screen of their navigation; an agent or a service is refused (403
+	// `identity.agent_not_allowed`, `x-agent: false`). A visit is activity, as a session's last use is: it
+	// moves no version and is not recorded in the audit trail. The answer is the caller's preferences with
+	// the visit among the recent screens. Every person may record their own (`identity.self.read` is held
+	// by everyone).
 	//
 	// POST /v1/me/recent-screens
 	RecordScreenVisit(ctx context.Context, req *ScreenVisit, params RecordScreenVisitParams) (RecordScreenVisitRes, error)
@@ -13881,11 +13893,14 @@ type Handler interface {
 	// UpdateMyPreferences implements updateMyPreferences operation.
 	//
 	// Changes the caller's own preferences. JSON Merge Patch (RFC 7396): absent fields are unchanged;
-	// `pinned` is replaced as a whole, in the order given. If-Match names the version read (`"0"` for a
-	// caller who never changed them); the recent screens are not changed here and move no version.
-	// Recorded in the audit trail (the fields changed, not their values). Agents are refused
-	// (`x-agent: false`); people, and services, change their own alone. Every principal may change its own
-	// (`identity.self.read` is held by everyone).
+	// `pinned` is replaced as a whole, in the order given; `recent_removed` takes the screens it names out
+	// of the caller's recent screens, the others keeping their order, and a screen that is not among them
+	// is no error. A removed screen is among them again once the caller opens it (`recordScreenVisit`).
+	// If-Match names the version read (`"0"` for a caller who never changed them); the version is that of
+	// the pinned screens and the colour, so a change of the recent screens alone is checked against it and
+	// does not move it. Recorded in the audit trail (the fields changed, not their values). Human-only
+	// (`x-agent: false`): an agent or a service is refused (403 `identity.agent_not_allowed`), and a
+	// person changes their own alone, whatever their roles (`identity.self.read` is held by everyone).
 	//
 	// PATCH /v1/me/preferences
 	UpdateMyPreferences(ctx context.Context, req *WorkspacePreferencesUpdate, params UpdateMyPreferencesParams) (UpdateMyPreferencesRes, error)

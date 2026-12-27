@@ -108,3 +108,88 @@ func TestShellNavInTheBrowser(t *testing.T) {
 		}
 	}
 }
+
+// TestRecentRemovedInTheBrowser (lane recentrm, product owner 2026-12-25):
+// a screen opened last has a button in the side bar that removes it from
+// them, named after the screen, hidden until the row is pointed at or the
+// button has the keyboard's focus; pressed by keyboard it comes back to
+// the page, the screen gone from the list, after a reload too, and from
+// the API's; opening the screen again brings it back. The page's own
+// screen has no button.
+func TestRecentRemovedInTheBrowser(t *testing.T) {
+	s := shellNavStack(t)
+	browserCtx := browse(t)
+	signIn(t, browserCtx, s)
+	ctx, _ := tab(t, browserCtx, "", 1280)
+	read := func(what, js string) string {
+		t.Helper()
+		got, err := chromedp.Run(ctx, chromedp.Evaluate[string](js))
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		return got
+	}
+	// recent are the fragment's screens opened last, once it has come
+	// ("": the page, or the fragment, is still on its way).
+	const recent = `document.querySelector("div#erp-quick") ? "at " + location.pathname + ": " + [...document.querySelectorAll("#erp-quick a")].map(a => a.getAttribute("href")).join(" ") : ""`
+	open := func(path, want string) {
+		t.Helper()
+		if err := chromedp.Do(ctx, chromedp.Navigate(s.url+path), chromedp.WaitReady(chromedp.CSS("main")), loaded); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		pgtest.Eventually(t, 10*time.Second, func() bool {
+			var err error
+			got, err = chromedp.Run(ctx, chromedp.Evaluate[string](recent)) // an error: the page still on its way
+			return err == nil && got == "at "+path+": "+want
+		}, "opened %s: want the screens opened last %s", path, want)
+	}
+	open("/sod-rules", "/sod-rules")
+	open("/companies", "/companies /sod-rules")
+
+	const button = "#erp-quick button[name=screen][value='/sod-rules']"
+	// The style sheet draws the button always where nothing can hover (a
+	// runner's browser without a pointer), and only on the row pointed at
+	// where something can: the test expects what that rule says here.
+	resting := "0"
+	if read("hover", `String(matchMedia("(hover: none)").matches)`) == "true" {
+		resting = "1"
+	}
+	for what, want := range map[string]string{
+		`String(document.querySelectorAll("#erp-quick button[name=screen]").length)`:     "1",
+		`document.querySelector("` + button + `").getAttribute("aria-label")`:            "Remove SoD rules from opened last",
+		`getComputedStyle(document.querySelector("` + button + `")).opacity`:             resting,
+		`String(document.querySelector("` + button + `").getBoundingClientRect().width)`: "24",
+	} {
+		if got := read(what, what); got != want {
+			t.Errorf("the remove button: %s: got %q, want %q", what, got, want)
+		}
+	}
+	if err := chromedp.Do(ctx, chromedp.Focus(chromedp.CSS(button))); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("focused", `getComputedStyle(document.querySelector("`+button+`")).opacity`); got != "1" {
+		t.Errorf("the remove button with the keyboard's focus: opacity %s, want 1", got)
+	}
+	if err := chromedp.Do(ctx, chromedp.KeyEvent("\r")); err != nil {
+		t.Fatal(err)
+	}
+	gone := func(what string) {
+		t.Helper()
+		pgtest.Eventually(t, 10*time.Second, func() bool {
+			got, err := chromedp.Run(ctx, chromedp.Evaluate[string](recent)) // an error: the page still on its way
+			return err == nil && got == "at /companies: /companies"
+		}, "%s: want the companies alone among the screens opened last, on their page", what)
+		if got := prefsHeld(t, s); got != "pinned ; recent /companies; sidebar indigo" {
+			t.Errorf("%s: the API holds %q, want the companies alone opened last", what, got)
+		}
+	}
+	gone("removed")
+	open("/companies", "/companies")
+	gone("loaded again")
+
+	open("/sod-rules", "/sod-rules /companies")
+	if got := prefsHeld(t, s); got != "pinned ; recent /sod-rules /companies; sidebar indigo" {
+		t.Errorf("opened again: the API holds %q, want the rules back, the newest", got)
+	}
+}

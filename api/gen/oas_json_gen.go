@@ -407732,6 +407732,16 @@ func (s *WorkspacePreferencesUpdate) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.RecentRemoved != nil {
+			e.FieldStart("recent_removed")
+			e.ArrStart()
+			for _, elem := range s.RecentRemoved {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
 		if s.Sidebar.Set {
 			e.FieldStart("sidebar")
 			s.Sidebar.Encode(e)
@@ -407739,9 +407749,10 @@ func (s *WorkspacePreferencesUpdate) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfWorkspacePreferencesUpdate = [2]string{
+var jsonFieldsNameOfWorkspacePreferencesUpdate = [3]string{
 	0: "pinned",
-	1: "sidebar",
+	1: "recent_removed",
+	2: "sidebar",
 }
 
 // Decode decodes WorkspacePreferencesUpdate from json.
@@ -407770,6 +407781,23 @@ func (s *WorkspacePreferencesUpdate) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"pinned\"")
+			}
+		case "recent_removed":
+			if err := func() error {
+				s.RecentRemoved = make([]ScreenPath, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ScreenPath
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.RecentRemoved = append(s.RecentRemoved, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"recent_removed\"")
 			}
 		case "sidebar":
 			if err := func() error {

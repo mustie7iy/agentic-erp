@@ -6235,23 +6235,76 @@ warning (S1a3 above), and a request had to convert them to metres.
   without a unit of its own; T006's codes are kept as SAP writes them,
   so the load needs no mapping. A dimension is kept in the unit given,
   unconverted, as a request's is: the load leaves 120 CM as 120 CM.
-- **A tenant's own CM or MM.** Since V336 a tenant may have made a unit
-  of its own under either code. The migration then fails rather than
-  give two units one code or recode the tenant's: the trigger
-  `standard_unit_fixed` (000584) raises `unit_of_measure_not_standard`,
-  "unit CM is a unit of a tenant's own". The operator finds such tenants
-  before the migration runs with `SELECT tenant_id, code FROM
-  materials.unit_of_measure WHERE code IN ('CM', 'MM')` (as the owner,
-  row security off) and settles each with the tenant: a unit no row
-  names is removed (`removeUnitOfMeasure`); one in use cannot be recoded
-  (a unit's code stays as created), so its documents keep it and the
-  migration waits until the platform renames the standard unit, a
-  decision for the product owner. No tenant on the platform has one
-  (units of its own came with V336, on 2026-12-19).
+- **A tenant's own CM or MM (as built 2026-12-25, replacing the
+  operator's procedure first written here).** Since V336 a tenant may
+  have made a unit of its own under either code. The product owner
+  decided on 2026-12-25: "amend the unit migration 000665 in place, as a
+  recorded exception to the rule that merged migrations never change, so
+  that a tenant's own CM/MM unit is adopted when identical to the
+  standard one (same code, dimension length, six decimals; name and
+  external code do not count) and the upgrade is refused with a clear
+  message when it differs. Adoption removes the tenant's own row; the
+  down migration does not recreate it. Record the exception in ADR-0082.
+  This exception covers this one migration only."
+  - **Adopted.** A tenant's unit `CM` or `MM` of dimension `length` and
+    `decimals` 6 (what a quantity in a standard unit may have,
+    `money.QuantityDecimals`) is deleted by the migration before the
+    standard rows are inserted. Units are named by code alone: every
+    column naming one is guarded by `materials.unit_known` (32 triggers
+    on 28 tables), which reads the standard list first; no foreign key
+    references `materials.unit_of_measure`, and no column holds a unit's
+    `id` (checked in the migrated schema, 2026-12-25). So no material,
+    conversion, measure or document row is touched, and each names the
+    standard unit from then on. `unit_of_measure_fixed`, which refuses
+    deleting a unit a row names, is set aside for that delete alone.
+  - **Refused.** One that differs, in its dimension (none included) or
+    its decimals, refuses the migration: `standard_units_of_length_adopt`
+    (`unique_violation`), "a tenant's own unit differs from the standard
+    unit of its code and is not adopted: tenant … 's unit CM (of
+    dimension count, not length and of 2 decimals, not 6); 000665 is not
+    applied", listing every such unit of every tenant in one message,
+    which goes on to say what the operator does (in the message, not a
+    hint: the migrator shows an error's message alone): settle each with
+    its tenant and migrate again. A unit no row names is removed by the tenant
+    (`removeUnitOfMeasure`), and the migration then deletes it; one in
+    use cannot be recoded (a unit's code, dimension and decimals stay as
+    created), so its documents keep it and the migration waits for the
+    product owner's decision.
+  - **Decided by default.** A *retired* unit that is otherwise identical
+    is adopted (the decision counts code, dimension and decimals; the
+    standard unit is in use for every tenant, so the tenant's retirement
+    ends with its row). A *removed* unit of either code is deleted
+    whatever it was: no row names it, it can change no more, and its row
+    alone would refuse the standard one (`standard_unit_fixed` reads
+    removed rows too, which the procedure first written here overlooked).
+    The tenant's name and external code of an adopted unit are not kept
+    anywhere.
+  - **No audit record (ADR-0011, decided by existing practice).** The
+    audit trail is the application's hash chain (`audit.Write`); no
+    migration writes to it, and this one does not. Each row deleted is a
+    `WARNING` naming the tenant and the unit, which PostgreSQL's own log
+    keeps (`log_min_messages` is `warning` unless the server lowers it).
+    The migrator itself shows no server message but an error's, so the
+    record is the database server's log, not the application's; the
+    unit's earlier audit records (its creation) stay in the chain.
+  - **The exception, and why no later migration can do this.** 06 §6.4
+    keeps a merged migration as it is (fix forward). A database holding a
+    tenant's CM or MM stops *at* 000665, so no later migration runs to
+    adopt it; a database past 000665 holds none
+    (`unit_of_measure_not_standard` refuses the code, 409
+    `materials.unit_taken`), so the amended file does there exactly what
+    the first did, and no database had such a unit on 2026-12-25 (no
+    pilot data). The exception covers migration 000665 alone; no guard
+    was changed for it (the repository checks migrations' numbering and
+    reversibility, not their content).
+  - **Down.** It does not make the tenant's unit again: the up keeps
+    nothing of it, and while a row names the code the down is refused
+    anyway (below). After a down the tenant may create the unit anew.
 - **Units a tenant adds (V336) beside them.** V336 let a tenant add cm
   and mm itself, which the load then keeps. Standard ones spare every
-  tenant that set-up, as SAP's T006 ships them, and a tenant's own of
-  either code stops the migration as above rather than be recoded.
+  tenant that set-up, as SAP's T006 ships them; a tenant's own of
+  either code is adopted or refuses the migration as above, never
+  recoded.
 - **Down.** Refused (`standard_units_of_length_down`, `object_in_use`)
   while any column that names a unit (those `materials.unit_known`
   guards, read from its triggers) names CM or MM in any tenant's row, so
@@ -6260,17 +6313,28 @@ warning (S1a3 above), and a request had to convert them to metres.
   fails rather than finding none. Otherwise it deletes the two rows with
   `standard_unit_fixed` set aside for that delete alone.
 - **Locks (ADR-0008, as 000585 locks what its guard reads).** The up
-  holds the tenants' own units `SHARE` from the guard to the insert, so
-  a tenant's CM or MM written meanwhile cannot slip past both triggers;
-  the down locks the two rows `FOR UPDATE` before its guard, so a
+  holds the tenants' own units `SHARE ROW EXCLUSIVE` from the guard to
+  the insert, so a tenant's CM or MM written meanwhile cannot slip past
+  both triggers. A request naming a tenant's CM or MM holds that row
+  `FOR SHARE` (`unit_known`), so the adopting delete waits for it to
+  commit; one arriving after the delete waits for the migration and
+  fails once on the unit gone, and names the standard unit when sent
+  again. The down locks the two rows `FOR UPDATE` before its guard, so a
   request naming either (which holds it `FOR KEY SHARE`) commits first
-  and is seen, and one after fails on the unit gone. Both wait at most
-  5 s (`lock_timeout`).
+  and is seen, and one after fails on the unit gone. Each migration's
+  own waits end after 5 s (`lock_timeout`); a request waits as its
+  session is set. The up reads with row-level security off, as the
+  down does, so a migrating role held to it fails rather than adopting
+  or refusing from no rows.
 - **Contract.** No change: units are named by code, read from
   `listUnitsOfMeasure`, and both are units of the list a client reads.
 - Tests: `TestStandardUnitsOfLength`,
   `TestStandardUnitsOfLengthDownRefused`,
-  `TestStandardUnitsOfLengthRevert` (db); `TestUnitsOfMeasure`
+  `TestStandardUnitsOfLengthRevert`, `TestStandardUnitsOfLengthAdopted`,
+  `TestStandardUnitsOfLengthAdoptedInUse`,
+  `TestStandardUnitsOfLengthUpRefused`,
+  `TestStandardUnitsOfLengthUpAsMigrator`,
+  `TestStandardUnitsOfLengthAdoptedByTheMigrator` (db); `TestUnitsOfMeasure`
   (materials); `TestMigratedMeasures` (integration: the box's 120 CM
   kept). Walkthrough step 122 (the bracket box's dimensions given as
   30 by 20 by 20 CM).

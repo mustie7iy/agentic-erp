@@ -102,9 +102,11 @@ func parts() map[string]templ.Component {
 	shell := Shell{}
 	prefs := Shell{CSRF: "token", Quick: "/q", Pinned: []NavRow{row}, Recent: []NavRow{row}, Sidebar: "stone",
 		Prefs: &PrefForms{PinAction: "/pin", Pinned: true, SidebarAction: "/colour", Path: row.Path}}
+	removing := Shell{CSRF: "token", Recent: []NavRow{row, navTable[2]}, Prefs: &PrefForms{RecentAction: "/remove", Path: row.Path}}
 	return map[string]templ.Component{
 		"search form": searchForm("/screens"), "all screens link": allScreensLink("/screens"), "quick placeholder": quickPlaceholder(prefs),
-		"slot": slotFor(PinID), "preferences": prefs.Preferences(), "quick rows": quickRows(prefs.Pinned, prefs.Recent), "pin form": pinForm(prefs),
+		"slot": slotFor(PinID), "preferences": prefs.Preferences(), "quick rows": quickRows(prefs), "pin form": pinForm(prefs),
+		"quick rows with removal": quickRows(removing), "recent form": recentForm(removing),
 		"colour form": colourForm(prefs), "shell with preferences": prefs.Page(Raw("c")),
 		"shell in an area": Shell{Title: Raw("x"), Nav: prunedTable, Current: "/asset-transfers", Search: "/screens"}.Page(Raw("c")),
 		"side bar rows":    Shell{Nav: prunedTable, Current: "/asset-transfers"}.sideBarRows(), "area nav": areaNav(prunedTable[1:4], "/asset-transfers"),

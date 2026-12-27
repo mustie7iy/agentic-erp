@@ -1112,7 +1112,8 @@ which records what the check compares, the exposure and the lock).
 - `internal/sales/credit.go`: the ports `Credit` (the check, answered by
   the credit context through the composition root, since credit is a
   leaf) and `Rates` (`ledger.Rates`); the valuation of an order (net plus
-  output tax on the order's date, in the company's currency);
+  output tax on the order's date, its pricing date from T77g, ADR-0066
+  As built T77g, in the company's currency);
   `Endpoints.OpenOrders`, the context's published read of a customer's
   confirmed orders not yet billed, for the credit exposure;
   `ReleaseCreditBlock`. `orders.go` checks at confirmation,
@@ -4215,7 +4216,8 @@ tax beside its net value, from the pricing procedure's tax condition
   checked (its pricing date, V275, else its date; fix below), rounded as
   the company's tax settings say, which is how receivables calculates an
   invoice's (ADR-0063 §4); that day stands in for the invoice date as
-  the order's date does for the credit check, and the invoice calculates
+  the order's date did for the credit check (its pricing date since
+  T77g, ADR-0066 As built T77g), and the invoice calculates
   its tax again at its own date; (2) kept on the quotation as calculated
   when it was made and at each revision (a revision of the validity alone
   included), not calculated on each read: the quotation shows what the
@@ -4377,6 +4379,15 @@ company's tax settings carry memo rules (`tax_settings.memos`, V307b).
   (`step_credit_memo_request_goodwill`, Canada 2026.17 applied there; its
   6850 meets the walkthrough company's own 6850, which is kept, with a
   note, and named as the goodwill expense account).
+- **Maple's own 6850 (product owner, 2026-12-25).** "Maple's own account
+  6850 is kept, with its note, as the goodwill account against the
+  Canadian pack's 6850." So the walkthrough company keeps its 6850
+  Customer payment differences (T75f) under its own name when Canada
+  2026.17 is applied, the proposal's note on `chart_of_accounts[6850]`
+  says so, and `goodwill_expense` names that account: its goodwill
+  credits and its payment differences post to one account. This is kept
+  by the product owner's decision, not a default awaiting one; nothing
+  was changed for it.
 
 ### As built V302b: a debit memo's tax dates and the UAE additional tax invoice (migrations 000680, 000681; po:2026-12-23)
 

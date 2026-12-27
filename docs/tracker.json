@@ -3536,6 +3536,13 @@
        },
        {
         "s": "D",
+        "t": "T77g: the output tax in a sales order's value for its customer's credit is the one its tax codes give on the order's pricing date, the day its prices and tax codes are determined on, else its date, whatever day the check runs: at the confirmation, a change, a blocked order's check again, an outbound delivery's creation and in the exposure; a repricing that moves the pricing date values the order again; unsigned, to be confirmed by the tax adviser",
+        "r": "T77g · ADR-0066 As built T77g · no migration · internal/sales/credit.go (openOrder.TaxDate, linesOf, openOrders), order_change.go (valued) · internal/sales/credit.go increaseCheck (the increase of the open part) · descriptions of getCreditExposure, confirmSalesOrder, changeSalesOrder, getLiquidityForecast, SalesOrder.pricing_date, SalesOrderCreditBlocked.gross_amount and checked_amount · TestCreditValueOnThePricingDate, TestRepricingRevaluesCredit, TestRepricingABilledOrder, TestRepricedOrderRateDate, TestRepricingAnOrderNotValuedBefore · no walkthrough step (the story's order date and pricing date are one day) · batch 148 cross checks with V251 billing and V253: internal/sales/credit_pricing_payer_test.go (TestPayersCreditOnThePricingDate, TestRedatingARepricedPayersOrder)",
+        "src": "po:2026-12-25 · adr:ADR-0066",
+        "c": []
+       },
+       {
+        "s": "D",
         "t": "A credit manager reads a company's worklist of the sales orders blocked for credit, the longest blocked first, each with its gross value as its block recorded it in the order's and the company's currency, when it was blocked and its age in days on the company's dates, filtered by customer",
         "r": "T77e · docs/design/adr/0066-credit-limits.md As built T77e · migrations 000538, 000539 · sales.sales_order.credit_blocked_at, credit_block_gross, credit_block_gross_local · GET /v1/credit-block-worklist · internal/sales/credit_worklist.go · TestCreditBlockWorklist, TestCreditBlockWorklistRecords, TestSalesOrderCreditBlockRecord, TestSalesOrderCreditBlockBackfilled · walkthrough step_credit_block",
         "src": "split:T77b · adr:ADR-0066",
@@ -6679,9 +6686,16 @@
      },
      {
       "s": "D",
-      "t": "Dimensions in centimetres and millimetres (V329): CM (Centimetre) and MM (Millimetre) join the standard units of measure every tenant names, of dimension length, so a request and the SAP load keep a unit's length, width and height in them as given, unconverted (SAP MARM-MEABM, from memory); a tenant's own unit under either code refuses the migration",
+      "t": "Dimensions in centimetres and millimetres (V329): CM (Centimetre) and MM (Millimetre) join the standard units of measure every tenant names, of dimension length, so a request and the SAP load keep a unit's length, width and height in them as given, unconverted (SAP MARM-MEABM, from memory); a tenant's own unit under either code is adopted or refuses the migration (the leaf below)",
       "r": "V329 · ADR-0082 As built V329 · db/migrations/000665 · TestStandardUnitsOfLength, TestStandardUnitsOfLengthDownRefused, TestStandardUnitsOfLengthRevert, TestMigratedMeasures, TestUnitsOfMeasure · walkthrough step 122 (the box's dimensions in centimetres)",
       "src": "po:2026-12-02 · po:2026-12-20 · adr:ADR-0082",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A tenant's own CM or MM adopted by migration 000665 (V329, amended in place as the one recorded exception to merged migrations never changing): one of dimension length and six decimals is deleted and its rows name the standard unit, whatever its name, external code or retirement; one that differs refuses the migration, naming each tenant, code and difference; a removed one is deleted; the down does not make it again",
+      "r": "V329 · ADR-0082 As built V329 (A tenant's own CM or MM) · 06-engineering-process §6.4 · db/migrations/000665 · TestStandardUnitsOfLengthAdopted, TestStandardUnitsOfLengthAdoptedInUse, TestStandardUnitsOfLengthUpRefused, TestStandardUnitsOfLengthUpAsMigrator, TestStandardUnitsOfLengthAdoptedByTheMigrator",
+      "src": "po:2026-12-25 · adr:ADR-0082",
       "c": []
      },
      {
@@ -10901,6 +10915,20 @@
       "t": "A person's pinned and recent screens and side bar colour (lane shellnav, stored part): getMyPreferences, updateMyPreferences (merge patch at If-Match, audited) and recordScreenVisit, the caller's own alone, in identity.workspace_preference and identity.recent_screen (migration 000655); the side bar's Pinned and Opened last blocks drawn from the person's own navigation only, the header's pin of the page's screen and the account menu's Indigo, Stone and Graphite",
       "r": "ADR-0085 As built (shellnav, stored part) · api/openapi.yaml (getMyPreferences, updateMyPreferences, recordScreenVisit) · internal/identity/preferences.go · db/migrations/000655_workspace_preference.up.sql · internal/web/preferences.go · scripts/walkthrough.sh (step 206, step_workspace_preferences)",
       "src": "po:2026-12-21 · adr:ADR-0085",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "A person removes a screen from their own opened-last list (lane recentrm, stored part): updateMyPreferences takes recent_removed (at most five screen paths; the others keep their order; a path not in the list is no error; checked at If-Match, no version moved for it alone; audited with the field's name), the caller's own alone, and a later recordScreenVisit puts the screen back",
+      "r": "ADR-0085 As built (recentrm) · api/openapi.yaml (updateMyPreferences, WorkspacePreferencesUpdate.recent_removed) · internal/identity/preferences.go (removeRecent) · internal/identity/preferences_test.go · scripts/walkthrough.sh (step 206, step_workspace_preferences)",
+      "src": "po:2026-12-25 · adr:ADR-0085",
+      "c": []
+     },
+     {
+      "s": "D",
+      "t": "The side bar's remove button on each screen opened last (lane recentrm, screen part): a dismiss icon button named after the screen, drawn on the row's hover and on keyboard focus (always on touch), one POST form with the CSRF token that comes back to the page's screen, no confirmation, the heading gone with the last screen; none for the page's own screen or in the rail",
+      "r": "ADR-0085 As built (recentrm, screen part) · internal/web/ui/ds/shell.templ (recentForm) · internal/web/preferences.go (removeRecent) · internal/web/static/css/erpds.css (.erp-sidenav-remove) · internal/web/e2e/shellnav_test.go (TestRecentRemovedInTheBrowser) · internal/web/e2e/roundtrips_preferences_test.go",
+      "src": "po:2026-12-25 · adr:ADR-0085",
       "c": []
      },
      {

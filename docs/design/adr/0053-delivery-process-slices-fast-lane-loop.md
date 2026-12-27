@@ -152,7 +152,8 @@ What is unchanged:
 - the red-`main` rule (06 §6.5);
 - every tracker item names its source (07 §7.5);
 - ADRs and design documents kept current with what was built;
-- migrations immutable once merged.
+- migrations immutable once merged (one recorded exception, 000665:
+  06 §6.4, ADR-0082 As built V329).
 
 Known deviations from common CI practice:
 

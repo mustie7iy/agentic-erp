@@ -21,12 +21,14 @@ type Preferences struct {
 
 // The preferences' routes: the fragment a page asks for once loaded
 // (QuickAt names the page's screen), the header's pin of the page's
-// screen, and the account menu's colours.
+// screen, the account menu's colours, and the removal of a screen from
+// those opened last.
 const (
-	QuickPath   = "/preferences/quick"
-	QuickAt     = "at"
-	PinPath     = "/preferences/pin"
-	SidebarPath = "/preferences/sidebar"
+	QuickPath        = "/preferences/quick"
+	QuickAt          = "at"
+	PinPath          = "/preferences/pin"
+	SidebarPath      = "/preferences/sidebar"
+	RecentRemovePath = "/preferences/recent/remove"
 )
 
 // PreferencesFragment is the fragment of the person's preferences for
@@ -45,7 +47,7 @@ func (s Shell) preferences(out *ds.Shell) {
 		return
 	}
 	out.Pinned, out.Recent, out.Sidebar = rowsOf(s.Nav, p.Pinned), rowsOf(s.Nav, p.Recent), p.Sidebar
-	out.Prefs = &ds.PrefForms{SidebarAction: SidebarPath, Path: s.Current}
+	out.Prefs = &ds.PrefForms{SidebarAction: SidebarPath, RecentAction: RecentRemovePath, Path: s.Current}
 	if here := rowsOf(s.Nav, []string{s.Current}); len(here) == 1 && here[0].Path != "/" {
 		out.Prefs.PinAction, out.Prefs.Pinned = PinPath, slices.Contains(p.Pinned, s.Current)
 	}

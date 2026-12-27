@@ -92,7 +92,7 @@ references; `_at` for instants, `_date` for dates; `is_` for booleans;
 |---|---|---|
 | `currency` | `code` (ISO 4217) | Name, minor-unit exponent |
 | `country` | `code` (ISO 3166-1 alpha-2) | Name, IBAN length if any |
-| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336); CM and MM of length since V329 (migration 000665: refused while a tenant has its own of either code; its down refused while a row names either, `standard_units_of_length_down`) |
+| `unit_of_measure` | `code` | Dimension (quantity, mass, time...), name; the standard units, beside a tenant's own (`materials.unit_of_measure`, §3.34, V336); CM and MM of length since V329 (migration 000665: a tenant's own of either code is adopted, its row deleted, when of dimension length and six decimals, and refuses the migration when it differs, `standard_units_of_length_adopt`, PO 2026-12-25; its down refused while a row names either, `standard_units_of_length_down`) |
 | `permission` | `code` | Platform permission catalog; `is_approval` marks permissions agents may never hold |
 
 ## 3.3 Tenancy and organization (`tenancy`)
@@ -345,7 +345,9 @@ distinct screen paths, in the person's order), the side bar's colour
 (`indigo`, `stone` or `graphite`) and a version, one row a person from
 their first change (none: the defaults at version 0); `recent_screen`
 holds the five screens opened last, newest first, one row a person, its
-paths and time alone changed. Both are keyed by `(tenant_id,
+paths and time alone changed (a visit puts a path first; the person
+removes paths with `updateMyPreferences`' `recent_removed`, lane recentrm,
+which leaves the time as it is). Both are keyed by `(tenant_id,
 principal_id)` with row-level security, never deleted by the application,
 and read and written only for the caller.
 

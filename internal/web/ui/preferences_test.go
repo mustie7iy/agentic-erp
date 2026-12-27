@@ -25,6 +25,9 @@ func TestShellPreferences(t *testing.T) {
 	if out.Prefs == nil || out.Prefs.PinAction != PinPath || !out.Prefs.Pinned || out.Prefs.SidebarAction != SidebarPath || out.Prefs.Path != CashPath {
 		t.Errorf("forms: got %+v, want the pin pressed and the colours, back to %s", out.Prefs, CashPath)
 	}
+	if out.Prefs != nil && out.Prefs.RecentAction != RecentRemovePath {
+		t.Errorf("forms: recent screens removed at %q, want %q", out.Prefs.RecentAction, RecentRemovePath)
+	}
 	home := Shell{Person: &Person{CSRF: "t"}, Nav: nav, Current: "/", Prefs: prefs}.shell(false)
 	if home.Prefs == nil || home.Prefs.PinAction != "" {
 		t.Errorf("home: got %+v, want the colours without the pin", home.Prefs)

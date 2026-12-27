@@ -1404,6 +1404,7 @@
   "nav.search.all": "Tous les écrans",
   "nav.pinned": "Épinglés",
   "nav.recent": "Ouverts récemment",
+  "nav.recent.remove": "Retirer %s des écrans ouverts récemment",
   "nav.pin": "Épingler cet écran dans la barre latérale",
   "nav.unpin": "Retirer cet écran de la barre latérale",
   "nav.sidebar": "Couleur de la barre latérale",
