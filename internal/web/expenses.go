@@ -198,6 +198,7 @@ func expenseLineViews(lines []gen.ExpenseReportLine) []ui.ExpenseLineView {
 		v := ui.ExpenseLineView{No: int(l.LineNo), Date: l.ExpenseDate, Type: l.ExpenseType, TypeName: l.ExpenseTypeName.Or(""),
 			Account: l.AccountNumber + " " + l.AccountName, TaxCode: l.TaxCode.Or(""), Description: l.Description.Or(""), Amount: moneyOf(l.Amount),
 			Tax: moneyOf(l.TaxAmount), Net: moneyOf(l.NetAmount)}
+		v.Paid, v.Rate = expPaid(l)
 		if code, set := l.CostCenterCode.Get(); set {
 			v.Center = codeName(code, l.CostCenterName.Or(""))
 		}
@@ -257,6 +258,7 @@ type expLine struct {
 	values  map[string]string
 	errs    map[string]i18n.Key
 	refused []string
+	said    map[string]string // the API's words on a field of the line (expenses_currency.go)
 }
 
 // expHeaderFields are the form's header fields.
@@ -329,7 +331,7 @@ func (s *Server) showExpenseForm(w http.ResponseWriter, r *http.Request, p *pers
 		t.lines = make([]expLine, 1)
 	}
 	for i, l := range t.lines {
-		f.Lines = append(f.Lines, ui.ExpenseLine{No: i + 1, Values: l.values, Errors: l.errs, Refused: l.refused})
+		f.Lines = append(f.Lines, ui.ExpenseLine{No: i + 1, Values: l.values, Errors: l.errs, Refused: l.refused, Said: l.said})
 	}
 	s.render(w, r, status, ui.NewExpense(shell, f))
 }
@@ -372,11 +374,7 @@ func (s *Server) createExpense(w http.ResponseWriter, r *http.Request, p *person
 	}
 	if prob, show := s.refusal(w, r, p, "createExpenseReport", res, err); show {
 		t.key = "" // sent: a resubmit after the refusal is a new report
-		refusedLines(prob, "lines[", func(i int, why string) {
-			if i < len(t.lines) {
-				t.lines[i].refused = append(t.lines[i].refused, why)
-			}
-		})
+		expRefusedLines(prob, t.lines)
 		s.showExpenseForm(w, r, p, m, int(prob.Status), t, explainIn(payablesProblems, i18n.ExpRefusedNew, prob, m))
 	}
 }
@@ -466,7 +464,7 @@ func (s *Server) expLineOf(ctx context.Context, loc i18n.Locale, company uuid.UU
 	if !valid {
 		l.errs[ui.FieldExpLineAmount] = i18n.ScrAmountInvalid
 	}
-	line.Amount = gen.Money{Amount: amount, Currency: currency}
+	line.Amount = gen.Money{Amount: amount, Currency: expPaidIn(l, currency)}
 	if code := v[ui.FieldExpLineTax]; code != "" {
 		line.TaxCode = gen.NewOptString(code)
 	}
