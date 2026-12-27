@@ -311,6 +311,44 @@ func TestProviderFailures(t *testing.T) {
 	})
 }
 
+// TestEntryNames holds the page to what the contract promises of a name
+// (review round 1): the configuration requires no description of a tax
+// code or a payment term and bounds none, so a blank name is answered as
+// the code and a name past the contract's 500 characters is cut to them,
+// by character and not by byte.
+func TestEntryNames(t *testing.T) {
+	e := fixture.New(t, lookups.CodeRead)
+	long := strings.Repeat("é", 501)
+	names := &fake{entries: []lookup.Entry{
+		{Code: "A", Name: ""}, {Code: "B", Name: "  "}, {Code: "C", Name: long},
+		{Code: "D", Name: strings.Repeat("é", 500)}, {Code: "E", Name: "Named"},
+	}}
+	ep := endpoints(t, map[string]lookups.Kind{"names": {Provider: names.provide}})
+	var page *gen.LookupEntryPage
+	err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+		res, err := ep.ListLookupEntries(ctx, gen.ListLookupEntriesParams{Kind: "names"})
+		page, _ = res.(*gen.LookupEntryPage) // nil on a refusal, which err reports
+		return err
+	})
+	if err != nil {
+		t.Fatalf("the list: %v", err)
+	}
+	if err := page.Validate(); err != nil {
+		t.Errorf("the page against its own schema: %v", err)
+	}
+	want := []string{"A", "B", strings.Repeat("é", 500), strings.Repeat("é", 500), "Named"}
+	if len(page.Items) != len(want) {
+		t.Fatalf("entries: got %d, want %d", len(page.Items), len(want))
+	}
+	for i, item := range page.Items {
+		t.Run(item.Code, func(t *testing.T) {
+			if item.Name != want[i] {
+				t.Errorf("name: got %q (%d bytes), want %q", item.Name, len(item.Name), want[i])
+			}
+		})
+	}
+}
+
 // TestRegistry (ADR-0087 §3): the registry refuses a kind without a
 // provider, one registered twice, a party kind registered without its
 // flag and a kind flagged that the party kinds do not name; it lists

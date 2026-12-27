@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -200,7 +201,7 @@ func (e *Endpoints) page(scope, kind string, entries []lookup.Entry, size int) (
 		out.NextPageToken.SetTo(token)
 	}
 	for _, en := range entries {
-		item := gen.LookupEntry{Code: en.Code, Name: en.Name}
+		item := gen.LookupEntry{Code: en.Code, Name: shownName(en)}
 		if en.ID != "" {
 			id, err := uuid.Parse(en.ID)
 			if err != nil {
@@ -214,4 +215,25 @@ func (e *Endpoints) page(scope, kind string, entries []lookup.Entry, size int) (
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
+}
+
+// nameMax is the contract's bound on an entry's name (LookupEntry.name),
+// in characters.
+const nameMax = 500
+
+// shownName is an entry's name as the contract promises it: the code for
+// an entry whose source holds no name, and at most nameMax characters.
+// The sources do not all promise either: a tax code's or a payment
+// term's description in the configuration may be absent and has no
+// maximum, and a page that broke its own schema would be refused whole
+// by a client that validates what it reads.
+func shownName(en lookup.Entry) string {
+	name := en.Name
+	if strings.TrimSpace(name) == "" {
+		return en.Code
+	}
+	if r := []rune(name); len(r) > nameMax {
+		return string(r[:nameMax])
+	}
+	return name
 }

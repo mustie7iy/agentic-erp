@@ -238,6 +238,14 @@ programme (a document search is another component).
   - The reasons no typed field of the inventory names (a payment
     difference's, a rejection's, a dunning block's) and the withholding
     tax codes.
+- Review round 1 (a response bound its source does not guarantee): the
+  operation, not each provider, keeps the contract's promise on a name.
+  An entry whose source holds no name is answered with its code, and a
+  name longer than the contract's 500 characters is cut to them
+  (`shownName`): the configuration requires no description of a tax code
+  or a payment term and bounds none, and a page that broke its own
+  schema would be refused whole by a client that validates what it
+  reads. The configuration's validation is not tightened for it.
 - Walkthrough step 223 (`step_pick_lists`): a service holding
   `lookup.code.read` alone reads Maple's tax codes, searches and pages
   them, reads its expense types, tax jurisdictions and payment terms, and
