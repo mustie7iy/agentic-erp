@@ -10,7 +10,8 @@ import (
 )
 
 // TestReceivablesPermissions (T75a, migration 000265; T75c, migration
-// 000272; V005, migration 000562; V020, migration 000666; ADR-0063 §8):
+// 000272; V005, migration 000562; V020, migration 000666; V008, migration
+// 000688, the receipt matching agent's; ADR-0063 §8):
 // the customer invoice permissions, the one to apply incoming payments,
 // the one to request customer down payments and the one to set the
 // provision matrix and compute credit loss runs are seeded and are no
@@ -25,7 +26,7 @@ func TestReceivablesPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := strings.Join(codes, " "), "receivables.credit_loss.write receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply receivables.refund.request"; got != want {
+	if got, want := strings.Join(codes, " "), "receivables.credit_loss.write receivables.down_payment.request receivables.invoice.post receivables.invoice.read receivables.invoice.write receivables.payment.apply receivables.receipt.propose receivables.refund.request"; got != want {
 		t.Errorf("got %v, want %s", codes, want)
 	}
 }
