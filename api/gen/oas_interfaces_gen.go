@@ -2189,6 +2189,10 @@ type ListLiquidityForecastFlowsRes interface {
 	listLiquidityForecastFlowsRes()
 }
 
+type ListLookupEntriesRes interface {
+	listLookupEntriesRes()
+}
+
 type ListMatchResultsRes interface {
 	listMatchResultsRes()
 }

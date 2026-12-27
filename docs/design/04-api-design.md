@@ -154,6 +154,15 @@ The requester, human or agent, may
   tracked.
 - Bulk reads and exports (more than about 10,000 rows) use an export
   operation that writes a file to object storage, not deep pagination.
+- **Pick lists** (ADR-0087): a form's lists are read through one
+  operation, `GET /v1/lookups/{kind}` (`listLookupEntries`), which answers
+  a kind's entries by `code` and `name` and nothing else of the records
+  behind them, ordered by code, searched by the start of code or name
+  (`q`) and paged as every list; a kind kept per company takes
+  `legal_entity_id`. It asks `lookup.code.read`, and `lookup.party.read`
+  besides for a kind naming persons or trading partners; a kind's own
+  read permission is neither needed nor enough. A resource's own list
+  operation stays the read of the resource.
 
 ## 4.6 Errors
 

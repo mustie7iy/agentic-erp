@@ -38,7 +38,7 @@ An operation without a screen is in one of four categories:
 | partner | 18 | 14 | 0 | 0 | 4 | 0 |
 | payables | 31 | 30 | 1 | 0 | 0 | 0 |
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
-| platform | 3 | 3 | 0 | 0 | 0 | 0 |
+| platform | 4 | 3 | 0 | 0 | 1 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 66 | 0 | 0 | 0 | 0 |
 | receivables | 50 | 48 | 2 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 859 | 800 | 22 | 5 | 6 | 26 |
+| **All** | 860 | 800 | 22 | 5 | 7 | 26 |
 
 ## agents
 
@@ -897,6 +897,12 @@ An operation without a screen is in one of four categories:
 | `listOperations` | List operations | `GET /operations` |
 | `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `GET /operations/{id}`, and 3 more |
 | `cancelOperation` | Cancel an operation | `POST /operations/{id}/cancel`, `POST /payments/{id}/cancel` |
+
+### Without a screen (1)
+
+| Operation | What it does | Category | Why |
+|---|---|---|---|
+| `listLookupEntries` | List the entries of a pick list | later | Planned with the pick lists of the forms (ADR-0087, step 0): the drop-downs and search pickers read it, so a person chooses a code and its name from a list in place of typing it. Tracker: Pick lists step 0. |
 
 ## processmining
 

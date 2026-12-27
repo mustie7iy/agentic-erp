@@ -553,6 +553,7 @@ const (
 	ListLegalEntitiesOperation                           OperationName = "ListLegalEntities"
 	ListLegalHoldsOperation                              OperationName = "ListLegalHolds"
 	ListLiquidityForecastFlowsOperation                  OperationName = "ListLiquidityForecastFlows"
+	ListLookupEntriesOperation                           OperationName = "ListLookupEntries"
 	ListMatchResultsOperation                            OperationName = "ListMatchResults"
 	ListMaterialChangesOperation                         OperationName = "ListMaterialChanges"
 	ListMaterialDocumentsOperation                       OperationName = "ListMaterialDocuments"

@@ -32155,6 +32155,7 @@ func (*ConflictHeaders) listExpenseReportsRes()                          {}
 func (*ConflictHeaders) listForecastVarianceDocumentsRes()               {}
 func (*ConflictHeaders) listGroupAccountsRes()                           {}
 func (*ConflictHeaders) listLiquidityForecastFlowsRes()                  {}
+func (*ConflictHeaders) listLookupEntriesRes()                           {}
 func (*ConflictHeaders) listMaterialsRes()                               {}
 func (*ConflictHeaders) listMemoRecordsRes()                             {}
 func (*ConflictHeaders) listMyExpenseReportsRes()                        {}
@@ -90516,6 +90517,22 @@ type ListLiquidityForecastFlowsUnprocessableEntity Problem
 
 func (*ListLiquidityForecastFlowsUnprocessableEntity) listLiquidityForecastFlowsRes() {}
 
+type ListLookupEntriesBadRequest Problem
+
+func (*ListLookupEntriesBadRequest) listLookupEntriesRes() {}
+
+type ListLookupEntriesForbidden Problem
+
+func (*ListLookupEntriesForbidden) listLookupEntriesRes() {}
+
+type ListLookupEntriesNotFound Problem
+
+func (*ListLookupEntriesNotFound) listLookupEntriesRes() {}
+
+type ListLookupEntriesUnprocessableEntity Problem
+
+func (*ListLookupEntriesUnprocessableEntity) listLookupEntriesRes() {}
+
 type ListMatchResultsBadRequest Problem
 
 func (*ListMatchResultsBadRequest) listMatchResultsRes() {}
@@ -91565,6 +91582,93 @@ func (*LockProfitCenterPreconditionRequired) lockProfitCenterRes() {}
 type LockProfitCenterUnprocessableEntity Problem
 
 func (*LockProfitCenterUnprocessableEntity) lockProfitCenterRes() {}
+
+// An entry of a pick list (ADR-0087): what a form shows and sends, and nothing else of the record
+// behind it.
+// Ref: #/components/schemas/LookupEntry
+type LookupEntry struct {
+	// The code a form sends, unique in its list; the list is ordered by it.
+	Code string `json:"code"`
+	// The name or description shown beside the code; the code itself for a kind whose entries have no name
+	// of their own.
+	Name string `json:"name"`
+	// The record's id, for a kind whose form sends an id in place of the code; absent otherwise.
+	ID OptUUID `json:"id"`
+	// Present and true for an entry that is no longer chosen anew but is still named by what exists;
+	// absent otherwise.
+	Inactive OptBool `json:"inactive"`
+}
+
+// GetCode returns the value of Code.
+func (s *LookupEntry) GetCode() string {
+	return s.Code
+}
+
+// GetName returns the value of Name.
+func (s *LookupEntry) GetName() string {
+	return s.Name
+}
+
+// GetID returns the value of ID.
+func (s *LookupEntry) GetID() OptUUID {
+	return s.ID
+}
+
+// GetInactive returns the value of Inactive.
+func (s *LookupEntry) GetInactive() OptBool {
+	return s.Inactive
+}
+
+// SetCode sets the value of Code.
+func (s *LookupEntry) SetCode(val string) {
+	s.Code = val
+}
+
+// SetName sets the value of Name.
+func (s *LookupEntry) SetName(val string) {
+	s.Name = val
+}
+
+// SetID sets the value of ID.
+func (s *LookupEntry) SetID(val OptUUID) {
+	s.ID = val
+}
+
+// SetInactive sets the value of Inactive.
+func (s *LookupEntry) SetInactive(val OptBool) {
+	s.Inactive = val
+}
+
+// One page of a pick list's entries.
+// Ref: #/components/schemas/LookupEntryPage
+type LookupEntryPage struct {
+	// The entries on this page, by code.
+	Items []LookupEntry `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *LookupEntryPage) GetItems() []LookupEntry {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *LookupEntryPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *LookupEntryPage) SetItems(val []LookupEntry) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *LookupEntryPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*LookupEntryPage) listLookupEntriesRes() {}
 
 type MapCatalogItemMaterialsBadRequest Problem
 
@@ -163375,6 +163479,7 @@ func (*TooManyRequestsHeaders) listLedgersRes()                                 
 func (*TooManyRequestsHeaders) listLegalEntitiesRes()                           {}
 func (*TooManyRequestsHeaders) listLegalHoldsRes()                              {}
 func (*TooManyRequestsHeaders) listLiquidityForecastFlowsRes()                  {}
+func (*TooManyRequestsHeaders) listLookupEntriesRes()                           {}
 func (*TooManyRequestsHeaders) listMatchResultsRes()                            {}
 func (*TooManyRequestsHeaders) listMaterialChangesRes()                         {}
 func (*TooManyRequestsHeaders) listMaterialDocumentsRes()                       {}
@@ -164538,6 +164643,7 @@ func (*UnauthorizedHeaders) listLedgersRes()                                 {}
 func (*UnauthorizedHeaders) listLegalEntitiesRes()                           {}
 func (*UnauthorizedHeaders) listLegalHoldsRes()                              {}
 func (*UnauthorizedHeaders) listLiquidityForecastFlowsRes()                  {}
+func (*UnauthorizedHeaders) listLookupEntriesRes()                           {}
 func (*UnauthorizedHeaders) listMatchResultsRes()                            {}
 func (*UnauthorizedHeaders) listMaterialChangesRes()                         {}
 func (*UnauthorizedHeaders) listMaterialDocumentsRes()                       {}
