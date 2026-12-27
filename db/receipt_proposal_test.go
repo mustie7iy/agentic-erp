@@ -189,7 +189,7 @@ func TestReceiptProposalAssistant(t *testing.T) {
 // rows (06 §6.4: a down migration loses no data).
 func TestReceiptProposalAssistantDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000688_receipt_proposal_assistant").Down
+	down := migrationNamed(t, "000689_receipt_proposal_assistant").Down
 	tenant := id()
 	downRefused(t, down, tenant, []stmt{step(`INSERT INTO receivables.receipt_proposal (tenant_id, id, legal_entity_id, receipt_entry_year, receipt_entry_id,
 		customer_id, currency, amount, rule, confidence, reason, signature, session_id, status, created_by, updated_by) VALUES ($1, gen_random_uuid(),

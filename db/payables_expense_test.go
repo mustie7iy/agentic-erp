@@ -517,7 +517,7 @@ func TestExpensePaidCurrencyDownRefused(t *testing.T) {
 // every tenant's rows (06 §6.4: a down migration loses no data).
 func TestExpenseSupplyDownRefused(t *testing.T) {
 	need(t)
-	down := migrationNamed(t, "000688_expense_line_supply").Down
+	down := migrationNamed(t, "000690_expense_line_supply").Down
 	const refused = "expense report lines naming a country, region or date of supply or a receipt's tax exist"
 	for name, c := range map[string]struct {
 		code any
