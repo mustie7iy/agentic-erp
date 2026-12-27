@@ -69,8 +69,14 @@ func TestMatchingNote(t *testing.T) {
 	}
 	mine := proposalOf(m.receipt.Item.EntryID, ProposalOpen, a)
 	m.note(mine)
-	if m.openProposal == nil || *m.openProposal != mine.ID || m.stateNow() != MatchProposed {
-		t.Errorf("the receipt's own open proposal: got %v and state %s, want it named and the receipt proposed", m.openProposal, m.stateNow())
+	if m.openProposal == nil {
+		t.Fatal("the receipt's own open proposal: got none, want it named")
+	}
+	if *m.openProposal != mine.ID {
+		t.Errorf("the receipt's own open proposal: got %s, want %s", *m.openProposal, mine.ID)
+	}
+	if state := m.stateNow(); state != MatchProposed {
+		t.Errorf("the receipt's own open proposal: got state %s, want proposed", state)
 	}
 }
 
@@ -179,7 +185,16 @@ func TestMatchNamed(t *testing.T) {
 func TestMatchCustomers(t *testing.T) {
 	a, b := uuid.New(), uuid.New()
 	got := matchCustomers([]uuid.UUID{a, b}, map[uuid.UUID]partner.Named{a: {Number: "BP2", Name: "Second"}, b: {Number: "BP1", Name: "First"}})
-	if len(got) != 2 || got[0].CustomerID != b || got[0].CustomerName != "First" || got[1].CustomerNumber != "BP2" {
-		t.Errorf("got %+v, want BP1 First then BP2 Second", got)
+	if len(got) != 2 {
+		t.Fatalf("got %+v, want two customers", got)
+	}
+	if got[0].CustomerID != b {
+		t.Errorf("the first customer: got %s, want %s", got[0].CustomerID, b)
+	}
+	if got[0].CustomerName != "First" {
+		t.Errorf("the first customer's name: got %s, want First", got[0].CustomerName)
+	}
+	if got[1].CustomerNumber != "BP2" {
+		t.Errorf("the second customer's number: got %s, want BP2", got[1].CustomerNumber)
 	}
 }

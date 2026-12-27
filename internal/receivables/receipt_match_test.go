@@ -95,8 +95,15 @@ func TestReceiptMatchCandidates(t *testing.T) {
 		t.Errorf("the payer's names: got %s, want none", names)
 	}
 	payers, _ := got["payer_customers"].([]any)
-	if len(payers) != 1 || payers[0].(map[string]any)["customer_number"] != "BP70000002" || payers[0].(map[string]any)["customer_name"] != "Contoso GmbH" {
-		t.Errorf("the payer's customers: got %v, want Contoso, by its bank account", payers)
+	if len(payers) != 1 {
+		t.Fatalf("the payer's customers: got %v, want one, by its bank account", payers)
+	}
+	payer, _ := payers[0].(map[string]any)
+	if payer["customer_number"] != "BP70000002" {
+		t.Errorf("the payer's customer number: got %v, want BP70000002", payer["customer_number"])
+	}
+	if payer["customer_name"] != "Contoso GmbH" {
+		t.Errorf("the payer's customer name: got %v, want Contoso GmbH", payer["customer_name"])
 	}
 	var open []string
 	for _, raw := range got["open_items"].([]any) {
@@ -123,8 +130,12 @@ func TestReceiptMatchCandidates(t *testing.T) {
 	}
 	// A receipt the rules explain is theirs, and one with a proposal is a person's: neither lists items.
 	byRules := s.received(t, 10000, "2026-03-22", said{text: "Transfer"})
-	if got := s.candidates(t, byRules.ID); got["state"] != "rules" || len(got["open_items"].([]any)) != 0 {
-		t.Errorf("a receipt the rules explain: got %v, want state rules and no items", got)
+	explained := s.candidates(t, byRules.ID)
+	if explained["state"] != "rules" {
+		t.Errorf("a receipt the rules explain: got state %v, want rules", explained["state"])
+	}
+	if items := explained["open_items"].([]any); len(items) != 0 {
+		t.Errorf("a receipt the rules explain: got items %v, want none", items)
 	}
 	run := s.propose(t, byRules.ID)
 	got = s.candidates(t, byRules.ID)
@@ -142,8 +153,12 @@ func TestReceiptMatchCandidates(t *testing.T) {
 		t.Errorf("candidates beside another receipt's proposal: got %d, want 4", n)
 	}
 	// A receipt no statement line posted says nothing.
-	if got := s.candidates(t, s.receipt(t, 777, "2026-03-23").ID); fmt.Sprint(got["remittance_texts"]) != "[]" || got["state"] != "unmatched" {
-		t.Errorf("a receipt without a statement line: got %v, want no texts and unmatched", got)
+	bare := s.candidates(t, s.receipt(t, 777, "2026-03-23").ID)
+	if texts := fmt.Sprint(bare["remittance_texts"]); texts != "[]" {
+		t.Errorf("a receipt without a statement line: got texts %s, want none", texts)
+	}
+	if bare["state"] != "unmatched" {
+		t.Errorf("a receipt without a statement line: got state %v, want unmatched", bare["state"])
 	}
 	query := "/match-candidates?legal_entity_id=" + s.DE.String()
 	s.agent.Problem(404, "request.not_found", "GET", "/v1/unapplied-receipts/"+uuid.NewString()+query, "", "")

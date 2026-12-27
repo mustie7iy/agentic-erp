@@ -3,7 +3,6 @@ package receivables_test
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -132,8 +131,12 @@ func TestReceiptMatchNamesThePayer(t *testing.T) {
 	}
 	path := "/v1/unapplied-receipts/" + receipt.ID.String() + "/proposals"
 	refused := s.agent.Problem(422, "receivables.proposal_item_not_open", "POST", path, s.match(s.session, s.customer, first, second), "")
-	if !strings.Contains(fmt.Sprint(refused["errors"]), "items[0]") {
-		t.Errorf("proposed for the party sold to: got %v, want its first item refused", refused["errors"])
+	errs, _ := refused["errors"].([]any)
+	if len(errs) == 0 {
+		t.Fatalf("proposed for the party sold to: got %v, want a field error naming items[0]", refused)
+	}
+	if first, _ := errs[0].(map[string]any); first["field"] != "items[0]" {
+		t.Errorf("proposed for the party sold to: got field error %v, want items[0]", first)
 	}
 	p, _ := s.agent.Must(201, "POST", path, s.match(s.session, payer, first, second), "")
 	if p["customer_id"] != payer.String() {
