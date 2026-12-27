@@ -210,15 +210,22 @@ func TestFailures(t *testing.T) {
 		t.Error("an answer that is no receipt: got nil error, want an error")
 	}
 	noSession := &fakeAPI{status: map[string]int{"POST /v1/agent-sessions": 403}}
-	if res, err := (&receiptagent.Agent{LLM: llmtest.New(t).Runner(), API: client(t, noSession)}).Match(ctx, run); err == nil || res.State != "unmatched" || res.Session != "" {
-		t.Errorf("a session that does not start: got %+v and %v, want an error after the state", res, err)
+	res, err := (&receiptagent.Agent{LLM: llmtest.New(t).Runner(), API: client(t, noSession)}).Match(ctx, run)
+	if err == nil {
+		t.Error("a session that does not start: got nil error, want an error")
+	}
+	if res.State != "unmatched" {
+		t.Errorf("a session that does not start: got state %q, want the state read before it, unmatched", res.State)
+	}
+	if res.Session != "" {
+		t.Errorf("a session that does not start: got session %q, want none", res.Session)
 	}
 	if res, err := (&receiptagent.Agent{LLM: llmtest.New(t).Runner(), API: client(t, &fakeAPI{})}).Match(ctx, run); err == nil || res.Session != session {
 		t.Errorf("a model that does not answer: got %+v and %v, want an error naming the session", res, err)
 	}
 	tools := receiptagent.Tools
 	receiptagent.Tools = append(slices.Clone(tools), "noSuchOperation")
-	res, err := (&receiptagent.Agent{LLM: llmtest.New(t).Runner(), API: client(t, &fakeAPI{})}).Match(ctx, run)
+	res, err = (&receiptagent.Agent{LLM: llmtest.New(t).Runner(), API: client(t, &fakeAPI{})}).Match(ctx, run)
 	receiptagent.Tools = tools
 	if err == nil || res.Session != session {
 		t.Errorf("a tool the contract does not have: got %+v and %v, want an error naming the session", res, err)
@@ -226,7 +233,13 @@ func TestFailures(t *testing.T) {
 	refusing := &fakeAPI{status: map[string]int{"POST /v1/unapplied-receipts/" + receipt + "/proposals": 409}}
 	model := llmtest.New(t, propose("", "", ""), llmtest.Final("The API refused the proposal; a person decides."))
 	res, err = (&receiptagent.Agent{LLM: model.Runner(), API: client(t, refusing)}).Match(ctx, run)
-	if err != nil || res.Proposal != "" || !strings.Contains(model.Requests[1], "receivables.receipt_has_proposal") {
-		t.Errorf("a proposal the API refuses: got %+v and %v, want no proposal and the refusal told to the model", res, err)
+	if err != nil {
+		t.Errorf("a proposal the API refuses: got %v, want the run to end without an error", err)
+	}
+	if res.Proposal != "" {
+		t.Errorf("a proposal the API refuses: got proposal %q, want none", res.Proposal)
+	}
+	if !strings.Contains(model.Requests[1], "receivables.receipt_has_proposal") {
+		t.Errorf("a proposal the API refuses: the model was told %s, want the refusal's code", model.Requests[1])
 	}
 }

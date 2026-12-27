@@ -223,9 +223,10 @@ func lineStated(r ExpenseReport, i int, g expenseGroup, components []tax.Compone
 		if (stated - calculated).Abs() > money.Minor(units) {
 			return nil, receiptMismatch(r, l, fmt.Sprintf("%s[%d].amount.amount", field, k), key, stated, calculated)
 		}
-		// Each is within the tolerance of a calculated tax in range, a
-		// hundred minor units at most, over ten components at most: the
-		// sums are amounts.
+		// Neither sum leaves an amount's range: the calculated taxes are
+		// the components of one line's tax, ten at most, each in range,
+		// and each stated one is within the company's tolerance of its
+		// calculated one, a hundred minor units at most.
 		statedAll, calculatedAll = statedAll+stated, calculatedAll+calculated
 		out[k] = tax.StatedTax{Key: key, Tax: stated, Local: local}
 	}

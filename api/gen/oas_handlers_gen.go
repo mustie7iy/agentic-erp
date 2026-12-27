@@ -27818,15 +27818,17 @@ func (s *Server) handleCreateExpenseEmployeeRequest(args [0]string, argsEscaped 
 // the code charges, in the currency paid in or in the company's (422 `payables.invalid_receipt_tax`
 // naming the entry otherwise: without a tax code, a component the code does not charge or one named
 // twice or left out, another currency), which is held to the calculated tax within the company's
-// tolerance (422 `payables.tax_mismatch` naming `lines[i].receipt_tax[k].amount` with both figures)
-// and then posted in its place, a tax stated in the company's currency as stated and not converted.
-// The tax of a line paid in another currency is kept unrounded through its conversion and rounded
-// once, in the company's currency; the expense takes the rest of the converted gross. The report is
-// created `entered`, dated the company's date today in its time zone (`report_date`: its document date
-// and its payment term's baseline), with a document number from the company's `expense_report` number
-// range of that date's fiscal year (422 `config.no_number_range` for a company without the range).
-// Nothing is posted. Audited, and published as ExpenseReportChanged. A retry with the same
-// `Idempotency-Key` answers the report created. Human-only (`x-agent: false`).
+// tolerance, each component and the components of the line in all (422 `payables.tax_mismatch` with
+// both figures, naming `lines[i].receipt_tax[k].amount.amount` for a component and
+// `lines[i].receipt_tax` for the tax in all) and then posted in its place, a tax stated in the
+// company's currency as stated and not converted. The tax of a line paid in another currency is kept
+// unrounded through its conversion and rounded once, in the company's currency; the expense takes the
+// rest of the converted gross. The report is created `entered`, dated the company's date today in its
+// time zone (`report_date`: its document date and its payment term's baseline), with a document number
+// from the company's `expense_report` number range of that date's fiscal year (422
+// `config.no_number_range` for a company without the range). Nothing is posted. Audited, and published
+// as ExpenseReportChanged. A retry with the same `Idempotency-Key` answers the report created.
+// Human-only (`x-agent: false`).
 //
 // POST /v1/expense-reports
 func (s *Server) handleCreateExpenseReportRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

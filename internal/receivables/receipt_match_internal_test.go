@@ -45,9 +45,14 @@ func TestMatchingNote(t *testing.T) {
 	stale := b
 	stale.Amount = 9999 // proposed when more was open of it
 	m.note(proposalOf(other.Item.EntryID, ProposalOpen, stale))
-	if m.w.held[b.ItemRef] || !m.w.decided[other.Item.EntryID].open || m.openProposal != nil {
-		t.Errorf("an open proposal that no longer holds: held %v, open %v, this receipt's %v, want no item held, its receipt proposed, not this one's",
-			m.w.held[b.ItemRef], m.w.decided[other.Item.EntryID].open, m.openProposal)
+	if m.w.held[b.ItemRef] {
+		t.Error("an open proposal that no longer holds: its item is held, want it free")
+	}
+	if !m.w.decided[other.Item.EntryID].open {
+		t.Error("an open proposal that no longer holds: its receipt is not proposed, want it proposed")
+	}
+	if m.openProposal != nil {
+		t.Errorf("an open proposal that no longer holds: got %v as this receipt's, want none", m.openProposal)
 	}
 	m.note(proposalOf(other.Item.EntryID, ProposalOpen, c))
 	if !m.w.held[c.ItemRef] {

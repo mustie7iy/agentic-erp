@@ -32,3 +32,31 @@ func TestReceiptTaxOutOfRange(t *testing.T) {
 		t.Errorf("got %v, want 422 payables.amount_too_large", err)
 	}
 }
+
+// TestReceiptCurrenciesHold: a report read with a line whose receipt's
+// tax is in a currency that is neither the report's nor the one the line
+// was paid in, a row entering a report never writes, is an error of the
+// read; the two currencies a receipt's tax may be stated in are read.
+func TestReceiptCurrenciesHold(t *testing.T) {
+	eur, usd, gbp := "EUR", "USD", "GBP"
+	two := 2
+	for _, c := range []struct {
+		name    string
+		line    ExpenseLine
+		refused bool
+	}{
+		{"no receipt tax", ExpenseLine{LineNo: 1}, false},
+		{"in the report's currency", ExpenseLine{LineNo: 1, ReceiptTaxCurrency: &eur}, false},
+		{"in the report's currency on a line paid in another", ExpenseLine{LineNo: 1, ReceiptTaxCurrency: &eur, PaidCurrency: &usd, PaidExponent: &two}, false},
+		{"in the currency the line was paid in", ExpenseLine{LineNo: 1, ReceiptTaxCurrency: &usd, PaidCurrency: &usd, PaidExponent: &two}, false},
+		{"in another currency on a line not paid in one", ExpenseLine{LineNo: 1, ReceiptTaxCurrency: &usd}, true},
+		{"in a third currency", ExpenseLine{LineNo: 1, ReceiptTaxCurrency: &gbp, PaidCurrency: &usd, PaidExponent: &two}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := receiptCurrenciesHold(ExpenseReport{Currency: "EUR", Exponent: 2, Lines: []ExpenseLine{{LineNo: 0}, c.line}})
+			if got := err != nil; got != c.refused {
+				t.Errorf("got %v, want refused %v", err, c.refused)
+			}
+		})
+	}
+}

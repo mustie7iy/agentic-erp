@@ -159,7 +159,27 @@ func scanExpense(row pgx.Row) (ExpenseReport, error) {
 	err := row.Scan(&r.ID, &r.DocumentNumber, &r.LegalEntityID, &r.EmployeeID, &r.ReportDate, &r.Currency, &r.Exponent, &r.Description, &r.Status,
 		&r.SubmittedByEmployee, &r.WorkflowRequestID, &r.PostingDate, &r.JournalEntryYear, &r.JournalEntryID, &r.PaymentTermCode, &r.NetDueDate, &r.Lines, &r.Version, &r.CreatedAt, &r.CreatedBy,
 		&r.UpdatedAt, &r.UpdatedBy)
-	return r, errs.Wrapf(err, "scan expense report")
+	if err != nil {
+		return r, errs.Wrapf(err, "scan expense report")
+	}
+	return r, receiptCurrenciesHold(r)
+}
+
+// receiptCurrenciesHold refuses a report read with a line whose receipt
+// states its tax in a currency that is neither the report's nor the one
+// the line was paid in. Entering a report writes no such line
+// (receiptTax), and no CHECK can say it, the report's currency being on
+// another table; a row written past the application is an error here,
+// where it is read, rather than a missing exponent where the tax is
+// shown or compared.
+func receiptCurrenciesHold(r ExpenseReport) error {
+	for _, l := range r.Lines {
+		if c := l.ReceiptTaxCurrency; c != nil && *c != r.Currency && (l.PaidCurrency == nil || *c != *l.PaidCurrency) {
+			return fmt.Errorf("payables: expense report %s line %d: its receipt's tax is in %s, neither the report's currency %s nor the one the line was paid in",
+				r.ID, l.LineNo, *c, r.Currency)
+		}
+	}
+	return nil
 }
 
 // expenseReport reads an expense report of a legal entity the caller may

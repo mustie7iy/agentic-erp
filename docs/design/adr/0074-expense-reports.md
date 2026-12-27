@@ -301,8 +301,9 @@ mean, or what happens when the tax changes between entry and posting.
     the stated currency (1 by default), then posted in the calculated
     tax's place, the recoverable part the code's share of the stated
     amount, so never more input tax than stated; beyond the tolerance
-    422 `payables.tax_mismatch` names the stated amount and both
-    figures. A tax stated in the company's currency on a line paid in
+    422 `payables.tax_mismatch` names the stated amount
+    (`lines[i].receipt_tax[k].amount.amount`; `lines[i].receipt_tax`
+    when it is the components together) and both figures. A tax stated in the company's currency on a line paid in
     another is compared with the calculated tax as converted and kept
     as stated, not converted; one stated in the currency paid in is
     converted once, from the amount as stated. A structure the rule
@@ -341,6 +342,11 @@ mean, or what happens when the tax changes between entry and posting.
     (`expense_report_line_supply_region`,
     `expense_report_line_receipt_tax`); the down of 000690 refuses
     rather than strips a line naming any of them.
+    That a receipt's tax is in the report's currency or the one the
+    line was paid in it cannot check, the report's currency being on
+    another table: entering a report writes no other, and a report
+    read with one is an error of the read (`receiptCurrenciesHold`,
+    batch 150), not a figure shown without its currency's digits.
   - **The ten answers of the research, as built** (all unsigned):
     1 and 5, foreign tax is not claimed: built as the refusal above;
     the research's manual review of tax paid in another GCC

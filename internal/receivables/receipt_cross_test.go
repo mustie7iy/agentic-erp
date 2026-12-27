@@ -3,6 +3,7 @@ package receivables_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -15,7 +16,8 @@ import (
 
 // Batch 149's cross checks of receipt proposals (V008 slice A) against
 // billing to a payer (ADR-0067 As built V251 billing, batch 146) and
-// against collections' dunning blocks and dispute cases (ADR-0065).
+// against collections' dunning blocks and dispute cases (ADR-0065), and
+// batch 150's of the assistant's proposals against billing to a payer.
 
 // TestReceiptProposalNamesThePayer (batch 149: V008 × V251 billing): an
 // invoice billed to a payer other than the party sold to is the payer's
@@ -81,6 +83,72 @@ func TestReceiptProposalNamesThePayer(t *testing.T) {
 	}
 	if got := amount(t, payment, "difference"); got != "0.00 EUR" {
 		t.Errorf("the incoming payment's difference: got %s, want 0.00 EUR", got)
+	}
+}
+
+// TestReceiptMatchNamesThePayer (batch 150: V008's assistant × V251
+// billing, batch 146): an invoice billed to a payer other than the party
+// sold to is the payer's open item. The receipt matching agent reads it
+// among a waiting receipt's candidates under the payer, proposes it for
+// the payer, and is refused for the party sold to, which owes nothing; a
+// person accepts the proposal, which applies the receipt to the payer.
+func TestReceiptMatchNamesThePayer(t *testing.T) {
+	s := matchSetup(t)
+	h := endpoints(t)
+	payer := s.partner(t, "BP70000009", "Northwind Holdings", "active", "customer")
+	s.companyData(t, payer, "NT30")
+	day := date(t, "2026-03-12")
+	billed := func(amount string) string {
+		entry := s.committed(t, func(ctx context.Context) (ledger.Entry, error) {
+			v, err := h.CreateInvoice(ctx, receivables.Input{LegalEntityID: s.DE, CustomerID: payer, SoldToID: &s.customer, InvoiceDate: day,
+				Currency: "EUR", Items: []receivables.ItemInput{{AccountID: s.revenue, Net: receivables.Amount{Value: amount, Currency: "EUR"}}},
+				Source: &receivables.Source{ID: uuid.Must(uuid.NewV7()), Number: "BD100251"}})
+			if err != nil {
+				return ledger.Entry{}, err
+			}
+			if v, err = h.PostInvoice(ctx, v.ID, func(int32) error { return nil }, &day); err != nil {
+				return ledger.Entry{}, err
+			}
+			return ledger.Entry{ID: *v.EntryID}, nil
+		})
+		return itemRef(entry.ID, 1)
+	}
+	first, second := billed("70.00"), billed("45.00")
+	// 115.00 from an account no customer has, naming nothing a rule reads.
+	receipt := s.received(t, 11500, "2026-03-22", said{text: "SEPA credit", remittance: "Holdings, two invoices of March"})
+	got := s.candidates(t, receipt.ID)
+	if got["state"] != "unmatched" {
+		t.Fatalf("the receipt: got state %v, want unmatched", got["state"])
+	}
+	owners := map[string]string{}
+	for _, raw := range got["open_items"].([]any) {
+		it, _ := raw.(map[string]any)
+		owners[fmt.Sprint(it["journal_entry_number"])] = fmt.Sprint(it["customer_number"], " ", it["customer_name"])
+	}
+	for _, item := range []string{first, second} {
+		if owner := owners[s.numberOf(t, item)]; owner != "BP70000009 Northwind Holdings" {
+			t.Errorf("the candidate %s: got customer %q, want the payer, BP70000009 Northwind Holdings", s.numberOf(t, item), owner)
+		}
+	}
+	path := "/v1/unapplied-receipts/" + receipt.ID.String() + "/proposals"
+	refused := s.agent.Problem(422, "receivables.proposal_item_not_open", "POST", path, s.match(s.session, s.customer, first, second), "")
+	if !strings.Contains(fmt.Sprint(refused["errors"]), "items[0]") {
+		t.Errorf("proposed for the party sold to: got %v, want its first item refused", refused["errors"])
+	}
+	p, _ := s.agent.Must(201, "POST", path, s.match(s.session, payer, first, second), "")
+	if p["customer_id"] != payer.String() {
+		t.Errorf("the proposal's customer: got %v, want the payer %s", p["customer_id"], payer)
+	}
+	if p["customer_name"] != "Northwind Holdings" {
+		t.Errorf("the proposal's customer name: got %v, want Northwind Holdings", p["customer_name"])
+	}
+	accepted, _ := s.Must(200, "POST", "/v1/receipt-proposals/"+fmt.Sprint(p["id"])+":acceptProposal", `{"posting_date": "2026-03-25"}`, `"1"`)
+	payment, _ := s.Must(200, "GET", "/v1/incoming-payments/"+fmt.Sprint(accepted["incoming_payment_id"]), "", "")
+	if payment["customer_id"] != payer.String() {
+		t.Errorf("the incoming payment's customer: got %v, want the payer %s", payment["customer_id"], payer)
+	}
+	if got := amount(t, payment, "amount"); got != "115.00 EUR" {
+		t.Errorf("the incoming payment's amount: got %s, want 115.00 EUR", got)
 	}
 }
 

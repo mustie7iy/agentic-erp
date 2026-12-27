@@ -85,8 +85,14 @@ func TestReceiptMatchCandidates(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", field, got[field], want)
 		}
 	}
-	if amount(t, got, "amount") != "55.00 EUR" || fmt.Sprint(got["remittance_texts"]) != "[SEPA credit Invoice less credit note]" || fmt.Sprint(got["payer_names"]) != "[]" {
-		t.Errorf("the receipt: got %v, want 55.00 EUR, the line's two texts and no payer's name", got)
+	if a := amount(t, got, "amount"); a != "55.00 EUR" {
+		t.Errorf("the receipt's amount: got %s, want 55.00 EUR", a)
+	}
+	if texts := fmt.Sprint(got["remittance_texts"]); texts != "[SEPA credit Invoice less credit note]" {
+		t.Errorf("the receipt's texts: got %s, want the line's two", texts)
+	}
+	if names := fmt.Sprint(got["payer_names"]); names != "[]" {
+		t.Errorf("the payer's names: got %s, want none", names)
 	}
 	payers, _ := got["payer_customers"].([]any)
 	if len(payers) != 1 || payers[0].(map[string]any)["customer_number"] != "BP70000002" || payers[0].(map[string]any)["customer_name"] != "Contoso GmbH" {
@@ -104,8 +110,13 @@ func TestReceiptMatchCandidates(t *testing.T) {
 	}
 	// The payer's account number is no part of the answer, whole or in part.
 	raw, err := json.Marshal(got)
-	if err != nil || strings.Contains(string(raw), "0532013000") || strings.Contains(string(raw), "iban") || strings.Contains(string(raw), "account") {
-		t.Errorf("the answer: got %s (%v), want nothing of the payer's account", raw, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"0532013000", "iban", "account"} {
+		if strings.Contains(string(raw), part) {
+			t.Errorf("the answer: got %s, want nothing of the payer's account (%q)", raw, part)
+		}
 	}
 	if names := fmt.Sprint(s.candidates(t, s.both.ID)["payer_names"]); names != "[Northwnd Trading]" {
 		t.Errorf("the payer's names: got %s, want the bank's", names)
@@ -116,9 +127,15 @@ func TestReceiptMatchCandidates(t *testing.T) {
 		t.Errorf("a receipt the rules explain: got %v, want state rules and no items", got)
 	}
 	run := s.propose(t, byRules.ID)
-	if got := s.candidates(t, byRules.ID); got["state"] != "proposed" || got["open_proposal_id"] != proposed(t, run)[byRules.ID.String()]["id"] ||
-		len(got["open_items"].([]any)) != 0 {
-		t.Errorf("a receipt with an open proposal: got %v, want state proposed naming it and no items", got)
+	got = s.candidates(t, byRules.ID)
+	if got["state"] != "proposed" {
+		t.Errorf("a receipt with an open proposal: got state %v, want proposed", got["state"])
+	}
+	if want := proposed(t, run)[byRules.ID.String()]["id"]; got["open_proposal_id"] != want {
+		t.Errorf("a receipt with an open proposal: got open proposal %v, want %v", got["open_proposal_id"], want)
+	}
+	if items := got["open_items"].([]any); len(items) != 0 {
+		t.Errorf("a receipt with an open proposal: got items %v, want none", items)
 	}
 	// The item that proposal names is no candidate of another receipt.
 	if n := len(s.candidates(t, s.both.ID)["open_items"].([]any)); n != 4 {
@@ -175,19 +192,34 @@ func TestProposeReceiptMatch(t *testing.T) {
 	pgtest.Scan(t, `SELECT count(*) FROM receivables.receipt_proposal WHERE tenant_id = $1`, []any{s.Tenant.ID}, &made)
 	pgtest.Scan(t, `SELECT count(*), min(actor_kind), min(detail->>'session_id') FROM audit.audit_event WHERE tenant_id = $1
 		AND action = 'receivables.receipt_proposal.propose' AND object_id = $2 AND actor_id = $3`, []any{s.Tenant.ID, got["id"], s.Tenant.Agent.ID}, &audited, &actor, &detail)
-	if made != 1 || audited != 1 || actor != "agent" || detail != s.session {
-		t.Errorf("after three deliveries: got %d proposals and %d audit records by an %s naming session %s, want 1 and 1 by the agent naming %s",
-			made, audited, actor, detail, s.session)
+	if made != 1 {
+		t.Errorf("after three deliveries: got %d proposals, want 1", made)
+	}
+	if audited != 1 {
+		t.Errorf("after three deliveries: got %d audit records, want 1", audited)
+	}
+	if actor != "agent" {
+		t.Errorf("the audit record's actor: got %s, want agent", actor)
+	}
+	if detail != s.session {
+		t.Errorf("the audit record's session: got %s, want %s", detail, s.session)
 	}
 	// A person reads it as any proposal and accepts it: the receipt is applied.
 	read, _ := s.Must(200, "GET", "/v1/receipt-proposals/"+fmt.Sprint(got["id"]), "", "")
-	if read["rule"] != "assistant" || read["session_id"] != s.session || read["agent_name"] != got["agent_name"] {
-		t.Errorf("read by a person: got %v, want the assistant's proposal with its session and agent", read)
+	for field, want := range map[string]any{"rule": "assistant", "session_id": s.session, "agent_name": got["agent_name"]} {
+		if read[field] != want {
+			t.Errorf("read by a person, %s: got %v, want %v", field, read[field], want)
+		}
 	}
 	s.agent.Problem(403, "identity.agent_not_allowed", "POST", "/v1/receipt-proposals/"+fmt.Sprint(got["id"])+":acceptProposal", `{}`, `"1"`)
 	accepted, _ := s.Must(200, "POST", "/v1/receipt-proposals/"+fmt.Sprint(got["id"])+":acceptProposal", `{"posting_date": "2026-03-25"}`, `"1"`)
-	if accepted["status"] != "accepted" || accepted["decided_by"] != s.Tenant.Human.ID.String() || accepted["session_id"] != s.session || s.payments(t) != 1 {
-		t.Errorf("accepted: got %v and %d payments, want accepted by the person, still naming its session, and one payment", accepted, s.payments(t))
+	for field, want := range map[string]any{"status": "accepted", "decided_by": s.Tenant.Human.ID.String(), "session_id": s.session} {
+		if accepted[field] != want {
+			t.Errorf("accepted, %s: got %v, want %v", field, accepted[field], want)
+		}
+	}
+	if n := s.payments(t); n != 1 {
+		t.Errorf("accepted: got %d payments, want 1", n)
 	}
 	// The session's proposal answers again as it is now, though the receipt is applied; another receipt's is not found.
 	if again, _ := s.agent.Must(200, "POST", s.path+"/proposals", s.match(s.session, s.customer, s.a, s.b), ""); again["status"] != "accepted" {
