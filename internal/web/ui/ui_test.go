@@ -199,6 +199,10 @@ func components() map[string]templ.Component {
 	for name, c := range scrpayComponents() {
 		out[name] = c
 	}
+	// Lane scrfin's: expenses paid in another currency, receipt proposals.
+	for name, c := range scrfinComponents() {
+		out[name] = c
+	}
 	// The screens' search (lane shellnav, screens_test.go).
 	for name, c := range screensComponents() {
 		out[name] = c
@@ -1030,7 +1034,7 @@ func TestNavFor(t *testing.T) {
 		"sales orders":  {"sales.order.read", "/ /sales-orders /credit-blocks /health"},
 		"prices":        {"sales.price.read", "/ /sales-prices /health"},
 		"billing":       {"sales.billing.read", "/ /billing /intercompany-billings /health"},
-		"receivables":   {"receivables.invoice.read", "/ /customer-invoices /customer-down-payments /bad-debt-reliefs /receipts /customer-refunds /receivables/aging /receivables/statement /credit-losses /health"},
+		"receivables":   {"receivables.invoice.read", "/ /customer-invoices /customer-down-payments /bad-debt-reliefs /receipts /customer-refunds /receipt-proposals /receivables/aging /receivables/statement /credit-losses /health"},
 		"collections":   {"collections.worklist.read", "/ /collections /collector-assignments /customer-contacts /promises-to-pay /health"},
 		"dunning":       {"collections.dunning.read", "/ /dunning /dunning-blocks /health"},
 		"disputes":      {"collections.dispute.read", "/ /disputes /health"},
@@ -1100,7 +1104,7 @@ func TestNavFor(t *testing.T) {
 		" /purchasing/requisitions /purchasing/orders /purchasing/rfqs /purchasing/contracts /purchasing/catalog /purchasing/receipts /purchasing/stock-transport-orders /purchasing/spend" +
 		" /purchasing/delivery-performance" +
 		" /customers /quotations /sales-orders /credit-blocks /sales-prices /billing /intercompany-billings /customer-invoices" +
-		" /customer-down-payments /bad-debt-reliefs /returns-orders /credit-memo-requests /receipts /customer-refunds /receivables/aging" +
+		" /customer-down-payments /bad-debt-reliefs /returns-orders /credit-memo-requests /receipts /customer-refunds /receipt-proposals /receivables/aging" +
 		" /receivables/statement /credit-losses /collections /collector-assignments /customer-contacts /promises-to-pay /dunning /dunning-blocks /disputes" +
 		" /materials /material-mass-changes /valuations /write-downs /net-realizable-values /stock /stock-movements /outbound-deliveries /counts /counts/due /planning/plans /planning/runs /planning/sop" +
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +

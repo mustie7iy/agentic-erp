@@ -140,7 +140,7 @@ func (s *Server) showMyExpenseForm(w http.ResponseWriter, r *http.Request, p *pe
 		t.lines = make([]expLine, 1)
 	}
 	for i, l := range t.lines {
-		f.Lines = append(f.Lines, ui.ExpenseLine{No: i + 1, Values: l.values, Errors: l.errs, Refused: l.refused})
+		f.Lines = append(f.Lines, ui.ExpenseLine{No: i + 1, Values: l.values, Errors: l.errs, Refused: l.refused, Said: l.said})
 	}
 	s.render(w, r, status, ui.NewExpense(shell, f))
 }
@@ -181,11 +181,7 @@ func (s *Server) submitMyExpense(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	if prob, show := s.refusal(w, r, p, "submitExpenseReport", res, err); show {
 		t.key = "" // sent: a resubmit after the refusal is a new report
-		refusedLines(prob, "lines[", func(i int, why string) {
-			if i < len(t.lines) {
-				t.lines[i].refused = append(t.lines[i].refused, why)
-			}
-		})
+		expRefusedLines(prob, t.lines)
 		s.showMyExpenseForm(w, r, p, m, int(prob.Status), t, explainIn(expOwnProblems, i18n.ExpOwnRefused, prob, m))
 	}
 }

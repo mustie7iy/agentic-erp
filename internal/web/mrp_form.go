@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -30,7 +29,7 @@ var mrpQuantityFields = []string{ui.FieldMrpFixedLot, ui.FieldMrpMaxStock, ui.Fi
 
 // mrpFormNames are the form's fields, in the order they are read.
 var mrpFormNames = append([]string{ui.FieldPlant, ui.FieldMaterial, ui.FieldMrpType, ui.FieldMrpReorder, ui.FieldMrpLotSize, ui.FieldMrpLotDate,
-	ui.FieldMrpAccount, ui.FieldMrpLeadTime}, mrpQuantityFields...)
+	ui.FieldMrpAccount, ui.FieldMrpLeadTime, ui.FieldMrpPushOut}, mrpQuantityFields...)
 
 // mrpTyped is what the person typed in the plan form, by field, what is
 // wrong with each, the ETag a change was opened at, and the API's
@@ -62,17 +61,18 @@ func readMrpForm(r *http.Request) mrpTyped {
 }
 
 // mrpChecked are the plan's values as the API takes them: its reorder
-// point, its optional quantities by field ("" for none) and its lead
-// time (nil for none).
+// point, its optional quantities by field ("" for none), its lead time
+// and its push-out tolerance in days (nil for none).
 type mrpChecked struct {
 	reorder    string
 	quantities map[string]string
 	lead       *int32
+	pushOut    *int32
 }
 
 // check checks the plan's own fields, read in the locale: a choice for
 // each select, a reorder point and an account, quantities of zero or
-// more, a lead time of 1 to 999 days.
+// more, a lead time and a push-out tolerance of 1 to 999 days.
 func (t *mrpTyped) check(loc i18n.Locale) mrpChecked {
 	c := mrpChecked{quantities: map[string]string{}}
 	for field, k := range map[string]i18n.Key{ui.FieldMrpType: i18n.MrpChoiceNeeded, ui.FieldMrpLotSize: i18n.MrpChoiceNeeded,
@@ -93,14 +93,8 @@ func (t *mrpTyped) check(loc i18n.Locale) mrpChecked {
 	for _, field := range mrpQuantityFields {
 		c.quantities[field] = quantity(field)
 	}
-	if typed := t.values[ui.FieldMrpLeadTime]; typed != "" {
-		days, err := strconv.ParseInt(typed, 10, 32)
-		if err != nil || days < 1 || days > 999 {
-			t.fail(ui.FieldMrpLeadTime, i18n.MrpLeadTimeInvalid)
-		}
-		n := int32(days)
-		c.lead = &n
-	}
+	c.lead = t.days(ui.FieldMrpLeadTime, i18n.MrpLeadTimeInvalid)
+	c.pushOut = t.days(ui.FieldMrpPushOut, i18n.MrpPushOutInvalid)
 	return c
 }
 
@@ -167,6 +161,9 @@ func (s *Server) mrpPlanCreate(w http.ResponseWriter, r *http.Request, p *person
 	if c.lead != nil {
 		body.ReplenishmentLeadTimeDays = gen.NewOptInt32(*c.lead)
 	}
+	if c.pushOut != nil {
+		body.PushOutToleranceDays = gen.NewOptInt32(*c.pushOut)
+	}
 	res, err := s.API.CreateMaterialPlan(ctx, body, gen.CreateMaterialPlanParams{IdempotencyKey: key})
 	if got, ok := res.(*gen.MaterialPlanHeaders); ok {
 		http.Redirect(w, r, mrpPlanPath(got.Response.ID)+"?done=created", http.StatusSeeOther)
@@ -174,6 +171,7 @@ func (s *Server) mrpPlanCreate(w http.ResponseWriter, r *http.Request, p *person
 	}
 	if prob, show := s.refusal(w, r, p, "createMaterialPlan", res, err); show {
 		t.refusal = explainIn(i18n.MrpProblems, i18n.MrpPlanFormRefusedTitle, prob, m)
+		mrpPushOutRefused(&t, prob)
 		s.showMrpPlanNew(w, r, p, m, int(prob.Status), t)
 	}
 }

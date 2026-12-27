@@ -14,11 +14,12 @@ import (
 // then right; a decision with nothing to type (a button) has no wrong
 // input, and its ledger row waives the refusal.
 
-// TestRoundTripsOfMaterialPlans: the hinge planned at the plant (a
-// create, refused first without its account), the bracket's reorder
-// point changed (an edit at its version, refused first for a quantity
-// that is no number), and a run of the plant started with the S&OP
-// plan's demand (refused first without its plant).
+// TestRoundTripsOfMaterialPlans: the hinge planned at the plant with a
+// push-out tolerance of 7 days (a create, refused first without its
+// account), the bracket's reorder point changed and a tolerance given
+// (an edit at its version, refused first for a tolerance of no days),
+// and a run of the plant started with the S&OP plan's demand (refused
+// first without its plant).
 func TestRoundTripsOfMaterialPlans(t *testing.T) {
 	endToEnd(t)
 	s := newPlanning(t)
@@ -28,21 +29,25 @@ func TestRoundTripsOfMaterialPlans(t *testing.T) {
 		var out []string
 		for _, p := range apiItems(t, s.stack, s.ten.Human, "/v1/material-plans?plant_id="+s.plant.String()) {
 			q, _ := p["reorder_point"].(map[string]any) // a reorder point plan has its point
-			out = append(out, fmt.Sprintf("%v %v %v %v v%v", p["material_number"], p["mrp_type"], q["value"], p["account_number"], p["version"]))
+			out = append(out, fmt.Sprintf("%v %v %v %v v%v tolerance %v", p["material_number"], p["mrp_type"], q["value"], p["account_number"],
+				p["version"], p["push_out_tolerance_days"]))
 		}
 		return strings.Join(out, ", ")
 	}
 	roundTrip(t, v, trip{route: "POST /planning/plans/new", page: "/planning/plans/new?plant_id=" + s.plant.String(), form: "mrp-plan-form",
-		wrong: map[string]string{"material": s.unplanned, "reorder_point": "12.5", "account": ""}, field: "account",
+		wrong: map[string]string{"material": s.unplanned, "reorder_point": "12.5", "account": "", "push_out_tolerance_days": "7"}, field: "account",
 		right: map[string]string{"account": "150000"},
-		read:  plans, want: s.bracket + " reorder_point 30 150000 v1, " + s.unplanned + " reorder_point 12.5 150000 v1", done: "The material plan is saved.",
-		shown: []string{s.unplanned, "12.5", "150000"}, list: "/planning/plans", listed: []string{s.unplanned, "12.5"}})
+		read:  plans, want: s.bracket + " reorder_point 30 150000 v1 tolerance <nil>, " + s.unplanned + " reorder_point 12.5 150000 v1 tolerance 7",
+		done:  "The material plan is saved.",
+		shown: []string{s.unplanned, "12.5", "150000", "7 days"}, list: "/planning/plans", listed: []string{s.unplanned, "12.5"}})
 
 	plan := "/planning/plans/" + s.plan.String()
 	roundTrip(t, v, trip{route: "POST /planning/plans/{id}/edit", page: plan + "/edit", form: "mrp-plan-form",
-		wrong: map[string]string{"reorder_point": "lots"}, field: "reorder_point", right: map[string]string{"reorder_point": "40"},
-		read: plans, want: s.bracket + " reorder_point 40 150000 v2, " + s.unplanned + " reorder_point 12.5 150000 v1", done: "The material plan is changed.", detail: plan,
-		shown: []string{"40"}, list: "/planning/plans", listed: []string{s.bracket, "40"}})
+		wrong: map[string]string{"reorder_point": "40", "push_out_tolerance_days": "0"}, field: "push_out_tolerance_days",
+		right: map[string]string{"push_out_tolerance_days": "5"},
+		read:  plans, want: s.bracket + " reorder_point 40 150000 v2 tolerance 5, " + s.unplanned + " reorder_point 12.5 150000 v1 tolerance 7",
+		done: "The material plan is changed.", detail: plan,
+		shown: []string{"40", "5 days"}, list: "/planning/plans", listed: []string{s.bracket, "40"}})
 
 	runs := func(t *testing.T) string {
 		t.Helper()

@@ -60,7 +60,6 @@ const (
 	uUnits        = "No screen yet, and no tracker leaf plans one: the tenant's own units of measure."
 	uIntercompany = "No screen yet, and no tracker leaf plans one: intercompany billing and the goods issue and supplier invoice it involves."
 	uRecords      = "No screen yet, and no tracker leaf plans one: the personal data inventory, a data subject's records and personal data deletion runs (ADR-0079)."
-	uReceipts     = "No screen yet, and no tracker leaf plans one: receipt proposals by the matching rules (V008 slice A), which a person accepts or rejects."
 )
 
 // unscreened are the contract's operations that no screen calls, by
@@ -129,13 +128,8 @@ var unscreened = map[string]noScreen{
 	"getBankFile":              {catMachine, rOneByID, ""},
 	"proposeBankStatementLine": {catMachine, rProposal, ""},
 	// receivables
-	"proposeReceiptApplications": {catUndecided, uReceipts, ""},
-	"listReceiptProposals":       {catUndecided, uReceipts, ""},
-	"getReceiptProposal":         {catUndecided, uReceipts, ""},
-	"acceptReceiptProposal":      {catUndecided, uReceipts, ""},
-	"rejectReceiptProposal":      {catUndecided, uReceipts, ""},
-	"getReceiptMatchCandidates":  {catMachine, rProposalRead, ""},
-	"proposeReceiptMatch":        {catMachine, rProposal, ""},
+	"getReceiptMatchCandidates": {catMachine, rProposalRead, ""},
+	"proposeReceiptMatch":       {catMachine, rProposal, ""},
 	// records
 	"getPersonalDataDeletionPreview":   {catUndecided, uRecords, ""},
 	"createPersonalDataDeletionRun":    {catUndecided, uRecords, ""},

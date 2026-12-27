@@ -84,7 +84,8 @@ func mrpPlansTable(l MrpPlanList) ds.Table {
 	return t
 }
 
-// mrpDays is a lead time in days, or the dash where there is none.
+// mrpDays is a lead time or a tolerance in days, or the dash where there
+// is none.
 func mrpDays(days *int32) templ.Component {
 	if days == nil {
 		return none
@@ -130,7 +131,7 @@ func mrpPlanDocument(d MrpPlanDoc) ds.DocumentPage {
 }
 
 // mrpPlanFacts are how a run sizes and dates what it proposes, the
-// account it names and the lead time: each quantity only when the plan
+// account it names, the lead time and the push-out tolerance: each quantity only when the plan
 // has it, the day a lot is needed by only for a procedure by period.
 func mrpPlanFacts(d MrpPlanDoc) ds.Facts {
 	facts := []ds.Fact{{Label: ds.M(i18n.MrpLotSize), Value: labelMsg(d.LotSize)}}
@@ -150,8 +151,13 @@ func mrpPlanFacts(d MrpPlanDoc) ds.Facts {
 	if d.LeadTime != nil {
 		lead = mrpDays(d.LeadTime)
 	}
+	var pushOut templ.Component = ds.M(i18n.MrpLeadTimeNone)
+	if d.PushOut != nil {
+		pushOut = mrpDays(d.PushOut)
+	}
 	return ds.Facts{Rows: true, Items: append(facts, ds.Fact{Label: ds.M(i18n.MrpAccount), Value: ds.Code(d.Account)},
-		ds.Fact{Label: ds.M(i18n.MrpLeadTime), Value: lead}, ds.Fact{Label: ds.M(i18n.MrpChanged), Value: ds.Date(d.Updated.UTC())})}
+		ds.Fact{Label: ds.M(i18n.MrpLeadTime), Value: lead}, ds.Fact{Label: ds.M(i18n.MrpPushOut), Value: pushOut},
+		ds.Fact{Label: ds.M(i18n.MrpChanged), Value: ds.Date(d.Updated.UTC())})}
 }
 
 // mrpPlanStock is the material's stock at the plant by storage location,
@@ -280,6 +286,8 @@ func mrpFormFields(f MrpPlanForm) []ds.Field {
 			Options: mrpChoices(mrpDateChoices, f.Values[FieldMrpLotDate])},
 		account,
 		{Name: FieldMrpLeadTime, Label: ds.M(i18n.MrpLeadTime), Help: ds.M(i18n.MrpLeadTimeHint), Optional: true,
+			Attrs: templ.Attributes{"inputmode": "numeric"}},
+		{Name: FieldMrpPushOut, Label: ds.M(i18n.MrpPushOut), Help: ds.M(i18n.MrpPushOutHint), Optional: true,
 			Attrs: templ.Attributes{"inputmode": "numeric"}},
 	}
 	return fields
