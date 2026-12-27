@@ -26,8 +26,8 @@ import (
 // or the configuration's own.
 func pickExpenses(t *testing.T) fixture.Env {
 	t.Helper()
-	f := fixture.NewWith(t, nil, expenseTypes, append([]string{"tenancy.org.read", "payables.expense.read", "payables.expense.write",
-		"lookup.code.read", "lookup.party.read", "ledger.rate.read", "ledger.rate.maintain"}, fixture.InvoicePermissions...)...)
+	f := fixture.NewWith(t, nil, expenseTypes, "tenancy.org.read", "payables.expense.read", "payables.expense.write",
+		"lookup.code.read", "lookup.party.read", "ledger.rate.read", "ledger.rate.maintain")
 	f.CostCenterFrom(t, f.DE, "CC-TRAVEL", "2026-01-01", nil)
 	f.CostCenterFrom(t, f.DE, "CC-OFFICE", "2026-01-01", nil)
 	pgtest.Exec(t, `UPDATE partner.business_partner SET name = 'Dana Fieldwork', version = version + 1 WHERE tenant_id = $1 AND id = $2`, f.Tenant.ID, f.Supplier)

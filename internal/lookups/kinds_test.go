@@ -1,14 +1,12 @@
 package lookups_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/mustie7iy/agentic-erp/api"
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/lookups"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
@@ -19,35 +17,9 @@ import (
 // contract names, the master data's among them, asked through the public
 // operation with every provider registered as the server registers them.
 
-// namedKinds are the pick lists the contract's listLookupEntries names.
-func namedKinds(t *testing.T) []string {
-	t.Helper()
-	var spec struct {
-		Paths map[string]struct {
-			Get struct {
-				Parameters []struct {
-					Name   string `json:"name"`
-					Schema struct {
-						Kinds []string `json:"x-extensible-enum"`
-					} `json:"schema"`
-				} `json:"parameters"`
-			} `json:"get"`
-		} `json:"paths"`
-	}
-	if err := json.Unmarshal(api.SpecJSON(), &spec); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range spec.Paths["/v1/lookups/{kind}"].Get.Parameters {
-		if p.Name == "kind" && len(p.Schema.Kinds) > 40 {
-			return p.Schema.Kinds
-		}
-	}
-	t.Fatal("the contract's listLookupEntries names no kinds")
-	return nil
-}
-
-// perCompany are the kinds kept per company, as the contract's
-// description says: asked without a company they are refused.
+// perCompany are the kinds kept per company, written out here as the
+// contract's description names them: asked without a company they are
+// refused. A kind flagged otherwise than this list fails the test.
 var perCompany = []string{"account", "asset", "cost_center", "expense_type", "fiscal_period", "fiscal_year", "house_bank", "input_tax_code",
 	"internal_order", "internal_order_type", "journal_document_type", "output_tax_code", "payment_method", "plant", "purchasing_org", "sales_org",
 	"storage_location", "tax_code", "tax_jurisdiction", "valuation_class"}
@@ -73,7 +45,7 @@ func TestEveryKindIsServed(t *testing.T) {
 	e := fixture.New(t, lookups.CodeRead, lookups.PartyRead)
 	codes := fixture.New(t, lookups.CodeRead, "partner.supplier.read", "identity.access.read")
 	none := fixture.New(t, "partner.supplier.read", "ledger.account.read", "materials.material.read", "tenancy.org.read", "identity.access.read")
-	for _, kind := range namedKinds(t) {
+	for _, kind := range apitest.LookupKinds(t) {
 		t.Run(kind, func(t *testing.T) {
 			path := "/v1/lookups/" + kind
 			page, _ := e.In(t).Must(http.StatusOK, "GET", path+"?legal_entity_id="+e.DE.String(), "", "")
@@ -129,7 +101,7 @@ func TestNoRowsOfAnotherTenant(t *testing.T) {
 		})
 	}
 	ids := map[string]string{}
-	for _, kind := range namedKinds(t) {
+	for _, kind := range apitest.LookupKinds(t) {
 		page, _ := e.Must(http.StatusOK, "GET", "/v1/lookups/"+kind+"?page_size=500&legal_entity_id="+e.DE.String(), "", "")
 		for _, it := range items(t, page) {
 			if id, _ := it["id"].(string); id != "" {
@@ -140,7 +112,7 @@ func TestNoRowsOfAnotherTenant(t *testing.T) {
 	if len(ids) < 10 {
 		t.Fatalf("the tenant's entries with an id: got %d, want the fixture's master data", len(ids))
 	}
-	for _, kind := range namedKinds(t) {
+	for _, kind := range apitest.LookupKinds(t) {
 		page, _ := other.Must(http.StatusOK, "GET", "/v1/lookups/"+kind+"?page_size=500&legal_entity_id="+other.DE.String(), "", "")
 		for _, it := range items(t, page) {
 			if id, _ := it["id"].(string); ids[id] != "" {

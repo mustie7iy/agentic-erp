@@ -15,8 +15,8 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/text/language"
 
-	"github.com/mustie7iy/agentic-erp/api"
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
@@ -57,13 +57,13 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),
-		"GET /v1/lookups/": c.serve(t),
+		"GET /v1/lookups/": c.serve(),
 	}}
 	return c
 }
 
 // serve answers a kind's page as the API's lookup does.
-func (c *lookupStub) serve(t *testing.T) http.HandlerFunc {
+func (c *lookupStub) serve() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		list, served := c.lists[strings.TrimPrefix(r.URL.Path, "/v1/lookups/")]
@@ -88,7 +88,8 @@ func (c *lookupStub) serve(t *testing.T) http.HandlerFunc {
 			}
 			page.Items = append(page.Items, e)
 		}
-		answerOf(t, page)(w, r)
+		body, _ := json.Marshal(page) // a page of entries always encodes
+		answer(200, string(body))(w, r)
 	}
 }
 
@@ -284,27 +285,7 @@ func TestLookupCallsItsInventory(t *testing.T) {
 // API does not serve, and its party flag is the contract's.
 func TestLookupSourcesAreServed(t *testing.T) {
 	t.Parallel()
-	var spec struct {
-		Paths map[string]struct {
-			Get struct {
-				Parameters []struct {
-					Name   string `json:"name"`
-					Schema struct {
-						Kinds []string `json:"x-extensible-enum"`
-					} `json:"schema"`
-				} `json:"parameters"`
-			} `json:"get"`
-		} `json:"paths"`
-	}
-	if err := json.Unmarshal(api.SpecJSON(), &spec); err != nil {
-		t.Fatal(err)
-	}
-	var named []string
-	for _, p := range spec.Paths["/v1/lookups/{kind}"].Get.Parameters {
-		if p.Name == "kind" {
-			named = p.Schema.Kinds
-		}
-	}
+	named := apitest.LookupKinds(t)
 	parties := []string{"business_partner", "customer", "employee", "supplier", "user"}
 	for kind, src := range lookupSources {
 		if src.shipped != nil {

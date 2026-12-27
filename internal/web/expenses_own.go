@@ -171,7 +171,7 @@ func (s *Server) submitMyExpense(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	body := &gen.ExpenseReportSubmit{}
 	var valid bool
-	if body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(r.Context(), &t); !valid {
+	if body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(r.Context(), m, &t); !valid {
 		s.showMyExpenseForm(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
 		return
 	}

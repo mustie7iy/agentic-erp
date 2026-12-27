@@ -67,7 +67,8 @@ aside, orders by code and returns at most `Limit` entries after `After`,
 the last code of the page before. `Company` is the legal entity's id as
 text, empty for none. `lookup.Page` does this for a list held whole (a
 section of the configuration document, a fixed code list); a provider
-reading a table pages in its statement.
+reading a table reads its page through `lookup.Rows` (As built, batch
+151).
 
 The operation and its registry are `internal/lookups`, which imports no
 context. The composition root registers every kind at start-up
@@ -309,7 +310,8 @@ programme (a document search is another component).
      the tenant's) and neither shows nor searches the e-mail address.
   4. A kind is flagged `NeedsCompany` exactly where its provider refuses
      a query without a company; `TestEveryKindIsServed` holds the flags
-     against the list the contract's description gives.
+     against the per-company kinds written out in the test, as the
+     contract's description names them.
   5. `currency` (product owner 2026-12-27) is read from `ref.currency`
      with its name by `ledger.LookupCurrencies`, tenant-wide, under
      `lookup.code.read`: what a document's currency is checked against,
@@ -332,6 +334,15 @@ programme (a document search is another component).
   browser's own suggestion list (accepted by the product owner on 27
   December 2026); an inactive entry is offered as any other, unmarked,
   and the API refuses it where the document's rule does.
+- **What was picked is sent under the same permissions** (review round
+  1 of the integration, the permission trap of the Context): the expense
+  forms find the id of the employee and of the cost center picked by
+  their codes through `listLookupEntries` (`pickedFinder`: the entry's
+  `id`), not through the suppliers' or the cost centers' own lists, so a
+  person holding the lookup's permissions and neither
+  `partner.supplier.read` nor `ledger.cost_center.read` enters a report.
+  A person without the lookup's permissions types the codes, which are
+  found by the records' own reads as before.
 - **The expense forms** (`/expense-reports/new`,
   `/my-expense-reports/new`): employee, cost center, expense type, tax
   code (the company's input tax codes), currency and paid-in currency

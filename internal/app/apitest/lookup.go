@@ -3,6 +3,7 @@ package apitest
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/mustie7iy/agentic-erp/api"
 	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
@@ -318,4 +320,32 @@ func LookupReadsAtMost(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, p looku
 	}); err != nil {
 		t.Fatalf("lookup %+v: %v", q, err)
 	}
+}
+
+// LookupKinds are the pick lists the contract's listLookupEntries names
+// (the open enumeration of its kind).
+func LookupKinds(tb testing.TB) []string {
+	tb.Helper()
+	var spec struct {
+		Paths map[string]struct {
+			Get struct {
+				Parameters []struct {
+					Name   string `json:"name"`
+					Schema struct {
+						Kinds []string `json:"x-extensible-enum"`
+					} `json:"schema"`
+				} `json:"parameters"`
+			} `json:"get"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(api.SpecJSON(), &spec); err != nil {
+		tb.Fatal(err)
+	}
+	for _, p := range spec.Paths["/v1/lookups/{kind}"].Get.Parameters {
+		if p.Name == "kind" && len(p.Schema.Kinds) > 0 {
+			return p.Schema.Kinds
+		}
+	}
+	tb.Fatal("the contract's listLookupEntries names no kinds")
+	return nil
 }

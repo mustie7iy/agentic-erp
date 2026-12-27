@@ -374,7 +374,7 @@ func (s *Server) createExpense(w http.ResponseWriter, r *http.Request, p *person
 		s.showExpenseForm(w, r, p, m, http.StatusOK, t, nil)
 		return
 	}
-	body := s.expBody(r.Context(), &t)
+	body := s.expBody(r.Context(), m, &t)
 	if body == nil {
 		s.showExpenseForm(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
 		return
@@ -408,13 +408,13 @@ func refusedLines(prob gen.Problem, prefix string, put func(int, string)) {
 
 // expBody is the report the form asks for; nil when a field is wrong,
 // each saying why in t.
-func (s *Server) expBody(ctx context.Context, t *expTyped) *gen.ExpenseReportCreate {
+func (s *Server) expBody(ctx context.Context, m me, t *expTyped) *gen.ExpenseReportCreate {
 	body := &gen.ExpenseReportCreate{}
 	var valid bool
-	body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(ctx, t)
+	body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(ctx, m, t)
 	if v := t.values; v[ui.FieldExpEmployee] == "" {
 		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: i18n.ExpEmployeeNeeded}
-	} else if id, why := s.typedSupplier(ctx, v[ui.FieldExpEmployee]); why != "" {
+	} else if id, why := s.expEmployee(ctx, m, v[ui.FieldExpEmployee]); why != "" {
 		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: why}
 	} else {
 		body.EmployeeID = id
@@ -425,10 +425,26 @@ func (s *Server) expBody(ctx context.Context, t *expTyped) *gen.ExpenseReportCre
 	return body
 }
 
+// expEmployee is the employee the form names, or why there is none: the
+// one picked from the employees' list, by its number, for a person who
+// reads that list; the supplier typed, by number or name, for one who
+// does not (typedSupplier, under the suppliers' own read).
+func (s *Server) expEmployee(ctx context.Context, m me, typed string) (uuid.UUID, i18n.Key) {
+	find, picks := s.pickedFinder(ctx, m, ui.LookupEmployee, uuid.Nil)
+	if !picks {
+		return s.typedSupplier(ctx, typed)
+	}
+	id, known, why := find(typed)
+	if why == "" && !known {
+		why = i18n.POFormSupplierUnknown
+	}
+	return id, why
+}
+
 // expParts are what an accountant's report and an employee's own share:
 // the company, the description and the lines in the currency typed;
 // valid is false when one of them is wrong, each saying why in t.
-func (s *Server) expParts(ctx context.Context, t *expTyped) (company uuid.UUID, description gen.OptString, lines []gen.ExpenseReportLineCreate, valid bool) {
+func (s *Server) expParts(ctx context.Context, m me, t *expTyped) (company uuid.UUID, description gen.OptString, lines []gen.ExpenseReportLineCreate, valid bool) {
 	v := t.values
 	company, err := uuid.Parse(v[ui.FieldCompany])
 	if err != nil {
@@ -447,7 +463,7 @@ func (s *Server) expParts(ctx context.Context, t *expTyped) (company uuid.UUID, 
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	lineWrong := false
 	for i := range t.lines {
-		line, ok := s.expLineOf(ctx, loc, company, currency, &t.lines[i])
+		line, ok := s.expLineOf(ctx, m, loc, company, currency, &t.lines[i])
 		lineWrong = lineWrong || !ok
 		lines = append(lines, line)
 	}
@@ -459,8 +475,9 @@ func (s *Server) expParts(ctx context.Context, t *expTyped) (company uuid.UUID, 
 
 // expLineOf is a typed line as the API takes it; ok is false when a field
 // is wrong, each saying why on the line. Its cost center is looked up by
-// code once the company is known.
-func (s *Server) expLineOf(ctx context.Context, loc i18n.Locale, company uuid.UUID, currency string, l *expLine) (gen.ExpenseReportLineCreate, bool) {
+// code once the company is known: through the pick list for a person who
+// reads it there, by the cost centers' own read for one who does not.
+func (s *Server) expLineOf(ctx context.Context, m me, loc i18n.Locale, company uuid.UUID, currency string, l *expLine) (gen.ExpenseReportLineCreate, bool) {
 	v := l.values
 	var line gen.ExpenseReportLineCreate
 	var wrong i18n.Key
@@ -486,7 +503,11 @@ func (s *Server) expLineOf(ctx context.Context, loc i18n.Locale, company uuid.UU
 		line.Description = gen.NewOptString(text)
 	}
 	if code := v[ui.FieldExpLineCenter]; code != "" && company != uuid.Nil {
-		id, known, why := s.centerFinder(ctx, company)(code)
+		find, picks := s.pickedFinder(ctx, m, ui.LookupCostCenter, company)
+		if !picks {
+			find = s.centerFinder(ctx, company)
+		}
+		id, known, why := find(code)
 		switch {
 		case why != "":
 			l.errs[ui.FieldExpLineCenter] = why

@@ -4,10 +4,13 @@ import (
 	"context"
 	"iter"
 	"maps"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
@@ -111,4 +114,43 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 		s.Log.WarnContext(ctx, "web: a pick list is longer than a drop-down shows", "kind", src.kind, "shown", len(entries))
 	}
 	return entries, true
+}
+
+// lookupLongestCode is the longest text the API's lookup searches by
+// (its q): a longer one is the code of no entry.
+const lookupLongestCode = 100
+
+// pickedFinder finds the entry of a kind by its code, for the id a form
+// sends, through the API's lookup: a person offered a list under the
+// lookup's permissions sends what they picked under the same
+// permissions, whatever read of the records themselves their role
+// lacks (ADR-0087, the permission trap). picks is false for a person
+// who may not read the kind's list, whose form resolves the code it was
+// typed with by the record's own read as before. The company narrows a
+// company's list (uuid.Nil: the tenant's).
+func (s *Server) pickedFinder(ctx context.Context, m me, kind string, company uuid.UUID) (find finder, picks bool) {
+	src := lookupSources[kind]
+	if src.kind == "" || !src.readable(m) {
+		return nil, false
+	}
+	return func(code string) (uuid.UUID, bool, i18n.Key) {
+		if n := utf8.RuneCountInString(code); n == 0 || n > lookupLongestCode {
+			return uuid.Nil, false, ""
+		}
+		params := gen.ListLookupEntriesParams{Kind: src.kind, Q: gen.NewOptString(code), PageSize: gen.NewOptInt32(lookupPageSize)}
+		if company != uuid.Nil {
+			params.LegalEntityID = gen.NewOptUUID(company)
+		}
+		res, err := s.API.ListLookupEntries(ctx, params)
+		page, ok := res.(*gen.LookupEntryPage)
+		if !ok {
+			return uuid.Nil, false, s.lookupUnread(ctx, opPickList.ID, res, err)
+		}
+		for _, e := range page.Items {
+			if e.ID.Set && strings.EqualFold(e.Code, code) {
+				return e.ID.Value, true, ""
+			}
+		}
+		return uuid.Nil, false, ""
+	}, true
 }
