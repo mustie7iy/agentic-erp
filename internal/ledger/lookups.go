@@ -20,8 +20,7 @@ func LookupAccounts(ctx context.Context, q lookup.Query) ([]lookup.Entry, error)
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "accounts", Company: lookup.CompanyRequired,
 		SQL: `SELECT a.id::text, a.number, a.name, a.status <> 'active' OR ca.is_posting_blocked
 			FROM ledger.company_account ca JOIN ledger.gl_account a ON a.tenant_id = ca.tenant_id AND a.id = ca.account_id
-			WHERE ca.legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (a.number ^@ upper($5) OR lower(a.name) LIKE lower($4))
-				AND a.number COLLATE "C" > $6 ORDER BY a.number COLLATE "C" LIMIT $7`})
+			WHERE ca.legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (a.number ^@ upper($5) OR lower(a.name) LIKE lower($4))`})
 }
 
 // LookupCostCenters is a company's cost centers by code: a rejected one is
@@ -30,7 +29,7 @@ func LookupCostCenters(ctx context.Context, q lookup.Query) ([]lookup.Entry, err
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "cost centers", Company: lookup.CompanyRequired,
 		SQL: `SELECT c.id::text, c.code, c.name, c.status <> 'active' FROM ledger.cost_center c
 			WHERE c.legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND c.status <> 'rejected'
-				AND (c.code ^@ upper($5) OR lower(c.name) LIKE lower($4)) AND c.code COLLATE "C" > $6 ORDER BY c.code COLLATE "C" LIMIT $7`})
+				AND (c.code ^@ upper($5) OR lower(c.name) LIKE lower($4))`})
 }
 
 // LookupProfitCenters is the tenant's profit centers by code, those
@@ -41,15 +40,14 @@ func LookupProfitCenters(ctx context.Context, q lookup.Query) ([]lookup.Entry, e
 		SQL: `SELECT c.id::text, c.code, c.name, c.status <> 'active' FROM ledger.profit_center c
 			WHERE ($3::uuid IS NULL OR (($1 OR $3 = ANY($2)) AND EXISTS (SELECT FROM ledger.profit_center_company pc
 					WHERE pc.tenant_id = c.tenant_id AND pc.profit_center_id = c.id AND pc.legal_entity_id = $3)))
-				AND c.status <> 'rejected' AND (c.code ^@ upper($5) OR lower(c.name) LIKE lower($4))
-				AND c.code COLLATE "C" > $6 ORDER BY c.code COLLATE "C" LIMIT $7`})
+				AND c.status <> 'rejected' AND (c.code ^@ upper($5) OR lower(c.name) LIKE lower($4))`})
 }
 
 // LookupSegments is the tenant's segments by code.
 func LookupSegments(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "segments",
 		SQL: `SELECT id::text, code, name, false FROM ledger.segment
-			WHERE (code ^@ upper($5) OR lower(name) LIKE lower($4)) AND code COLLATE "C" > $6 ORDER BY code COLLATE "C" LIMIT $7`})
+			WHERE (code ^@ upper($5) OR lower(name) LIKE lower($4))`})
 }
 
 // LookupFiscalYears is the fiscal years a company has posting periods
@@ -60,7 +58,7 @@ func LookupFiscalYears(ctx context.Context, q lookup.Query) ([]lookup.Entry, err
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "fiscal years", Company: lookup.CompanyRequired,
 		SQL: `SELECT '', y.code, y.name, y.inactive FROM (SELECT s.fiscal_year::text AS code, min(f.start_date) || '/' || max(f.end_date) AS name,
 				NOT bool_or(s.status = 'open') AS inactive ` + periodsOfCompany + ` GROUP BY s.fiscal_year) y
-			WHERE (y.code LIKE $4 OR y.name LIKE $4) AND y.code COLLATE "C" > $6 ORDER BY y.code COLLATE "C" LIMIT $7`})
+			WHERE (y.code LIKE $4 OR y.name LIKE $4)`})
 }
 
 // LookupFiscalPeriods is a company's posting periods, special periods
@@ -72,7 +70,7 @@ func LookupFiscalPeriods(ctx context.Context, q lookup.Query) ([]lookup.Entry, e
 		SQL: `SELECT '', p.code, p.name, p.inactive FROM (SELECT s.fiscal_year || '-' || lpad(s.period::text, 2, '0') AS code,
 				min(f.start_date) || '/' || max(f.end_date) AS name, NOT bool_or(s.status = 'open') AS inactive ` + periodsOfCompany + `
 				GROUP BY s.fiscal_year, s.period) p
-			WHERE (p.code LIKE $4 OR p.name LIKE $4) AND p.code COLLATE "C" > $6 ORDER BY p.code COLLATE "C" LIMIT $7`})
+			WHERE (p.code LIKE $4 OR p.name LIKE $4)`})
 }
 
 // periodsOfCompany is the posting periods of the company asked for, of

@@ -20,8 +20,12 @@ func TestMain(m *testing.M) { pgtest.Main(m) }
 // companies is a pick list over the tenant's legal entities, standing in
 // for a context's kind.
 const companies = `SELECT id::text, code, name, status <> 'active' FROM tenancy.legal_entity
-	WHERE ($3::uuid IS NULL OR id = $3) AND ($1 OR id = ANY($2)) AND (lower(code) LIKE lower($4) OR lower(name) LIKE lower($4))
-		AND code > $6 ORDER BY code LIMIT $7`
+	WHERE ($3::uuid IS NULL OR id = $3) AND ($1 OR id = ANY($2)) AND (lower(code) LIKE lower($4) OR lower(name) LIKE lower($4))`
+
+// mixed is a kind whose codes the database's collation (en_US) and the
+// byte order put differently: a1, B2, RE_2, RET in the first, B2, RET,
+// RE_2, a1 in bytes.
+const mixed = `SELECT '', v.code, v.code, false FROM (VALUES ('RE_2'), ('a1'), ('RET'), ('B2')) AS v (code)`
 
 type fixture struct {
 	ten    pgtest.Tenant
@@ -91,8 +95,11 @@ func TestRows(t *testing.T) {
 		{"the limit", lookup.Query{Limit: 1}, optional, []string{"1000"}},
 		{"a limit below zero", lookup.Query{Limit: -1}, optional, nil},
 		{"a tenant-wide kind reads no company", lookup.Query{Company: "not read", Limit: 10},
-			lookup.Select{Kind: "companies", SQL: `SELECT '', code, name, false FROM tenancy.legal_entity WHERE code > $6 AND code <> $8 ORDER BY code LIMIT $7`, Args: []any{"1000"}},
+			lookup.Select{Kind: "companies", SQL: `SELECT '', code, name, false FROM tenancy.legal_entity WHERE code <> $8`, Args: []any{"1000"}},
 			[]string{"2000"}},
+		{"in the byte order of the codes", lookup.Query{Limit: 10}, lookup.Select{Kind: "mixed", SQL: mixed}, []string{"B2", "RET", "RE_2", "a1"}},
+		{"after a code, by bytes", lookup.Query{After: "RET", Limit: 10}, lookup.Select{Kind: "mixed", SQL: mixed}, []string{"RE_2", "a1"}},
+		{"a page, by bytes", lookup.Query{After: "B2", Limit: 2}, lookup.Select{Kind: "mixed", SQL: mixed}, []string{"RET", "RE_2"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := f.codes(t, c.q, c.s); !slices.Equal(got, c.want) {

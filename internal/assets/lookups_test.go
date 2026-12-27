@@ -31,7 +31,9 @@ func TestLookupAssets(t *testing.T) {
 // TestLookupAssetsReadsItsPrefix: a prefix few of a company's assets
 // match is found through the prefix indexes on the stored capitals
 // (asset_number_prefix, asset_description_prefix), not by reading the
-// company's assets in number order.
+// company's assets; and a page without a prefix reads its own rows in the
+// order of asset_number_order, not every asset of the company to sort
+// them.
 func TestLookupAssetsReadsItsPrefix(t *testing.T) {
 	ten := apitest.NewLookupTenant(t)
 	id := apitest.IDs(3)
@@ -43,4 +45,5 @@ func TestLookupAssetsReadsItsPrefix(t *testing.T) {
 	pgtest.CopyRows(t, pgx.Identifier{"assets", "asset"}, id[2], 5000, map[string]string{"asset_number": "'F' || g", "asset_number_norm": "'F' || g",
 		"description": "'Filler ' || g", "description_norm": "'FILLER ' || g"})
 	apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, assets.LookupAssets, lookup.Query{Company: ten.First.String(), Prefix: "lt", Limit: 20}, "assets.asset", 20)
+	apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, assets.LookupAssets, lookup.Query{Company: ten.First.String(), After: "F2", Limit: 20}, "assets.asset", 60)
 }

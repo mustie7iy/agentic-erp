@@ -15,6 +15,5 @@ func LookupTaxAuthorities(ctx context.Context, q lookup.Query) ([]lookup.Entry, 
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "tax authorities", Company: lookup.CompanyOptional,
 		SQL: `SELECT '', authority, '', NOT bool_or(is_active) FROM tax.registration
 			WHERE ` + visible + ` AND ($3::uuid IS NULL OR legal_entity_id = $3 OR $3 = ANY(group_member_ids)) AND authority ^@ upper($5)
-				AND authority COLLATE "C" > $6
-			GROUP BY authority ORDER BY authority COLLATE "C" LIMIT $7`})
+			GROUP BY authority`})
 }

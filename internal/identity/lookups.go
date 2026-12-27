@@ -12,7 +12,7 @@ import (
 func LookupRoles(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "roles",
 		SQL: `SELECT id::text, code, name, status <> 'active' FROM identity.role
-			WHERE (lower(code) LIKE lower($4) OR lower(name) LIKE lower($4)) AND code COLLATE "C" > $6 ORDER BY code COLLATE "C" LIMIT $7`})
+			WHERE (lower(code) LIKE lower($4) OR lower(name) LIKE lower($4))`})
 }
 
 // LookupUsers is the tenant's people (human principals) by name. A person
@@ -25,5 +25,5 @@ func LookupUsers(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "users",
 		SQL: `SELECT u.id, u.id, u.name, u.inactive FROM (SELECT id::text AS id, display_name AS name, status <> 'active' AS inactive
 				FROM identity.principal WHERE kind = 'human') u
-			WHERE (u.id LIKE lower($4) OR lower(u.name) LIKE lower($4)) AND u.id COLLATE "C" > $6 ORDER BY u.id COLLATE "C" LIMIT $7`})
+			WHERE (u.id LIKE lower($4) OR lower(u.name) LIKE lower($4))`})
 }

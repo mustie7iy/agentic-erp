@@ -54,7 +54,8 @@ func TestLookupUnits(t *testing.T) {
 // TestLookupMaterialsReadsItsPrefix: a prefix few materials match is
 // found through the prefix indexes on the stored capitals
 // (material_number_prefix, material_description_prefix), not by reading
-// the tenant's materials in number order.
+// the tenant's materials; and a page without a prefix reads its own rows
+// in the order of material_number_order, not every material to sort them.
 func TestLookupMaterialsReadsItsPrefix(t *testing.T) {
 	ten := apitest.NewLookupTenant(t)
 	id := apitest.IDs(3)
@@ -66,4 +67,5 @@ func TestLookupMaterialsReadsItsPrefix(t *testing.T) {
 	pgtest.CopyRows(t, pgx.Identifier{"materials", "material"}, id[2], 5000, map[string]string{"number": "'F' || g", "number_norm": "'F' || g",
 		"description": "'Filler ' || g", "description_norm": "'FILLER ' || g"})
 	apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, materials.LookupMaterials, lookup.Query{Prefix: "wd", Limit: 20}, "materials.material", 20)
+	apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, materials.LookupMaterials, lookup.Query{After: "F2", Limit: 20}, "materials.material", 60)
 }

@@ -72,7 +72,8 @@ func TestLookupPartners(t *testing.T) {
 // TestLookupPartnersReadsItsPrefix: among five thousand partners, the two
 // whose number or name starts with what was typed are found through the
 // prefix indexes (000693, 000694), not by reading the tenant's partners;
-// so is a company's supplier.
+// so is a company's supplier. A page without a prefix reads its own rows
+// in the order of the number index, not every partner to sort them.
 func TestLookupPartnersReadsItsPrefix(t *testing.T) {
 	ten := apitest.NewLookupTenant(t)
 	id := apitest.IDs(3)
@@ -91,4 +92,7 @@ func TestLookupPartnersReadsItsPrefix(t *testing.T) {
 				"partner.business_partner", 20)
 		})
 	}
+	t.Run("a page without a prefix, in the order of the number index", func(t *testing.T) {
+		apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, partner.LookupPartners(""), lookup.Query{After: "F2", Limit: 20}, "partner.business_partner", 60)
+	})
 }

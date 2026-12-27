@@ -29,17 +29,17 @@ const (
 )
 
 // Select is one kind's query, the owning context's constant text. It
-// yields id (text, empty where the kind has none), code, name and inactive,
-// in the byte order of the code (code COLLATE "C", for the cursor as for
-// the order: the operation pages by it), and reads these parameters:
+// yields id (text, empty where the kind has none), code, name and inactive
+// of every entry the prefix and the caller's companies leave, each code
+// once, in no order: Rows reads the page after Query.After from it, in the
+// byte order of the code, which the operation pages by, so no kind can
+// order its list another way. It reads these parameters:
 //
 //	$1 boolean  the caller may act in every company
 //	$2 uuid[]   the companies the caller may act in otherwise
 //	$3 uuid     Query.Company, null without one
 //	$4 text     Query.Prefix as a LIKE pattern, its wildcards escaped: lower(x) LIKE lower($4)
 //	$5 text     Query.Prefix as given: x ^@ upper($5) on a column kept in capitals
-//	$6 text     Query.After
-//	$7 integer  Query.Limit
 //	$8 …        Args
 //
 // A kind that is not TenantWide shows only companies the caller may act
@@ -50,9 +50,10 @@ const (
 // after the tenant's policy); the starts-with operator ^@ on a plain
 // column can, with an index in the C collation or with text_pattern_ops.
 // A kind whose code and name are both kept in such a column finds its
-// prefix through indexes and reads only what matches; any other reads
-// the tenant's (the company's) rows of the kind in code order until the
-// page is full (ADR-0087, As built).
+// prefix through indexes and reads only what matches, and one with an
+// index on the code in the C collation reads a page in its order; any
+// other reads the tenant's (the company's) rows of the kind and sorts
+// them (ADR-0087, As built).
 type Select struct {
 	Kind    string
 	Company CompanyUse
@@ -63,6 +64,15 @@ type Select struct {
 // typed gives every shared parameter its type, so a query that leaves one
 // out (a tenant-wide kind reads no company) still prepares.
 const typed = `WITH lookup_parameters AS (SELECT $1::boolean, $2::uuid[], $3::uuid, $4::text, $5::text, $6::text, $7::integer) `
+
+// pagedFrom and pagedBy, around a kind's query, read a page of a kind's entries: those after the cursor ($6), in
+// the byte order of the code, at most the limit ($7). The C collation for
+// both, whatever the database's: the cursor is compared as the list is
+// ordered, or a page would skip or repeat entries.
+const (
+	pagedFrom = `SELECT k.id, k.code, k.name, k.inactive FROM (`
+	pagedBy   = `) AS k (id, code, name, inactive) WHERE k.code COLLATE "C" > $6 ORDER BY k.code COLLATE "C" LIMIT $7`
+)
 
 // Pattern is prefix as a LIKE pattern: its wildcards escaped, then %.
 func Pattern(prefix string) string {
@@ -82,7 +92,7 @@ func Rows(ctx context.Context, q Query, s Select) ([]Entry, error) {
 		return nil, err
 	}
 	args := append([]any{pagination.PlanPerCall, access.All, access.IDs, company, Pattern(q.Prefix), q.Prefix, q.After, max(q.Limit, 0)}, s.Args...)
-	rows, _ := tx.Query(ctx, typed+s.SQL, args...)
+	rows, _ := tx.Query(ctx, typed+pagedFrom+s.SQL+pagedBy, args...)
 	entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Entry, error) {
 		var e Entry
 		err := r.Scan(&e.ID, &e.Code, &e.Name, &e.Inactive)
