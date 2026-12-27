@@ -25,11 +25,12 @@ func TestLookupTaxAuthorities(t *testing.T) {
 		[]string{"CRA", "FTA", "FTA", "REVQ", "FTA", "HMRC"}, []bool{true, true, false, false, true, true})
 	want := []lookup.Entry{{Code: "CRA"}, {Code: "FTA"}, {Code: "HMRC"}, {Code: "REVQ", Inactive: true}}
 	t.Run("every company the caller may act in", func(t *testing.T) {
-		apitest.Lookup(t, ten.Tenant, taxfiling.LookupTaxAuthorities, apitest.LookupFixture{Want: want})
+		apitest.Lookup(t, ten.Tenant, taxfiling.LookupTaxAuthorities, apitest.LookupFixture{Want: want, Local: ten.Local, WantLocal: want})
 		apitest.LookupEmpty(t, ten.Tenant, ten.Agent, taxfiling.LookupTaxAuthorities, lookup.Query{Limit: 10})
 	})
 	t.Run("a company", func(t *testing.T) {
-		apitest.Lookup(t, ten.Tenant, taxfiling.LookupTaxAuthorities, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent, Want: want,
-			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{Code: "FTA"}, {Code: "HMRC"}}})
+		apitest.Lookup(t, ten.Tenant, taxfiling.LookupTaxAuthorities, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent, Local: ten.Local, Want: want,
+			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{Code: "FTA"}, {Code: "HMRC"}},
+			WantLocalElsewhere: []lookup.Entry{{Code: "HMRC"}}})
 	})
 }

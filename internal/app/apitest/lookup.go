@@ -36,6 +36,14 @@ type LookupFixture struct {
 	// Outsider is a person of the tenant who may not act in Company; the
 	// list is empty for them. Left out for a kind no company narrows.
 	Outsider pgtest.Actor
+	// Local is a person who may act in Company alone (or, for a kind
+	// read without a company, in the tenant's first company alone): they
+	// read Want for Company, WantLocalElsewhere for Elsewhere (nothing,
+	// but for a kind another company's record can cover) and, without a
+	// company, WantLocal. Left out for a kind no company narrows.
+	Local              pgtest.Actor
+	WantLocal          []lookup.Entry
+	WantLocalElsewhere []lookup.Entry
 	// Shared are the entries of Want every tenant has (the standard
 	// units of measure); another tenant sees these and nothing else of
 	// Want.
@@ -143,6 +151,17 @@ func lookupCompanies(t *testing.T, ten pgtest.Tenant, p lookup.Provider, f Looku
 			t.Errorf("a person who may not act in the company: got %d entries, want none", len(got))
 		}
 	}
+	if f.Local != (pgtest.Actor{}) {
+		if f.Company != "" {
+			sameEntries(t, "a person of this company alone", read(t, ten, f.Local, lookup.Query{Company: f.Company, Limit: 100}), f.Want)
+		} else {
+			sameEntries(t, "a person of one company, no company asked", read(t, ten, f.Local, lookup.Query{Limit: 100}), f.WantLocal)
+		}
+		if f.Elsewhere != "" {
+			sameEntries(t, "a person of this company alone, another company", read(t, ten, f.Local, lookup.Query{Company: f.Elsewhere, Limit: 100}),
+				f.WantLocalElsewhere)
+		}
+	}
 	refused := func(name string, q lookup.Query) {
 		err := InRequest(t, ten, f.As, func(ctx context.Context) error {
 			_, err := p(ctx, q)
@@ -205,10 +224,11 @@ func sameEntries(t *testing.T, what string, got, want []lookup.Entry) {
 
 // LookupTenant is a tenant for a pick list's test: two companies, 1000
 // and 2000, that its human may act in. Its agent may act in neither (the
-// fixture's Outsider).
+// fixture's Outsider); Local, its service, in the first alone.
 type LookupTenant struct {
 	pgtest.Tenant
 	First, Second uuid.UUID
+	Local         pgtest.Actor
 }
 
 // NewLookupTenant creates a LookupTenant.
@@ -219,6 +239,9 @@ func NewLookupTenant(tb testing.TB) LookupTenant {
 	pgtest.Exec(tb, `INSERT INTO tenancy.legal_entity (tenant_id, id, code, name, country_code, local_currency, fiscal_calendar_id, status, created_by, updated_by)
 		VALUES ($1, $2, '1000', 'Acme Corp US', 'US', 'USD', gen_random_uuid(), 'active', $4, $4), ($1, $3, '2000', 'Acme GmbH', 'DE', 'EUR', gen_random_uuid(), 'active', $4, $4)`,
 		ten.ID, ten.First, ten.Second, ten.Human.ID)
+	ten.Local = ten.Service
+	pgtest.Exec(tb, `INSERT INTO identity.company_access (tenant_id, id, principal_id, legal_entity_id, valid_from, created_by)
+		VALUES ($1, gen_random_uuid(), $2, $3, current_date - 1, $4)`, ten.ID, ten.Local.ID, ten.First, ten.Human.ID)
 	return ten
 }
 

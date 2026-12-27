@@ -25,7 +25,7 @@ func TestLookupAccounts(t *testing.T) {
 	pgtest.Exec(t, `INSERT INTO ledger.company_account (tenant_id, legal_entity_id, account_id, is_posting_blocked, created_by, updated_by)
 		SELECT $1, CASE WHEN a.number = '100000' AND a.name = 'Bank DE' THEN $3::uuid ELSE $2::uuid END, a.id, a.number = '500000', $4, $4
 		FROM ledger.gl_account a WHERE a.tenant_id = $1 AND a.number <> '999999'`, ten.ID, ten.First, ten.Second, ten.Human.ID)
-	apitest.Lookup(t, ten.Tenant, ledger.LookupAccounts, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+	apitest.Lookup(t, ten.Tenant, ledger.LookupAccounts, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 		Want: []lookup.Entry{{ID: id[0], Code: "100000", Name: "Bank"}, {ID: id[1], Code: "1000A", Name: "bank charges 100%"},
 			{ID: id[2], Code: "400000", Name: "Revenue", Inactive: true}, {ID: id[3], Code: "500000", Name: "Travel", Inactive: true}},
 		Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{ID: id[5], Code: "100000", Name: "Bank DE"}}})
@@ -55,7 +55,7 @@ func TestLookupCostCenters(t *testing.T) {
 	lookupCenters(t, ten, id, []uuid.UUID{ten.First, ten.First, ten.First, ten.First, ten.Second},
 		[]string{"CC-100", "CC-200", "DD_1", "ZZ9", "CC-100"}, []string{"Marketing", "marketing EU", "Sales", "Rejected", "Other"},
 		[]string{"active", "pending", "active", "rejected", "active"})
-	apitest.Lookup(t, ten.Tenant, ledger.LookupCostCenters, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+	apitest.Lookup(t, ten.Tenant, ledger.LookupCostCenters, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 		Want: []lookup.Entry{{ID: id[0], Code: "CC-100", Name: "Marketing"}, {ID: id[1], Code: "CC-200", Name: "marketing EU", Inactive: true},
 			{ID: id[2], Code: "DD_1", Name: "Sales"}},
 		Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{ID: id[4], Code: "CC-100", Name: "Other"}}})
@@ -76,7 +76,7 @@ func TestLookupProfitCenters(t *testing.T) {
 		apitest.Lookup(t, ten.Tenant, ledger.LookupProfitCenters, apitest.LookupFixture{Want: append(first[:3:3], beta)})
 	})
 	t.Run("a company's", func(t *testing.T) {
-		apitest.Lookup(t, ten.Tenant, ledger.LookupProfitCenters, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent, Want: first,
+		apitest.Lookup(t, ten.Tenant, ledger.LookupProfitCenters, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent, Local: ten.Local, Want: first,
 			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{first[1], beta}})
 	})
 }
@@ -111,13 +111,13 @@ func TestLookupFiscalPeriods(t *testing.T) {
 			WHEN f.fiscal_year = 2026 AND f.period = 2 THEN 'locked' ELSE 'closed' END, $2
 		FROM f, l, unnest($3::uuid[]) AS c(id) WHERE c.id = $4 OR f.fiscal_year = 2024`, ten.ID, ten.Human.ID, []uuid.UUID{ten.First, ten.Second}, ten.First)
 	t.Run("years", func(t *testing.T) {
-		apitest.Lookup(t, ten.Tenant, ledger.LookupFiscalYears, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+		apitest.Lookup(t, ten.Tenant, ledger.LookupFiscalYears, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 			Want: []lookup.Entry{{Code: "2024", Name: "2024-01-01/2024-01-31", Inactive: true}, {Code: "2025", Name: "2025-01-01/2025-01-31"},
 				{Code: "2026", Name: "2026-01-01/2026-02-28"}},
 			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{Code: "2024", Name: "2024-01-01/2024-01-31", Inactive: true}}})
 	})
 	t.Run("periods", func(t *testing.T) {
-		apitest.Lookup(t, ten.Tenant, ledger.LookupFiscalPeriods, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+		apitest.Lookup(t, ten.Tenant, ledger.LookupFiscalPeriods, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 			Want: []lookup.Entry{{Code: "2024-01", Name: "2024-01-01/2024-01-31", Inactive: true}, {Code: "2025-01", Name: "2025-01-01/2025-01-31"},
 				{Code: "2026-01", Name: "2026-01-01/2026-01-31"}, {Code: "2026-02", Name: "2026-02-01/2026-02-28", Inactive: true},
 				{Code: "2026-13", Name: "2026-02-01/2026-02-28", Inactive: true}},

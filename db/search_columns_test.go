@@ -1,0 +1,127 @@
+package db
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// searchColumns is one table whose pick list compares stored capitals:
+// how a row is entered, what changes its description and where the
+// capitals are read.
+type searchColumns struct {
+	name string
+	insert          string // $1 the tenant, $2 the row's id
+	describe        string // $1 the row's id, $2 the new description
+	read            string // $1 the row's id: the two capitals
+}
+
+var searchColumnTables = []searchColumns{
+	{"a material",
+		`INSERT INTO materials.material (tenant_id, id, number, legal_entity_id, description, base_uom_code, material_type, material_group,
+			status, created_by, updated_by, updated_at) VALUES ($1, $2, 'ma-1', $1, 'Steel bracket', 'EA', 'trading_good', 'B', 'active', $1, $1, '2026-03-15T10:00:00Z')`,
+		`UPDATE materials.material SET description = $2, version = version + 1 WHERE id = $1`,
+		`SELECT number_norm, description_norm, version, updated_at = '2026-03-15T10:00:00Z' FROM materials.material WHERE id = $1`},
+	{"an asset",
+		`INSERT INTO assets.asset (tenant_id, id, legal_entity_id, asset_number, class_code, description, status, last_seq, created_by, updated_by, updated_at)
+			VALUES ($1, $2, $1, 'ma-1', 'IT', 'Steel bracket', 'planned', 1, $1, $1, '2026-03-15T10:00:00Z')`,
+		`UPDATE assets.asset SET description = $2, version = version + 1 WHERE id = $1`,
+		`SELECT asset_number_norm, description_norm, version, updated_at = '2026-03-15T10:00:00Z' FROM assets.asset WHERE id = $1`},
+}
+
+// TestSearchColumnsKept (000695, 000696): the database stores a
+// material's and an asset's number and description in capitals when the
+// application enters one and when it changes the description, whatever
+// the application sends for them.
+func TestSearchColumnsKept(t *testing.T) {
+	need(t)
+	ctx := context.Background()
+	for _, c := range searchColumnTables {
+		t.Run(c.name, func(t *testing.T) {
+			tenant, row := id(), id()
+			var number, description string
+			var version int
+			var untouched bool
+			mustApp(t, tenant, func(tx pgx.Tx) error {
+				if err := exec(tx, c.insert, tenant, row); err != nil {
+					return err
+				}
+				return tx.QueryRow(ctx, c.read, row).Scan(&number, &description, &version, &untouched)
+			})
+			if number != "MA-1" || description != "STEEL BRACKET" {
+				t.Errorf("entered: got %q and %q, want MA-1 and STEEL BRACKET", number, description)
+			}
+			mustApp(t, tenant, func(tx pgx.Tx) error {
+				if err := exec(tx, c.describe, row, "Brass hinge"); err != nil {
+					return err
+				}
+				return tx.QueryRow(ctx, c.read, row).Scan(&number, &description, &version, &untouched)
+			})
+			if number != "MA-1" || description != "BRASS HINGE" {
+				t.Errorf("description changed: got %q and %q, want MA-1 and BRASS HINGE", number, description)
+			}
+		})
+	}
+}
+
+// TestMaterialSearchColumnsBackfilled (000695): a material stored before
+// the migration has its capitals after it, and the backfill moves neither
+// its version nor its updated_at.
+func TestMaterialSearchColumnsBackfilled(t *testing.T) {
+	conn := emptyDatabase(t)
+	migrateBefore(t, conn, "000695_material_search_columns")
+	c := searchColumnTables[0]
+	tenant, row := id(), id()
+	inTenant(t, conn, tenant, func(tx pgx.Tx) error { return exec(tx, c.insert, tenant, row) })
+	if _, err := Migrate(context.Background(), conn); err != nil {
+		t.Fatal(err)
+	}
+	searchColumnsAre(t, conn, c, tenant, row, "MA-1", 1)
+}
+
+// TestAssetSearchColumnsBackfilled (000696): an asset stored before the
+// migration, a cancelled one included (which nothing changes any more,
+// asset_transition), has its capitals after it, and the backfill moves
+// neither its version nor its updated_at.
+func TestAssetSearchColumnsBackfilled(t *testing.T) {
+	conn := emptyDatabase(t)
+	migrateBefore(t, conn, "000696_asset_search_columns")
+	c := searchColumnTables[1]
+	tenant, row, cancelled := id(), id(), id()
+	inTenant(t, conn, tenant, func(tx pgx.Tx) error {
+		return all(tx, step(c.insert, tenant, row), step(`INSERT INTO assets.asset (tenant_id, id, legal_entity_id, asset_number, class_code,
+			description, status, last_seq, created_by, updated_by) VALUES ($1, $2, $1, 'old-9', 'IT', 'Steel bracket', 'planned', 1, $1, $1)`, tenant, cancelled),
+			// Cancelled as the application left it, its updated_at set past the touch trigger.
+			step(`ALTER TABLE assets.asset DISABLE TRIGGER asset_touch`),
+			step(`UPDATE assets.asset SET status = 'cancelled', version = 2, updated_at = '2026-03-15T10:00:00Z' WHERE id = $1`, cancelled),
+			step(`ALTER TABLE assets.asset ENABLE TRIGGER asset_touch`))
+	})
+	if _, err := Migrate(context.Background(), conn); err != nil {
+		t.Fatal(err)
+	}
+	searchColumnsAre(t, conn, c, tenant, row, "MA-1", 1)
+	searchColumnsAre(t, conn, c, tenant, cancelled, "OLD-9", 2)
+}
+
+// searchColumnsAre checks a backfilled row: its number in capitals, its
+// description's, and its version and updated_at as they were.
+func searchColumnsAre(t *testing.T, conn *pgx.Conn, c searchColumns, tenant, row uuid.UUID, wantNumber string, wantVersion int) {
+	t.Helper()
+	var number, description string
+	var version int
+	var untouched bool
+	inTenant(t, conn, tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), c.read, row).Scan(&number, &description, &version, &untouched)
+	})
+	if number != wantNumber || description != "STEEL BRACKET" {
+		t.Errorf("%s: got %q and %q, want %s and STEEL BRACKET", wantNumber, number, description, wantNumber)
+	}
+	if version != wantVersion {
+		t.Errorf("%s: version: got %d, want %d", wantNumber, version, wantVersion)
+	}
+	if !untouched {
+		t.Errorf("%s: updated_at: got it moved by the backfill, want it as it was", wantNumber)
+	}
+}

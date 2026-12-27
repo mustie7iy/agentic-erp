@@ -5,9 +5,10 @@ import (
 	"testing"
 )
 
-// TestLookupIndexes (ADR-0087 As built; migrations 000691 to 000694): the
-// indexes the pick lists of batch numbers, serial numbers and business
-// partners find a typed prefix with exist, valid (built concurrently, a
+// TestLookupIndexes (ADR-0087 As built; migrations 000691 to 000694 and
+// 000697 to 000700): the indexes the pick lists of batch numbers, serial
+// numbers, business partners, materials and assets find a typed prefix
+// with exist, valid (built concurrently, a
 // failed build leaves an invalid one), the tenant first, on the column the
 // prefix is compared with: in the C collation where the index also gives
 // the list's order, with text_pattern_ops where a key gives it.
@@ -18,6 +19,10 @@ func TestLookupIndexes(t *testing.T) {
 		"serial_number_prefix":           `CREATE INDEX serial_number_prefix ON inventory.serial USING btree (tenant_id, number COLLATE "C")`,
 		"business_partner_number_prefix": "CREATE INDEX business_partner_number_prefix ON partner.business_partner USING btree (tenant_id, number text_pattern_ops)",
 		"business_partner_name_prefix":   "CREATE INDEX business_partner_name_prefix ON partner.business_partner USING btree (tenant_id, name_norm text_pattern_ops)",
+		"material_number_prefix":         "CREATE INDEX material_number_prefix ON materials.material USING btree (tenant_id, number_norm text_pattern_ops)",
+		"material_description_prefix":    "CREATE INDEX material_description_prefix ON materials.material USING btree (tenant_id, description_norm text_pattern_ops)",
+		"asset_number_prefix":            "CREATE INDEX asset_number_prefix ON assets.asset USING btree (tenant_id, legal_entity_id, asset_number_norm text_pattern_ops)",
+		"asset_description_prefix":       "CREATE INDEX asset_description_prefix ON assets.asset USING btree (tenant_id, legal_entity_id, description_norm text_pattern_ops)",
 	} {
 		t.Run(name, func(t *testing.T) {
 			var def string

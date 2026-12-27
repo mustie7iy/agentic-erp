@@ -20,7 +20,7 @@ func TestLookupHouseBanks(t *testing.T) {
 		FROM unnest($3::text[], $4::uuid[], $5::text[], $6::text[], $7::text[]) AS b(id, company, code, name, status)`, ten.ID, ten.Human.ID, id,
 		[]uuid.UUID{ten.First, ten.First, ten.First, ten.Second}, []string{"CITI", "DB01", "HSBC", "DB01"},
 		[]string{"citibank", "Deutsche Bank", "HSBC 100%", "Other"}, []string{"inactive", "active", "active", "active"})
-	apitest.Lookup(t, ten.Tenant, payments.LookupHouseBanks, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+	apitest.Lookup(t, ten.Tenant, payments.LookupHouseBanks, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 		Want: []lookup.Entry{{ID: id[0], Code: "CITI", Name: "citibank", Inactive: true}, {ID: id[1], Code: "DB01", Name: "Deutsche Bank"},
 			{ID: id[2], Code: "HSBC", Name: "HSBC 100%"}},
 		Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{ID: id[3], Code: "DB01", Name: "Other"}}})

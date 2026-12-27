@@ -29,11 +29,11 @@ func TestLookupSerialNumbers(t *testing.T) {
 		[]string{"SN-001", "SN-001", "SN_002", "TX9", "SN-001", "ZZ1"})
 	first := []lookup.Entry{{Code: "SN-001"}, {Code: "SN_002"}, {Code: "TX9"}}
 	t.Run("every company the caller may act in", func(t *testing.T) {
-		apitest.Lookup(t, ten.Tenant, inventory.LookupSerialNumbers, apitest.LookupFixture{Want: append(first[:3:3], lookup.Entry{Code: "ZZ1"})})
+		apitest.Lookup(t, ten.Tenant, inventory.LookupSerialNumbers, apitest.LookupFixture{Want: append(first[:3:3], lookup.Entry{Code: "ZZ1"}), Local: ten.Local, WantLocal: first})
 		apitest.LookupEmpty(t, ten.Tenant, ten.Agent, inventory.LookupSerialNumbers, lookup.Query{Limit: 10})
 	})
 	t.Run("a company", func(t *testing.T) {
-		apitest.Lookup(t, ten.Tenant, inventory.LookupSerialNumbers, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent, Want: first,
+		apitest.Lookup(t, ten.Tenant, inventory.LookupSerialNumbers, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent, Local: ten.Local, Want: first,
 			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{Code: "SN-001"}, {Code: "ZZ1"}}})
 	})
 }

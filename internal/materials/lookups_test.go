@@ -3,6 +3,8 @@ package materials_test
 import (
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
@@ -13,8 +15,8 @@ func TestLookupMaterials(t *testing.T) {
 	ten := apitest.NewLookupTenant(t)
 	id := apitest.IDs(3)
 	pgtest.Unguarded(t, `INSERT INTO materials.material (tenant_id, id, number, legal_entity_id, description, base_uom_code, material_type, material_group, status,
-			created_by, updated_by)
-		SELECT $1, m.id::uuid, m.number, $3, m.description, 'EA', 'finished_good', 'G1', m.status, $2, $2
+			created_by, updated_by, number_norm, description_norm)
+		SELECT $1, m.id::uuid, m.number, $3, m.description, 'EA', 'finished_good', 'G1', m.status, $2, $2, upper(m.number), upper(m.description)
 		FROM unnest($4::text[], $5::text[], $6::text[], $7::text[]) AS m(id, number, description, status)`, ten.ID, ten.Human.ID, ten.First, id,
 		[]string{"FG-100", "fg-200", "RAW1"}, []string{"Finished widget", "finished gadget", "Steel 10%"}, []string{"active", "blocked", "active"})
 	apitest.Lookup(t, ten.Tenant, materials.LookupMaterials, apitest.LookupFixture{
@@ -47,4 +49,21 @@ func TestLookupUnits(t *testing.T) {
 	}
 	apitest.Lookup(t, ten.Tenant, materials.LookupUnits, apitest.LookupFixture{Shared: standard,
 		Want: append(standard[:len(standard):len(standard)], lookup.Entry{Code: "ZZBOX", Name: "Box of ten"}, lookup.Entry{Code: "ZZRET", Name: "zz retired", Inactive: true})})
+}
+
+// TestLookupMaterialsReadsItsPrefix: a prefix few materials match is
+// found through the prefix indexes on the stored capitals
+// (material_number_prefix, material_description_prefix), not by reading
+// the tenant's materials in number order.
+func TestLookupMaterialsReadsItsPrefix(t *testing.T) {
+	ten := apitest.NewLookupTenant(t)
+	id := apitest.IDs(3)
+	pgtest.Unguarded(t, `INSERT INTO materials.material (tenant_id, id, number, legal_entity_id, description, base_uom_code, material_type, material_group, status,
+			created_by, updated_by, number_norm, description_norm)
+		SELECT $1, m.id::uuid, m.number, $3, m.description, 'EA', 'finished_good', 'G1', 'active', $2, $2, upper(m.number), upper(m.description)
+		FROM unnest($4::text[], $5::text[], $6::text[]) AS m(id, number, description)`, ten.ID, ten.Human.ID, ten.First, id,
+		[]string{"WD-1", "X-2", "FILL"}, []string{"Zinc plate", "wd spray", "Filler"})
+	pgtest.CopyRows(t, pgx.Identifier{"materials", "material"}, id[2], 5000, map[string]string{"number": "'F' || g", "number_norm": "'F' || g",
+		"description": "'Filler ' || g", "description_norm": "'FILLER ' || g"})
+	apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, materials.LookupMaterials, lookup.Query{Prefix: "wd", Limit: 20}, "materials.material", 20)
 }

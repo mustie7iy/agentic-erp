@@ -18,8 +18,13 @@ func LookupLegalEntities(ctx context.Context, q lookup.Query) ([]lookup.Entry, e
 
 // LookupOrgUnits is the pick list of a company's organisational units of
 // one kind other than storage locations (plant, purchasing_org,
-// sales_org) by code; one that is not active is marked inactive.
+// sales_org) by code; one that is not active is marked inactive. Storage
+// locations have a list of their own, which is the one given for that
+// kind: their codes repeat from plant to plant.
 func LookupOrgUnits(kind string) lookup.Provider {
+	if kind == "storage_location" {
+		return LookupStorageLocations
+	}
 	return func(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 		return lookup.Rows(ctx, q, lookup.Select{Kind: "organisational units", Company: lookup.CompanyRequired, Args: []any{kind},
 			SQL: `SELECT id::text, code, name, status <> 'active' FROM tenancy.org_unit

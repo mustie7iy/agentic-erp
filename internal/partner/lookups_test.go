@@ -56,7 +56,7 @@ func TestLookupPartners(t *testing.T) {
 				f.Want = append(f.Want, e[n])
 			}
 			if c.company != "" {
-				f.Outsider, f.Elsewhere, f.WantElsewhere = ten.Agent, second, []lookup.Entry{}
+				f.Outsider, f.Local, f.Elsewhere, f.WantElsewhere = ten.Agent, ten.Local, second, []lookup.Entry{}
 				for _, n := range c.elsewhere {
 					f.WantElsewhere = append(f.WantElsewhere, e[n])
 				}

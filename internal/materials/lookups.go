@@ -9,11 +9,13 @@ import (
 // LookupMaterials is the tenant's materials by number, each with its
 // default description, for the forms that name one (ADR-0087): a blocked
 // material is marked inactive. Materials are the tenant's, so no company
-// narrows them; a number is free text, compared whatever the case.
+// narrows them. A number is free text, so it and the description are
+// compared in capitals, as the database stores them for the prefix
+// indexes (number_norm, description_norm).
 func LookupMaterials(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "materials",
 		SQL: `SELECT m.id::text, m.number, m.description, m.status <> 'active' FROM materials.material m
-			WHERE (lower(m.number) LIKE lower($4) OR lower(m.description) LIKE lower($4)) AND m.number > $6 ORDER BY m.number LIMIT $7`})
+			WHERE (m.number_norm ^@ upper($5) OR m.description_norm ^@ upper($5)) AND m.number > $6 ORDER BY m.number LIMIT $7`})
 }
 
 // LookupUnits is the units of measure by code, as GET /v1/units-of-measure

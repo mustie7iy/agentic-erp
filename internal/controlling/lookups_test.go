@@ -19,8 +19,8 @@ func TestLookupInternalOrders(t *testing.T) {
 		FROM unnest($3::text[], $4::uuid[], $5::text[], $6::text[], $7::text[]) AS o(id, company, code, name, status)`, ten.ID, ten.Human.ID, id,
 		[]uuid.UUID{ten.First, ten.First, ten.First, ten.Second}, []string{"FAIR-26", "FAIR_27", "IT1", "FAIR-26"},
 		[]string{"Trade fair", "trade fair 2027", "Laptops 100%", "Other"}, []string{"released", "created", "closed", "released"})
-	apitest.Lookup(t, ten.Tenant, controlling.LookupInternalOrders, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
-		Want: []lookup.Entry{{ID: id[0], Code: "FAIR-26", Name: "Trade fair"}, {ID: id[1], Code: "FAIR_27", Name: "trade fair 2027"},
+	apitest.Lookup(t, ten.Tenant, controlling.LookupInternalOrders, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
+		Want: []lookup.Entry{{ID: id[0], Code: "FAIR-26", Name: "Trade fair"}, {ID: id[1], Code: "FAIR_27", Name: "trade fair 2027", Inactive: true},
 			{ID: id[2], Code: "IT1", Name: "Laptops 100%", Inactive: true}},
 		Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{ID: id[3], Code: "FAIR-26", Name: "Other"}}})
 }

@@ -19,7 +19,8 @@ func TestLookupLegalEntities(t *testing.T) {
 	second := lookup.Entry{ID: ten.Second.String(), Code: "2000", Name: "Acme GmbH"}
 	apitest.Lookup(t, ten.Tenant, tenancy.LookupLegalEntities, apitest.LookupFixture{
 		Want:      []lookup.Entry{{ID: ten.First.String(), Code: "1000", Name: "Acme Corp US"}, second, {ID: third.String(), Code: "3000", Name: "acme Ltd", Inactive: true}},
-		Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{second}})
+		Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{second},
+		Local: ten.Local, WantLocal: []lookup.Entry{{ID: ten.First.String(), Code: "1000", Name: "Acme Corp US"}}})
 	t.Run("a person with no company", func(t *testing.T) {
 		apitest.LookupEmpty(t, ten.Tenant, ten.Agent, tenancy.LookupLegalEntities, lookup.Query{Limit: 10})
 	})
@@ -41,7 +42,7 @@ func TestLookupOrgUnits(t *testing.T) {
 	lookupOrgUnits(t, ten, id, []uuid.UUID{ten.First, ten.First, ten.First, ten.Second, ten.First},
 		[]string{"plant", "plant", "plant", "plant", "purchasing_org"}, []string{"P100", "P200", "P_3", "P100", "P100"},
 		[]string{"Hamburg", "hanover", "Berlin 100%", "Other", "Purchasing"}, []string{"active", "blocked", "active", "active", "active"}, []int32{-1, -1, -1, -1, -1})
-	apitest.Lookup(t, ten.Tenant, tenancy.LookupOrgUnits("plant"), apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+	apitest.Lookup(t, ten.Tenant, tenancy.LookupOrgUnits("plant"), apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 		Want: []lookup.Entry{{ID: id[0], Code: "P100", Name: "Hamburg"}, {ID: id[1], Code: "P200", Name: "hanover", Inactive: true},
 			{ID: id[2], Code: "P_3", Name: "Berlin 100%"}},
 		Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{ID: id[3], Code: "P100", Name: "Other"}}})
@@ -58,8 +59,11 @@ func TestLookupStorageLocations(t *testing.T) {
 		[]string{"active", "blocked", "active", "inactive", "active", "active", "active"}, []int32{-1, -1, 0, 0, 1, -1, -1})
 	want := []lookup.Entry{{ID: id[2], Code: "P100/S1", Name: "Raw"}, {ID: id[3], Code: "P100/S2", Name: "finished", Inactive: true},
 		{ID: id[4], Code: "P200/S1", Name: "Returns", Inactive: true}, {ID: id[5], Code: "X9", Name: "Yard"}}
-	apitest.Lookup(t, ten.Tenant, tenancy.LookupStorageLocations, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+	apitest.Lookup(t, ten.Tenant, tenancy.LookupStorageLocations, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 		Want: want, Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{ID: id[6], Code: "S1", Name: "Other"}}})
+	t.Run("asked for as a kind of unit", func(t *testing.T) {
+		apitest.LookupIs(t, ten.Tenant, ten.Human, tenancy.LookupOrgUnits("storage_location"), lookup.Query{Company: ten.First.String(), Limit: 10}, want)
+	})
 	t.Run("a location's own code", func(t *testing.T) {
 		apitest.LookupIs(t, ten.Tenant, ten.Human, tenancy.LookupStorageLocations, lookup.Query{Company: ten.First.String(), Prefix: "s1", Limit: 10},
 			[]lookup.Entry{want[0], want[2]})
