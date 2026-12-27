@@ -1,0 +1,18 @@
+package assets
+
+import (
+	"context"
+
+	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
+)
+
+// LookupAssets is a company's fixed assets by number, with their
+// descriptions, for the forms that name one (ADR-0087): a retired or
+// cancelled asset is marked inactive. An asset number is free text, so
+// its prefix is compared whatever the case.
+func LookupAssets(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	return lookup.Rows(ctx, q, lookup.Select{Kind: "assets", Company: lookup.CompanyRequired,
+		SQL: `SELECT a.id::text, a.asset_number, a.description, a.status IN ('retired', 'cancelled') FROM assets.asset a
+			WHERE a.legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (lower(a.asset_number) LIKE lower($4) OR lower(a.description) LIKE lower($4))
+				AND a.asset_number > $6 ORDER BY a.asset_number LIMIT $7`})
+}

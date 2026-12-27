@@ -213,3 +213,23 @@ func IDs(n int) []string {
 	}
 	return out
 }
+
+// LookupIs checks one query's answer.
+func LookupIs(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, p lookup.Provider, q lookup.Query, want []lookup.Entry) {
+	t.Helper()
+	var got []lookup.Entry
+	if err := InRequest(t, ten, as, func(ctx context.Context) (err error) {
+		got, err = p(ctx, q)
+		return err
+	}); err != nil {
+		t.Fatalf("lookup %+v: %v", q, err)
+	}
+	sameEntries(t, "lookup", got, want)
+}
+
+// LookupEmpty checks that a query answers nothing: a person who may act
+// in no company asking a kind without naming one.
+func LookupEmpty(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, p lookup.Provider, q lookup.Query) {
+	t.Helper()
+	LookupIs(t, ten, as, p, q, nil)
+}
