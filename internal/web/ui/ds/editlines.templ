@@ -7,6 +7,7 @@ templ (l EditLines) view() {
 				@l.Title
 			</h2>
 			@l.help()
+			@l.unread()
 			@l.problem()
 		</header>
 		<div class="erp-table-wrap">
@@ -33,10 +34,10 @@ templ (l EditLines) view() {
 											<input { l.check(n, i)... }/>
 										</label>
 									</td>
-								} else if len(cell.Options) > 0 {
+								} else if options, listed := cell.choices(); listed {
 									<td class="erp-cell-edit">
 										<select { l.choose(n, i)... }>
-											for _, o := range cell.Options {
+											for _, o := range options {
 												<option { o.attrs()... }>
 													@o.Label
 												</option>
@@ -46,6 +47,7 @@ templ (l EditLines) view() {
 								} else {
 									<td class="erp-cell-edit">
 										<input { l.input(n, i)... }/>
+										@cell.Pick.own(cell.ID)
 									</td>
 								}
 							}

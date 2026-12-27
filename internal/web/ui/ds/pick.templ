@@ -1,0 +1,11 @@
+package ds
+
+// listOptions are a list's options: each value with what is shown beside
+// it, the chosen one of a drop-down's marked.
+templ listOptions(options []Option) {
+	for _, o := range options {
+		<option { o.attrs()... }>
+			@o.Label
+		</option>
+	}
+}

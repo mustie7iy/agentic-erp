@@ -58,6 +58,7 @@ type Field struct {
 	Checked     bool // a checkbox's state
 	Placeholder Msg
 	Options     []Option
+	Pick        *Pick            // a pick list of codes (pick.go): a drop-down, a search, or typed by a person who may not read the list
 	Attrs       templ.Attributes // more of the input's attributes: autocomplete, hx-*
 }
 
@@ -87,10 +88,13 @@ func (f Field) fieldClass() templ.Attributes {
 // described are what every kind of input shares: its id and name, its
 // state, and its helper text and error by id.
 func (f Field) described(ctx context.Context) templ.Attributes {
-	a := templ.Attributes{"id": f.ID, "name": f.name(), "disabled": f.Disabled}
+	a := merge(templ.Attributes{"id": f.ID, "name": f.name(), "disabled": f.Disabled}, f.Pick.attrs(f.ID, f.name()))
 	by := ""
 	if !f.Help.Empty() {
 		by = f.ID + "-help"
+	}
+	if f.Pick.mode() == PickTyped {
+		by = classes(by, f.ID+"-unread")
 	}
 	if !f.Error.Empty() {
 		by, a["aria-invalid"] = classes(by, f.ID+"-error"), "true"
@@ -129,6 +133,15 @@ func (f Field) input(ctx context.Context) templ.Attributes {
 }
 
 func (f Field) control() templ.Component {
+	switch f.Pick.mode() {
+	case PickList:
+		f.Options = f.Pick.Options
+		return f.selectBox()
+	case PickSearch:
+		return Group(f.textInput(), f.Pick.own(f.ID))
+	case PickTyped:
+		return Group(f.textInput(), f.Pick.unread(f.ID+"-unread"))
+	}
 	switch f.Kind {
 	case SelectField:
 		return f.selectBox()
