@@ -12,10 +12,10 @@ import (
 // how a row is entered, what changes its description and where the
 // capitals are read.
 type searchColumns struct {
-	name string
-	insert          string // $1 the tenant, $2 the row's id
-	describe        string // $1 the row's id, $2 the new description
-	read            string // $1 the row's id: the two capitals
+	name     string
+	insert   string // $1 the tenant, $2 the row's id
+	describe string // $1 the row's id, $2 the new description
+	read     string // $1 the row's id: the two capitals
 }
 
 var searchColumnTables = []searchColumns{
@@ -33,8 +33,7 @@ var searchColumnTables = []searchColumns{
 
 // TestSearchColumnsKept (000695, 000696): the database stores a
 // material's and an asset's number and description in capitals when the
-// application enters one and when it changes the description, whatever
-// the application sends for them.
+// application enters one and when it changes the description.
 func TestSearchColumnsKept(t *testing.T) {
 	need(t)
 	ctx := context.Background()
