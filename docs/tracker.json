@@ -10313,6 +10313,42 @@
     "ph": 1,
     "c": [
      {
+      "s": "P",
+      "t": "Pick lists instead of typed codes (product owner 2026-12-27: \"User is not expected to type fixed fields\"): a form field whose values are fixed or come from master data is chosen from a list, never typed from memory; the 328 typed fields of the inventory of 27 December, in four steps",
+      "r": "ADR-0087 · GET /v1/lookups/{kind} (listLookupEntries) · lookup.code.read, lookup.party.read",
+      "src": "po:2026-12-27 · adr:ADR-0087",
+      "c": [
+       {
+        "s": "T",
+        "t": "Pick lists step 0: the design system's drop-down (code and name) and search picker, a lookup route per kind in the workspace on listLookupEntries, and the guard test that refuses a typed field of a known kind, its allow-list the 328 typed fields, shrinking; /expense-reports/new converted first",
+        "r": "ADR-0087 §6 · internal/web/unscreened.go (catLater: listLookupEntries has no screen until then)",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       },
+       {
+        "s": "P",
+        "t": "Pick lists step 1: the backend reads that were missing: one lookup operation answering a kind's entries by code and name alone under two permissions of its own, the code lists of the active configuration, the permission catalog, the credit note reason codes, and the master data kinds searched by the start of code or name",
+        "r": "Built (lane lka): listLookupEntries with its registry (internal/lookups), lookup.code.read and lookup.party.read (migration 000691; a party kind needs both, a kind's own read permission neither needed nor enough), company access checked, 404 lookup.unknown_kind, 422 lookup.company_required; the kinds tax_code, input_tax_code, output_tax_code, tax_jurisdiction, expense_type, payment_method, internal_order_type, valuation_class, journal_document_type per company and payment_term, cost_center_category, liquidity_item, material_group, plant_status, price_group, condition_type, delivery_block, contact_outcome, movement_reason, shortfall_reason for the tenant (configuration.CodeLists, the active version), credit_note_reason (einvoicing.CreditNoteReasons), permission (identity.Catalog PermissionList); the try-out's job roles hold both permissions; walkthrough step_pick_lists; TestLookupEntries, TestLookupRefusals, TestPartyKinds, TestCodeLists, TestCodeListProviders, TestPermissionList, TestLookupKinds. Open: the master data kinds (accounts, centers, materials, units, org units, partners, users and the rest with a list operation today), whose providers their contexts publish and app.LookupKinds registers; a tax number scheme has no list anywhere to read; currency, country and language ship with the workspace",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Pick lists step 2: the forms and filter bars converted module by module (Finance, then Purchasing and Sales, Stock and supply and Controlling, then Administration, Assets, leases and revenue, Analytics), line editors included; each batch reports the typed fields before and after",
+        "r": "ADR-0087 §6",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Pick lists step 3: the guard's allow-list empty but for the agreed exceptions (the 14 document reference fields), the crawl, and one walk through the portal with the product owner",
+        "r": "ADR-0087 §6",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       }
+      ]
+     },
+     {
       "s": "D",
       "t": "Command line for every Phase 1 function",
       "r": "cmd/erp · erp call OPERATION (thin API client)",

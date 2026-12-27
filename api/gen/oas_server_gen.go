@@ -9233,6 +9233,37 @@ type Handler interface {
 	//
 	// GET /v1/liquidity-forecast-flows
 	ListLiquidityForecastFlows(ctx context.Context, params ListLiquidityForecastFlowsParams) (ListLiquidityForecastFlowsRes, error)
+	// ListLookupEntries implements listLookupEntries operation.
+	//
+	// The entries of one pick list (ADR-0087; product owner 2026-12-27: a field whose values are fixed or
+	// come from master data is chosen from a list, never typed from memory): each entry its `code` and
+	// `name` and nothing else of the record behind it, by code, so that a person who may fill a form can
+	// be offered its lists without holding the full read permission of every kind. `kind` names the list.
+	// `q` keeps the entries whose code or name starts with it, whatever the case. `legal_entity_id` gives
+	// the company whose list is read: a kind kept per company needs it (422 `lookup.company_required`
+	// naming `legal_entity_id`), a tenant-wide kind takes it and answers the same list; a legal entity the
+	// tenant does not have, or one the caller may not act in, is answered as missing (422
+	// `request.reference_not_found`). The code lists are read from the tenant's active configuration
+	// version (409 `config.not_bootstrapped` without one): `tax_code` (every tax code of the company;
+	// `input_tax_code` and `output_tax_code` those of one direction), `tax_jurisdiction` (the
+	// jurisdictions and subdivisions the company's tax codes levy, as its country pack gave them or the
+	// tenant changed them; an entry's name is its code, as the configuration names none), `expense_type`,
+	// `payment_method`, `internal_order_type`, `valuation_class` and `journal_document_type` (the document
+	// types the company's number ranges number journal entries for; both named by their code) per company;
+	// `payment_term`, `cost_center_category`, `liquidity_item`, `material_group`, `plant_status`,
+	// `price_group`, `condition_type`, `delivery_block`, `contact_outcome`, `movement_reason` (the reasons
+	// of every movement type, each code once) and `shortfall_reason` for the tenant. `credit_note_reason`
+	// is the fixed list a UAE tax credit note's reason code is checked against (PINT AE, BTAE-03), named
+	// by its code, and `permission` the permission catalog with each permission's description. An entry
+	// that may no longer be chosen anew but is still named by what exists (a retired contact outcome or
+	// shortfall reason) is flagged `inactive`. The permission is `lookup.code.read`; a party kind, whose
+	// entries name persons or trading partners (`customer`, `supplier`, `business_partner`, `employee`,
+	// `user`), needs `lookup.party.read` besides (403 `identity.permission_missing`). Only these two
+	// permissions are asked: a kind's own read permission neither is needed nor stands in for them. A kind
+	// this server does not serve is 404 `lookup.unknown_kind`. A read: nothing is audited, as no list is.
+	//
+	// GET /v1/lookups/{kind}
+	ListLookupEntries(ctx context.Context, params ListLookupEntriesParams) (ListLookupEntriesRes, error)
 	// ListMatchResults implements listMatchResults operation.
 	//
 	// History of three-way match evaluations, newest first.

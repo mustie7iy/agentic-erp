@@ -1,0 +1,244 @@
+# ADR-0087: Pick lists: one lookup operation
+
+**Status:** accepted once `go-reviewer` had no blocking finding on the
+first slice (lane lka). The product owner asked for it on 2026-12-27 and
+approved the plan the same day ("fix this issue as per plan"); the
+permission design is his decision D1 of that plan, a security posture
+decision.
+
+## Context
+
+On 27 December 2026, on `/expense-reports/new`, the product owner wrote:
+"there many input fields similar to the screen through the system that
+requires to memorize an input filed such as tax code, cost center,...etc.
+this must be a list. User is not expected to type fixed fields."
+
+The inventory of that day counted 328 form fields of the web workspace
+that take a code, a number or an identifier and are typed (252 plain
+text, 76 with a browser suggestion list), in 131 forms and filter bars.
+Two things stood in the way of turning them into lists:
+
+- **No read for 107 of them.** The codes of the configuration (tax
+  codes, expense types, payment terms and methods, reasons, material
+  groups and the like) are only in the configuration document, which
+  `getConfigVersion` returns whole under `config.version.read`, an
+  administrator's permission. The permission catalog has no read at all.
+- **The permission trap.** Every operation carries one permission, and a
+  role is a tenant's own set of permissions. A person who may fill a
+  form often may not read its lists: an employee submitting an own
+  expense report (`payables.expense.submit`) reads no cost center, tax
+  code or expense type today. The existing suggestion lists fail
+  silently for such a person, and a drop-down built the same way would
+  be empty on a required field, which is worse than a text box.
+
+## Decision
+
+### 1. One operation serves every pick list
+
+`listLookupEntries`, `GET /v1/lookups/{kind}`, answers the entries of the
+pick list `kind`: each entry its `code` and `name`, an `id` where the form
+sends an id in place of the code, and `inactive: true` for an entry that
+is no longer chosen anew but is still named by what exists. Nothing else
+of the record behind an entry is returned, whatever the kind. The entries
+are ordered by code and paged with a cursor as every list is
+(`page_size`, `page_token`, `next_page_token`; 04 §4.5); the token is
+bound to the kind, the company and the search. `q` keeps the entries
+whose code or name starts with it, whatever the case. `legal_entity_id`
+names the company whose list is read.
+
+`kind` is an open enumeration: kinds are added within `/v1`. One
+operation, not one per kind, keeps the operation count under the metric
+label ceiling (ADR-0043 As built: 896) and gives the workspace one route
+to build its two components on.
+
+### 2. Each context publishes its kinds as providers
+
+`internal/platform/lookup` holds the shape, and nothing else that two
+lanes could disagree on:
+
+    type Entry struct { ID string; Code string; Name string; Inactive bool }
+    type Query struct { Company string; Prefix string; After string; Limit int }
+    type Provider func(ctx context.Context, q Query) ([]Entry, error)
+
+A provider runs in the request's unit of work (`reqctx.Request`), so
+tenant isolation is row-level security as everywhere (ADR-0003). It
+matches `Prefix` against the start of the code or of the name, case
+aside, orders by code and returns at most `Limit` entries after `After`,
+the last code of the page before. `Company` is the legal entity's id as
+text, empty for none. `lookup.Page` does this for a list held whole (a
+section of the configuration document, a fixed code list); a provider
+reading a table pages in its statement.
+
+The operation and its registry are `internal/lookups`, which imports no
+context. The composition root registers every kind at start-up
+(`app.LookupKinds`): kind, provider, `Party` and `NeedsCompany`.
+
+### 3. Two permissions of its own, and no other
+
+Product owner, decision D1: "a narrow lookup read, code and name only,
+granted with the permission to fill the form".
+
+- `lookup.code.read`: code lists and non-personal master data. It is the
+  operation's `x-permission`.
+- `lookup.party.read`: kinds whose entries name persons or trading
+  partners (`customer`, `supplier`, `business_partner`, `employee`,
+  `user`). The contract allows one permission per operation, so the
+  handler requires this one besides for a party kind (`authz.Require`,
+  which holds it to the segregation-of-duties rules as the operation's
+  own is held).
+
+A holder of a kind's full read permission is **not** implicitly allowed:
+the operation checks the lookup permissions alone, which is simple to
+reason about and to audit. Nor is the kind's own permission asked: a
+holder of `lookup.code.read` reads a company's tax codes without
+`config.version.read`. A tenant grants the two with the roles that fill
+forms; migration 000691 seeds them and grants them to no role. Neither
+is an approval permission, so agents and services may hold them.
+
+The party kinds are declared in `internal/lookups` (`partyKinds`) and not
+only where a provider is registered: registering one of them without the
+`Party` flag, or flagging a kind the list does not name, fails the start,
+so persons' names cannot come to be served under the permission for
+codes by a wiring mistake. A party kind no provider serves yet refuses a
+caller without `lookup.party.read` before it says that it is not served.
+
+`x-entity-permissions` (the permission by an `{entity}` path parameter,
+`getCustomFieldSchema`) was considered for the two permissions and not
+taken: it would list every kind in the contract's authorization map, a
+party kind would need `lookup.party.read` alone rather than both, and an
+unknown kind would be a plain 404 before the handler could say more.
+
+### 4. The kinds of the first slice
+
+Read from the tenant's **active** configuration version, never a draft's
+(`configuration.CodeLists`), code and name only:
+
+| Kind | Per company | Read from |
+|---|---|---|
+| `tax_code`, `input_tax_code`, `output_tax_code` | yes | `companies[].tax_codes` (all, or one direction; a code without a direction is an input code) |
+| `tax_jurisdiction` | yes | the jurisdictions and subdivisions of `companies[].tax_codes[].components` |
+| `expense_type` | yes | `companies[].expense_types` |
+| `payment_method` | yes | `companies[].payment_methods` |
+| `internal_order_type` | yes | `companies[].internal_order_types` |
+| `valuation_class` | yes | `companies[].account_determination.inventory` |
+| `journal_document_type` | yes | the company's `number_ranges` of a `journal_` document type |
+| `payment_term` | no | `payment_terms` |
+| `cost_center_category` | no | `controlling.cost_center_categories` |
+| `liquidity_item` | no | `cash.liquidity_items` |
+| `material_group`, `plant_status` | no | `materials.material_groups`, `materials.plant_statuses` |
+| `price_group`, `condition_type` | no | `pricing.price_groups`, `pricing.condition_types` |
+| `delivery_block` | no | `sales.delivery_blocks` |
+| `contact_outcome` | no | `collections.contact_outcomes`, or the defaults of a tenant configuring none |
+| `movement_reason` | no | `inventory.movement_types[].reasons`, each code once |
+| `shortfall_reason` | no | `shipping.shortfall_reasons` |
+
+Besides: `credit_note_reason`, the fixed list a UAE tax credit note's
+reason is checked against (`einvoicing.CreditReasons`), and `permission`,
+the permission catalog (`ref.permission`) with each permission's
+description (`identity.Catalog.PermissionList`).
+
+A kind kept per company needs `legal_entity_id` (422
+`lookup.company_required`); a tenant-wide kind takes it and answers the
+same list. A legal entity the tenant does not have, another tenant's
+(which row-level security hides) or one the caller may not act in is
+answered as missing, all three alike (422 `request.reference_not_found`),
+so ids cannot be probed (04 §4.9). A kind nobody serves is 404
+`lookup.unknown_kind`; a tenant without a configuration is 409
+`config.not_bootstrapped`.
+
+### 5. A read is not audited
+
+No list operation of the API writes an audit record (ADR-0011 audits
+state changes), and this one writes none: it changes nothing and
+publishes nothing.
+
+### 6. The steps
+
+The plan of 27 December has four steps, one tracker item with four
+leaves ("Pick lists instead of typed codes"):
+
+0. The design system's drop-down and search picker, a lookup route per
+   kind in the workspace, and a guard test whose shrinking allow-list is
+   the 328 typed fields.
+1. The backend reads that were missing: this operation, its permissions,
+   the kinds above, and the master data kinds (accounts, centers,
+   materials, units, org units, partners, users and the others that have
+   a list operation today), searched by the start of code or name.
+2. The forms converted module by module.
+3. The allow-list empty but for the agreed exceptions.
+
+Static lists (currency, country, language) need no kind: the workspace
+ships the ISO lists. The 14 document reference fields are out of the
+programme (a document search is another component).
+
+## Consequences
+
+- A person filling a form can be offered its lists with two narrow
+  permissions, whatever else their role lacks; a tenant that grants
+  neither sees no list and types as before.
+- What a holder of `lookup.code.read` learns is every code and name of
+  the code lists of every company they may act in, and the names of the
+  permissions. That is the price of the narrow read and why the party
+  kinds are apart.
+- A new kind is a provider in its own context, one line in
+  `app.LookupKinds` and one value of the contract's enumeration
+  (`TestLookupKinds` holds the two together).
+- The lists follow the active configuration at once: a code added by an
+  activated change request is offered by the next read.
+
+## Defaults taken (for the product owner's digest)
+
+1. The company is named `legal_entity_id`, and paging is `page_size` and
+   `page_token`, as on every other list of the contract, where the plan's
+   sketch wrote `company`, `cursor` and `limit`.
+2. A party kind needs both permissions, not `lookup.party.read` alone:
+   the operation's own permission is asked of every call.
+3. Tax codes are offered as three kinds, all, input and output, so a
+   purchase form does not offer the codes of sales.
+4. Tax jurisdictions are read from the company's active configuration
+   (its tax codes' components), not from the country pack's files: the
+   configuration is what a line's jurisdiction is checked against, and it
+   holds what the pack gave when it was applied and what the tenant
+   changed since. No pack is read or changed.
+5. Where the source holds no name (a tax jurisdiction, a valuation
+   class, a journal document type, a credit note reason code), an entry's
+   name is its code. No names were invented: an emirate's or a province's
+   name, and the words of a reason of Art. 61(1), are not facts this
+   slice may state from memory.
+6. A movement reason is listed once across the movement types, with the
+   description of the first type that has it: the query names no
+   movement type.
+7. A legal entity the active configuration has no company for (one
+   created since the version was activated) has empty lists, not an
+   error.
+8. The try-out's job roles all hold both permissions (the walkthrough's
+   `JOB_BASE`).
+
+## As built (lane lka, the first slice)
+
+- Contract: `listLookupEntries`, `LookupEntry`, `LookupEntryPage`; the
+  problem codes `lookup.unknown_kind` and `lookup.company_required`.
+  Operation 860 of the ceiling's 896.
+- Migration 000691: the two permissions; the down removes them with the
+  grants and segregation-of-duties rules that name them.
+- `internal/platform/lookup` (the shape, `Page`), `internal/lookups` (the
+  operation, `Registry`), `configuration.CodeLists`,
+  `einvoicing.CreditNoteReasons`, `identity.Catalog.PermissionList`,
+  `app.LookupKinds`.
+- Not built in this slice, and why:
+  - `tax_number_scheme`: no list of schemes exists anywhere in the
+    backend. A scheme is any text of the form `CC_NAME`
+    (`TaxIdentifier.scheme`); neither the configuration nor a country
+    pack names the schemes of a country.
+  - The fiscal years and periods of a company: `listFiscalPeriods`
+    serves a drop-down as it is; a provider under the lookup permissions
+    belongs with the master data kinds, which have list operations too.
+  - The master data kinds: their contexts publish the providers (lane
+    lkb); `app.LookupKinds` registers them at integration.
+  - The reasons no typed field of the inventory names (a payment
+    difference's, a rejection's, a dunning block's) and the withholding
+    tax codes.
+- Walkthrough step 223 (`step_pick_lists`): a service holding
+  `lookup.code.read` alone reads Maple's tax codes, searches and pages
+  them, reads its expense types, tax jurisdictions and payment terms, and
+  is refused the customers' list and the configuration document.

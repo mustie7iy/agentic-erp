@@ -1,0 +1,54 @@
+package app
+
+import (
+	"github.com/mustie7iy/agentic-erp/internal/agents"
+	"github.com/mustie7iy/agentic-erp/internal/configuration"
+	"github.com/mustie7iy/agentic-erp/internal/einvoicing"
+	"github.com/mustie7iy/agentic-erp/internal/identity"
+	"github.com/mustie7iy/agentic-erp/internal/lookups"
+)
+
+// LookupKinds are the pick lists the API serves (ADR-0087 §4), each read
+// by the provider its own context publishes: the code lists of the
+// tenant's active configuration, the fixed list of a UAE credit note's
+// reason codes and the permission catalog. A context that publishes a
+// provider of another kind adds it here with its flags: Party for
+// entries naming persons or trading partners, NeedsCompany for a list
+// kept per company.
+func LookupKinds() map[string]lookups.Kind {
+	kinds := map[string]lookups.Kind{
+		"credit_note_reason": {Provider: einvoicing.CreditNoteReasons},
+		"permission":         {Provider: identity.Catalog{}.PermissionList},
+	}
+	for kind, list := range (configuration.CodeLists{CompanyCode: companyCodes{}.CompanyCode}).Kinds() {
+		kinds[kind] = lookups.Kind{Provider: list.Provider, NeedsCompany: list.NeedsCompany}
+	}
+	return kinds
+}
+
+// lookupKinds is LookupKinds; tests replace it.
+var lookupKinds = LookupKinds
+
+// lookupEndpoints is the pick list operation with every kind registered;
+// a kind the registry refuses (a party kind registered without its flag)
+// stops the API's construction.
+func lookupEndpoints(cfg Config) (*lookups.Endpoints, error) {
+	kinds := lookups.NewRegistry()
+	if err := kinds.RegisterAll(lookupKinds()); err != nil {
+		return nil, err
+	}
+	return &lookups.Endpoints{Pages: cfg.Pages, Kinds: kinds, CompanyCode: companyCodes{}.CompanyCode}, nil
+}
+
+// checkedEndpoints are the endpoint sets whose construction can refuse
+// the start: the agents', whose allow-list is built from the agents'
+// declarations (ADR-0086), and the pick lists', whose registry refuses a
+// kind (ADR-0087).
+func checkedEndpoints(cfg Config) (*agents.Endpoints, *lookups.Endpoints, error) {
+	asking, err := agentsEndpoints(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	picking, err := lookupEndpoints(cfg)
+	return asking, picking, err
+}
