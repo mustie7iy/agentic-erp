@@ -4467,7 +4467,11 @@ forecast_sources() {
   say "requests (down_payment, expected) whole on their due dates; and what the suppliers no run pays are owed"
   say "(payable_blocked), apart from the totals unless Tom asks for it (include_blocked)."
   local due parked parked_etag request request_etag before parked0 requests0 cents
+  # Within the fiscal year: a request due in a year the company has not
+  # set up is refused (ledger.no_fiscal_period), and the story sets up
+  # YEAR alone, so from 27 December the fifth day falls outside it.
   due=$(date_add "$TODAY" 5)
+  [[ "$due" > "$YEAR-12-31" ]] && due="$YEAR-12-31"
   QUIET=1 api 200 '' getLiquidityForecast -p "legal_entity_id=$LE"
   before=$(field .read_date)
   parked0=$(cad_cents invoice_unposted)

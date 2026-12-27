@@ -148,10 +148,17 @@ func TestRecentRemovedInTheBrowser(t *testing.T) {
 	open("/companies", "/companies /sod-rules")
 
 	const button = "#erp-quick button[name=screen][value='/sod-rules']"
+	// The style sheet draws the button always where nothing can hover (a
+	// runner's browser without a pointer), and only on the row pointed at
+	// where something can: the test expects what that rule says here.
+	resting := "0"
+	if read("hover", `String(matchMedia("(hover: none)").matches)`) == "true" {
+		resting = "1"
+	}
 	for what, want := range map[string]string{
 		`String(document.querySelectorAll("#erp-quick button[name=screen]").length)`:     "1",
 		`document.querySelector("` + button + `").getAttribute("aria-label")`:            "Remove SoD rules from opened last",
-		`getComputedStyle(document.querySelector("` + button + `")).opacity`:             "0",
+		`getComputedStyle(document.querySelector("` + button + `")).opacity`:             resting,
 		`String(document.querySelector("` + button + `").getBoundingClientRect().width)`: "24",
 	} {
 		if got := read(what, what); got != want {
