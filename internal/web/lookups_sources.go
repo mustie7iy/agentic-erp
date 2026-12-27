@@ -4,6 +4,7 @@ import (
 	"context"
 	"iter"
 	"maps"
+	"unicode/utf8"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
@@ -160,8 +161,8 @@ func lookupOrgUnits(kind string) func(*Server, context.Context, lookupQuery) ([]
 
 // lookupPartners reads the business partners in a role. The API searches
 // them itself, by the start of a name or by a whole number: a search is
-// those two reads (a number is found once typed whole), and nothing
-// typed the list's first page.
+// those two reads (a number is found once typed whole, a name from its
+// second character), and nothing typed the list's first page.
 func lookupPartners(role string) func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool) {
 	list := func(by func(*gen.ListBusinessPartnersParams, string)) func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool) {
 		return searched("listBusinessPartners", func(s *Server, ctx context.Context, asked lookupQuery, token gen.OptString) (any, error) {
@@ -178,12 +179,27 @@ func lookupPartners(role string) func(*Server, context.Context, lookupQuery) ([]
 	byName := list(func(p *gen.ListBusinessPartnersParams, typed string) { p.NamePrefix = gen.NewOptString(typed) })
 	byNumber := list(func(p *gen.ListBusinessPartnersParams, typed string) { p.Number = gen.NewOptString(typed) })
 	return func(s *Server, ctx context.Context, asked lookupQuery) ([]ds.Entry, bool) {
-		named, read := byName(s, ctx, asked)
-		if !read || asked.prefix == "" {
-			return named, read
+		if asked.prefix == "" {
+			return byName(s, ctx, asked)
 		}
-		numbered, read := byNumber(s, ctx, asked)
-		return append(numbered, named...), read
+		// The API refuses a name shorter, and a number longer, than its
+		// filters take (suppliers.go): such a text is not asked for.
+		var out []ds.Entry
+		typed := utf8.RuneCountInString(asked.prefix)
+		for _, by := range []struct {
+			asks bool
+			read func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool)
+		}{{typed <= maxSupplierNumber, byNumber}, {typed >= minNamePrefix, byName}} {
+			if !by.asks {
+				continue
+			}
+			found, read := by.read(s, ctx, asked)
+			if !read {
+				return nil, false
+			}
+			out = append(out, found...)
+		}
+		return out, true
 	}
 }
 

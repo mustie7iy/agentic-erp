@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/text/language"
@@ -57,8 +58,10 @@ func newLookupStub(t *testing.T, permissions ...string) lookupStub {
 		"GET /v1/business-partners": func(w http.ResponseWriter, r *http.Request) {
 			q := r.URL.Query()
 			switch {
+			case q.Has("name_prefix") && utf8.RuneCountInString(q.Get("name_prefix")) < minNamePrefix, utf8.RuneCountInString(q.Get("number")) > maxSupplierNumber:
+				answer(400, problemJSON(400, "platform.invalid_request"))(w, r) // as the API's own validation answers
 			case q.Get("name_prefix") != "":
-				answer(200, `{"items":[`+partner("BP200", "Sam Sales")+`]}`)(w, r)
+				answer(200, `{"items":[`+partner("BP200", "Sam Sales and Partners Ltd")+`]}`)(w, r)
 			case q.Get("number") != "":
 				answer(200, `{"items":[`+partner("BP100", "Acme Supplies")+`]}`)(w, r)
 			default:
@@ -110,7 +113,9 @@ func TestLookup(t *testing.T) {
 		"profit centers":                              {c.asks(ui.LookupProfitCenter, "ret"), opt("PC1", "PC1 Retail")},
 		"accounts":                                    {c.asks(ui.LookupAccount, "100002"), opt("100002", "100002 An account named at the length of a long one, 2")},
 		"suppliers, nothing typed":                    {c.asks(ui.LookupSupplier, ""), opt("BP100", "BP100 Acme Supplies") + opt("BP300", "BP300 Zed")},
-		"employees by the start of a name":            {c.asks(ui.LookupEmployee, "sam"), opt("BP200", "BP200 Sam Sales")},
+		"employees by the start of a name":            {c.asks(ui.LookupEmployee, "sam"), opt("BP200", "BP200 Sam Sales and Partners Ltd")},
+		"suppliers by one character, a number alone":  {c.asks(ui.LookupSupplier, "s"), ""},
+		"suppliers by a text longer than a number":    {c.asks(ui.LookupSupplier, "sam sales and partners"), opt("BP200", "BP200 Sam Sales and Partners Ltd")},
 		"customers by a whole number":                 {c.asks(ui.LookupCustomer, "BP100"), opt("BP100", "BP100 Acme Supplies")},
 		"materials":                                   {c.asks(ui.LookupMaterial, "bolt"), opt("M-100", "M-100 Bolt M8")},
 		"units":                                       {c.asks(ui.LookupUnit, "k"), opt("KG", "KG Kilogram")},
@@ -149,11 +154,13 @@ func TestLookupLongText(t *testing.T) {
 	defer c.st.mu.Unlock()
 	asked := map[string]bool{}
 	for _, q := range c.st.queries {
-		asked[q.Get("name_prefix")+"|"+q.Get("number")+"|"+q.Get("role")] = true
+		if q.Has("role") { // the partners' reads, not the person's
+			asked[q.Get("name_prefix")+"|"+q.Get("number")+"|"+q.Get("role")] = true
+		}
 	}
 	cut := strings.Repeat("é", lookupLongest)
-	if !asked[cut+"||supplier"] || !asked["|"+cut+"|supplier"] {
-		t.Errorf("a long text: the API was asked %v, want the suppliers by the first %d characters as a name and as a number", asked, lookupLongest)
+	if !asked[cut+"||supplier"] || len(asked) != 1 {
+		t.Errorf("a long text: the API was asked %v, want the suppliers by the first %d characters as a name alone", asked, lookupLongest)
 	}
 }
 
