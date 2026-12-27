@@ -14,13 +14,14 @@ import (
 
 // LookupAccounts is the accounts of a company's chart by number, an
 // account that is not active or is blocked for posting in the company
-// marked inactive.
+// marked inactive. Nothing in the database keeps a company's accounts
+// in one chart, so the id settles the order of two with one number.
 func LookupAccounts(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "accounts", Company: lookup.CompanyRequired,
 		SQL: `SELECT a.id::text, a.number, a.name, a.status <> 'active' OR ca.is_posting_blocked
 			FROM ledger.company_account ca JOIN ledger.gl_account a ON a.tenant_id = ca.tenant_id AND a.id = ca.account_id
 			WHERE ca.legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (a.number ^@ upper($5) OR lower(a.name) LIKE lower($4))
-				AND a.number > $6 ORDER BY a.number LIMIT $7`})
+				AND a.number > $6 ORDER BY a.number, a.id LIMIT $7`})
 }
 
 // LookupCostCenters is a company's cost centers by code: a rejected one is

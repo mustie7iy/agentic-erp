@@ -2,6 +2,7 @@ package apitest
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -75,34 +76,13 @@ func Lookup(t *testing.T, ten pgtest.Tenant, p lookup.Provider, f LookupFixture)
 		}
 	})
 	t.Run("pages", func(t *testing.T) {
-		var got []lookup.Entry
-		q := lookup.Query{Company: f.Company, Limit: 2}
-		for range len(f.Want) + 1 {
-			page := read(t, ten, f.As, q)
-			if len(page) == 0 {
-				break
-			}
-			if len(page) > 2 {
-				t.Fatalf("page after %q: got %d entries, want at most 2", q.After, len(page))
-			}
-			got = append(got, page...)
-			q.After = page[len(page)-1].Code
-		}
-		sameEntries(t, "pages of two", got, f.Want)
-		q.Limit, q.After = 0, ""
-		if got := read(t, ten, f.As, q); len(got) != 0 {
-			t.Errorf("limit 0: got %d entries, want none", len(got))
-		}
+		lookupPages(t, f, func(q lookup.Query) []lookup.Entry { return read(t, ten, f.As, q) })
 	})
 	t.Run("companies", func(t *testing.T) { lookupCompanies(t, ten, p, f, read) })
 	t.Run("another tenant", func(t *testing.T) {
 		other := pgtest.NewTenant(t)
 		other.AllCompanies(t, other.Human)
-		for _, e := range read(t, other, other.Human, all) {
-			if slices.ContainsFunc(f.Want, func(w lookup.Entry) bool { return sameEntry(e, w) }) && !slices.ContainsFunc(f.Shared, func(w lookup.Entry) bool { return sameEntry(e, w) }) {
-				t.Errorf("another tenant reads %+v", e)
-			}
-		}
+		lookupForeign(t, f, read(t, other, other.Human, all))
 	})
 	t.Run("database failures", func(t *testing.T) {
 		EveryFailure(t, ten, f.As, "lookup", func(ctx context.Context) error {
@@ -110,6 +90,43 @@ func Lookup(t *testing.T, ten pgtest.Tenant, p lookup.Provider, f LookupFixture)
 			return err
 		})
 	})
+}
+
+// lookupPages reads the list two entries at a time, each page after the
+// last code of the one before, and checks the pages make the whole list;
+// then that a limit of zero answers nothing.
+func lookupPages(t *testing.T, f LookupFixture, read func(lookup.Query) []lookup.Entry) {
+	t.Helper()
+	var got []lookup.Entry
+	q := lookup.Query{Company: f.Company, Limit: 2}
+	for range len(f.Want) + 1 {
+		page := read(q)
+		if len(page) == 0 {
+			break
+		}
+		if len(page) > 2 {
+			t.Fatalf("page after %q: got %d entries, want at most 2", q.After, len(page))
+		}
+		got = append(got, page...)
+		q.After = page[len(page)-1].Code
+	}
+	sameEntries(t, "pages of two", got, f.Want)
+	q.Limit, q.After = 0, ""
+	if got := read(q); len(got) != 0 {
+		t.Errorf("limit 0: got %d entries, want none", len(got))
+	}
+}
+
+// lookupForeign checks what another tenant read: none of the fixture's
+// entries but those every tenant has.
+func lookupForeign(t *testing.T, f LookupFixture, got []lookup.Entry) {
+	t.Helper()
+	for _, e := range got {
+		same := func(w lookup.Entry) bool { return sameEntry(e, w) }
+		if slices.ContainsFunc(f.Want, same) && !slices.ContainsFunc(f.Shared, same) {
+			t.Errorf("another tenant reads %+v", e)
+		}
+	}
 }
 
 // lookupCompanies checks what a kind makes of the company: another
@@ -253,14 +270,14 @@ func LookupReadsAtMost(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, p looku
 		}
 		var before, after int
 		if err := tx.QueryRow(ctx, read, table).Scan(&before); err != nil {
-			return err
+			return fmt.Errorf("rows read before: %w", err)
 		}
 		got, err := p(ctx, q)
 		if err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, read, table).Scan(&after); err != nil {
-			return err
+			return fmt.Errorf("rows read after: %w", err)
 		}
 		if len(got) == 0 {
 			t.Errorf("lookup %+v: no entry found, so nothing was measured", q)

@@ -46,7 +46,7 @@ func (f fixture) in(t *testing.T, failAt int, fn func(ctx context.Context) error
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck // the test's reads are over; nothing is kept
+	defer func() { _ = tx.Rollback(ctx) }() // the test's reads are over; nothing is kept
 	used := tx
 	if failAt > 0 {
 		used = &pgtest.FailingTx{Tx: tx, FailAt: failAt}
