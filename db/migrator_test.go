@@ -149,7 +149,9 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // currency) and of 000688 (receipt proposals), and v008b's of 000689 (the
 // assistant's receipt proposals), and v115b's of 000690 (an expense
 // line's supply and receipt tax), and lka's of 000691 (the lookup
-// permissions) revert
+// permissions), and lkb's of 000696 and 000697 (a material's and an
+// asset's number and description in capitals, with their prefix indexes,
+// which go with the columns) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -322,6 +324,8 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000690_expense_line_supply"}, "payables", "expense_report_line", "supply_country", ""},
 		{names: []string{"000691_lookup_permissions"}, schema: "ref", table: "permission", column: "lookup.code.read",
 			check: `SELECT EXISTS (SELECT FROM ref.permission WHERE code LIKE 'lookup.%')`},
+		{[]string{"000696_material_search_columns"}, "materials", "material", "description_norm", ""},
+		{[]string{"000697_asset_search_columns"}, "assets", "asset", "asset_number_norm", ""},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)
