@@ -37,6 +37,9 @@ func codeListDocument() *config.Config {
 			{Company: "3000", DocumentType: "journal_sa", FiscalYear: 2026}, {Company: "3000", DocumentType: "journal_sa", FiscalYear: 2027},
 			{Company: "3000", DocumentType: "journal_dr", FiscalYear: 2026}, {Company: "3000", DocumentType: "supplier_invoice", FiscalYear: 2026},
 			{Company: "4000", DocumentType: "journal_zz", FiscalYear: 2026},
+			// No document type a journal entry can carry: not listed.
+			{Company: "3000", DocumentType: "journal_", FiscalYear: 2026}, {Company: "3000", DocumentType: "journal_a_", FiscalYear: 2026},
+			{Company: "3000", DocumentType: "journal_" + strings.Repeat("a", 101), FiscalYear: 2026},
 		},
 		PaymentTerms: []config.PaymentTerm{{Key: "NT30", Description: "Net 30 days", NetDays: 30}},
 		Controlling:  config.Controlling{CostCenterCategories: []config.CostCenterCategory{{Code: "PROD", Name: "Production"}}},

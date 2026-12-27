@@ -274,7 +274,12 @@ func TestProviderFailures(t *testing.T) {
 	broken := errors.New("the list is unread")
 	failing, odd := &fake{err: broken}, &fake{entries: []lookup.Entry{{ID: "seven", Code: "X", Name: "X"}}}
 	good := &fake{entries: []lookup.Entry{{Code: "A", Name: "A"}}}
+	long := &fake{entries: []lookup.Entry{{Code: strings.Repeat("é", 101), Name: "Long"}}}
+	blank := func(context.Context, lookup.Query) ([]lookup.Entry, error) {
+		return []lookup.Entry{{Name: "Blank"}}, nil
+	}
 	ep := endpoints(t, map[string]lookups.Kind{"failing": {Provider: failing.provide}, "odd": {Provider: odd.provide}, "good": {Provider: good.provide},
+		"long": {Provider: long.provide}, "blank": {Provider: blank},
 		"user": {Provider: good.provide, Party: true}})
 	call := func(params gen.ListLookupEntriesParams) error {
 		return apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
@@ -287,6 +292,13 @@ func TestProviderFailures(t *testing.T) {
 	}
 	if err := call(gen.ListLookupEntriesParams{Kind: "odd"}); err == nil || !strings.Contains(err.Error(), "entry X has an id that is no uuid") {
 		t.Errorf("an id that is no uuid: got %v, want it refused", err)
+	}
+	for name, kind := range map[string]string{"a code past the contract's bound": "long", "a code of nothing": "blank"} {
+		t.Run(name, func(t *testing.T) {
+			if err := call(gen.ListLookupEntriesParams{Kind: kind}); err == nil || !strings.Contains(err.Error(), "want 1 to 100") {
+				t.Errorf("got %v, want the entry refused", err)
+			}
+		})
 	}
 	for name, c := range map[string]struct {
 		params gen.ListLookupEntriesParams

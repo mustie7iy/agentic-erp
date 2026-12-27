@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -201,6 +202,12 @@ func (e *Endpoints) page(scope, kind string, entries []lookup.Entry, size int) (
 		out.NextPageToken.SetTo(token)
 	}
 	for _, en := range entries {
+		// A code is what the form sends and the cursor, so it is never
+		// cut: a provider answering one outside the contract's bound
+		// fails here and not in the consumer's validation.
+		if n := utf8.RuneCountInString(en.Code); n == 0 || n > codeMax {
+			return nil, fmt.Errorf("lookups: kind %s: an entry's code has %d characters, want 1 to %d", kind, n, codeMax)
+		}
 		item := gen.LookupEntry{Code: en.Code, Name: shownName(en)}
 		if en.ID != "" {
 			id, err := uuid.Parse(en.ID)
@@ -216,6 +223,10 @@ func (e *Endpoints) page(scope, kind string, entries []lookup.Entry, size int) (
 	}
 	return out, nil
 }
+
+// codeMax is the contract's bound on an entry's code (LookupEntry.code),
+// in characters.
+const codeMax = 100
 
 // nameMax is the contract's bound on an entry's name (LookupEntry.name),
 // in characters.

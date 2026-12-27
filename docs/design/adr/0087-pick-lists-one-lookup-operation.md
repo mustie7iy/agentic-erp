@@ -246,6 +246,15 @@ programme (a document search is another component).
   or a payment term and bounds none, and a page that broke its own
   schema would be refused whole by a client that validates what it
   reads. The configuration's validation is not tightened for it.
+- Review round 2 (the same class, the code): a code is never cut, since
+  it is what the form sends and the page's cursor. `journal_document_type`
+  lists only the types a journal entry can carry (two capitals or
+  digits): a number range's document type is any lower-case text of any
+  length, and a range `journal_` with another tail numbers nothing an
+  entry is posted with. Every other kind's code is bounded by the
+  configuration's validation; the operation refuses (500) an entry whose
+  code is empty or past the contract's 100 characters, so a later
+  provider fails loudly and not in its consumer's validation.
 - Walkthrough step 223 (`step_pick_lists`): a service holding
   `lookup.code.read` alone reads Maple's tax codes, searches and pages
   them, reads its expense types, tax jurisdictions and payment terms, and

@@ -3,6 +3,7 @@ package configuration
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -198,15 +199,23 @@ func taxJurisdictions(co *config.Company) []lookup.Entry {
 // (ledger, journal.go).
 const journalPrefix = "journal_"
 
+// journalTypeRe is a journal entry's document type as the contract takes
+// it (JournalEntryCreate.document_type).
+var journalTypeRe = regexp.MustCompile(`^[A-Z0-9]{2}$`)
+
 // journalDocumentTypes are the document types a journal entry of the
 // company may have: those one of its number ranges numbers, in any fiscal
 // year, each once. A type has no name of its own, so its code is shown.
+// A range's document type is any lower-case text, of any length; one
+// whose tail is no document type an entry can carry (journal_ alone,
+// journal_accruals) numbers nothing an entry is posted with and is no
+// choice, so it is left out and the entry's code keeps its bound.
 func journalDocumentTypes(c *config.Config, co *config.Company) []lookup.Entry {
 	var out []lookup.Entry
 	seen := map[string]bool{}
 	for _, r := range c.NumberRanges {
 		t, journal := strings.CutPrefix(r.DocumentType, journalPrefix)
-		if t = strings.ToUpper(t); r.Company == co.Code && journal && !seen[t] {
+		if t = strings.ToUpper(t); r.Company == co.Code && journal && journalTypeRe.MatchString(t) && !seen[t] {
 			seen[t] = true
 			out = append(out, lookup.Entry{Code: t, Name: t})
 		}
