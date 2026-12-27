@@ -10,7 +10,6 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
-	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
@@ -111,15 +110,13 @@ func companies(ctx context.Context, q Query, s Select) (authz.Access, *uuid.UUID
 		return authz.Access{All: true}, nil, nil
 	}
 	if q.Company == "" && s.Company == CompanyRequired {
-		return authz.Access{}, nil, problem.BadRequest("request.invalid_parameter", "The pick list of "+s.Kind+" is a company's: company is required.",
-			problem.FieldError{Field: "company", Code: "required", Message: "the id of a legal entity"})
+		return authz.Access{}, nil, NeedsCompany()
 	}
 	var company *uuid.UUID
 	if q.Company != "" {
 		id, err := uuid.Parse(q.Company)
 		if err != nil {
-			return authz.Access{}, nil, problem.BadRequest("request.invalid_parameter", "company is the id of a legal entity.",
-				problem.FieldError{Field: "company", Code: "invalid", Message: "the id of a legal entity"})
+			return authz.Access{}, nil, NoCompany()
 		}
 		company = &id
 	}

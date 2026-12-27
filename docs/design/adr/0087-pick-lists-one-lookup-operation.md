@@ -167,8 +167,11 @@ leaves ("Pick lists instead of typed codes"):
 2. The forms converted module by module.
 3. The allow-list empty but for the agreed exceptions.
 
-Static lists (currency, country, language) need no kind: the workspace
-ships the ISO lists. The 14 document reference fields are out of the
+Static lists (country, language) need no kind: the workspace ships the
+ISO lists, named in the person's language. Currencies were planned so
+too; the product owner decided on 27 December 2026 that the backend
+serves them from the system's own table (the kind `currency`, As built,
+batch 151). The 14 document reference fields are out of the
 programme (a document search is another component).
 
 ## Consequences
@@ -259,3 +262,83 @@ programme (a document search is another component).
   `lookup.code.read` alone reads Maple's tax codes, searches and pages
   them, reads its expense types, tax jurisdictions and payment terms, and
   is refused the customers' list and the configuration document.
+
+## As built (batch 151: lanes lka, lkb and lk0 integrated)
+
+- **One lookup package.** `internal/platform/lookup` holds the shape
+  (`Entry`, `Query`, `Provider`) and the one reading of a page:
+  `lookup.Rows` for every kind read from a table (the prefix, the
+  caller's company access, the cursor and the order, both in the C
+  collation, in one statement around the kind's own `Select`) and
+  `lookup.Page` for a list held whole (the configuration's code lists,
+  the credit note reasons), which compares codes as bytes too. The
+  permission catalog, which lane lka read with a statement of its own,
+  reads through `Rows`. The refusals are one pair, `lookup.NeedsCompany`
+  (422 `lookup.company_required` on `legal_entity_id`) and
+  `lookup.NoCompany` (422 `request.reference_not_found`), used by the
+  operation before a provider is asked and by `Rows` for a provider
+  called another way; lane lkb's 400 `request.invalid_parameter` on
+  `company` is gone.
+- **The master data kinds** (lane lkb's providers, registered in
+  `app.LookupKinds`, named by the contract): per company `account`,
+  `cost_center`, `fiscal_year`, `fiscal_period`, `internal_order`,
+  `asset`, `house_bank`, `plant`, `purchasing_org`, `sales_org`,
+  `storage_location`; narrowed by a company when one is given
+  `profit_center`, `legal_entity`, `serial_number`, `tax_authority`; for
+  the tenant `material`, `unit_of_measure`, `batch`, `segment`,
+  `plan_category`, `role`. The party kinds: `business_partner`,
+  `customer`, `supplier`, `employee`, `user`. Every kind the contract
+  names is served (`TestLookupKinds` holds the two lists equal), 49 in
+  all.
+- **Decisions by default of the integration:**
+  1. `employee` is the list of business partners in the supplier role
+     (the same provider as `supplier`): an expense report names and pays
+     such a partner (`payables.expense_employee.employee_id`), and no
+     other record of an employee exists. A list of only the partners
+     already named someone's expense employee would hide the partner an
+     accountant is about to name.
+  2. `storage_location` answers the plant's and the location's code as
+     one (`P100/FG01`), since a location's code is unique in its plant
+     only. A form that sends the location's own code must split it; no
+     form is converted to this kind yet.
+  3. `user` answers the person's id as the code (a person has no code of
+     the tenant's) and neither shows nor searches the e-mail address.
+  4. A kind is flagged `NeedsCompany` exactly where its provider refuses
+     a query without a company; `TestEveryKindIsServed` holds the flags
+     against the list the contract's description gives.
+  5. `currency` (product owner 2026-12-27) is read from `ref.currency`
+     with its name by `ledger.LookupCurrencies`, tenant-wide, under
+     `lookup.code.read`: what a document's currency is checked against,
+     so a form offers no currency the API then refuses. The workspace's
+     list from golang.org/x/text is removed.
+- **Migrations.** 000691 (lane lka, the two permissions) and lane lkb's
+  twelve renumbered 000692 to 000703: the prefix indexes of batch and
+  serial numbers and of a partner's number and name, the capitals of a
+  material's and an asset's number and description stored by trigger
+  with their prefix indexes, and the order indexes of material and
+  asset numbers. No table is added: `erase_tenant` and the row-level
+  security policies are untouched.
+- **The workspace** (lane lk0, switched at integration): `GET
+  /lookups/{kind}` reads `listLookupEntries` for every kind but country
+  and language, under the lookup's two permissions and never a record's
+  own read (`internal/web/lookups_sources.go`, a row a kind). A search
+  is one call answered its first 20 matches; a drop-down is one call of
+  500 entries, and the log says when a list is longer. A person who may
+  not read a list types the field, which says so. The picker is the
+  browser's own suggestion list (accepted by the product owner on 27
+  December 2026); an inactive entry is offered as any other, unmarked,
+  and the API refuses it where the document's rule does.
+- **The expense forms** (`/expense-reports/new`,
+  `/my-expense-reports/new`): employee, cost center, expense type, tax
+  code (the company's input tax codes), currency and paid-in currency
+  are lists; no code is typed. The guard's list of typed fields went
+  from 345 to 343 (`typedFieldsCeiling`).
+- **Who holds the permissions.** Migration 000691 grants them to no
+  role: a tenant's administrator grants `lookup.code.read` to every role
+  that fills a form and `lookup.party.read` to those that pick a person
+  or a trading partner. Until then the forms show typed fields with
+  their hint. In the try-out every job role holds both (`JOB_BASE`); the
+  external auditor's and the risk reviewer's roles, which fill no
+  converted form, hold neither.
+- Operation count 860 of the ceiling's 896, unchanged by the
+  integration.

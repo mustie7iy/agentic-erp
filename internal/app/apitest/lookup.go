@@ -163,20 +163,20 @@ func lookupCompanies(t *testing.T, ten pgtest.Tenant, p lookup.Provider, f Looku
 				f.WantLocalElsewhere)
 		}
 	}
-	refused := func(name string, q lookup.Query) {
+	refused := func(name string, q lookup.Query, code string) {
 		err := InRequest(t, ten, f.As, func(ctx context.Context) error {
 			_, err := p(ctx, q)
 			return err
 		})
-		if got := problem.From(err); err == nil || got.Code != "request.invalid_parameter" {
-			t.Errorf("%s: got %v, want request.invalid_parameter", name, err)
+		if got := problem.From(err); err == nil || got.Code != code {
+			t.Errorf("%s: got %v, want %s", name, err, code)
 		}
 	}
 	if f.Company != "" {
-		refused("a company that is no id", lookup.Query{Company: "1000", Limit: 10})
+		refused("a company that is no id", lookup.Query{Company: "1000", Limit: 10}, "request.reference_not_found")
 	}
 	if f.Required {
-		refused("no company", lookup.Query{Limit: 10})
+		refused("no company", lookup.Query{Limit: 10}, "lookup.company_required")
 	}
 }
 

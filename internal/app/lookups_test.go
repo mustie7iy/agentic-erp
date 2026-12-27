@@ -21,24 +21,20 @@ func TestLookupKinds(t *testing.T) {
 		t.Fatal(err)
 	}
 	served := ep.Kinds.Served()
-	if !slices.Contains(served, "tax_code") || !slices.Contains(served, "permission") || !slices.Contains(served, "credit_note_reason") {
-		t.Errorf("served: got %v, want the configuration's lists, the permission catalog and the credit note reasons", served)
+	for _, kind := range []string{"tax_code", "permission", "credit_note_reason", "currency", "account", "material", "supplier", "user"} {
+		if !slices.Contains(served, kind) {
+			t.Errorf("served: got %v, want %s among them: the configuration's lists, the fixed lists, the master data and the party kinds", served, kind)
+		}
 	}
 	named := contractKinds(t)
-	for _, kind := range served {
-		if !slices.Contains(named, kind) {
-			t.Errorf("kind %s: served but not named by the contract's listLookupEntries", kind)
-		}
+	if !slices.Equal(served, slices.Sorted(slices.Values(named))) {
+		t.Errorf("served: got %v, want exactly the kinds the contract's listLookupEntries names, %v", served, named)
 	}
-	for _, kind := range named {
-		// A party kind may wait for its provider; any other is served.
-		if !slices.Contains(served, kind) && !slices.Contains(lookups.PartyKinds(), kind) {
-			t.Errorf("kind %s: named by the contract but neither served nor a party kind", kind)
-		}
-	}
+	// Every party kind is served and flagged: Register refuses one
+	// without its flag, so serving all of them is the whole check.
 	for _, kind := range lookups.PartyKinds() {
-		if !slices.Contains(named, kind) {
-			t.Errorf("party kind %s: not named by the contract's listLookupEntries", kind)
+		if !slices.Contains(served, kind) {
+			t.Errorf("party kind %s: not served", kind)
 		}
 	}
 	lookupKinds = func() map[string]lookups.Kind {

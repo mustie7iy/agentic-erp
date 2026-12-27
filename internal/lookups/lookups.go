@@ -174,7 +174,7 @@ func (e *Endpoints) ListLookupEntries(ctx context.Context, params gen.ListLookup
 func (e *Endpoints) company(ctx context.Context, kind Kind, given gen.OptUUID) (string, error) {
 	if !given.Set {
 		if kind.NeedsCompany {
-			return "", problem.Invalid("lookup.company_required", "legal_entity_id", "this pick list is kept per company: name the legal entity")
+			return "", lookup.NeedsCompany()
 		}
 		return "", nil
 	}
@@ -187,7 +187,7 @@ func (e *Endpoints) company(ctx context.Context, kind Kind, given gen.OptUUID) (
 		return "", fmt.Errorf("lookups: read legal entity %s: %w", given.Value, err)
 	}
 	if !ok || !access.Allows(given.Value) {
-		return "", problem.ReferenceNotFound("legal_entity_id", "legal entity", "no legal entity with this id that you can access")
+		return "", lookup.NoCompany()
 	}
 	return given.Value.String(), nil
 }

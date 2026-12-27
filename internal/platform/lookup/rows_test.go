@@ -124,14 +124,24 @@ func TestRows(t *testing.T) {
 func TestRowsRefusals(t *testing.T) {
 	f := setup(t)
 	required := lookup.Select{Kind: "companies", Company: lookup.CompanyRequired, SQL: companies}
-	for name, q := range map[string]lookup.Query{"no company where one is required": {Limit: 10}, "a company that is no id": {Company: "1000", Limit: 10}} {
-		t.Run(name, func(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		q    lookup.Query
+		code string
+	}{
+		{"no company where one is required", lookup.Query{Limit: 10}, "lookup.company_required"},
+		{"a company that is no id", lookup.Query{Company: "1000", Limit: 10}, "request.reference_not_found"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			err := f.in(t, 0, func(ctx context.Context) error {
-				_, err := lookup.Rows(ctx, q, required)
+				_, err := lookup.Rows(ctx, c.q, required)
 				return err
 			})
-			if p := problem.From(err); err == nil || p.Status != 400 || p.Code != "request.invalid_parameter" || len(p.Errors) != 1 || p.Errors[0].Field != "company" {
-				t.Errorf("got %v, want 400 request.invalid_parameter on company", err)
+			if err == nil {
+				t.Fatalf("got no refusal, want 422 %s on legal_entity_id", c.code)
+			}
+			if p := problem.From(err); p.Status != 422 || p.Code != c.code || len(p.Errors) != 1 || p.Errors[0].Field != "legal_entity_id" {
+				t.Errorf("got %d %s %+v, want 422 %s on legal_entity_id", p.Status, p.Code, p.Errors, c.code)
 			}
 		})
 	}

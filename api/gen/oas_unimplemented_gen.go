@@ -10900,13 +10900,33 @@ func (UnimplementedHandler) ListLiquidityForecastFlows(ctx context.Context, para
 // `price_group`, `condition_type`, `delivery_block`, `contact_outcome`, `movement_reason` (the reasons
 // of every movement type, each code once) and `shortfall_reason` for the tenant. `credit_note_reason`
 // is the fixed list a UAE tax credit note's reason code is checked against (PINT AE, BTAE-03), named
-// by its code, and `permission` the permission catalog with each permission's description. An entry
-// that may no longer be chosen anew but is still named by what exists (a retired contact outcome or
-// shortfall reason) is flagged `inactive`. The permission is `lookup.code.read`; a party kind, whose
-// entries name persons or trading partners (`customer`, `supplier`, `business_partner`, `employee`,
-// `user`), needs `lookup.party.read` besides (403 `identity.permission_missing`). Only these two
-// permissions are asked: a kind's own read permission neither is needed nor stands in for them. A kind
-// this server does not serve is 404 `lookup.unknown_kind`. A read: nothing is audited, as no list is.
+// by its code, and `permission` the permission catalog with each permission's description. `currency`
+// is the currencies the system posts in (ISO 4217 code and name, the same for every tenant), which a
+// document's currency is checked against. The master data is read from its own records, an entry's
+// `id` given where a form sends an id: per company `account` (the accounts of the company's chart;
+// inactive when not active or blocked for posting in the company), `cost_center` (a rejected one left
+// out, one awaiting approval inactive), `internal_order` (inactive unless released), `asset` (inactive
+// when retired or cancelled), `house_bank`, `fiscal_year` (the year as the code, its first and last
+// day as the name; inactive when no period of it is open) and `fiscal_period` (the code is the year
+// and the period, as `2026-03`), `plant`, `purchasing_org`, `sales_org` and `storage_location` (the
+// code is the plant's and the location's, as `P100/FG01`, since a location's code is unique in its
+// plant only); for the tenant, narrowed by a company when one is given, `profit_center` (those
+// assigned to the company), `legal_entity` (the companies the caller may act in), `serial_number` and
+// `tax_authority` (both named by their code alone); for the tenant `material` (inactive when blocked),
+// `unit_of_measure` (the standard units and the tenant's own; a retired one inactive), `batch` (the
+// distinct batch numbers, named by their code alone), `segment`, `plan_category` and `role`. A list a
+// company narrows shows only companies the caller may act in. The party kinds: `business_partner`
+// (every partner), `customer` and `supplier` (the partners in that role), each by partner number and,
+// with a company, those set up in it; `employee` (the partners an expense report can name: those in
+// the supplier role, as `supplier`); a partner whose personal data is blocked is left out; `user` (the
+// tenant's people by name: the entry's code is the person's id, and no e-mail address is shown or
+// searched). An entry that may no longer be chosen anew but is still named by what exists (a retired
+// contact outcome or shortfall reason) is flagged `inactive`. The permission is `lookup.code.read`; a
+// party kind, whose entries name persons or trading partners (`customer`, `supplier`,
+// `business_partner`, `employee`, `user`), needs `lookup.party.read` besides (403
+// `identity.permission_missing`). Only these two permissions are asked: a kind's own read permission
+// neither is needed nor stands in for them. A kind this server does not serve is 404
+// `lookup.unknown_kind`. A read: nothing is audited, as no list is.
 //
 // GET /v1/lookups/{kind}
 func (UnimplementedHandler) ListLookupEntries(ctx context.Context, params ListLookupEntriesParams) (r ListLookupEntriesRes, _ error) {

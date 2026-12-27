@@ -73,6 +73,17 @@ func LookupFiscalPeriods(ctx context.Context, q lookup.Query) ([]lookup.Entry, e
 			WHERE (p.code LIKE $4 OR p.name LIKE $4)`})
 }
 
+// LookupCurrencies is the currencies the system posts in, as ref.currency
+// holds them for every tenant (ISO 4217 code and name): what a document's
+// currency is checked against, so a form offers no currency the API then
+// refuses. A currency has no id a form sends and none is retired; no
+// company narrows the list.
+func LookupCurrencies(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	return lookup.Rows(ctx, q, lookup.Select{Kind: "currencies",
+		SQL: `SELECT '', code::text, name, false FROM ref.currency
+			WHERE (code::text ^@ upper($5) OR lower(name) LIKE lower($4))`})
+}
+
 // periodsOfCompany is the posting periods of the company asked for, of
 // every ledger, each with its dates.
 const periodsOfCompany = `FROM ledger.period_status s JOIN ledger.fiscal_period f ON f.tenant_id = s.tenant_id AND f.calendar_id = s.calendar_id
