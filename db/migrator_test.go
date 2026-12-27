@@ -146,7 +146,8 @@ func downRefused(t *testing.T, down string, tenant uuid.UUID, rows []stmt, want 
 // 000682 (a billing document's bill-to party and payer), and
 // mrpresched's of 000686 (push-out tolerances and rescheduling
 // proposals), and finexp's of 000687 (an expense line paid in another
-// currency) and of 000688 (receipt proposals) revert
+// currency) and of 000688 (receipt proposals), and v008b's of 000689 (the
+// assistant's receipt proposals) revert
 // what their ups added (000504's after retval's 000623, a return receipt
 // naming its delivery, whose table refers to its costs, itself after
 // 000624, which replaces its trigger's function),
@@ -313,6 +314,9 @@ func TestDownsRevert(t *testing.T) {
 		{[]string{"000686_mrp_rescheduling"}, "mrp", "run_line_reschedule", "proposal_no", ""},
 		{[]string{"000687_expense_line_paid_currency"}, "payables", "expense_report_line", "paid_currency", ""},
 		{[]string{"000688_receipt_proposals"}, "receivables", "receipt_proposal", "signature", ""},
+		{[]string{"000689_receipt_proposal_assistant"}, "receivables", "receipt_proposal", "session_id", ""},
+		{names: []string{"000689_receipt_proposal_assistant"}, schema: "ref", table: "permission", column: "receivables.receipt.propose",
+			check: `SELECT EXISTS (SELECT FROM ref.permission WHERE code = 'receivables.receipt.propose')`},
 	} {
 		t.Run(c.names[len(c.names)-1], func(t *testing.T) {
 			tx, err := conn.Begin(ctx)

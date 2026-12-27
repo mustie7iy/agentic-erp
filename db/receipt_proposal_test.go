@@ -130,3 +130,69 @@ func TestReceiptProposalsDownRefused(t *testing.T) {
 		gen_random_uuid(), gen_random_uuid(), 'USD', 100, 'amount', 'low', 'x', repeat('a', 64), 'open', gen_random_uuid(), gen_random_uuid())`, tenant)},
 		"receipt proposals exist")
 }
+
+// TestReceiptProposalAssistant (migration 000689, V008, the assistant): a
+// proposal of rule assistant names its session and a rule's names none; a
+// session proposes once per receipt; the session is part of what was
+// proposed, which never changes.
+func TestReceiptProposalAssistant(t *testing.T) {
+	need(t)
+	f := newFixture(t)
+	insert := func(row, receipt uuid.UUID, rule string, session *uuid.UUID) func(tx pgx.Tx) error {
+		return func(tx pgx.Tx) error {
+			return exec(tx, `INSERT INTO receivables.receipt_proposal (tenant_id, id, legal_entity_id, receipt_entry_year, receipt_entry_id, customer_id, currency,
+				amount, rule, confidence, reason, signature, session_id, status, created_by, updated_by) VALUES ($1, $2, $3, 2026, $4, $5, 'USD', 100, $6, 'low',
+				'The items add up.', repeat('a', 64), $7, 'open', $8, $8)`, f.tenant, row, f.entity, receipt, f.supplier, rule, session, f.actor)
+		}
+	}
+	session, other, first, receipt := id(), id(), id(), id()
+	decide := "decided_at = now(), decided_by = '" + f.actor.String() + "'"
+	mustApp(t, f.tenant, insert(first, receipt, "assistant", &session))
+	for _, c := range []struct {
+		name   string
+		change func(tx pgx.Tx) error
+		fails  string
+	}{
+		{"the assistant's without a session", insert(id(), id(), "assistant", nil), "receipt_proposal_assistant"},
+		{"a rule's with a session", insert(id(), id(), "amount", &other), "receipt_proposal_assistant"},
+		{"its session changed with the decision", func(tx pgx.Tx) error {
+			return exec(tx, `UPDATE receivables.receipt_proposal SET status = 'superseded', session_id = $3, `+decide+`, version = version + 1
+				WHERE tenant_id = $1 AND id = $2`, f.tenant, first, other)
+		}, "receipt_proposal_fixed"},
+	} {
+		t.Run(c.name, func(t *testing.T) { failsOn(t, asApp(t, f.tenant, c.change), c.fails) })
+	}
+	// Once the first is decided the receipt may have an open proposal again, but not the same session's.
+	mustApp(t, f.tenant, func(tx pgx.Tx) error {
+		return exec(tx, `UPDATE receivables.receipt_proposal SET status = 'superseded', `+decide+`, version = version + 1 WHERE tenant_id = $1 AND id = $2`, f.tenant, first)
+	})
+	t.Run("the session's second for the receipt", func(t *testing.T) {
+		failsOn(t, asApp(t, f.tenant, insert(id(), receipt, "assistant", &session)), "receipt_proposal_session")
+	})
+	t.Run("another session's for the receipt, and the session's for another", func(t *testing.T) {
+		mustApp(t, f.tenant, insert(id(), receipt, "assistant", &other))
+		mustApp(t, f.tenant, insert(id(), id(), "assistant", &session))
+	})
+	t.Run("the permission is no approval", func(t *testing.T) {
+		var approval bool
+		if err := testDB.QueryRow(context.Background(), `SELECT is_approval FROM ref.permission WHERE code = 'receivables.receipt.propose'`).Scan(&approval); err != nil {
+			t.Fatal(err)
+		}
+		if approval {
+			t.Error("receivables.receipt.propose: got an approval permission, want none")
+		}
+	})
+}
+
+// TestReceiptProposalAssistantDownRefused (migration 000689): the down is
+// refused while an assistant's proposal exists, reading every tenant's
+// rows (06 §6.4: a down migration loses no data).
+func TestReceiptProposalAssistantDownRefused(t *testing.T) {
+	need(t)
+	down := migrationNamed(t, "000688_receipt_proposal_assistant").Down
+	tenant := id()
+	downRefused(t, down, tenant, []stmt{step(`INSERT INTO receivables.receipt_proposal (tenant_id, id, legal_entity_id, receipt_entry_year, receipt_entry_id,
+		customer_id, currency, amount, rule, confidence, reason, signature, session_id, status, created_by, updated_by) VALUES ($1, gen_random_uuid(),
+		gen_random_uuid(), 2026, gen_random_uuid(), gen_random_uuid(), 'USD', 100, 'assistant', 'low', 'x', repeat('a', 64), gen_random_uuid(), 'open',
+		gen_random_uuid(), gen_random_uuid())`, tenant)}, "receipt proposals exist")
+}

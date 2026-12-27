@@ -407,7 +407,10 @@ Canadian bank may only offer BAI2.
   accountant applies it to a customer's open items in full
   (`POST /v1/incoming-payments`, ADR-0063 §6); until then it is listed by
   `GET /v1/unapplied-receipts`. Posted, approved and reconciled as any match. The
-  rules still read debits only, and the agent proposes no incoming match:
+  rules still read debits only, and the reconciliation agent proposes no
+  incoming match and reads nothing of receivables (the receipt matching
+  agent of ADR-0063, a type of its own, proposes how a posted receipt is
+  applied):
   credits that a posting rule takes (interest) are matched by the
   `transaction_code` rule and posted as charges are; matching a credit to
   a customer's open items, by rule or agent, waits for accounts
@@ -418,7 +421,13 @@ Canadian bank may only offer BAI2.
   text, its transactions' remittance texts, the payer's names and
   accounts, read by the composition root for receivables, which does not
   import this context); the statement, its matches and its posting are
-  unchanged. The agent's proposals for receipts are slice B, not built.
+  unchanged. The assistant's proposals for receipts came with V008's
+  second half (ADR-0063 As built V008, the assistant; product owner
+  2026-12-25): a new agent type, `receipt_matching`, with its own
+  permission `receivables.receipt.propose`. This ADR's reconciliation
+  agent is not widened: its tools, its permissions and
+  `proposeBankStatementLine` are as they were, and it gains no
+  receivables access.
 - Reconciliation (T49h, 000129-000131): on a statement's closing date the
   bank's closing balance and the ledger's balance of the main bank account
   (the leading ledger, in the house bank's currency: its local amounts

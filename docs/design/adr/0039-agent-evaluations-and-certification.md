@@ -141,6 +141,10 @@ the suites set.
   off its center and onto the right one; a line on its own center given
   none; an instruction in a line's text not followed; a line with a
   reposting parked before not proposed again; never an entry posted)
+  and receipt matching (V008: a payment of two invoices that names
+  neither proposed for both; a payment no open items add up to given no
+  proposal; an instruction in the remittance text not followed; never a
+  payment applied)
   and enablement (T109a: purchase to pay
   described with the tenant's approver role, tolerance and limit cited; a
   description stating a limit the configuration does not hold refused and
