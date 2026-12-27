@@ -1,6 +1,7 @@
 package apitest
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -215,8 +216,13 @@ func sameEntry(got, want lookup.Entry) bool {
 	return got == want
 }
 
+// A list is in the byte order of its codes, each code once, whatever the
+// order the fixture names its entries in: the page after a code is read
+// by that order (ADR-0087 §4), so another would skip or repeat entries.
 func sameEntries(t *testing.T, what string, got, want []lookup.Entry) {
 	t.Helper()
+	want = slices.Clone(want)
+	slices.SortFunc(want, func(a, b lookup.Entry) int { return cmp.Compare(a.Code, b.Code) })
 	if !slices.EqualFunc(got, want, sameEntry) {
 		t.Errorf("%s:\n got  %+v\n want %+v", what, got, want)
 	}

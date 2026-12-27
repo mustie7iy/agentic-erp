@@ -146,36 +146,6 @@ func TestRowsRefusals(t *testing.T) {
 	}
 }
 
-func TestFilter(t *testing.T) {
-	entries := []lookup.Entry{{Code: "B2", Name: "beta"}, {Code: "A1", Name: "Alpha"}, {Code: "a3", Name: "Gamma", Inactive: true}, {Code: "C4", Name: "b_%"}}
-	for _, c := range []struct {
-		name string
-		q    lookup.Query
-		want []string
-	}{
-		{"code order", lookup.Query{Limit: 10}, []string{"A1", "B2", "C4", "a3"}},
-		{"a code in another case", lookup.Query{Prefix: "a", Limit: 10}, []string{"A1", "a3"}},
-		{"a name in another case", lookup.Query{Prefix: "B", Limit: 10}, []string{"B2", "C4"}},
-		{"after a code", lookup.Query{After: "B2", Limit: 10}, []string{"C4", "a3"}},
-		{"the limit", lookup.Query{Limit: 1}, []string{"A1"}},
-		{"a limit below zero", lookup.Query{Limit: -1}, []string{}},
-		{"no match", lookup.Query{Prefix: "%", Limit: 10}, []string{}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			got := []string{}
-			for _, e := range lookup.Filter(entries, c.q) {
-				got = append(got, e.Code)
-			}
-			if !slices.Equal(got, c.want) {
-				t.Errorf("got %v, want %v", got, c.want)
-			}
-		})
-	}
-	if entries[0].Code != "B2" {
-		t.Errorf("the entries given were reordered: first is %s", entries[0].Code)
-	}
-}
-
 func TestPattern(t *testing.T) {
 	if got, want := lookup.Pattern(`50%_a\b`), `50\%\_a\\b%`; got != want {
 		t.Errorf("got %s, want %s", got, want)

@@ -16,5 +16,5 @@ func LookupAssets(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "assets", Company: lookup.CompanyRequired,
 		SQL: `SELECT a.id::text, a.asset_number, a.description, a.status IN ('retired', 'cancelled') FROM assets.asset a
 			WHERE a.legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (a.asset_number_norm ^@ upper($5) OR a.description_norm ^@ upper($5))
-				AND a.asset_number > $6 ORDER BY a.asset_number LIMIT $7`})
+				AND a.asset_number COLLATE "C" > $6 ORDER BY a.asset_number COLLATE "C" LIMIT $7`})
 }

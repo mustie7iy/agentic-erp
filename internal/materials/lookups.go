@@ -15,7 +15,7 @@ import (
 func LookupMaterials(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "materials",
 		SQL: `SELECT m.id::text, m.number, m.description, m.status <> 'active' FROM materials.material m
-			WHERE (m.number_norm ^@ upper($5) OR m.description_norm ^@ upper($5)) AND m.number > $6 ORDER BY m.number LIMIT $7`})
+			WHERE (m.number_norm ^@ upper($5) OR m.description_norm ^@ upper($5)) AND m.number COLLATE "C" > $6 ORDER BY m.number COLLATE "C" LIMIT $7`})
 }
 
 // LookupUnits is the units of measure by code, as GET /v1/units-of-measure
@@ -26,5 +26,5 @@ func LookupUnits(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "units of measure",
 		SQL: `SELECT '', u.code, u.name, u.retired FROM (SELECT code, name, false AS retired FROM ref.unit_of_measure
 				UNION ALL SELECT code, name, retired_at IS NOT NULL FROM materials.unit_of_measure WHERE removed_at IS NULL) u
-			WHERE (u.code ^@ upper($5) OR lower(u.name) LIKE lower($4)) AND u.code > $6 ORDER BY u.code LIMIT $7`})
+			WHERE (u.code ^@ upper($5) OR lower(u.name) LIKE lower($4)) AND u.code COLLATE "C" > $6 ORDER BY u.code COLLATE "C" LIMIT $7`})
 }

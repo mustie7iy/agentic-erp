@@ -13,7 +13,7 @@ func LookupLegalEntities(ctx context.Context, q lookup.Query) ([]lookup.Entry, e
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "legal entities", Company: lookup.CompanyOptional,
 		SQL: `SELECT id::text, code, name, status <> 'active' FROM tenancy.legal_entity
 			WHERE ($1 OR id = ANY($2)) AND ($3::uuid IS NULL OR id = $3) AND (code ^@ upper($5) OR lower(name) LIKE lower($4))
-				AND code > $6 ORDER BY code LIMIT $7`})
+				AND code COLLATE "C" > $6 ORDER BY code COLLATE "C" LIMIT $7`})
 }
 
 // LookupOrgUnits is the pick list of a company's organisational units of
@@ -29,7 +29,7 @@ func LookupOrgUnits(kind string) lookup.Provider {
 		return lookup.Rows(ctx, q, lookup.Select{Kind: "organisational units", Company: lookup.CompanyRequired, Args: []any{kind},
 			SQL: `SELECT id::text, code, name, status <> 'active' FROM tenancy.org_unit
 				WHERE kind = $8 AND legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (code ^@ upper($5) OR lower(name) LIKE lower($4))
-					AND code > $6 ORDER BY code LIMIT $7`})
+					AND code COLLATE "C" > $6 ORDER BY code COLLATE "C" LIMIT $7`})
 	}
 }
 
@@ -45,6 +45,6 @@ func LookupStorageLocations(ctx context.Context, q lookup.Query) ([]lookup.Entry
 					s.status <> 'active' OR coalesce(p.status <> 'active', false) AS inactive
 				FROM tenancy.org_unit s LEFT JOIN tenancy.org_unit p ON p.tenant_id = s.tenant_id AND p.id = s.parent_id
 				WHERE s.kind = 'storage_location' AND s.legal_entity_id = $3 AND ($1 OR $3 = ANY($2))) l
-			WHERE (l.code ^@ upper($5) OR l.own ^@ upper($5) OR lower(l.name) LIKE lower($4)) AND l.code > $6
-			ORDER BY l.code LIMIT $7`})
+			WHERE (l.code ^@ upper($5) OR l.own ^@ upper($5) OR lower(l.name) LIKE lower($4)) AND l.code COLLATE "C" > $6
+			ORDER BY l.code COLLATE "C" LIMIT $7`})
 }

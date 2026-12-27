@@ -3,7 +3,6 @@ package lookup
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -31,7 +30,8 @@ const (
 
 // Select is one kind's query, the owning context's constant text. It
 // yields id (text, empty where the kind has none), code, name and inactive,
-// in code order, and reads these parameters:
+// in the byte order of the code (code COLLATE "C", for the cursor as for
+// the order: the operation pages by it), and reads these parameters:
 //
 //	$1 boolean  the caller may act in every company
 //	$2 uuid[]   the companies the caller may act in otherwise
@@ -118,20 +118,4 @@ func companies(ctx context.Context, q Query, s Select) (authz.Access, *uuid.UUID
 		return authz.Access{}, nil, fmt.Errorf("lookup: %s: %w", s.Kind, err)
 	}
 	return access, company, nil
-}
-
-// Filter answers q from a kind held in memory (a list of the
-// configuration document): the entries whose code or name starts with
-// the prefix, whatever the case, after After, in code order, Limit at
-// most. Company is the caller's to apply before.
-func Filter(entries []Entry, q Query) []Entry {
-	prefix := strings.ToLower(q.Prefix)
-	out := []Entry{}
-	for _, e := range entries {
-		if e.Code > q.After && (strings.HasPrefix(strings.ToLower(e.Code), prefix) || strings.HasPrefix(strings.ToLower(e.Name), prefix)) {
-			out = append(out, e)
-		}
-	}
-	slices.SortFunc(out, func(a, b Entry) int { return strings.Compare(a.Code, b.Code) })
-	return out[:min(len(out), max(q.Limit, 0))]
 }
