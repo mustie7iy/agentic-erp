@@ -26,7 +26,7 @@ const typedFieldsFile = "testdata/typed_fields.txt"
 
 // typedFieldsCeiling is how many fields the list held when it was last
 // shortened. Lower it with the list; it is never raised.
-const typedFieldsCeiling = 345
+const typedFieldsCeiling = 343
 
 // pickKinds is the kind of list behind a field, by the field's name (a
 // numbered line's without its number). A name that means a list on one
@@ -42,7 +42,7 @@ var pickKinds = map[string]string{
 	"account": LookupAccount, "assessment_account": LookupAccount, "basis_accounts": LookupAccount, "offset_account": LookupAccount,
 	"default_item_account": LookupAccount, "item_account": LookupAccount, "line_account": LookupAccount, "new_account": LookupAccount,
 	"pr_account": LookupAccount, "reconciliation_account": LookupAccount,
-	"tax_code": LookupTaxCode, "exp_tax": LookupTaxCode, "default_item_tax_code": LookupTaxCode, "item_tax_code": LookupTaxCode,
+	"tax_code": LookupTaxCode, "exp_tax": LookupInputTaxCode, "default_item_tax_code": LookupTaxCode, "item_tax_code": LookupTaxCode,
 	"line_tax_code": LookupTaxCode, "new_item_tax_code": LookupTaxCode,
 	"tax_jurisdiction": "tax-jurisdiction", "item_tax_jurisdiction": "tax-jurisdiction", "line_tax_jurisdiction": "tax-jurisdiction", "region": "tax-jurisdiction",
 	"customer": LookupCustomer, "bill_to": LookupCustomer, "payer": LookupCustomer,

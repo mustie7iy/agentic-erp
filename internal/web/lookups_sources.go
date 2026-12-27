@@ -4,206 +4,111 @@ import (
 	"context"
 	"iter"
 	"maps"
-	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
-// Where each kind of pick list comes from (ADR-0087; lane lk0). Today a
-// kind is one of the API's own lists, read under that list's permission
-// and searched here (the lists filter by a whole code only), or a list
-// the workspace ships (lookups_static.go). The API's lookup operation
-// (GET /v1/lookups/{kind}: code and name only, searched by the start of
-// either, under lookup.code.read or lookup.party.read) replaces a row's
-// source when it is there: lookupSources is the one table to change,
-// each row to the lookup's reader and its permission, and the kinds the
-// forms already name without a row (ui.LookupTaxCode,
-// ui.LookupExpenseType) get theirs.
+// Where each kind of pick list comes from (ADR-0087). A kind is one of
+// the API's pick lists (GET /v1/lookups/{kind}: code and name only,
+// searched by the start of either, by code), read as the signed-in
+// person under the lookup's own two permissions and never under the full
+// read of the records behind it, or a list the workspace ships
+// (lookups_static.go: countries and languages, named in the person's
+// language). lookupSources is the one table: a form's new kind is a row
+// naming the API's kind.
 
-// lookupPageSize is a page of one of the API's lists (its largest);
-// lookupPages how many of them a search reads at most: a longer list is
-// searched in its first lookupPages*lookupPageSize entries, and says so
-// in the log.
+// The lookup's permissions (ADR-0087 §3): permLookupCodes reads every
+// kind, and a kind naming persons or trading partners asks
+// permLookupParties besides.
 const (
-	lookupPageSize = 500
-	lookupPages    = 4
+	permLookupCodes   = "lookup.code.read"
+	permLookupParties = "lookup.party.read"
 )
 
-// lookupSource is a kind's source: the permission the person reads it by
-// and the API operation read ("" both: a list the workspace ships),
-// whether the list is a company's, and its reader, whose read is false
-// when the list could not be read.
+// lookupPageSize is how many entries a drop-down reads, the lookup's
+// largest page: a list that long is no drop-down, so one that is longer
+// is shown to there and the log says so.
+const lookupPageSize = 500
+
+// opPickList is the read behind every pick list of the API's.
+var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes}
+
+// lookupSource is a kind's source: the API's kind (kind), whether its
+// entries name persons or trading partners (party) and whether the list
+// is a company's (company); or the list the workspace ships (shipped).
 type lookupSource struct {
-	permission string
-	operation  string
-	company    bool
-	read       func(s *Server, ctx context.Context, asked lookupQuery) (entries []ds.Entry, read bool)
+	kind    string
+	party   bool
+	company bool
+	shipped func(context.Context) []ds.Entry
 }
 
-// readable reports whether the person may read the source.
-func (l lookupSource) readable(m me) bool { return l.permission == "" || m.may(l.permission) }
+// readable reports whether the person may read the source: anyone a
+// list the workspace ships, the holder of the lookup's permissions the
+// API's.
+func (l lookupSource) readable(m me) bool {
+	if l.shipped != nil {
+		return true
+	}
+	return m.may(permLookupCodes) && (!l.party || m.may(permLookupParties))
+}
 
-// lookupSources are the kinds' sources.
+// lookupSources are the kinds' sources. An employee is whom an expense
+// report names and pays, a business partner in the supplier role (the
+// API's employee kind); an expense's tax code is an input tax code.
 var lookupSources = map[string]lookupSource{
-	ui.LookupCostCenter:      {permission: permReadCenters, operation: "listCostCenters", company: true, read: lookupCostCenters},
-	ui.LookupProfitCenter:    {permission: permReadCenters, operation: "listProfitCenters", company: true, read: lookupProfitCenters},
-	ui.LookupAccount:         {permission: permReadAccounts, operation: "listAccounts", company: true, read: lookupAccounts},
-	ui.LookupSupplier:        {permission: permReadSuppliers, operation: "listBusinessPartners", read: lookupPartners("supplier")},
-	ui.LookupCustomer:        {permission: permReadSuppliers, operation: "listBusinessPartners", read: lookupPartners("customer")},
-	ui.LookupEmployee:        {permission: permReadSuppliers, operation: "listBusinessPartners", read: lookupPartners("supplier")},
-	ui.LookupMaterial:        {permission: permReadMaterials, operation: "listMaterials", read: lookupMaterials},
-	ui.LookupUnit:            {permission: permReadMaterials, operation: "listUnitsOfMeasure", read: lookupUnits},
-	ui.LookupPlant:           {permission: permReadCompanies, operation: "listOrgUnits", company: true, read: lookupOrgUnits("plant")},
-	ui.LookupStorageLocation: {permission: permReadCompanies, operation: "listOrgUnits", company: true, read: lookupOrgUnits("storage_location")},
-	ui.LookupCurrency:        {read: shipped(currencies)},
-	ui.LookupCountry:         {read: shipped(countries)},
-	ui.LookupLanguage:        {read: shipped(languages)},
+	ui.LookupCostCenter:      {kind: "cost_center", company: true},
+	ui.LookupProfitCenter:    {kind: "profit_center", company: true},
+	ui.LookupAccount:         {kind: "account", company: true},
+	ui.LookupSupplier:        {kind: "supplier", party: true},
+	ui.LookupCustomer:        {kind: "customer", party: true},
+	ui.LookupEmployee:        {kind: "employee", party: true},
+	ui.LookupMaterial:        {kind: "material"},
+	ui.LookupUnit:            {kind: "unit_of_measure"},
+	ui.LookupPlant:           {kind: "plant", company: true},
+	ui.LookupStorageLocation: {kind: "storage_location", company: true},
+	ui.LookupCurrency:        {kind: "currency"},
+	ui.LookupTaxCode:         {kind: "tax_code", company: true},
+	ui.LookupInputTaxCode:    {kind: "input_tax_code", company: true},
+	ui.LookupExpenseType:     {kind: "expense_type", company: true},
+	ui.LookupCountry:         {shipped: countries},
+	ui.LookupLanguage:        {shipped: languages},
 }
 
 // lookupKinds are the kinds the table holds.
 func lookupKinds() iter.Seq[string] { return maps.Keys(lookupSources) }
 
-// listPage is one page of an API list as a search reads it: its items
-// and the token of the page after it.
-type listPage[T any] struct {
-	items []T
-	next  gen.OptString
-}
-
-// searched is the reader of one of the API's lists: call asks for a page
-// (of lookupPageSize, after token), page reads the answer that is one,
-// and entry is an item's code and name. A search reads up to lookupPages
-// pages, since the lists do not search by the start of a code or a name;
-// with nothing typed the first page is enough for the first matches.
-func searched[P any, T any](operation string, call func(s *Server, ctx context.Context, asked lookupQuery, token gen.OptString) (any, error),
-	page func(P) listPage[T], entry func(T) ds.Entry) func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool) {
-	return func(s *Server, ctx context.Context, asked lookupQuery) ([]ds.Entry, bool) {
-		pages := lookupPages
-		if asked.prefix == "" && !asked.all {
-			pages = 1
-		}
-		var out []ds.Entry
-		var token gen.OptString
-		for n := 0; n < pages; n++ {
-			res, err := call(s, ctx, asked, token)
-			got, ok := res.(P)
-			if !ok {
-				s.warnUnread(ctx, "web: a pick list could not be read", operation, res, err)
-				return nil, false
-			}
-			p := page(got)
-			for _, item := range p.items {
-				out = append(out, entry(item))
-			}
-			if token = p.next; !token.Set {
-				return out, true
-			}
-		}
-		if pages > 1 {
-			s.Log.WarnContext(ctx, "web: a pick list is longer than a search reads", "operation", operation, "read", len(out))
-		}
-		return out, true
+// lookupRead reads a kind's entries from the API's lookup, which
+// searches and orders them itself: a search's first lookupMatches
+// matches, or a drop-down's whole list, one page of lookupPageSize. read
+// is false when the list could not be read, which the log says.
+func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQuery) (entries []ds.Entry, read bool) {
+	params := gen.ListLookupEntriesParams{Kind: src.kind, PageSize: gen.NewOptInt32(lookupMatches)}
+	if asked.company != uuid.Nil {
+		params.LegalEntityID = gen.NewOptUUID(asked.company)
 	}
-}
-
-// size is a page's size as the lists take it.
-func size() gen.OptInt32 { return gen.NewOptInt32(lookupPageSize) }
-
-// lookupCostCenters, lookupProfitCenters and lookupAccounts read a
-// company's cost centers, profit centers and accounts.
-var (
-	lookupCostCenters = searched("listCostCenters", func(s *Server, ctx context.Context, asked lookupQuery, token gen.OptString) (any, error) {
-		return s.API.ListCostCenters(ctx, gen.ListCostCentersParams{LegalEntityID: gen.NewOptUUID(asked.company), PageSize: size(), PageToken: token})
-	}, func(p *gen.CostCenterPage) listPage[gen.CostCenter] {
-		return listPage[gen.CostCenter]{p.Items, p.NextPageToken}
-	},
-		func(c gen.CostCenter) ds.Entry { return ds.Entry{Code: c.Code, Name: c.Name} })
-	lookupProfitCenters = searched("listProfitCenters", func(s *Server, ctx context.Context, asked lookupQuery, token gen.OptString) (any, error) {
-		return s.API.ListProfitCenters(ctx, gen.ListProfitCentersParams{LegalEntityID: gen.NewOptUUID(asked.company), PageSize: size(), PageToken: token})
-	}, func(p *gen.ProfitCenterPage) listPage[gen.ProfitCenter] {
-		return listPage[gen.ProfitCenter]{p.Items, p.NextPageToken}
-	},
-		func(c gen.ProfitCenter) ds.Entry { return ds.Entry{Code: c.Code, Name: c.Name} })
-	lookupAccounts = searched("listAccounts", func(s *Server, ctx context.Context, asked lookupQuery, token gen.OptString) (any, error) {
-		return s.API.ListAccounts(ctx, gen.ListAccountsParams{LegalEntityID: gen.NewOptUUID(asked.company), PageSize: size(), PageToken: token})
-	}, func(p *gen.AccountPage) listPage[gen.Account] { return listPage[gen.Account]{p.Items, p.NextPageToken} },
-		func(a gen.Account) ds.Entry { return ds.Entry{Code: a.Number, Name: a.Name} })
-)
-
-// lookupMaterials reads the tenant's materials, and lookupUnits its
-// units of measure, which the API lists whole.
-var (
-	lookupMaterials = searched("listMaterials", func(s *Server, ctx context.Context, _ lookupQuery, token gen.OptString) (any, error) {
-		return s.API.ListMaterials(ctx, gen.ListMaterialsParams{PageSize: size(), PageToken: token})
-	}, func(p *gen.MaterialPage) listPage[gen.Material] {
-		return listPage[gen.Material]{p.Items, p.NextPageToken}
-	},
-		func(m gen.Material) ds.Entry { return ds.Entry{Code: m.Number, Name: m.Description} })
-	lookupUnits = searched("listUnitsOfMeasure", func(s *Server, ctx context.Context, _ lookupQuery, _ gen.OptString) (any, error) {
-		return s.API.ListUnitsOfMeasure(ctx)
-	}, func(p *gen.UnitOfMeasureList) listPage[gen.UnitOfMeasure] {
-		return listPage[gen.UnitOfMeasure]{items: p.Items}
-	},
-		func(u gen.UnitOfMeasure) ds.Entry { return ds.Entry{Code: u.Code, Name: u.Name} })
-)
-
-// lookupOrgUnits reads a company's org units of a kind: its plants, its
-// storage locations.
-func lookupOrgUnits(kind string) func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool) {
-	return searched("listOrgUnits", func(s *Server, ctx context.Context, asked lookupQuery, token gen.OptString) (any, error) {
-		return s.API.ListOrgUnits(ctx, gen.ListOrgUnitsParams{LegalEntityID: gen.NewOptUUID(asked.company), Kind: gen.NewOptString(kind), PageSize: size(),
-			PageToken: token})
-	}, func(p *gen.OrgUnitPage) listPage[gen.OrgUnit] { return listPage[gen.OrgUnit]{p.Items, p.NextPageToken} },
-		func(u gen.OrgUnit) ds.Entry { return ds.Entry{Code: u.Code, Name: u.Name} })
-}
-
-// lookupPartners reads the business partners in a role. The API searches
-// them itself, by the start of a name or by a whole number: a search is
-// those two reads (a number is found once typed whole, a name from its
-// second character), and nothing typed the list's first page.
-func lookupPartners(role string) func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool) {
-	list := func(by func(*gen.ListBusinessPartnersParams, string)) func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool) {
-		return searched("listBusinessPartners", func(s *Server, ctx context.Context, asked lookupQuery, token gen.OptString) (any, error) {
-			params := gen.ListBusinessPartnersParams{Role: gen.NewOptString(role), PageSize: size(), PageToken: token}
-			if asked.prefix != "" {
-				by(&params, asked.prefix)
-			}
-			return s.API.ListBusinessPartners(ctx, params)
-		}, func(p *gen.BusinessPartnerPage) listPage[gen.BusinessPartner] {
-			return listPage[gen.BusinessPartner]{p.Items, p.NextPageToken}
-		},
-			func(b gen.BusinessPartner) ds.Entry { return ds.Entry{Code: b.Number, Name: b.Name} })
+	if asked.prefix != "" {
+		params.Q = gen.NewOptString(asked.prefix)
 	}
-	byName := list(func(p *gen.ListBusinessPartnersParams, typed string) { p.NamePrefix = gen.NewOptString(typed) })
-	byNumber := list(func(p *gen.ListBusinessPartnersParams, typed string) { p.Number = gen.NewOptString(typed) })
-	return func(s *Server, ctx context.Context, asked lookupQuery) ([]ds.Entry, bool) {
-		if asked.prefix == "" {
-			return byName(s, ctx, asked)
-		}
-		// The API refuses a name shorter, and a number longer, than its
-		// filters take (suppliers.go): such a text is not asked for.
-		var out []ds.Entry
-		typed := utf8.RuneCountInString(asked.prefix)
-		for _, by := range []struct {
-			asks bool
-			read func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool)
-		}{{typed <= maxSupplierNumber, byNumber}, {typed >= minNamePrefix, byName}} {
-			if !by.asks {
-				continue
-			}
-			found, read := by.read(s, ctx, asked)
-			if !read {
-				return nil, false
-			}
-			out = append(out, found...)
-		}
-		return out, true
+	if asked.all {
+		params.PageSize = gen.NewOptInt32(lookupPageSize)
 	}
-}
-
-// shipped is the reader of a list the workspace ships.
-func shipped(list func(context.Context) []ds.Entry) func(*Server, context.Context, lookupQuery) ([]ds.Entry, bool) {
-	return func(_ *Server, ctx context.Context, _ lookupQuery) ([]ds.Entry, bool) { return list(ctx), true }
+	res, err := s.API.ListLookupEntries(ctx, params)
+	page, ok := res.(*gen.LookupEntryPage)
+	if !ok {
+		s.warnUnread(ctx, "web: a pick list could not be read", opPickList.ID, res, err)
+		return nil, false
+	}
+	entries = make([]ds.Entry, 0, len(page.Items))
+	for _, e := range page.Items {
+		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name})
+	}
+	if asked.all && page.NextPageToken.Set {
+		s.Log.WarnContext(ctx, "web: a pick list is longer than a drop-down shows", "kind", src.kind, "shown", len(entries))
+	}
+	return entries, true
 }

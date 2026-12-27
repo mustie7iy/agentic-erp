@@ -184,8 +184,6 @@ entry-form	line_segment	segment
 entry-form	line_tax_code	tax-code
 entry-form	line_tax_jurisdiction	tax-jurisdiction
 entry-form	line_unit	unit
-expense	exp_tax	tax-code
-expense	exp_type	expense-type
 expense-employee	employee	employee
 fixedasset-form	from_period	fiscal-period
 fixedasset-form	from_year	fiscal-period

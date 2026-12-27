@@ -106,12 +106,12 @@ func TestExpenseFormPicks(t *testing.T) {
 		t.Error("the currency: got no EUR chosen in the drop-down")
 	}
 	f.Types = Lookup{Kind: LookupExpenseType, Listed: true, Entries: []ds.Entry{{Code: "TRAVEL", Name: "Travel"}, {Code: "MEALS", Name: "Meals"}}}
-	f.TaxCodes = Lookup{Kind: LookupTaxCode, Listed: true, Entries: []ds.Entry{{Code: "P1", Name: "Input tax"}}}
+	f.TaxCodes = Lookup{Kind: LookupInputTaxCode, Listed: true, Entries: []ds.Entry{{Code: "P1", Name: "Input tax"}}}
 	f.Centers.Unread = true
 	page = render(f)
 	for id, wants := range map[string][]string{
 		"expense-line-1-exp_type":   {`<select`, `data-erp-pick="list"`, `hx-get="/lookups/expense-type"`, `hx-trigger="change from:#expense-company"`, `&#34;choose&#34;:&#34;required&#34;`},
-		"expense-line-1-exp_tax":    {`<select`, `hx-get="/lookups/tax-code"`, `&#34;choose&#34;:&#34;optional&#34;`},
+		"expense-line-1-exp_tax":    {`<select`, `hx-get="/lookups/input-tax-code"`, `&#34;choose&#34;:&#34;optional&#34;`},
 		"expense-line-1-exp_center": {`<input`, `data-erp-pick="typed"`, `aria-describedby="expense-lines-help expense-lines-unread"`},
 	} {
 		got := field(t, page, id)

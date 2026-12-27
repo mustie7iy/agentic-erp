@@ -55,7 +55,9 @@ func scrpayPayables() map[string]templ.Component {
 	postedExp.Entry, postedExp.EntryPath, postedExp.Term = "1400000001", "/journal/entries/1", "NT30"
 	expForm := ExpenseForm{CSRF: "c", Key: "k", Companies: companies, Values: map[string]string{FieldExpEmployee: ""},
 		Employee: Lookup{Kind: LookupEmployee, Listed: true}, Centers: Lookup{Kind: LookupCostCenter, Listed: true},
-		Currency: Lookup{Kind: LookupCurrency, Listed: true, Entries: []ds.Entry{{Code: "CAD"}, {Code: "EUR"}}},
+		Currency: Lookup{Kind: LookupCurrency, Listed: true, Entries: []ds.Entry{{Code: "CAD", Name: "Canadian Dollar"}, {Code: "EUR", Name: "Euro"}}},
+		Types:    Lookup{Kind: LookupExpenseType, Listed: true, Entries: []ds.Entry{{Code: "TRAVEL", Name: "Travel"}, {Code: "MEALS", Name: "Meals"}}},
+		TaxCodes: Lookup{Kind: LookupInputTaxCode, Listed: true, Entries: []ds.Entry{{Code: "P1", Name: "Input tax"}}},
 		Errors:   map[string]FormSaid{FieldExpEmployee: {Key: i18n.ExpEmployeeNeeded}}, CanAdd: true, LinesError: i18n.ExpLinesNeeded, Refusal: &r,
 		Lines: []ExpenseLine{{No: 1, Values: map[string]string{FieldExpLineAmount: "x"}, Errors: map[string]i18n.Key{FieldExpLineAmount: i18n.ScrAmountInvalid},
 			Refused: []string{"The expense type is unknown."}}, {No: 2}}}

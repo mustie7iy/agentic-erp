@@ -69,7 +69,7 @@ func (s *Server) expenseRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opExpList = []Operation{opMe, opCompanies, {ID: "listExpenseReports", HiddenBy: permReadExpenses}}
 	opExpDoc  = []Operation{opMe, {ID: "getExpenseReport", HiddenBy: permReadExpenses}}
-	opExpNew  = []Operation{opMe, opCompanies}
+	opExpNew  = []Operation{opMe, opCompanies, opPickList}
 )
 
 // expenseScreens are the operations each route calls.
@@ -338,14 +338,14 @@ func (s *Server) showExpenseForm(w http.ResponseWriter, r *http.Request, p *pers
 }
 
 // expLookups are the pick lists an accountant's form and an employee's
-// own share: the currencies, the company's cost centers, and its expense
-// types and tax codes once the workspace lists those kinds.
+// own share: the currencies, the company's cost centers searched, and
+// its expense types and input tax codes listed once a company is chosen.
 func (s *Server) expLookups(ctx context.Context, m me, f *ui.ExpenseForm) {
 	company := uuidOr(f.Values[ui.FieldCompany])
 	f.Currency = s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)
 	f.Centers = s.lookupOf(m, ui.LookupCostCenter)
 	f.Types = s.lookupList(ctx, m, ui.LookupExpenseType, company)
-	f.TaxCodes = s.lookupList(ctx, m, ui.LookupTaxCode, company)
+	f.TaxCodes = s.lookupList(ctx, m, ui.LookupInputTaxCode, company)
 }
 
 // createExpense enters the report as typed: a line added draws the form

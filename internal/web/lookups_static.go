@@ -4,9 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"sync"
 
-	"golang.org/x/text/currency"
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
@@ -14,34 +12,13 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
-// The pick lists the workspace ships (ADR-0087; lane lk0): the
-// currencies, countries and languages of the Unicode CLDR as
-// golang.org/x/text holds them, the module the workspace's locales are
-// built on. They are what a person may choose, not what the API takes:
-// the API checks a code against its own reference data (ref.currency,
-// the country packs) and refuses one it does not hold. The layout rules
-// keep internal/platform's own tables (currency, iso3166, langtag) out
-// of the workspace (internal/layout's webPlatform), and those hold no
-// names.
-
-// tender are the ISO 4217 codes in use as legal tender in a region
-// today, by code. x/text names no currency, so an entry is its code
-// alone.
-var tender = sync.OnceValue(func() []ds.Entry {
-	seen := map[string]bool{}
-	var out []ds.Entry
-	for it := currency.Query(); it.Next(); {
-		if code := it.Unit().String(); !seen[code] {
-			seen[code] = true
-			out = append(out, ds.Entry{Code: code})
-		}
-	}
-	slices.SortFunc(out, func(a, b ds.Entry) int { return strings.Compare(a.Code, b.Code) })
-	return out
-})
-
-// currencies are the currencies a field offers.
-func currencies(context.Context) []ds.Entry { return tender() }
+// The pick lists the workspace ships (ADR-0087): the countries and
+// languages of the Unicode CLDR as golang.org/x/text holds them, the
+// module the workspace's locales are built on, named in the person's
+// language. They are what a person may choose, not what the API takes:
+// the API checks a code against its own reference data and refuses one
+// it does not hold. The currencies are not among them: the API's pick
+// list serves the ones the system posts in, with their names.
 
 // tagOf is the language a request's lists are named in: its locale's,
 // or English where CLDR has no names in it (a pseudo-locale).

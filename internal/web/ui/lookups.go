@@ -14,10 +14,9 @@ import (
 // LookupsPath is the lookup's address before the kind.
 const LookupsPath = "/lookups"
 
-// The kinds of list. Those a form names before the workspace can list
-// them (a tax code, an expense type: lists of the configuration, which
-// the lookup of ADR-0087 reads) leave their field typed until the table
-// of kinds holds them.
+// The kinds of list, as the workspace's lookup names them. A tax code is
+// any of the company's; an input tax code one of purchases, which an
+// expense or a supplier's invoice takes.
 const (
 	LookupCostCenter      = "cost-center"
 	LookupProfitCenter    = "profit-center"
@@ -33,6 +32,7 @@ const (
 	LookupCountry         = "country"
 	LookupLanguage        = "language"
 	LookupTaxCode         = "tax-code"
+	LookupInputTaxCode    = "input-tax-code"
 	LookupExpenseType     = "expense-type"
 )
 

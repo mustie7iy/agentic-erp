@@ -42,7 +42,7 @@ const (
 // The pages' reads.
 var (
 	opMyExpenses     = []Operation{opMe, opCompanies, {ID: "listMyExpenseReports", HiddenBy: permSubmitExpenses}}
-	opMyExpenseNew   = []Operation{opMe, opCompanies}
+	opMyExpenseNew   = []Operation{opMe, opCompanies, opPickList}
 	opExpEmployees   = []Operation{opMe, opCompanies, {ID: "listExpenseEmployees", HiddenBy: permReadExpenses}}
 	opExpEmployeeNew = []Operation{opMe, opCompanies, {ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier}
 )

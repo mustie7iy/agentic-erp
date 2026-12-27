@@ -14,12 +14,12 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
-// The forms' pick lists (product owner 2026-12-27, ADR-0087; lane lk0):
-// one route answers every kind of list, code and name, as the options a
-// field's list takes (ds.Pick). A kind's entries come from its source
-// (lookups_sources.go): one of the API's lists read as the signed-in
-// person, under that list's own permission, or a list the workspace
-// ships (currencies, countries, languages). A person who may not read a
+// The forms' pick lists (product owner 2026-12-27, ADR-0087): one route
+// answers every kind of list, code and name, as the options a field's
+// list takes (ds.Pick). A kind's entries come from its source
+// (lookups_sources.go): the API's pick list of the kind, read as the
+// signed-in person under the lookup's permissions, or a list the
+// workspace ships (countries, languages). A person who may not read a
 // kind's list is answered 403 and nothing, and a form draws that field
 // typed (ui.Lookup.Unread): the lookup never widens what a person reads.
 
@@ -35,18 +35,9 @@ func (s *Server) lookupRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.LookupsPath+"/{kind}", s.signedIn(s.lookup))
 }
 
-// lookupScreens are the operations the lookup calls: the person, and the
-// one list of the kind asked for (PerObject: one read whichever kind,
-// lookupPages of it at most for a search).
-var lookupScreens = func() map[string][]Operation {
-	calls, listed := []Operation{opMe}, map[string]bool{}
-	for _, kind := range slices.Sorted(lookupKinds()) {
-		if src := lookupSources[kind]; src.operation != "" && !listed[src.operation] {
-			calls, listed[src.operation] = append(calls, Operation{ID: src.operation, HiddenBy: src.permission, PerObject: true}), true
-		}
-	}
-	return map[string][]Operation{"GET " + ui.LookupsPath + "/{kind}": calls}
-}()
+// lookupScreens are the operations the lookup calls: the person, and
+// the API's pick list of the kind asked for, once.
+var lookupScreens = map[string][]Operation{"GET " + ui.LookupsPath + "/{kind}": {opMe, opPickList}}
 
 // lookupQuery is what a lookup is asked: the company whose list it is
 // (none: uuid.Nil), the start of a code or a name, and whether every
@@ -129,16 +120,18 @@ func held(entries []ds.Entry, value string) string {
 }
 
 // lookupEntries are the source's entries for what is asked, by code: a
-// search's first lookupMatches, or every entry read. A company's list
-// asked without a company is empty. read is false when the list could
-// not be read (logged by the source).
+// search's first lookupMatches, or every entry a drop-down shows. A
+// company's list asked without a company is empty. The API searches its
+// own lists; one the workspace ships is searched here. read is false
+// when the list could not be read (logged by lookupRead).
 func (s *Server) lookupEntries(ctx context.Context, src lookupSource, asked lookupQuery) (entries []ds.Entry, read bool) {
 	if src.company && asked.company == uuid.Nil {
 		return nil, true
 	}
-	if entries, read = src.read(s, ctx, asked); !read {
-		return nil, false
+	if src.shipped == nil {
+		return s.lookupRead(ctx, src, asked)
 	}
+	entries = src.shipped(ctx)
 	limit := lookupMatches
 	if asked.all {
 		limit = len(entries)

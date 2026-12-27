@@ -41,7 +41,6 @@ type noScreen struct {
 const (
 	lContacts     = "V231 screens: a customer's contact persons"
 	lMemoRequests = "V302 screens: credit and debit memo requests"
-	lPickLists    = "Pick lists step 0"
 )
 
 // The reasons, worded for the product owner.
@@ -55,7 +54,6 @@ const (
 	rAgentRunner  = "The agent's runner claims, renews and fails the runs people ask for with the agent's own token (ADR-0086, S2, S3); people follow them on the ask-an-agent screen."
 	rContacts     = "Planned with the screens of a customer's contact persons (V231), from the customer's page."
 	rMemoRequests = "Planned with the screens of credit and debit memo requests (V302, V303, V307): cancelling a posted one; the request's page shows the other actions."
-	rPickLists    = "Planned with the pick lists of the forms (ADR-0087, step 0): the drop-downs and search pickers read it, so a person chooses a code and its name from a list in place of typing it."
 
 	uCountPlan    = "No screen yet, and no tracker leaf plans one: cycle counting indicators and the ABC analysis that sets them."
 	uBatch        = "No screen yet, and no tracker leaf plans one: creating a batch by hand (a goods receipt creates its batches)."
@@ -90,7 +88,6 @@ var unscreened = map[string]noScreen{
 	"getCreditLimit": {catMachine, rOneByID, ""},
 	// einvoicing
 	// platform
-	"listLookupEntries": {catLater, rPickLists, lPickLists},
 	// integration
 	"listMigrationRuns":     {catOperator, rMigration, ""},
 	"createMigrationRun":    {catOperator, rMigration, ""},

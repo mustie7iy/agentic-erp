@@ -2,85 +2,113 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
-	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/text/language"
 
+	"github.com/mustie7iy/agentic-erp/api"
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
-// lookupStub is the API of a company with what the pick lists read: two
-// pages of cost centers, a profit center, two accounts, partners the API
-// searches itself, a material, the units and two kinds of org unit.
+// lookupStub is the API of a company with what the pick lists read: the
+// lookup operation answering each kind's entries as the API does (by
+// code, those whose code or name starts with q, a page of page_size).
 type lookupStub struct {
 	st      *stubbed
 	company uuid.UUID
+	lists   map[string][]gen.LookupEntry
 }
 
-// namedCenterJSON is a cost center of the company with the code and name.
-func namedCenterJSON(company uuid.UUID, code, name string) string {
-	return strings.Replace(centerJSON(uuid.New(), company, code), `"name":"Center"`, fmt.Sprintf(`"name":%q`, name), 1)
-}
+// lookupPermissions are the lookup's two permissions.
+var lookupPermissions = []string{permLookupCodes, permLookupParties}
 
-// lookupPermissions are the reads of every list a lookup has today.
-var lookupPermissions = []string{permReadCenters, permReadAccounts, permReadSuppliers, permReadMaterials, permReadCompanies}
+// entry is a pick list's entry.
+func entry(code, name string) gen.LookupEntry { return gen.LookupEntry{Code: code, Name: name} }
 
-func newLookupStub(t *testing.T, permissions ...string) lookupStub {
+func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 	t.Helper()
-	c := lookupStub{company: uuid.New()}
-	day := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	partner := func(number, name string) string { return partnerJSON(uuid.New(), number, name) }
+	c := &lookupStub{company: uuid.New(), lists: map[string][]gen.LookupEntry{
+		"cost_center":      {entry("CC-100", "Marketing <EMEA>"), entry("CC-200", "Sales"), entry("MKT", "Events")},
+		"profit_center":    {entry("PC1", "Retail")},
+		"account":          {entry("100001", "Bank"), entry("100002", "Cash in hand")},
+		"supplier":         {entry("BP100", "Acme Supplies"), entry("BP300", "Zed")},
+		"customer":         {entry("BP100", "Acme Supplies")},
+		"employee":         {entry("BP200", "Sam Sales and Partners Ltd")},
+		"material":         {entry("M-100", "Bolt M8")},
+		"unit_of_measure":  {entry("EA", "Each"), entry("KG", "Kilogram")},
+		"plant":            {entry("P100", "Main plant")},
+		"storage_location": {entry("P100/FG01", "Finished goods")},
+		"currency":         {entry("AED", "UAE Dirham"), entry("CAD", "Canadian Dollar"), entry("EUR", "Euro")},
+		"tax_code":         {entry("A1", "Output tax"), entry("P1", "Input tax")},
+		"input_tax_code":   {entry("P1", "Input tax")},
+		"expense_type":     {entry("MEALS", "Meals"), entry("TRAVEL", "Travel")},
+	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me": answer(200, meJSON(permissions...)),
-		// Two pages, out of order, to be read whole and sorted by code.
-		"GET /v1/cost-centers": func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Query().Get("page_token") == "" {
-				answer(200, `{"items":[`+namedCenterJSON(c.company, "CC-200", "Sales")+`,`+namedCenterJSON(c.company, "MKT", "Events")+`],"next_page_token":"p2"}`)(w, r)
-				return
-			}
-			answer(200, `{"items":[`+namedCenterJSON(c.company, "CC-100", "Marketing <EMEA>")+`]}`)(w, r)
-		},
-		"GET /v1/profit-centers": answerOf(t, &gen.ProfitCenterPage{Items: []gen.ProfitCenter{{ID: uuid.New(), Version: 1, CreatedAt: day, CreatedBy: uuid.New(),
-			UpdatedAt: day, Code: "PC1", Name: "Retail", Responsible: "J", Status: "active", LegalEntityIds: []uuid.UUID{c.company}, Periods: []gen.ProfitCenterPeriod{}}}}),
-		"GET /v1/accounts": answer(200, `{"items":[`+accountJSON(1, false)+`,`+accountJSON(2, true)+`]}`),
-		// The API's own search: by the start of a name, or a whole number.
-		"GET /v1/business-partners": func(w http.ResponseWriter, r *http.Request) {
-			q := r.URL.Query()
-			switch {
-			case q.Has("name_prefix") && utf8.RuneCountInString(q.Get("name_prefix")) < minNamePrefix, utf8.RuneCountInString(q.Get("number")) > maxSupplierNumber:
-				answer(400, problemJSON(400, "platform.invalid_request"))(w, r) // as the API's own validation answers
-			case q.Get("name_prefix") != "":
-				answer(200, `{"items":[`+partner("BP200", "Sam Sales and Partners Ltd")+`]}`)(w, r)
-			case q.Get("number") != "":
-				answer(200, `{"items":[`+partner("BP100", "Acme Supplies")+`]}`)(w, r)
-			default:
-				answer(200, `{"items":[`+partner("BP300", "Zed")+`,`+partner("BP100", "Acme Supplies")+`],"next_page_token":"more"}`)(w, r)
-			}
-		},
-		"GET /v1/materials":        answer(200, `{"items":[`+materialJSON(uuid.New(), "M-100", "Bolt M8")+`]}`),
-		"GET /v1/units-of-measure": answer(200, `{"items":[{"code":"EA","name":"Each","dimension":"count","standard":true,"retired":false},{"code":"KG","name":"Kilogram","dimension":"mass","standard":true,"retired":false}]}`),
-		"GET /v1/org-units": func(w http.ResponseWriter, r *http.Request) {
-			kind := r.URL.Query().Get("kind")
-			answer(200, `{"items":[`+orgUnitJSON(uuid.New(), c.company, kind, strings.ToUpper(kind[:1])+"100", "")+`]}`)(w, r)
-		},
+		"GET /v1/me":       answer(200, meJSON(permissions...)),
+		"GET /v1/lookups/": c.serve(t),
 	}}
 	return c
 }
 
+// serve answers a kind's page as the API's lookup does.
+func (c *lookupStub) serve(t *testing.T) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		list, served := c.lists[strings.TrimPrefix(r.URL.Path, "/v1/lookups/")]
+		if !served {
+			answer(404, problemJSON(404, "lookup.unknown_kind"))(w, r)
+			return
+		}
+		size, err := strconv.Atoi(q.Get("page_size"))
+		if err != nil {
+			answer(400, problemJSON(400, "request.invalid_page_size"))(w, r)
+			return
+		}
+		page := &gen.LookupEntryPage{Items: []gen.LookupEntry{}}
+		for _, e := range list {
+			typed := strings.ToLower(q.Get("q"))
+			if !strings.HasPrefix(strings.ToLower(e.Code), typed) && !strings.HasPrefix(strings.ToLower(e.Name), typed) {
+				continue
+			}
+			if len(page.Items) == size {
+				page.NextPageToken.SetTo("more")
+				break
+			}
+			page.Items = append(page.Items, e)
+		}
+		answerOf(t, page)(w, r)
+	}
+}
+
+// asked are the queries the API's lookup was sent, each as
+// "company|q|page_size".
+func (c *lookupStub) asked() []string {
+	c.st.mu.Lock()
+	defer c.st.mu.Unlock()
+	var out []string
+	for _, q := range c.st.queries {
+		if q.Has("page_size") {
+			out = append(out, q.Get("legal_entity_id")+"|"+q.Get("q")+"|"+q.Get("page_size"))
+		}
+	}
+	return out
+}
+
 // asks is a lookup's address: the kind, what the field named exp holds,
 // and more of the query.
-func (c lookupStub) asks(kind, typed string, more ...string) string {
+func (c *lookupStub) asks(kind, typed string, more ...string) string {
 	q := url.Values{ds.PickQuery: {"exp"}, "exp": {typed}, ui.FieldCompany: {c.company.String()}}
 	for i := 0; i+1 < len(more); i += 2 {
 		q.Set(more[i], more[i+1])
@@ -88,13 +116,12 @@ func (c lookupStub) asks(kind, typed string, more ...string) string {
 	return ui.LookupPath(kind) + "?" + q.Encode()
 }
 
-// TestLookup: each kind answers its entries, code and name, as options,
-// by code: those whose code or name begins with what was typed, whatever
-// the case, read over every page of the API's list; a company's list
-// asked without a company is empty; partners are searched by the API,
-// by name and by number; a drop-down's options start with its empty
-// choice and keep the value held only when the list holds it; and the
-// lists the workspace ships are answered to anyone signed in.
+// TestLookup: each kind answers the entries of the API's pick list of
+// its kind, code and name, as options, in the API's order: those the API
+// found for what was typed; a company's list asked without a company is
+// empty; a drop-down's options start with its empty choice and keep the
+// value held only when the list holds it; and the lists the workspace
+// ships are searched here.
 func TestLookup(t *testing.T) {
 	t.Parallel()
 	c := newLookupStub(t, lookupPermissions...)
@@ -104,27 +131,29 @@ func TestLookup(t *testing.T) {
 		path string
 		want string
 	}{
-		"cost centers, nothing typed: the first page": {c.asks(ui.LookupCostCenter, ""), opt("CC-200", "CC-200 Sales") + opt("MKT", "MKT Events")},
-		"cost centers by the start of a code":         {c.asks(ui.LookupCostCenter, "cc-"), opt("CC-100", "CC-100 Marketing &lt;EMEA&gt;") + opt("CC-200", "CC-200 Sales")},
-		"cost centers by the start of a name":         {c.asks(ui.LookupCostCenter, " mark "), opt("CC-100", "CC-100 Marketing &lt;EMEA&gt;")},
-		"cost centers by a name and a code alike":     {c.asks(ui.LookupCostCenter, "m"), opt("CC-100", "CC-100 Marketing &lt;EMEA&gt;") + opt("MKT", "MKT Events")},
-		"cost centers, no match":                      {c.asks(ui.LookupCostCenter, "zz"), ""},
-		"cost centers without a company":              {c.asks(ui.LookupCostCenter, "cc", ui.FieldCompany, ""), ""},
-		"profit centers":                              {c.asks(ui.LookupProfitCenter, "ret"), opt("PC1", "PC1 Retail")},
-		"accounts":                                    {c.asks(ui.LookupAccount, "100002"), opt("100002", "100002 An account named at the length of a long one, 2")},
-		"suppliers, nothing typed":                    {c.asks(ui.LookupSupplier, ""), opt("BP100", "BP100 Acme Supplies") + opt("BP300", "BP300 Zed")},
-		"employees by the start of a name":            {c.asks(ui.LookupEmployee, "sam"), opt("BP200", "BP200 Sam Sales and Partners Ltd")},
-		"suppliers by one character, a number alone":  {c.asks(ui.LookupSupplier, "s"), ""},
-		"suppliers by a text longer than a number":    {c.asks(ui.LookupSupplier, "sam sales and partners"), opt("BP200", "BP200 Sam Sales and Partners Ltd")},
-		"customers by a whole number":                 {c.asks(ui.LookupCustomer, "BP100"), opt("BP100", "BP100 Acme Supplies")},
-		"materials":                                   {c.asks(ui.LookupMaterial, "bolt"), opt("M-100", "M-100 Bolt M8")},
-		"units":                                       {c.asks(ui.LookupUnit, "k"), opt("KG", "KG Kilogram")},
-		"plants":                                      {c.asks(ui.LookupPlant, ""), opt("P100", "P100 Unit")},
-		"storage locations":                           {c.asks(ui.LookupStorageLocation, ""), opt("S100", "S100 Unit")},
-		"currencies":                                  {c.asks(ui.LookupCurrency, "ca"), opt("CAD", "CAD")},
-		"countries, by name":                          {c.asks(ui.LookupCountry, "united a"), opt("AE", "AE United Arab Emirates")},
-		"languages, by name":                          {c.asks(ui.LookupLanguage, "fra"), opt("gur", "gur Frafra")},
-		"a drop-down's options, the value held":       {c.asks(ui.LookupUnit, "KG", ds.PickChoose, ds.PickOptional), `<option value="">None</option>` + opt("EA", "EA Each") + `<option selected value="KG">KG Kilogram</option>`},
+		"cost centers, nothing typed":         {c.asks(ui.LookupCostCenter, ""), opt("CC-100", "CC-100 Marketing &lt;EMEA&gt;") + opt("CC-200", "CC-200 Sales") + opt("MKT", "MKT Events")},
+		"cost centers by the start of a code": {c.asks(ui.LookupCostCenter, "cc-"), opt("CC-100", "CC-100 Marketing &lt;EMEA&gt;") + opt("CC-200", "CC-200 Sales")},
+		"cost centers by the start of a name": {c.asks(ui.LookupCostCenter, " mark "), opt("CC-100", "CC-100 Marketing &lt;EMEA&gt;")},
+		"cost centers, no match":              {c.asks(ui.LookupCostCenter, "zz"), ""},
+		"cost centers without a company":      {c.asks(ui.LookupCostCenter, "cc", ui.FieldCompany, ""), ""},
+		"profit centers":                      {c.asks(ui.LookupProfitCenter, "ret"), opt("PC1", "PC1 Retail")},
+		"accounts":                            {c.asks(ui.LookupAccount, "100002"), opt("100002", "100002 Cash in hand")},
+		"suppliers, nothing typed":            {c.asks(ui.LookupSupplier, ""), opt("BP100", "BP100 Acme Supplies") + opt("BP300", "BP300 Zed")},
+		"suppliers by one character":          {c.asks(ui.LookupSupplier, "z"), opt("BP300", "BP300 Zed")},
+		"employees by the start of a name":    {c.asks(ui.LookupEmployee, "sam"), opt("BP200", "BP200 Sam Sales and Partners Ltd")},
+		"customers by a number":               {c.asks(ui.LookupCustomer, "BP1"), opt("BP100", "BP100 Acme Supplies")},
+		"materials":                           {c.asks(ui.LookupMaterial, "bolt"), opt("M-100", "M-100 Bolt M8")},
+		"units":                               {c.asks(ui.LookupUnit, "k"), opt("KG", "KG Kilogram")},
+		"plants":                              {c.asks(ui.LookupPlant, ""), opt("P100", "P100 Main plant")},
+		"storage locations":                   {c.asks(ui.LookupStorageLocation, ""), opt("P100/FG01", "P100/FG01 Finished goods")},
+		"currencies, by name":                 {c.asks(ui.LookupCurrency, "can"), opt("CAD", "CAD Canadian Dollar")},
+		"tax codes":                           {c.asks(ui.LookupTaxCode, ""), opt("A1", "A1 Output tax") + opt("P1", "P1 Input tax")},
+		"input tax codes":                     {c.asks(ui.LookupInputTaxCode, ""), opt("P1", "P1 Input tax")},
+		"expense types":                       {c.asks(ui.LookupExpenseType, "tr"), opt("TRAVEL", "TRAVEL Travel")},
+		"countries, by name":                  {c.asks(ui.LookupCountry, "united a"), opt("AE", "AE United Arab Emirates")},
+		"languages, by name":                  {c.asks(ui.LookupLanguage, "fra"), opt("gur", "gur Frafra")},
+		"a drop-down's options, the value held": {c.asks(ui.LookupUnit, "KG", ds.PickChoose, ds.PickOptional),
+			`<option value="">None</option>` + opt("EA", "EA Each") + `<option selected value="KG">KG Kilogram</option>`},
 		"a drop-down's options, another company's value": {c.asks(ui.LookupCostCenter, "OLD", ds.PickChoose, ds.PickRequired),
 			`<option selected value="">Choose</option>` + opt("CC-100", "CC-100 Marketing &lt;EMEA&gt;") + opt("CC-200", "CC-200 Sales") + opt("MKT", "MKT Events")},
 	} {
@@ -142,101 +171,88 @@ func TestLookup(t *testing.T) {
 	}
 }
 
-// TestLookupLongText: a text longer than a code or a name is searched by
-// its first lookupLongest characters, cut between characters.
-func TestLookupLongText(t *testing.T) {
+// TestLookupAsksTheAPI: a search asks the API's lookup once, for the
+// company's list, by what was typed (its first lookupLongest characters,
+// cut between characters) and for lookupMatches matches; a drop-down
+// asks for the whole list, a page of lookupPageSize, and the log says
+// when the list is longer than that; a company's list asked without a
+// company and a list the workspace ships ask nothing.
+func TestLookupAsksTheAPI(t *testing.T) {
 	t.Parallel()
 	c := newLookupStub(t, lookupPermissions...)
-	_, b, _ := stubStack(t, c.st)
-	typed := strings.Repeat("é", lookupLongest+5)
-	status(t, "a long text", b.get(c.asks(ui.LookupSupplier, typed)), http.StatusOK)
-	c.st.mu.Lock()
-	defer c.st.mu.Unlock()
-	asked := map[string]bool{}
-	for _, q := range c.st.queries {
-		if q.Has("role") { // the partners' reads, not the person's
-			asked[q.Get("name_prefix")+"|"+q.Get("number")+"|"+q.Get("role")] = true
-		}
-	}
-	cut := strings.Repeat("é", lookupLongest)
-	if !asked[cut+"||supplier"] || len(asked) != 1 {
-		t.Errorf("a long text: the API was asked %v, want the suppliers by the first %d characters as a name alone", asked, lookupLongest)
-	}
-}
-
-// TestLookupMatches: a search is answered its first lookupMatches
-// matches, and a list longer than a search reads is searched in the
-// pages read, which the log says.
-func TestLookupMatches(t *testing.T) {
-	t.Parallel()
-	c := newLookupStub(t, lookupPermissions...)
-	pages := 0
-	c.st.routes["GET /v1/cost-centers"] = func(w http.ResponseWriter, r *http.Request) {
-		pages++ // one request at a time: the test's own
-		var items []string
-		for i := range 10 {
-			items = append(items, namedCenterJSON(c.company, fmt.Sprintf("CC-%d%d", pages, i), "Center"))
-		}
-		answer(200, `{"items":[`+strings.Join(items, ",")+`],"next_page_token":"next"}`)(w, r)
-	}
 	s, b, _ := stubStack(t, c.st)
-	r := b.get(c.asks(ui.LookupCostCenter, "cc"))
-	status(t, "a long list", r, http.StatusOK)
-	if got := strings.Count(r.body, "<option"); got != lookupMatches || pages != lookupPages {
-		t.Errorf("a long list: got %d matches from %d pages, want %d from %d", got, pages, lookupMatches, lookupPages)
+	long := strings.Repeat("é", lookupLongest+5)
+	for _, path := range []string{c.asks(ui.LookupCostCenter, "cc"), c.asks(ui.LookupSupplier, long, ui.FieldCompany, ""),
+		c.asks(ui.LookupExpenseType, "", ds.PickChoose, ds.PickRequired), c.asks(ui.LookupCostCenter, "cc", ui.FieldCompany, ""),
+		c.asks(ui.LookupCountry, "ca")} {
+		status(t, path, b.get(path), http.StatusOK)
 	}
-	holds(t, "the log", s.logs.String(), "a pick list is longer than a search reads", "listCostCenters")
-	if pages = 0; b.get(c.asks(ui.LookupCostCenter, "")).status != http.StatusOK || pages != 1 {
-		t.Errorf("nothing typed: got %d pages read, want the first alone", pages)
+	want := []string{c.company.String() + "|cc|" + strconv.Itoa(lookupMatches), "|" + strings.Repeat("é", lookupLongest) + "|" + strconv.Itoa(lookupMatches),
+		c.company.String() + "||" + strconv.Itoa(lookupPageSize)}
+	if got := c.asked(); !slices.Equal(got, want) {
+		t.Errorf("the API was asked %q, want %q", got, want)
 	}
+	if strings.Contains(s.logs.String(), "longer than a drop-down shows") {
+		t.Errorf("a list read whole: got the log %s, want no word of a longer list", s.logs.String())
+	}
+	for i := range lookupMatches + 5 {
+		c.lists["cost_center"] = append(c.lists["cost_center"], entry(fmt.Sprintf("X%03d", i), "Center"))
+	}
+	r := b.get(c.asks(ui.LookupCostCenter, "x"))
+	if got := strings.Count(r.body, "<option"); r.status != http.StatusOK || got != lookupMatches {
+		t.Errorf("a search with more matches: got %d and %d options, want 200 and %d", r.status, got, lookupMatches)
+	}
+	for i := range lookupPageSize {
+		c.lists["expense_type"] = append(c.lists["expense_type"], entry(fmt.Sprintf("Z%04d", i), "Type"))
+	}
+	r = b.get(c.asks(ui.LookupExpenseType, "", ds.PickChoose, ds.PickRequired))
+	if got := strings.Count(r.body, "<option"); r.status != http.StatusOK || got != lookupPageSize+1 {
+		t.Errorf("a drop-down of a longer list: got %d and %d options, want 200 and the empty choice with %d", r.status, got, lookupPageSize)
+	}
+	holds(t, "the log", s.logs.String(), "a pick list is longer than a drop-down shows", "expense_type")
 }
 
 // TestLookupRefusals: a kind the workspace does not list is no page; a
-// person who may not read a kind's list is answered 403 and nothing, the
-// API not asked; a company that is no id 400; a list the API refuses or
-// cannot answer 502, logged; and a person who is not signed in is sent
-// to sign in.
+// person without the lookup's permission is answered 403 and nothing,
+// and so is one without the parties' permission asking for a party
+// kind, the API not asked; a company that is no id 400; a list the API
+// refuses or cannot answer 502, logged; and a person who is not signed
+// in is sent to sign in.
 func TestLookupRefusals(t *testing.T) {
 	t.Parallel()
-	c := newLookupStub(t, permReadCenters, permReadSuppliers)
+	c := newLookupStub(t, permLookupCodes)
 	s, b, _ := stubStack(t, c.st)
-	status(t, "an unknown kind", b.get(c.asks("tax-code", "")), http.StatusNotFound)
-	c.st.mu.Lock()
-	c.st.queries = nil
-	c.st.mu.Unlock()
-	for name, kind := range map[string]string{"accounts": ui.LookupAccount, "materials": ui.LookupMaterial, "plants": ui.LookupPlant} {
+	status(t, "an unknown kind", b.get(c.asks("payment-term", "")), http.StatusNotFound)
+	for name, kind := range map[string]string{"suppliers": ui.LookupSupplier, "customers": ui.LookupCustomer, "employees": ui.LookupEmployee} {
 		r := b.get(c.asks(kind, ""))
 		if r.status != http.StatusForbidden || r.body != "" {
-			t.Errorf("%s, not permitted: got %d %q, want 403 and nothing", name, r.status, r.body)
+			t.Errorf("%s, no permission for parties: got %d %q, want 403 and nothing", name, r.status, r.body)
 		}
 	}
-	c.st.mu.Lock()
-	calls := len(c.st.queries)
-	c.st.mu.Unlock()
-	if calls != 3 {
-		t.Errorf("not permitted: got %d API calls, want the person read each time and no list", calls)
+	if got := c.asked(); len(got) != 0 {
+		t.Errorf("not permitted: got the API asked %q, want no list read", got)
 	}
 	if r := b.get(c.asks(ui.LookupCostCenter, "", ui.FieldCompany, "x")); r.status != http.StatusBadRequest || r.body != "" {
 		t.Errorf("a company that is no id: got %d %q, want 400 and nothing", r.status, r.body)
 	}
-	c.st.routes["GET /v1/cost-centers"] = answer(403, problemJSON(403, "identity.permission_missing"))
+	c.st.routes["GET /v1/lookups/"] = answer(403, problemJSON(403, "identity.permission_missing"))
 	if r := b.get(c.asks(ui.LookupCostCenter, "")); r.status != http.StatusBadGateway || r.body != "" {
 		t.Errorf("refused by the API: got %d %q, want 502 and nothing", r.status, r.body)
 	}
-	holds(t, "the log", s.logs.String(), "a pick list could not be read", "listCostCenters")
-	c.st.routes["GET /v1/business-partners"] = func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("number") != "" {
-			rfqUnavailable(w, r)
-			return
+	holds(t, "the log", s.logs.String(), "a pick list could not be read", "listLookupEntries")
+	c.st.routes["GET /v1/lookups/"] = rfqUnavailable
+	status(t, "the list unanswered", b.get(c.asks(ui.LookupCurrency, "")), http.StatusBadGateway)
+	c.st.routes["GET /v1/me"] = answer(200, meJSON(permReadCenters, permReadSuppliers, permLookupParties))
+	for name, kind := range map[string]string{"cost centers": ui.LookupCostCenter, "currencies": ui.LookupCurrency, "suppliers": ui.LookupSupplier} {
+		r := b.get(c.asks(kind, ""))
+		if r.status != http.StatusForbidden || r.body != "" {
+			t.Errorf("%s, the records' own read and not the lookup's: got %d %q, want 403 and nothing", name, r.status, r.body)
 		}
-		answer(200, `{"items":[]}`)(w, r)
 	}
-	status(t, "the search by number unanswered", b.get(c.asks(ui.LookupSupplier, "BP1")), http.StatusBadGateway)
-	c.st.routes["GET /v1/business-partners"] = rfqUnavailable
-	status(t, "the search by name unanswered", b.get(c.asks(ui.LookupSupplier, "BP1")), http.StatusBadGateway)
+	status(t, "a list the workspace ships, no permission", b.get(c.asks(ui.LookupCountry, "ca")), http.StatusOK)
 	c.st.routes["GET /v1/me"] = rfqUnavailable
-	status(t, "the person unread", b.get(c.asks(ui.LookupCurrency, "")), http.StatusServiceUnavailable)
-	if r := s.browser().get(c.asks(ui.LookupCurrency, "")); r.status != http.StatusSeeOther || !strings.HasPrefix(r.location(), "/login?") {
+	status(t, "the person unread", b.get(c.asks(ui.LookupCountry, "")), http.StatusServiceUnavailable)
+	if r := s.browser().get(c.asks(ui.LookupCountry, "")); r.status != http.StatusSeeOther || !strings.HasPrefix(r.location(), "/login?") {
 		t.Errorf("not signed in: got %d to %q, want 303 to the sign-in", r.status, r.location())
 	}
 }
@@ -263,6 +279,46 @@ func TestLookupCallsItsInventory(t *testing.T) {
 	}
 }
 
+// TestLookupSourcesAreServed: every kind of the API's the table names is
+// one the contract's lookup names, so a row cannot ask for a list the
+// API does not serve, and its party flag is the contract's.
+func TestLookupSourcesAreServed(t *testing.T) {
+	t.Parallel()
+	var spec struct {
+		Paths map[string]struct {
+			Get struct {
+				Parameters []struct {
+					Name   string `json:"name"`
+					Schema struct {
+						Kinds []string `json:"x-extensible-enum"`
+					} `json:"schema"`
+				} `json:"parameters"`
+			} `json:"get"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(api.SpecJSON(), &spec); err != nil {
+		t.Fatal(err)
+	}
+	var named []string
+	for _, p := range spec.Paths["/v1/lookups/{kind}"].Get.Parameters {
+		if p.Name == "kind" {
+			named = p.Schema.Kinds
+		}
+	}
+	parties := []string{"business_partner", "customer", "employee", "supplier", "user"}
+	for kind, src := range lookupSources {
+		if src.shipped != nil {
+			continue
+		}
+		if !slices.Contains(named, src.kind) {
+			t.Errorf("%s: reads the API's kind %q, want one the contract names", kind, src.kind)
+		}
+		if got, want := src.party, slices.Contains(parties, src.kind); got != want {
+			t.Errorf("%s: party %t, want %t: the API asks lookup.party.read of exactly the party kinds", kind, got, want)
+		}
+	}
+}
+
 // TestLookupLists: a form's drop-down is read with the form, for a
 // company's list the company's; a kind the workspace does not list, a
 // list the person may not read and one that could not be read leave the
@@ -272,44 +328,35 @@ func TestLookupLists(t *testing.T) {
 	c := newLookupStub(t, lookupPermissions...)
 	s, _, _ := stubStack(t, c.st)
 	ctx := WithToken(context.Background(), "the person's") // the stub asks for none
-	all := me{permissions: map[string]bool{permReadCenters: true, permReadMaterials: true}}
+	all := me{permissions: map[string]bool{permLookupCodes: true}}
 	if l := s.srv.lookupList(ctx, all, ui.LookupCostCenter, c.company); !l.Listed || l.Unread || len(l.Entries) != 3 || l.Entries[0] != (ds.Entry{Code: "CC-100", Name: "Marketing <EMEA>"}) {
 		t.Errorf("a company's cost centers: got %+v, want the three, by code", l)
 	}
 	if l := s.srv.lookupList(ctx, all, ui.LookupCostCenter, uuid.Nil); !l.Listed || l.Unread || len(l.Entries) != 0 {
 		t.Errorf("no company chosen: got %+v, want an empty list", l)
 	}
-	if l := s.srv.lookupList(ctx, all, ui.LookupCurrency, uuid.Nil); l.Unread || len(l.Entries) < 100 {
-		t.Errorf("the currencies: got %d, want the list the workspace ships", len(l.Entries))
+	if l := s.srv.lookupList(ctx, all, ui.LookupCurrency, uuid.Nil); l.Unread || len(l.Entries) != 3 || l.Entries[1] != (ds.Entry{Code: "CAD", Name: "Canadian Dollar"}) {
+		t.Errorf("the currencies: got %+v, want the API's three with their names", l)
 	}
-	if l := s.srv.lookupList(ctx, all, ui.LookupTaxCode, c.company); l.Listed || l.Unread || l.Kind != ui.LookupTaxCode {
+	if l := s.srv.lookupList(ctx, all, "payment-term", c.company); l.Listed || l.Unread || l.Kind != "payment-term" {
 		t.Errorf("a kind not listed: got %+v, want it left typed", l)
 	}
 	if l := s.srv.lookupList(ctx, me{}, ui.LookupUnit, uuid.Nil); !l.Listed || !l.Unread || l.Entries != nil {
-		t.Errorf("a person who may not read the units: got %+v, want it unread and nothing read", l)
+		t.Errorf("a person who may not read the lists: got %+v, want it unread and nothing read", l)
 	}
-	c.st.routes["GET /v1/units-of-measure"] = rfqUnavailable
+	if l := s.srv.lookupOf(all, ui.LookupEmployee); !l.Listed || !l.Unread {
+		t.Errorf("a person who may not read parties: got %+v, want the employees unread", l)
+	}
+	c.st.routes["GET /v1/lookups/"] = rfqUnavailable
 	if l := s.srv.lookupList(ctx, all, ui.LookupUnit, uuid.Nil); !l.Listed || !l.Unread {
 		t.Errorf("a list that could not be read: got %+v, want it unread", l)
 	}
 }
 
-// TestShippedLists: the currencies are the ISO 4217 codes in use, each
-// once, by code; the countries and languages are named in the request's
-// language, in English where CLDR has no names in it.
+// TestShippedLists: the countries and languages are named in the
+// request's language, in English where CLDR has no names in it.
 func TestShippedLists(t *testing.T) {
 	t.Parallel()
-	codes := map[string]int{}
-	for i, e := range currencies(context.Background()) {
-		if codes[e.Code]++; e.Name != "" || len(e.Code) != 3 || (i > 0 && currencies(context.Background())[i-1].Code >= e.Code) {
-			t.Errorf("currency %d: got %+v, want a code alone, after the one before it", i, e)
-		}
-	}
-	for _, code := range []string{"AED", "CAD", "EUR", "USD"} {
-		if codes[code] != 1 {
-			t.Errorf("currency %s: got it %d times, want once", code, codes[code])
-		}
-	}
 	named := func(list []ds.Entry, code string) string {
 		for _, e := range list {
 			if e.Code == code {

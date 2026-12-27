@@ -215,8 +215,8 @@ func expenseLines(d ExpenseDoc) *ds.LineItems {
 
 // ExpenseForm is the form that enters a report: the companies, the pick
 // lists of its fields (lookups.go: the employees and the cost centers
-// searched, the currencies listed, the expense types and tax codes
-// listed once the workspace lists those kinds), what was typed in its
+// searched, the currencies, the company's expense types and its input
+// tax codes listed), what was typed in its
 // header and lines, what is wrong with them, whether a line may be
 // added, and the API's refusal. Barred is the page of a person who may
 // not enter reports. Own is the employee's own report (expenses_own.go):
