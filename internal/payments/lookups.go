@@ -12,6 +12,6 @@ import (
 func LookupHouseBanks(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "house banks", Company: lookup.CompanyRequired,
 		SQL: `SELECT id::text, code, name, status <> 'active' FROM payments.house_bank
-			WHERE legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (starts_with(code, upper($5)) OR lower(name) LIKE lower($4))
+			WHERE legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND (code ^@ upper($5) OR lower(name) LIKE lower($4))
 				AND code > $6 ORDER BY code LIMIT $7`})
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
 // LookupFixture is what a pick list's test set up, for Lookup to hold the
@@ -232,4 +233,43 @@ func LookupIs(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, p lookup.Provide
 func LookupEmpty(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, p lookup.Provider, q lookup.Query) {
 	t.Helper()
 	LookupIs(t, ten, as, p, q, nil)
+}
+
+// LookupReadsAtMost checks that a query finds entries by reading at most
+// most rows of table (schema.name), heap rows and the entries of its
+// indexes together: an index answers its prefix, not a walk through the
+// tenant's rows. The query runs six times before it is measured, as the
+// listings' plan tests run theirs (pgtest.ReadsAPage).
+func LookupReadsAtMost(t *testing.T, ten pgtest.Tenant, as pgtest.Actor, p lookup.Provider, q lookup.Query, table string, most int) {
+	t.Helper()
+	const read = `SELECT coalesce(sum(pg_stat_get_xact_tuples_returned(c.oid) + pg_stat_get_xact_tuples_fetched(c.oid)), 0) FROM pg_class c
+		WHERE c.oid = $1::regclass OR c.oid IN (SELECT indexrelid FROM pg_index WHERE indrelid = $1::regclass)`
+	if err := InRequest(t, ten, as, func(ctx context.Context) error {
+		tx, _ := reqctx.TxFrom(ctx) // InRequest set it
+		for range 6 {
+			if _, err := p(ctx, q); err != nil {
+				return err
+			}
+		}
+		var before, after int
+		if err := tx.QueryRow(ctx, read, table).Scan(&before); err != nil {
+			return err
+		}
+		got, err := p(ctx, q)
+		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, read, table).Scan(&after); err != nil {
+			return err
+		}
+		if len(got) == 0 {
+			t.Errorf("lookup %+v: no entry found, so nothing was measured", q)
+		}
+		if n := after - before; n > most || n == 0 {
+			t.Errorf("rows and index entries of %s read for %+v (%d entries): got %d, want 1 to %d", table, q, len(got), n, most)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("lookup %+v: %v", q, err)
+	}
 }

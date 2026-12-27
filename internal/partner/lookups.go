@@ -28,7 +28,7 @@ func LookupPartners(role string) lookup.Provider {
 							WHERE s.tenant_id = p.tenant_id AND s.partner_id = p.id AND s.legal_entity_id = $3))
 						OR ($8 <> 'supplier' AND EXISTS (SELECT FROM partner.customer_company c
 							WHERE c.tenant_id = p.tenant_id AND c.partner_id = p.id AND c.legal_entity_id = $3)))))
-					AND (starts_with(p.number, upper($5)) OR starts_with(p.name_norm, upper(regexp_replace($5, '\s+', ' ', 'g'))))
+					AND (p.number ^@ upper($5) OR p.name_norm ^@ upper(regexp_replace($5, '\s+', ' ', 'g')))
 					AND p.number > $6 ORDER BY p.number LIMIT $7`})
 	}
 }

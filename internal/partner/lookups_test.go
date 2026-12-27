@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/partner"
@@ -66,4 +67,28 @@ func TestLookupPartners(t *testing.T) {
 	t.Run("a name typed with other spaces", func(t *testing.T) {
 		apitest.LookupIs(t, ten.Tenant, ten.Human, partner.LookupPartners(""), lookup.Query{Prefix: "both \t ltd", Limit: 10}, []lookup.Entry{e["BP-003"]})
 	})
+}
+
+// TestLookupPartnersReadsItsPrefix: among five thousand partners, the two
+// whose number or name starts with what was typed are found through the
+// prefix indexes (000693, 000694), not by reading the tenant's partners;
+// so is a company's supplier.
+func TestLookupPartnersReadsItsPrefix(t *testing.T) {
+	ten := apitest.NewLookupTenant(t)
+	id := apitest.IDs(3)
+	pgtest.Unguarded(t, `INSERT INTO partner.business_partner (tenant_id, id, number, kind, name, country_code, status, created_by, updated_by)
+		SELECT $1, p.id::uuid, p.number, 'organization', p.name, 'US', 'active', $2, $2 FROM unnest($3::text[], $4::text[], $5::text[]) AS p(id, number, name)`,
+		ten.ID, ten.Human.ID, id, []string{"AC-1", "BP-2", "FILL"}, []string{"Zenith", "acme Works", "Filler"})
+	pgtest.Unguarded(t, `WITH r AS (INSERT INTO partner.partner_role (tenant_id, partner_id, role, created_by) VALUES ($1, $3, 'supplier', $2))
+		INSERT INTO partner.supplier_company (tenant_id, partner_id, legal_entity_id, reconciliation_account_id, payment_term_code, created_by, updated_by)
+		VALUES ($1, $3, $4, gen_random_uuid(), 'NT30', $2, $2)`, ten.ID, ten.Human.ID, id[1], ten.First)
+	pgtest.CopyRows(t, pgx.Identifier{"partner", "business_partner"}, id[2], 5000, map[string]string{"number": "'F' || g", "name": "'Filler ' || g"})
+	for name, c := range map[string]struct {
+		role, company string
+	}{"every partner": {}, "a company's suppliers": {"supplier", ten.First.String()}} {
+		t.Run(name, func(t *testing.T) {
+			apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, partner.LookupPartners(c.role), lookup.Query{Company: c.company, Prefix: "ac", Limit: 20},
+				"partner.business_partner", 20)
+		})
+	}
 }

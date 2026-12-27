@@ -17,7 +17,7 @@ import (
 // LookupBatches is the tenant's batch numbers.
 func LookupBatches(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "batches",
-		SQL: `SELECT '', number COLLATE "C", '', false FROM inventory.batch WHERE starts_with(number, upper($5)) AND number COLLATE "C" > $6
+		SQL: `SELECT '', number COLLATE "C", '', false FROM inventory.batch WHERE number ^@ upper($5) AND number COLLATE "C" > $6
 			GROUP BY number COLLATE "C" ORDER BY number COLLATE "C" LIMIT $7`})
 }
 
@@ -27,7 +27,7 @@ func LookupBatches(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) 
 func LookupSerialNumbers(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "serial numbers", Company: lookup.CompanyOptional,
 		SQL: `SELECT '', number COLLATE "C", '', false FROM inventory.serial
-			WHERE ($1 OR legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR legal_entity_id = $3) AND starts_with(number, upper($5))
+			WHERE ($1 OR legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR legal_entity_id = $3) AND number ^@ upper($5)
 				AND number COLLATE "C" > $6
 			GROUP BY number COLLATE "C" ORDER BY number COLLATE "C" LIMIT $7`})
 }

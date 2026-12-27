@@ -24,5 +24,5 @@ func LookupUnits(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "units of measure",
 		SQL: `SELECT '', u.code, u.name, u.retired FROM (SELECT code, name, false AS retired FROM ref.unit_of_measure
 				UNION ALL SELECT code, name, retired_at IS NOT NULL FROM materials.unit_of_measure WHERE removed_at IS NULL) u
-			WHERE (starts_with(u.code, upper($5)) OR lower(u.name) LIKE lower($4)) AND u.code > $6 ORDER BY u.code LIMIT $7`})
+			WHERE (u.code ^@ upper($5) OR lower(u.name) LIKE lower($4)) AND u.code > $6 ORDER BY u.code LIMIT $7`})
 }

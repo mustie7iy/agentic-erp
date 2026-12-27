@@ -896,6 +896,18 @@ deleted, no row is added and a row changes only to its blanked form
 (`contact_person_personal_data_deleted`, a trigger), which the deletion
 run writes.
 
+**Pick list of partners (ADR-0087, migrations 000693 and 000694; as
+built).** The pick list finds partners whose number or name starts with
+what was typed: the number on `business_partner_number_prefix` (tenant,
+`number` with `text_pattern_ops`), the name, whatever its case, on
+`business_partner_name_prefix` (tenant, `name_norm` with
+`text_pattern_ops`). The comparison is the starts-with operator on the
+column itself, which row-level security lets an index answer; `lower()`
+and `LIKE` it does not (neither is leakproof), and the database's
+collation is not C, so neither the key on the number nor
+`business_partner_name` answers a prefix. A partner whose personal data
+is blocked or deleted is not in the list.
+
 **Duplicate check when a partner is created (T89a, migration 000330; as
 built).** Creating a business partner, of any role, checks the existing
 ones: those with one of its tax registration numbers (the same scheme and
@@ -8515,7 +8527,11 @@ erDiagram
   material, its `number` 1 to 10 capitals, digits, `-` or `_`
   (`batch_number_check`) once per material (`batch_number_once`), its
   `manufacture_date` and its `expiry_date`, never before it
-  (`batch_dates`); insert-only. `inventory.movement.batch_id`: the batch a
+  (`batch_dates`); insert-only. `batch_number_prefix` (tenant, number in
+  the C collation; migration 000691, ADR-0087) finds the tenant's distinct
+  numbers that start with a typed prefix and gives the pick list its
+  order; `serial_number_prefix` (000692) does so for `inventory.serial`.
+  `inventory.movement.batch_id`: the batch a
   line moves, one of its material (`movement_batch_fkey`, NOT VALID and
   validated by 000429), never on a line in transit
   (`movement_batch_not_in_transit`, until S2f4). `inventory.stock.batch_managed` and

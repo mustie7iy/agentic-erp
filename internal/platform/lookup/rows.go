@@ -37,7 +37,7 @@ const (
 //	$2 uuid[]   the companies the caller may act in otherwise
 //	$3 uuid     Query.Company, null without one
 //	$4 text     Query.Prefix as a LIKE pattern, its wildcards escaped: lower(x) LIKE lower($4)
-//	$5 text     Query.Prefix as given: starts_with(x, upper($5)) on a column kept in capitals
+//	$5 text     Query.Prefix as given: x ^@ upper($5) on a column kept in capitals
 //	$6 text     Query.After
 //	$7 integer  Query.Limit
 //	$8 …        Args
@@ -47,11 +47,12 @@ const (
 //
 // lower(x) LIKE cannot be an index condition under row-level security
 // (neither lower nor LIKE is leakproof, so PostgreSQL applies them only
-// after the tenant's policy); starts_with on a plain column can, with a
-// text_pattern_ops index. A kind whose code and name are both kept in a
-// normalised column matches with starts_with and reads only the rows of
-// the page; any other reads the tenant's (the company's) rows of the kind
-// in code order until the page is full (ADR-0087, As built).
+// after the tenant's policy); the starts-with operator ^@ on a plain
+// column can, with an index in the C collation or with text_pattern_ops.
+// A kind whose code and name are both kept in such a column finds its
+// prefix through indexes and reads only what matches; any other reads
+// the tenant's (the company's) rows of the kind in code order until the
+// page is full (ADR-0087, As built).
 type Select struct {
 	Kind    string
 	Company CompanyUse

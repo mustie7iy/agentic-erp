@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/inventory"
@@ -35,4 +36,28 @@ func TestLookupSerialNumbers(t *testing.T) {
 		apitest.Lookup(t, ten.Tenant, inventory.LookupSerialNumbers, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent, Want: first,
 			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{Code: "SN-001"}, {Code: "ZZ1"}}})
 	})
+}
+
+// TestLookupNumbersReadTheirPrefix: among five thousand batch numbers and
+// as many serial numbers, those that start with what was typed are found
+// through the prefix indexes (000691, 000692), and a page of every number
+// reads a page.
+func TestLookupNumbersReadTheirPrefix(t *testing.T) {
+	ten := apitest.NewLookupTenant(t)
+	id := apitest.IDs(2)
+	pgtest.Unguarded(t, `INSERT INTO inventory.batch (tenant_id, id, material_id, number, manufacture_date, created_by)
+		VALUES ($1, $3, gen_random_uuid(), 'LOT-1', date '2026-01-01', $2)`, ten.ID, ten.Human.ID, id[0])
+	pgtest.Unguarded(t, `INSERT INTO inventory.serial (tenant_id, id, legal_entity_id, material_id, number, created_by)
+		VALUES ($1, $3, $4, gen_random_uuid(), 'LOT-1', $2)`, ten.ID, ten.Human.ID, id[1], ten.First)
+	pgtest.CopyRows(t, pgx.Identifier{"inventory", "batch"}, id[0], 5000, map[string]string{"number": "'F' || g"})
+	pgtest.CopyRows(t, pgx.Identifier{"inventory", "serial"}, id[1], 5000, map[string]string{"number": "'F' || g"})
+	for name, c := range map[string]struct {
+		p     lookup.Provider
+		table string
+	}{"batches": {inventory.LookupBatches, "batch"}, "serial numbers": {inventory.LookupSerialNumbers, "serial"}} {
+		t.Run(name, func(t *testing.T) {
+			apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, c.p, lookup.Query{Prefix: "lot", Limit: 20}, "inventory."+c.table, 10)
+			apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, c.p, lookup.Query{After: "F2", Limit: 20}, "inventory."+c.table, 60)
+		})
+	}
 }
