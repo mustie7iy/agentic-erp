@@ -273,7 +273,11 @@ programme (a document search is another component).
   `lookup.Page` for a list held whole (the configuration's code lists,
   the credit note reasons), which compares codes as bytes too. The
   permission catalog, which lane lka read with a statement of its own,
-  reads through `Rows`. The refusals are one pair, `lookup.NeedsCompany`
+  reads through `Rows`. The batch and serial number lists alone repeat
+  the cursor, the order and the limit inside their own grouped query
+  (lane lkb, step 9): the planner does not push them into a GROUP BY,
+  and without them it read every number for a page; `Rows` still applies
+  them around the query, so the rule is one. The refusals are one pair, `lookup.NeedsCompany`
   (422 `lookup.company_required` on `legal_entity_id`) and
   `lookup.NoCompany` (422 `request.reference_not_found`), used by the
   operation before a provider is asked and by `Rows` for a provider

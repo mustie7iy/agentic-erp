@@ -31465,7 +31465,7 @@ step_receipt_agent() {
 }
 
 step_pick_lists() {
-  heading "Step 223 — Pick lists: a claims app that may read nothing else reads a company's tax codes, expense types and tax jurisdictions by code and name, searches and pages them; a list of customers is refused without the permission for persons' and partners' names"
+  heading "Step 223 — Pick lists: a claims app that may read nothing else reads a company's tax codes, expense types, tax jurisdictions and cost centers and the currencies by code and name, searches and pages them; a list of customers is refused without the permission for persons' and partners' names, which Ruth's role holds"
   local role app next
   as ada
   say "A form's codes are chosen from lists, not typed from memory (product owner, 27 December 2026; ADR-0087). The"
@@ -31506,11 +31506,26 @@ step_pick_lists() {
   say "The tenant's payment terms need no company:"
   api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=payment_term
   [ "$(field '.items | length')" -gt 0 ] || fail "the payment terms: got none"
+  say "Master data is read the same way, under the same permission: $CC's cost centers, each with the id a form"
+  say "sends beside its code and name, and the currencies the system posts in, found by the start of a name:"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=cost_center -p "legal_entity_id=$LE"
+  [ "$(field '.items | length')" -gt 0 ] || fail "the cost centers: got none"
+  expect "a cost center is its id, code and name alone" "$(field '[.items[] | keys - ["inactive"] | join(",")] | unique | join(" ")')" "code,id,name"
+  expect "the cost centers by code" "$(field '[.items[].code] | join(" ")')" "$(field '[.items[].code] | sort | join(" ")')"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=currency -p q=canad
+  expect "the Canadian dollar by its name" "$(field '[.items[].code] | join(" ")')" "CAD"
   say "A list kept per company is refused without one:"
   refused 422 lookup.company_required listLookupEntries -p kind=tax_code
+  refused 422 lookup.company_required listLookupEntries -p kind=cost_center
   say "Customers' names are persons' and trading partners' names: that list asks lookup.party.read besides, which"
   say "the app's role does not hold."
   refused 403 identity.permission_missing listLookupEntries -p kind=customer -p "legal_entity_id=$LE"
+  say "Ruth's job role holds both permissions. Entering an expense report, she finds the employee by the start of the"
+  say "name; an employee is a business partner in the supplier role, the one the report pays:"
+  as ruth
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=employee -p "legal_entity_id=$LE" -p "q=ben b"
+  expect "Ben among the employees" "$(field '[.items[] | select(.name == "Ben Buyer")] | length')" "1"
+  as claims-app
   say "And the lists are all it reads: the configuration document itself stays an administrator's."
   refused 403 identity.permission_missing listConfigVersions
   passed
