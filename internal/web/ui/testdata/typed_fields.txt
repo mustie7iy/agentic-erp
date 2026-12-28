@@ -123,13 +123,6 @@ alloc-post-form	fiscal_year	fiscal-period
 alloc-post-form	period	fiscal-period
 alloc-run	fiscal_year	fiscal-period
 alloc-run	period	fiscal-period
-arinvoice-form	currency	currency
-arinvoice-form	customer	customer
-arinvoice-form	line_account	account
-arinvoice-form	line_tax_code	tax-code
-arinvoice-form	line_tax_jurisdiction	tax-jurisdiction
-arinvoice-form	payment_term_code	payment-term
-arinvoice-render	reason_code	reason-code
 assetpost-acq-form	asset_number	fixed-asset
 assetpost-acq-form	currency	currency
 assetpost-acq-form	offset_account	account

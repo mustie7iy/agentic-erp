@@ -80,6 +80,14 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupExpenseType:     {kind: "expense_type", company: true},
 	ui.LookupCountry:         {shipped: countries},
 	ui.LookupLanguage:        {shipped: languages},
+
+	// The receivables' and the collections' forms (lane lf3).
+	ui.LookupOutputTaxCode:    {kind: "output_tax_code", company: true},
+	ui.LookupTaxJurisdiction:  {kind: "tax_jurisdiction", company: true},
+	ui.LookupPaymentTerm:      {kind: "payment_term"},
+	ui.LookupPaymentMethod:    {kind: "payment_method", company: true},
+	ui.LookupContactOutcome:   {kind: "contact_outcome"},
+	ui.LookupCreditNoteReason: {kind: "credit_note_reason"},
 }
 
 // lookupKinds are the kinds the table holds.

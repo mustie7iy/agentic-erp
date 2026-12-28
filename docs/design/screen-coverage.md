@@ -894,7 +894,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLookupEntries` | List the entries of a pick list | `GET /expense-reports/new`, `POST /expense-reports/new`, `GET /lookups/{kind}`, and 2 more |
+| `listLookupEntries` | List the entries of a pick list | `POST /collector-assignments/new`, `GET /credit-memo-refunds/new`, `POST /credit-memo-refunds/new`, and 25 more |
 | `listOperations` | List operations | `GET /operations` |
 | `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `GET /operations/{id}`, and 3 more |
 | `cancelOperation` | Cancel an operation | `POST /operations/{id}/cancel`, `POST /payments/{id}/cancel` |
