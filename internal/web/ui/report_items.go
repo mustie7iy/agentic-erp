@@ -56,7 +56,7 @@ func itemFilters(f ItemFilters) ds.FilterBar {
 	if lists := f.SupplierList.Listed && !f.SupplierList.Unread; lists || f.Suppliers || f.SupplierError != "" {
 		supplier := reportField("items-supplier", FieldSupplier, i18n.OpenItemsSupplier, i18n.OpenItemsSupplierHint, f.Supplier, f.SupplierError)
 		supplier.Code, supplier.Attrs = true, typed("")
-		bar.Fields = append(bar.Fields, picked(supplier, f.SupplierList.Search("")))
+		bar.Fields = append(bar.Fields, filtered(supplier, f.SupplierList.Search("")))
 	}
 	bar.Fields = append(bar.Fields,
 		reportDate("items-posting-to", FieldPostingDateTo, i18n.OpenItemsPostingTo, "", f.PostingTo, f.PostingError),

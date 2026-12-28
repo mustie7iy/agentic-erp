@@ -135,7 +135,8 @@ func company(t *testing.T, ctx context.Context, id fmt.Stringer) {
 // fiscal years are a drop-down of what the API's lookup answers for the
 // form's company, asked for again when another company is chosen, and
 // the periods a drop-down of the numbers the company's years hold. The
-// year's filter of the list is a drop-down too. The page passes axe
+// year's filter of the list is a drop-down too, on the bar's one line
+// (TestFilterBarsInTheBrowser). The page passes axe
 // with its lists, and the close of the year and period chosen starts.
 func TestCloseStartPickListsInTheBrowser(t *testing.T) {
 	f := fixture.NewWith(t, nil, fixture.CloseCockpit, append([]string{"tenancy.org.read", "closing.close.read", "closing.close.manage", "ledger.entry.read",
@@ -150,6 +151,11 @@ func TestCloseStartPickListsInTheBrowser(t *testing.T) {
 	}
 	audit(t, desk, src, "en", "ltr", 1280)
 	picksOnly(t, desk, "closes-year", "start-year", "start-period")
+	bars, err := chromedp.Run(desk, chromedp.Evaluate[[][]filterRow](filterRows))
+	if err != nil || len(bars) == 0 {
+		t.Fatalf("the list's filter bar: got %d (%v), want one", len(bars), err)
+	}
+	checkFilterBar(t, 0, bars[0])
 	years := func(company fmt.Stringer) string {
 		return "/v1/lookups/fiscal_year?page_size=500&legal_entity_id=" + company.String()
 	}

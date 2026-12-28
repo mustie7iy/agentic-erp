@@ -90,7 +90,8 @@ func ledgerPickComponents() map[string]templ.Component {
 // A supplier, a partner and a line's account, cost center and profit
 // center are searched; a line's segment, tax code, tax jurisdiction and
 // unit come from a list drawn once for the column. A person who may not
-// read a list types the field, which says so.
+// read a list types the field, which says so in a form; a filter bar's
+// field stays as it was, without the words, so the bar keeps its line.
 func TestLedgerPickLists(t *testing.T) {
 	t.Parallel()
 	pages := map[string]string{}
@@ -132,10 +133,10 @@ func TestLedgerPickLists(t *testing.T) {
 		{"picked entry form", "line-1-line_tax_jurisdiction", []string{`data-erp-pick="search"`, `list="entry-tax-areas"`}},
 		{"picked entry form", "line-1-line_unit", []string{`data-erp-pick="search"`, `list="entry-units"`}},
 		{"picked entry lines", "line-2-line_account", []string{`data-erp-pick="search"`, `hx-get="/lookups/account"`}},
-		{"unread rates", "rates-from", []string{`<input`, `data-erp-pick="typed"`, `maxlength="3"`, `rates-from-unread`}},
+		{"unread rates", "rates-from", []string{`<input`, `maxlength="3"`, `aria-describedby="rates-from-help"`}},
 		{"unread close start", "start-year", []string{`<input`, `data-erp-pick="typed"`, `inputmode="numeric"`, `aria-required="true"`}},
 		{"unread close start", "start-period", []string{`<input`, `data-erp-pick="typed"`}},
-		{"unread open items read", "items-supplier", []string{`<input`, `data-erp-pick="typed"`}},
+		{"unread open items read", "items-supplier", []string{`<input`, `name="supplier"`}},
 	} {
 		got := field(t, pages[tc.page], tc.id)
 		for _, want := range tc.wants {
@@ -156,7 +157,7 @@ func TestLedgerPickLists(t *testing.T) {
 			`<datalist translate="no" id="entry-tax-codes"><option value="A1">A1 Output tax</option></datalist>`, `id="entry-tax-areas"><option value="CA-ON">`,
 			`id="entry-units"><option value="EA">EA Each</option>`, `currency is EUR`},
 		"picked entry change": {`<input name="legal_entity_id" type="hidden" value="c1">`},
-		"unread rates":        {"You may not see this list: type the code."},
+		"unread close start":  {"You may not see this list: type the code."},
 	} {
 		for _, want := range wants {
 			if !strings.Contains(pages[page], want) {
@@ -169,6 +170,7 @@ func TestLedgerPickLists(t *testing.T) {
 		"picked entry lines": {`<datalist translate="no" id="entry-segments"`},
 		"picked closes":      {"Four digits"},
 		"unread open items":  {`id="items-supplier"`},
+		"unread rates":       {"You may not see this list", `data-erp-pick`},
 	} {
 		for _, no := range unwanted {
 			if strings.Contains(pages[page], no) {

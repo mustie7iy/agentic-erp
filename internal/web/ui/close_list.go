@@ -54,7 +54,7 @@ func periodFilters(f PeriodFilters) ds.FilterBar {
 	if f.YearError != "" {
 		year.Error = ds.M(f.YearError)
 	}
-	bar.Fields = append(bar.Fields, picked(year, f.Years.Choose(f.Year, false, "#periods-company")))
+	bar.Fields = append(bar.Fields, filtered(year, f.Years.Choose(f.Year, false, "#periods-company")))
 	return bar
 }
 

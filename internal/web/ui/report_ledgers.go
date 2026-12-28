@@ -25,8 +25,8 @@ func ledgerFilters(f LedgerFilters) ds.FilterBar {
 	year := reportField("report-year", FieldYear, i18n.PeriodYear, i18n.PeriodYearHint, f.Year, f.YearError)
 	period := reportField("report-period", FieldPeriod, i18n.ReportPeriod, i18n.ReportPeriodHint, f.Period, f.PeriodError)
 	year.Attrs, period.Attrs = templ.Attributes{"inputmode": "numeric"}, templ.Attributes{"inputmode": "numeric"}
-	bar.Fields = append(bar.Fields, picked(year, f.Years.Choose(f.Year, false, "#report-company")),
-		picked(period, f.Periods.Filter(f.Period, i18n.InvoicesStatusAll)))
+	bar.Fields = append(bar.Fields, filtered(year, f.Years.Choose(f.Year, false, "#report-company")),
+		filtered(period, f.Periods.Filter(f.Period, i18n.InvoicesStatusAll)))
 	return bar
 }
 

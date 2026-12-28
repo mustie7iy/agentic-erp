@@ -41,7 +41,7 @@ func taxFilters(f TaxFilters) ds.FilterBar {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: "tax-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany),
 			Options: append(all, options(f.Companies)...)})
 	}
-	bar.Fields = append(bar.Fields, picked(ds.Field{ID: "tax-authority", Name: "authority", Label: ds.M(i18n.TaxAuthority),
+	bar.Fields = append(bar.Fields, filtered(ds.Field{ID: "tax-authority", Name: "authority", Label: ds.M(i18n.TaxAuthority),
 		Help: ds.M(i18n.TaxAuthorityHint), Value: f.Authority, Code: true}, f.Authorities.Filter(f.Authority, i18n.InvoicesStatusAll)))
 	return bar
 }

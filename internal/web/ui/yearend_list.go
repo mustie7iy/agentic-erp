@@ -59,7 +59,7 @@ func yearEndFilters(action, clear, id string, f YearEndFilters) ds.FilterBar {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: id + "-filter-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany),
 			Options: append(all, options(f.Companies)...)})
 	}
-	bar.Fields = append(bar.Fields, picked(msgError(ds.Field{ID: id + "-filter-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
+	bar.Fields = append(bar.Fields, filtered(msgError(ds.Field{ID: id + "-filter-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
 		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Years.Filter(f.Year, i18n.InvoicesStatusAll)))
 	return bar
 }

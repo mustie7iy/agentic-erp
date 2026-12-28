@@ -50,7 +50,7 @@ func rateFilters(f RateFilters) ds.FilterBar {
 // currency its empty choice) or, by a person who may not read them, typed
 // by its ISO code, with what is wrong with it.
 func currencyField(id, name string, label i18n.Key, value string, err i18n.Key, currencies Lookup) ds.Field {
-	return picked(msgError(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.MasterCurrencyHint), Value: value, Code: true,
+	return filtered(msgError(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.MasterCurrencyHint), Value: value, Code: true,
 		Attrs: templ.Attributes{"translate": "no", "autocomplete": "off", "maxlength": "3"}}, err), currencies.Filter(value, i18n.InvoicesStatusAll))
 }
 

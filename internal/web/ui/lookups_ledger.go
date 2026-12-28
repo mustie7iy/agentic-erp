@@ -43,6 +43,18 @@ func (l Lookup) Filter(value string, all i18n.Key) *ds.Pick {
 	return &ds.Pick{Options: options}
 }
 
+// filtered is a filter bar's field with its pick list (picked). A
+// person who may not read the list keeps the field as it was, typed and
+// without the words that say so: a bar's fields stand on one line, which
+// a hint of several lines in a narrow field breaks
+// (TestFilterBarsInTheBrowser), and a filter left empty refuses nothing.
+func filtered(f ds.Field, pick *ds.Pick) ds.Field {
+	if pick != nil && pick.Unread {
+		return f
+	}
+	return picked(f, pick)
+}
+
 // searched reports whether the kind's field is a search of its list: the
 // workspace lists the kind and the person may read it.
 func (l Lookup) searched() bool { return l.Listed && !l.Unread }

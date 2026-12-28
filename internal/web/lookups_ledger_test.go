@@ -191,7 +191,8 @@ func TestLedgerPagesOfferTheirLists(t *testing.T) {
 // more companies than the years are read for (no list is read), and a
 // company that numbers no document type. A person without the lookup's
 // permission, or whom the API refuses a company's list, types the
-// field, which says so, and nothing is read for the first.
+// field, which says so in a form and stays as it was in a filter bar,
+// and nothing is read for the first.
 func TestLedgerListsThatLeaveAFieldTyped(t *testing.T) {
 	t.Parallel()
 	c := newLedgerPickStub(t, append(slices.Clone(ledgerPermissions), lookupPermissions...)...)
@@ -234,18 +235,24 @@ func TestLedgerListsThatLeaveAFieldTyped(t *testing.T) {
 		c.lists.serve()(w, r)
 	}
 	refused := b.get(ui.ClosingPath)
-	typed("a company's years refused", refused.body, "closes-year", true)
-	holds(t, "a company's years refused", refused.page(t).mainText(), "You may not see this list: type the code.")
+	typed("a company's years refused", refused.body, "closes-year", false)
+	typed("a company's years refused", refused.body, "start-period", false)
 	delete(c.st.routes, "GET /v1/lookups/fiscal_year")
 
 	c.st.routes["GET /v1/me"] = answer(200, meJSON(ledgerPermissions...))
 	c.read()
-	for path, ids := range map[string][]string{ui.ExchangeRatesPath: {"rates-from"}, c.in("/close"): {"periods-year"}, ui.ClosingPath: {"closes-year", "start-year", "start-period"},
-		c.in(ui.TrialBalancePath): {"report-year", "report-period"}, ui.TaxPath: {"tax-authority"}, c.in("/clearings/new"): {"clearing-partner"},
-		c.in(ui.NewEntryPath): {"entry-doctype", "entry-currency", "line-1-line_account", "line-1-line_segment", "line-1-line_unit"}} {
+	for path, ids := range map[string]struct{ form, bar []string }{ui.ExchangeRatesPath: {nil, []string{"rates-from"}}, c.in("/close"): {nil, []string{"periods-year"}},
+		ui.ClosingPath:                {[]string{"start-year", "start-period"}, []string{"closes-year"}},
+		ui.ExchangeRatesPath + "/new": {[]string{"rate-from", "rate-to"}, nil},
+		c.in(ui.TrialBalancePath):     {nil, []string{"report-year", "report-period"}}, ui.TaxPath: {nil, []string{"tax-authority"}},
+		c.in("/clearings/new"): {nil, []string{"clearing-partner"}},
+		c.in(ui.NewEntryPath):  {[]string{"entry-doctype", "entry-currency", "line-1-line_account", "line-1-line_segment", "line-1-line_unit"}, nil}} {
 		body := b.get(path).body
-		for _, id := range ids {
-			typed("without the lookup's permission, "+path, body, id, true)
+		for _, id := range ids.form {
+			typed("a form without the lookup's permission, "+path, body, id, true)
+		}
+		for _, id := range ids.bar {
+			typed("a filter without the lookup's permission, "+path, body, id, false)
 		}
 	}
 	if got := c.read(); len(got) != 0 {
