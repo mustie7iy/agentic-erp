@@ -117,9 +117,29 @@ func TestNewPartnerPicks(t *testing.T) {
 			t.Errorf("lists not readable, %s: got %s, want a typed field described by the hint", name, got)
 		}
 	}
-	change := drawn(t, MasterDataChange(signedIn(), PartnerChangeForm{Number: "BP7", Partner: "p1", SupplierForm: SupplierForm{CSRF: "c", Key: "k",
-		Values: map[string]string{FieldSupplierLanguage: "fr"}}}))
-	if got := field(t, change, "supplier-language"); !strings.Contains(got, `<input`) || strings.Contains(got, ds.PickAttr) {
-		t.Errorf("a partner's change: got %s, want the language typed as before", got)
+	// A partner's change forms hold the lists the workspace ships: the
+	// language an optional drop-down with the partner's chosen, a new
+	// account's country a required one.
+	shipped := PartnerLists{Country: listed(LookupCountry, ds.Entry{Code: "AE", Name: "United Arab Emirates"}, ds.Entry{Code: "CA", Name: "Canada"}),
+		Language: listed(LookupLanguage, ds.Entry{Code: "en", Name: "English"}, ds.Entry{Code: "fr", Name: "French"})}
+	change := drawn(t, MasterDataChange(signedIn(), PartnerChangeForm{Number: "BP7", Partner: "p1", SupplierForm: SupplierForm{PartnerLists: shipped,
+		CSRF: "c", Key: "k", Values: map[string]string{FieldSupplierLanguage: "fr"}}}))
+	if got := field(t, change, "supplier-language"); !strings.Contains(got, `<select`) || !strings.Contains(got, `data-erp-pick="list"`) {
+		t.Errorf("a partner's change: got %s, want the language a drop-down", got)
+	}
+	for _, want := range []string{`<option selected value="fr">fr French</option>`, `<option value="">None</option>`} {
+		if !strings.Contains(change, want) {
+			t.Errorf("a partner's change: got no %s in the page", want)
+		}
+	}
+	account := drawn(t, NewBankAccount(signedIn(), PartnerChangeForm{Number: "BP7", Partner: "p1", SupplierForm: SupplierForm{PartnerLists: shipped,
+		CSRF: "c", Key: "k", Values: map[string]string{}}}))
+	if got := field(t, account, "supplier-bank_country_code"); !strings.Contains(got, `<select`) || !strings.Contains(got, `aria-required="true"`) {
+		t.Errorf("a new account: got %s, want the bank's country a required drop-down", got)
+	}
+	for _, want := range []string{`<option selected value="">Choose</option>`, `<option value="AE">AE United Arab Emirates</option>`} {
+		if !strings.Contains(account, want) {
+			t.Errorf("a new account: got no %s in the page", want)
+		}
 	}
 }

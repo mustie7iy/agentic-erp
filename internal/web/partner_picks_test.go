@@ -60,7 +60,7 @@ func TestDPRequestPickLists(t *testing.T) {
 	got = sentCall{}
 	r = b.do(http.MethodPost, ui.NewDPRequestPath, form("BP9"))
 	status(t, "a supplier the list does not hold", r, http.StatusUnprocessableEntity)
-	holds(t, "a supplier the list does not hold", r.page(t).mainText(), "No supplier has this number or a name that begins so.")
+	holds(t, "a supplier the list does not hold", r.page(t).mainText(), "Choose an entry from the list.")
 	if got.body != "" {
 		t.Errorf("a supplier the list does not hold: got %s sent, want nothing sent", got.body)
 	}

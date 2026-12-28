@@ -310,7 +310,7 @@ func (s *Server) collCustomer(ctx context.Context, m me, typed, chosen string) (
 	if typed == "" {
 		return gen.BusinessPartner{}, i18n.CollRecCustomerNeeded
 	}
-	if picked, picks, why := s.pickedCustomerOf(ctx, m, typed); picks {
+	if picked, picks, why := s.pickedCustomerOf(ctx, m, typed, false); picks {
 		return picked, why
 	}
 	return s.typedCustomerOf(ctx, typed)

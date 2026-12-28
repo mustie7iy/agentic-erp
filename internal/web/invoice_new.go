@@ -96,10 +96,7 @@ func (s *Server) pickedSupplier(ctx context.Context, m me, typed string) (uuid.U
 	if !picks {
 		return s.typedSupplier(ctx, typed)
 	}
-	id, known, why := find(typed)
-	if why == "" && !known {
-		why = i18n.POFormSupplierUnknown
-	}
+	id, _, why := find(typed)
 	return id, why
 }
 

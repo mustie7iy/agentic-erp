@@ -268,8 +268,16 @@ func (s *Server) showNewSupplier(w http.ResponseWriter, r *http.Request, p *pers
 // tenant's payment terms; and the accounts, asked for as the person
 // types.
 func (s *Server) partnerLists(ctx context.Context, m me) ui.PartnerLists {
-	l := ui.PartnerLists{Country: s.lookupList(ctx, m, ui.LookupCountry, uuid.Nil), Language: s.lookupList(ctx, m, ui.LookupLanguage, uuid.Nil),
-		Terms: s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil), Accounts: s.lookupOf(m, ui.LookupAccount)}
+	l := s.shippedLists(ctx, m)
+	l.Terms, l.Accounts = s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil), s.lookupOf(m, ui.LookupAccount)
+	return l
+}
+
+// shippedLists are the pick lists a partner's change forms take too: the
+// countries and the languages, which the workspace ships and anyone
+// reads, with no call of the API.
+func (s *Server) shippedLists(ctx context.Context, m me) ui.PartnerLists {
+	l := ui.PartnerLists{Country: s.lookupList(ctx, m, ui.LookupCountry, uuid.Nil), Language: s.lookupList(ctx, m, ui.LookupLanguage, uuid.Nil)}
 	l.Language.Entries = slices.DeleteFunc(l.Language.Entries, func(e ds.Entry) bool { return !languageCode.MatchString(e.Code) })
 	return l
 }

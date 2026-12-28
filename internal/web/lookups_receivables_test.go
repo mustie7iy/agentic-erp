@@ -120,8 +120,8 @@ func TestArInvoiceFormPickLists(t *testing.T) {
 
 	got = sentCall{}
 	for name, tc := range map[string]struct{ field, value, says string }{
-		"a customer the list does not hold": {"customer", "BP9", "No customer has this number or a name that begins so."},
-		"an account the list does not hold": {"line_account", "499999", "No account of the company's chart has this number."},
+		"a customer the list does not hold": {"customer", "BP9", "Choose an entry from the list."},
+		"an account the list does not hold": {"line_account", "499999", "Choose an entry from the list."},
 	} {
 		form := arForm(company)
 		form[tc.field] = []string{tc.value}

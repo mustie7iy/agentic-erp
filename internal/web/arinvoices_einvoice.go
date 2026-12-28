@@ -195,6 +195,9 @@ func (s *Server) renderArEInvoice(w http.ResponseWriter, r *http.Request, p *per
 		// A credit memo's form: its credit note's reason, as the API takes it.
 		if !arReasonCode.MatchString(t.code) {
 			t.codeErr = i18n.ArInvoiceReasonCodeInvalid
+		} else {
+			// The code is a search picker's: an entry of its list or refused.
+			t.codeErr = s.pickedCode(r.Context(), m, ui.LookupCreditNoteReason, uuid.Nil, t.code, false)
 		}
 		switch {
 		case strings.TrimSpace(t.text) == "":

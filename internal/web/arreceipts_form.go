@@ -333,7 +333,7 @@ func (s *Server) arReceiptApply(w http.ResponseWriter, r *http.Request, p *perso
 // list (pickedCustomerOf) by a person who reads it, else the partner
 // with the number typed, by the partners' own read.
 func (s *Server) arReceiptCustomer(ctx context.Context, m me, typed string) (uuid.UUID, string, i18n.Key) {
-	if b, picks, why := s.pickedCustomerOf(ctx, m, typed); picks {
+	if b, picks, why := s.pickedCustomerOf(ctx, m, typed, true); picks {
 		return b.ID, strings.TrimSpace(b.Number + " " + b.Name), why
 	}
 	if !m.may(permReadSuppliers) {

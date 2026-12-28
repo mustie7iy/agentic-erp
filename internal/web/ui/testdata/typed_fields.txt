@@ -110,7 +110,6 @@ assetret-choose	asset_number	fixed-asset
 assetret-form	cost_center	cost-center
 assetret-form	profit_center	profit-center
 assetret-form	to_asset_number	fixed-asset
-bank-change-form	bank_country_code	country
 catalog-form	currency	currency
 catalog-form	item_key	item-key
 catalog-form	item_unit	unit
@@ -207,7 +206,6 @@ orderentry-price	item_unit	unit
 orgunit-form	region	tax-jurisdiction
 orgunit-new	region	tax-jurisdiction
 outbound-close-short	reason_code	reason-code
-partner-change-form	language	language
 po-issue	batch_number	batch-serial
 po-issue	issue_location	storage-location
 po-issue	serial_numbers	batch-serial

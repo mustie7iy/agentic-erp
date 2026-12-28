@@ -186,9 +186,9 @@ func TestExpenseFormsSendWhatWasPicked(t *testing.T) {
 		change url.Values
 		says   string
 	}{
-		"an employee the list does not hold":    {url.Values{ui.FieldExpEmployee: {"BP9"}}, "No supplier has this number or a name that begins so."},
-		"a cost center the list does not hold":  {url.Values{ui.FieldExpLineCenter: {"NOPE"}}, "cost center"},
-		"a code longer than any the list holds": {url.Values{ui.FieldExpLineCenter: {strings.Repeat("X", lookupLongestCode+1)}}, "cost center"},
+		"an employee the list does not hold":    {url.Values{ui.FieldExpEmployee: {"BP9"}}, "Choose an entry from the list."},
+		"a cost center the list does not hold":  {url.Values{ui.FieldExpLineCenter: {"NOPE"}}, "Choose an entry from the list."},
+		"a code longer than any the list holds": {url.Values{ui.FieldExpLineCenter: {strings.Repeat("X", lookupLongestCode+1)}}, "Choose an entry from the list."},
 	} {
 		r := b.do(http.MethodPost, ui.NewExpensePath, form(ui.NewExpensePath, tc.change))
 		status(t, name, r, http.StatusUnprocessableEntity)

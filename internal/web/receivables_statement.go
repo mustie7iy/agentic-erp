@@ -127,7 +127,7 @@ func (s *Server) receivableStatementQuery(ctx context.Context, m me, q url.Value
 // there is none: the one picked from the customers' list by a person who
 // reads it, else the one typed, found by the partners' own read.
 func (s *Server) statementCustomer(ctx context.Context, m me, typed string) (uuid.UUID, i18n.Key) {
-	if id, picks, why := s.pickedCustomer(ctx, m, typed); picks {
+	if id, picks, why := s.pickedCustomer(ctx, m, typed, true); picks {
 		return id, why
 	}
 	if !m.may(permReadSuppliers) {

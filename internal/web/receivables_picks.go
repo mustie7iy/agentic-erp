@@ -24,25 +24,25 @@ import (
 var opPicked = Operation{ID: opPickList.ID, Lookup: true}
 
 // pickedCustomer is the id of the customer picked from the customers'
-// list by its number, or why there is none. picks is false, nothing
-// looked up, for a person who may not read that list and for an id (a
-// link names its customer so), which the caller finds as it did before.
-func (s *Server) pickedCustomer(ctx context.Context, m me, typed string) (id uuid.UUID, picks bool, why i18n.Key) {
-	find, picks := s.pickedFinder(ctx, m, ui.LookupCustomer, uuid.Nil)
+// list by its number, or why there is none: a number that is no entry
+// of the list is refused at the field (pickedEntry), on a form an
+// inactive customer's too, which a filter still finds. picks is false,
+// nothing looked up, for a person who may not read that list and for an
+// id (a link names its customer so), which the caller finds as it did
+// before.
+func (s *Server) pickedCustomer(ctx context.Context, m me, typed string, filter bool) (id uuid.UUID, picks bool, why i18n.Key) {
+	find, picks := s.pickedBy(ctx, m, ui.LookupCustomer, uuid.Nil, filter)
 	if _, err := uuid.Parse(typed); err == nil || !picks {
 		return uuid.Nil, false, ""
 	}
-	id, known, why := find(typed)
-	if why == "" && !known {
-		why = i18n.CustomerTypedUnknown
-	}
+	id, _, why = find(typed)
 	return id, true, why
 }
 
 // customerID is the customer a form names: the one picked, else the one
 // typed (typedCustomer); or why there is none.
 func (s *Server) customerID(ctx context.Context, m me, typed string) (uuid.UUID, i18n.Key) {
-	if id, picks, why := s.pickedCustomer(ctx, m, typed); picks {
+	if id, picks, why := s.pickedCustomer(ctx, m, typed, false); picks {
 		return id, why
 	}
 	return s.typedCustomer(ctx, typed)
@@ -51,8 +51,8 @@ func (s *Server) customerID(ctx context.Context, m me, typed string) (uuid.UUID,
 // pickedCustomerOf is pickedCustomer's customer with its number and
 // name, for a page that shows them: read by its id where the person
 // reads partners, else the number picked alone.
-func (s *Server) pickedCustomerOf(ctx context.Context, m me, typed string) (customer gen.BusinessPartner, picks bool, why i18n.Key) {
-	id, picks, why := s.pickedCustomer(ctx, m, typed)
+func (s *Server) pickedCustomerOf(ctx context.Context, m me, typed string, filter bool) (customer gen.BusinessPartner, picks bool, why i18n.Key) {
+	id, picks, why := s.pickedCustomer(ctx, m, typed, filter)
 	if !picks || why != "" {
 		return gen.BusinessPartner{}, picks, why
 	}

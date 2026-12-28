@@ -295,10 +295,14 @@ func sortOptions(o []ui.Option) {
 }
 
 // explainIn is explain with a screen's own messages, looked up before the
-// catalog's general ones.
+// catalog's general ones; a partner that cannot be named is refused with
+// its real reason (notUsableReason), whatever the screen's one sentence.
 func explainIn(screen map[string]i18n.Key, title i18n.Key, prob gen.Problem, m me) *ui.Refusal {
 	r := explain(title, prob, m)
 	if k, ok := screen[prob.Code]; ok {
+		r.Message = k
+	}
+	if k, ok := notUsableReason(prob); ok {
 		r.Message = k
 	}
 	return r

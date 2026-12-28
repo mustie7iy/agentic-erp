@@ -126,9 +126,9 @@ func TestNewInvoicePickLists(t *testing.T) {
 		change url.Values
 		says   string
 	}{
-		"a supplier the list does not hold":    {url.Values{ui.FieldNewInvSupplier: {"BP9"}}, "No supplier has this number or a name that begins so."},
-		"an account the list does not hold":    {url.Values{ui.FieldNewInvAccount: {"9999"}}, "account"},
-		"a cost center the list does not hold": {url.Values{ui.FieldNewInvCenter: {"NOPE"}}, "No cost center of the company has this code."},
+		"a supplier the list does not hold":    {url.Values{ui.FieldNewInvSupplier: {"BP9"}}, "Choose an entry from the list."},
+		"an account the list does not hold":    {url.Values{ui.FieldNewInvAccount: {"9999"}}, "Choose an entry from the list."},
+		"a cost center the list does not hold": {url.Values{ui.FieldNewInvCenter: {"NOPE"}}, "Choose an entry from the list."},
 	} {
 		r := b.do(http.MethodPost, ui.NewInvoicePath, form(tc.change))
 		status(t, name, r, http.StatusUnprocessableEntity)

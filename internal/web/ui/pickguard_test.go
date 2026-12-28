@@ -26,7 +26,7 @@ const typedFieldsFile = "testdata/typed_fields.txt"
 
 // typedFieldsCeiling is how many fields the list held when it was last
 // shortened. Lower it with the list; it is never raised.
-const typedFieldsCeiling = 287
+const typedFieldsCeiling = 285
 
 // pickKinds is the kind of list behind a field, by the field's name (a
 // numbered line's without its number). A name that means a list on one
@@ -101,24 +101,54 @@ func formOf(n *html.Node) string {
 // is one: a form drawn without its lists, as the samples of other tests
 // draw it, shows the field typed. A field nobody can change and a hidden
 // one are no fields to type.
+//
+// The fields drawn outside a form (formOf's "-": a filter bar, a part
+// drawn alone) share one key by their name, so one of them drawn as a
+// pick list would hide every other part's typed field of that name
+// (batch 152, lane lf2's finding). They are told apart by the control's
+// id (a line's without its number): the key is typed while any of its
+// controls is drawn typed and never as a pick list.
 func typedFields(t *testing.T) map[string]bool {
 	t.Helper()
-	plain, picked := map[string]bool{}, map[string]bool{}
+	plain, picked := map[string]map[string]bool{}, map[string]map[string]bool{}
 	for name, c := range components() {
 		doc, err := html.Parse(strings.NewReader(markup(t, c)))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		walkAll(doc, func(n *html.Node) {
-			if key, pick, counted := pickField(n); counted {
-				plain[key], picked[key] = plain[key] || !pick, picked[key] || pick
+			key, pick, counted := pickField(n)
+			if !counted {
+				return
 			}
+			if plain[key] == nil {
+				plain[key], picked[key] = map[string]bool{}, map[string]bool{}
+			}
+			control := controlOf(n, key)
+			plain[key][control], picked[key][control] = plain[key][control] || !pick, picked[key][control] || pick
 		})
 	}
-	for key := range plain {
-		plain[key] = !picked[key]
+	typed := map[string]bool{}
+	for key, controls := range plain {
+		typed[key] = false
+		for control := range controls {
+			typed[key] = typed[key] || !picked[key][control]
+		}
 	}
-	return plain
+	return typed
+}
+
+// digits are the numbers in a control's id: a line's own.
+var digits = regexp.MustCompile(`[0-9]+`)
+
+// controlOf tells a key's controls apart: by nothing in a form, whose
+// key names it; by the control's id, a line's without its number,
+// outside one.
+func controlOf(n *html.Node, key string) string {
+	if !strings.HasPrefix(key, "-\t") {
+		return ""
+	}
+	return digits.ReplaceAllString(attrValue(n, "id"), "")
 }
 
 // pickField is the control's key when it is a field of a known kind: a

@@ -27,7 +27,7 @@ import (
 func TestCustomerFiltersPick(t *testing.T) {
 	t.Parallel()
 	search := []string{`<input`, `data-erp-pick="search"`, `hx-get="/lookups/customer"`}
-	const unknown = "No customer has this number or a name that begins so."
+	const unknown = "Choose an entry from the list."
 	t.Run("a dunning address", func(t *testing.T) {
 		t.Parallel()
 		customer := uuid.New()

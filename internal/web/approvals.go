@@ -183,7 +183,7 @@ func (s *Server) readList(w http.ResponseWriter, r *http.Request, p *person, m m
 		if !ok {
 			prob, show := s.refusal(w, r, p, "listApprovalRequests", res, err)
 			if show {
-				in.Refusal = explain(i18n.InboxRefusedTitle, prob, m)
+				in.Refusal = explainIn(nil, i18n.InboxRefusedTitle, prob, m)
 			}
 			return nil, "", int(prob.Status), show
 		}
@@ -267,7 +267,7 @@ func (s *Server) showRequest(w http.ResponseWriter, r *http.Request, p *person, 
 			s.notFound(w, r)
 		default:
 			s.render(w, r, int(prob.Status), ui.Inbox(s.page(i18n.InboxTitle, ui.ApprovalsPath, p, m),
-				ui.InboxPage{Tabs: listQuery{}.tabs(), Filters: listQuery{}.filters(), Refusal: explain(i18n.InboxRefusedTitle, prob, m)}))
+				ui.InboxPage{Tabs: listQuery{}.tabs(), Filters: listQuery{}.filters(), Refusal: explainIn(nil, i18n.InboxRefusedTitle, prob, m)}))
 		}
 		return
 	}
@@ -386,7 +386,7 @@ func (s *Server) decide(verb string) func(http.ResponseWriter, *http.Request, *p
 		}
 		prob, show := s.refusal(w, r, p, decideOps[verb].ID, res, err)
 		if show {
-			s.showRequest(w, r, p, m, id, int(prob.Status), typed, explain(i18n.RefusalTitle, prob, m), "")
+			s.showRequest(w, r, p, m, id, int(prob.Status), typed, explainIn(nil, i18n.RefusalTitle, prob, m), "")
 		}
 	}
 }

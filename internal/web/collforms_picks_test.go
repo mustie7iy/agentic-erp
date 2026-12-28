@@ -71,7 +71,7 @@ func TestCollFormPickLists(t *testing.T) {
 	contact.Set(ui.FieldCollCustomer, "BP9")
 	unknown := collForm(b, token, ui.CollContacts, contact)
 	status(t, "a customer the list does not hold", unknown, http.StatusUnprocessableEntity)
-	holds(t, "a customer the list does not hold", unknown.page(t).mainText(), "No customer has this number or a name that begins so.")
+	holds(t, "a customer the list does not hold", unknown.page(t).mainText(), "Choose an entry from the list.")
 }
 
 // TestPickedCustomerIsNamed: a page that shows the customer picked reads
