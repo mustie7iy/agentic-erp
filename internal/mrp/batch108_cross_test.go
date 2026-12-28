@@ -39,16 +39,25 @@ func TestPlanningRunSopDemandLotsAndDelivery(t *testing.T) {
 		t.Fatalf("the run's day: got %v, want %s (the test spans midnight: run it again)", r["run_date"], today.Format(time.DateOnly))
 	}
 	next := time.Date(today.Year(), today.Month()+1, 1, 0, 0, 0, 0, time.UTC)
-	if got, want := schedule(t, r, e.bracket), "300@"+today.Format(time.DateOnly)+" 300@"+next.Format(time.DateOnly); got != want {
-		t.Errorf("the schedule: got %s, want %s", got, want)
-	}
 	late, second := 300, next.AddDate(0, 0, -10)
 	if second.Before(today) {
 		second, late = today, late+300
 	}
-	if got, want := dating(t, r, e.bracket), fmt.Sprintf("10 %s %d %s %s", today.Format(time.DateOnly), late, today.Format(time.DateOnly),
-		second.Format(time.DateOnly)); got != want {
-		t.Errorf("the line's dating: got %s, want %s", got, want)
+	wantSchedule := "300@" + today.Format(time.DateOnly) + " 300@" + next.Format(time.DateOnly)
+	wantDating := fmt.Sprintf("10 %s %d %s %s", today.Format(time.DateOnly), late, today.Format(time.DateOnly), second.Format(time.DateOnly))
+	// In a month's last days its successor's first day can fall in the
+	// ISO week of the run's day (28 December 2026 and 1 January 2027):
+	// a weekly lot then holds both months' quantities, on the run's day.
+	ty, tw := today.ISOWeek()
+	if ny, nw := next.ISOWeek(); ty == ny && tw == nw {
+		wantSchedule = "600@" + today.Format(time.DateOnly)
+		wantDating = fmt.Sprintf("10 %s 600 %s", today.Format(time.DateOnly), today.Format(time.DateOnly))
+	}
+	if got := schedule(t, r, e.bracket); got != wantSchedule {
+		t.Errorf("the schedule: got %s, want %s", got, wantSchedule)
+	}
+	if got := dating(t, r, e.bracket); got != wantDating {
+		t.Errorf("the line's dating: got %s, want %s", got, wantDating)
 	}
 	pgtest.Exec(t, `UPDATE materials.plant_data SET status = 'NM' WHERE material_id = $1 AND plant_id = $2`, e.bracket, e.p1)
 	if got := planLine(t, e.runSop(t), e.bracket); got != "none" {
