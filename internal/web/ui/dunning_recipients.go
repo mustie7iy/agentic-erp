@@ -137,6 +137,7 @@ type DunningRecipientForm struct {
 	Values    map[string]string
 	Errors    map[string]FormSaid
 	Companies []Option
+	Customers Lookup // the customers' pick list a new address searches (lookups.go)
 	Refusal   *Refusal
 	// A change's: the address's version as If-Match, its customer's number
 	// and its company's name.
@@ -192,7 +193,7 @@ func dunningRecipientForm(f DunningRecipientForm) ds.Form {
 			{Kind: ds.SelectField, ID: "recipient-company", Name: FieldCompany, Label: ds.M(i18n.CollectionCompany), Options: options(f.Companies),
 				Required: true},
 			{ID: "recipient-customer", Name: FieldCollCustomer, Label: ds.M(i18n.CollectionCustomer), Help: ds.M(i18n.CollRecCustomerHint), Code: true,
-				Required: true, Attrs: templ.Attributes{"autocomplete": "off"}},
+				Required: true, Attrs: templ.Attributes{"autocomplete": "off"}, Pick: f.Customers.Search("")},
 			email,
 		}
 	}

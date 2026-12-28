@@ -84,7 +84,7 @@ func supplierFormView(full bool) SupplierForm {
 	if !full {
 		return SupplierForm{CSRF: "c", Key: "k"}
 	}
-	return SupplierForm{CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Confirm: true, Confirmed: true,
+	return SupplierForm{PartnerLists: partnerLists(), CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Confirm: true, Confirmed: true,
 		Values:  map[string]string{FieldSupplierFullName: "Tyrell", FieldSupplierKind: "person", FieldSupplierTaxValue: "100234567890003", FieldSupplierBankNumber: "DE89370400440532013000"},
 		Errors:  map[string]i18n.Key{FieldSupplierCountry: i18n.SupplierFieldNeeded, FieldSupplierBankNumber: i18n.SupplierFieldInvalid},
 		Refusal: new(refusal())}
@@ -167,8 +167,10 @@ func TestSupplierSecretsStayOut(t *testing.T) {
 			t.Errorf("%s: the form's field holds %q, want it empty", name, values[name])
 		}
 	}
-	if got := strings.Count(page, `autocomplete="off"`); got != len(SupplierSecret) {
-		t.Errorf("fields the browser is asked not to keep: got %d, want %d", got, len(SupplierSecret))
+	// Besides the secrets, the reconciliation account's search: its list
+	// is the lookup's, not the browser's memory of what was typed.
+	if got, want := strings.Count(page, `autocomplete="off"`), len(SupplierSecret)+1; got != want {
+		t.Errorf("fields the browser is asked not to keep: got %d, want %d", got, want)
 	}
 }
 

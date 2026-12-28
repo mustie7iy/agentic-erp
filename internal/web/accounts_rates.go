@@ -39,7 +39,8 @@ func (s *Server) rateList(w http.ResponseWriter, r *http.Request, p *person) {
 	}
 	q := r.URL.Query()
 	l := ui.RateList{Done: q.Get("done") == "recorded", Filters: ui.RateFilters{Type: q.Get(ui.FieldRateType), From: currencyTyped(q.Get(ui.FieldFromCurrency)),
-		To: currencyTyped(q.Get(ui.FieldToCurrency)), ValidOn: strings.TrimSpace(q.Get(ui.FieldValidOn))}}
+		To: currencyTyped(q.Get(ui.FieldToCurrency)), ValidOn: strings.TrimSpace(q.Get(ui.FieldValidOn)),
+		Currency: s.lookupList(r.Context(), m, ui.LookupCurrency, uuid.Nil)}}
 	if m.may(permMaintainRates) {
 		l.New = ui.RateNewPath
 	}
@@ -159,6 +160,8 @@ func (s *Server) showRateForm(w http.ResponseWriter, r *http.Request, p *person,
 		Errors: t.errs, Refusal: t.refusal, Barred: !m.may(permMaintainRates)}
 	if f.Barred {
 		status = http.StatusForbidden
+	} else {
+		f.Currency = s.lookupList(r.Context(), m, ui.LookupCurrency, uuid.Nil)
 	}
 	s.render(w, r, status, ui.RateNew(s.page(i18n.MasterRateNewTitle, ui.ExchangeRatesPath, p, m), f))
 }

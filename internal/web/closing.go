@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // The close cockpit: the period closes with their tasks and sign-off, and the accrual proposals (batch 117, lane closing; ADR-0052 §2, ADR-0085). This file is
@@ -58,7 +60,7 @@ func (s *Server) closingRoutes(route func(string, http.HandlerFunc)) {
 // and opAccrual those of an accrual proposal's.
 var (
 	opGetClose = Operation{ID: "getPeriodClose", HiddenBy: permReadCloses}
-	opCloses   = []Operation{opMe, opCompanies, opToday, {ID: "listPeriodCloses", HiddenBy: permReadCloses}}
+	opCloses   = []Operation{opMe, opCompanies, opToday, opPickList, {ID: "listPeriodCloses", HiddenBy: permReadCloses}}
 	opClose    = append([]Operation{opMe, opGetClose}, opPeople...)
 	opAccrual  = []Operation{opMe, {ID: "getAccrualProposal", HiddenBy: permReadCloses}}
 )
@@ -140,6 +142,7 @@ func (s *Server) showCloses(w http.ResponseWriter, r *http.Request, p *person, m
 	companies := s.companies(r.Context(), m)
 	l := ui.CloseList{Tabs: closeStatusTabs(q), StartRefusal: st.refusal, Filters: ui.CloseFilters{Status: q.Get(ui.FieldStatus),
 		Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Year: strings.TrimSpace(q.Get(ui.FieldYear))}}
+	l.Filters.Years = s.fiscalYears(r.Context(), m, q.Get(ui.FieldCompany), l.Filters.Companies)
 	if m.may(permManageCloses) && len(companies) > 0 {
 		l.Start = s.startForm(r.Context(), p, m, companies, q.Get(ui.FieldCompany), st)
 	}
@@ -258,8 +261,27 @@ func (s *Server) startForm(ctx context.Context, p *person, m me, companies map[u
 			st.year = strconv.Itoa(day.Year())
 		}
 	}
-	return &ui.CloseStartForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(companies, st.company), Year: st.year, Period: st.period,
-		CompanyError: st.companyErr, YearError: st.yearErr, PeriodError: st.periodErr}
+	options := companyOptions(companies, st.company)
+	shown := formCompany(options)
+	return &ui.CloseStartForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: options, Year: st.year, Period: st.period,
+		CompanyError: st.companyErr, YearError: st.yearErr, PeriodError: st.periodErr,
+		Years: s.fiscalYears(ctx, m, shown, nil), Periods: regularPeriods(s.fiscalPeriods(ctx, m, shown, ""))}
+}
+
+// lastRegularPeriod is the last period a close may be of: the API
+// refuses a close of a special period (13 and up, the year close's) with
+// 422 closing.special_period.
+const lastRegularPeriod = 12
+
+// regularPeriods is the periods' list without the special periods,
+// which the API's list of a company's periods holds with the others: the
+// start form offers only what a close may be of.
+func regularPeriods(l ui.Lookup) ui.Lookup {
+	l.Entries = slices.DeleteFunc(slices.Clone(l.Entries), func(e ds.Entry) bool {
+		no, err := strconv.Atoi(e.Code)
+		return err != nil || no > lastRegularPeriod
+	})
+	return listedOrTyped(l)
 }
 
 // check is what is wrong with the start form, checked before the API is

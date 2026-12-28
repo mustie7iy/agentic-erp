@@ -370,13 +370,24 @@ const (
 	ProblemInvalidStatus          Key = "problem.payables.invalid_status"
 	ProblemAmountsMismatch        Key = "problem.payables.amounts_mismatch"
 	ProblemSupplierBlocked        Key = "problem.payables.supplier_not_usable"
-	ProblemNoOrder                Key = "problem.payables.no_purchase_order"
-	ProblemInvoiceCleared         Key = "problem.payables.invoice_cleared"
-	ProblemInPaymentRun           Key = "problem.payables.invoice_in_payment_run"
-	ProblemAlreadyDecided         Key = "problem.agents.already_decided"
-	FilterNumberHint              Key = "filter.number.hint"
-	OrderBack                     Key = "order.back"
-	FilterSupplierChip            Key = "filter.supplier.chip" // the queue's supplier filter, to remove: the supplier by name and number
+	// Why a business partner cannot be named as a supplier or as a customer
+	// in a company, each reason in its own sentence (product owner
+	// 2026-12-28): the web workspace reads which from the problem's detail.
+	ProblemSupplierInactive Key = "problem.partner.supplier_inactive"
+	ProblemSupplierNoRole   Key = "problem.partner.supplier_no_role"
+	ProblemSupplierNotSetUp Key = "problem.partner.supplier_not_set_up"
+	ProblemSupplierNoPost   Key = "problem.partner.supplier_blocked"
+	ProblemCustomerInactive Key = "problem.partner.customer_inactive"
+	ProblemCustomerNoRole   Key = "problem.partner.customer_no_role"
+	ProblemCustomerNotSetUp Key = "problem.partner.customer_not_set_up"
+	ProblemCustomerNoPost   Key = "problem.partner.customer_blocked"
+	ProblemNoOrder          Key = "problem.payables.no_purchase_order"
+	ProblemInvoiceCleared   Key = "problem.payables.invoice_cleared"
+	ProblemInPaymentRun     Key = "problem.payables.invoice_in_payment_run"
+	ProblemAlreadyDecided   Key = "problem.agents.already_decided"
+	FilterNumberHint        Key = "filter.number.hint"
+	OrderBack               Key = "order.back"
+	FilterSupplierChip      Key = "filter.supplier.chip" // the queue's supplier filter, to remove: the supplier by name and number
 
 	// Bank statements and reconciliation (T73g).
 	NavBank                    Key = "nav.bank"
@@ -1402,9 +1413,10 @@ const (
 	DSAutomated          Key = "ds.automated" // on everything an agent did or suggests
 	DSSortBy             Key = "ds.sort"      // a column's label
 	DSOptional           Key = "ds.optional"
-	DSPickChoose         Key = "ds.pick.choose" // a drop-down's empty choice on a required field
-	DSPickNone           Key = "ds.pick.none"   // and on an optional one
-	DSPickUnread         Key = "ds.pick.unread" // under a field typed because the person may not read its list
+	DSPickChoose         Key = "ds.pick.choose"     // a drop-down's empty choice on a required field
+	DSPickNone           Key = "ds.pick.none"       // and on an optional one
+	DSPickUnread         Key = "ds.pick.unread"     // under a field typed because the person may not read its list
+	DSPickNotListed      Key = "ds.pick.not_listed" // on a search picker that holds what is no entry of its list
 	DSFilters            Key = "ds.filters"
 	DSShowResults        Key = "ds.filters.apply"
 	DSClearFilters       Key = "ds.filters.clear"
@@ -12166,6 +12178,8 @@ const (
 	CashSnapshotFlowsRefusedTitle Key = "cash.snapshot_flows.refused.title"
 	CashSnapshotFlowsChoose       Key = "cash.snapshot_flows.choose"
 	CashEverySource               Key = "cash.every_source"
+	CashEveryItem                 Key = "cash.every_item"     // a filter's drop-down of liquidity items, its empty choice
+	CashEveryCurrency             Key = "cash.every_currency" // and of currencies, where the currency is no must
 	CashLine                      Key = "cash.line"
 	CashFlows                     Key = "cash.flows"
 	CashDayRange                  Key = "cash.day_range"

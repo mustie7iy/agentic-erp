@@ -160,9 +160,10 @@ var (
 		{ID: "listRecommendations", HiddenBy: permReadRecommendations}, opNames, opCompanies}
 	// opInvoiceForm are the reads of a parked invoice's change form
 	// (invoice_edit.go): its lines name accounts and centers by their codes
-	// (invoiceCodes), and sending it looks codes up besides (opLookups).
+	// (invoiceCodes), offered from their pick lists, and sending it looks
+	// codes up besides (opLookups).
 	opInvoiceForm = []Operation{opMe, {ID: "getSupplierInvoice", HiddenBy: permReadInvoices}, opAccounts,
-		{ID: "listCostCenters", HiddenBy: permReadCenters}, {ID: "listProfitCenters", HiddenBy: permReadCenters}}
+		{ID: "listCostCenters", HiddenBy: permReadCenters}, {ID: "listProfitCenters", HiddenBy: permReadCenters}, opPickList}
 	// opDownPayments are the reads of the clearing of down payments against
 	// a posted invoice (downpayments.go): the supplier's open down payments
 	// and their paid requests, and the company's date today, the transfer's
@@ -191,7 +192,7 @@ var (
 	// pre-close checks (close_checks.go), where the statements not
 	// reconciled are read once per status.
 	opLedgers    = Operation{ID: "listLedgers", HiddenBy: permReadAccounts}
-	opPeriods    = []Operation{opMe, opCompanies, opToday, opLedgers, {ID: "listFiscalPeriods", HiddenBy: permReadPeriods}, opNames}
+	opPeriods    = []Operation{opMe, opCompanies, opToday, opLedgers, {ID: "listFiscalPeriods", HiddenBy: permReadPeriods}, opNames, opPickList}
 	opPeriod     = []Operation{opMe, {ID: "getFiscalPeriod", HiddenBy: permReadPeriods}, opCompanies, opLedgers, opNames}
 	opStatements = Operation{ID: "listBankStatements", HiddenBy: permReadStatements}
 	opChecks     = []Operation{opMe, opLedgers, {ID: "listGrIrBalances", HiddenBy: permReadEntries},
@@ -212,8 +213,8 @@ var (
 	opJournal     = []Operation{opMe, opCompanies, opLedgers, {ID: "listCostCenters", HiddenBy: permReadCenters}, {ID: "listProfitCenters", HiddenBy: permReadCenters}, {ID: "listJournalEntries", HiddenBy: permReadEntries}}
 	opEntry       = []Operation{opMe, {ID: "getJournalEntry", HiddenBy: permReadEntries}, opCompanies, opLedgers, opAccounts, opNames}
 	opGetParked   = Operation{ID: "getParkedJournalEntry", HiddenBy: permReadEntries}
-	opEntryForm   = []Operation{opMe, opCompanies, opToday, opAccounts, opLedgers, {ID: "listLedgerGroups", HiddenBy: permReadAccounts}}
-	opChangeForm  = []Operation{opMe, opGetParked, opCompanies, opAccounts, {ID: "listBusinessPartners", HiddenBy: permReadSuppliers}}
+	opEntryForm   = []Operation{opMe, opCompanies, opToday, opAccounts, opLedgers, {ID: "listLedgerGroups", HiddenBy: permReadAccounts}, opPickList}
+	opChangeForm  = []Operation{opMe, opGetParked, opCompanies, opAccounts, {ID: "listBusinessPartners", HiddenBy: permReadSuppliers}, opPickList}
 	opParkEntry   = Operation{ID: "parkJournalEntry", HiddenBy: permParkEntries}
 	opParkedEntry = []Operation{opMe, opGetParked, opCompanies, opAccounts, opNames, opGet}
 	opLookups     = []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listCostCenters", Lookup: true}, {ID: "listProfitCenters", Lookup: true},
@@ -228,12 +229,12 @@ var (
 	opListBalances = Operation{ID: "listBalances", HiddenBy: permReadEntries}
 	opListItems    = Operation{ID: "listOpenItems", HiddenBy: permReadEntries}
 	opListGRIR     = Operation{ID: "listGrIrBalances", HiddenBy: permReadEntries}
-	opBalances     = []Operation{opMe, opCompanies, opToday, opLedgers, opAccounts, opListBalances}
+	opBalances     = []Operation{opMe, opCompanies, opToday, opLedgers, opAccounts, opListBalances, opPickList}
 	opSupplier     = Operation{ID: "listBusinessPartners", HiddenBy: permReadSuppliers}
-	opOpenItems    = []Operation{opMe, opCompanies, opToday, opAccounts, opSupplier, opListItems}
+	opOpenItems    = []Operation{opMe, opCompanies, opToday, opAccounts, opSupplier, opListItems, opPickList}
 	opGRIR         = []Operation{opMe, opCompanies, opListGRIR}
 	opListRecon    = Operation{ID: "listLedgerReconciliation", HiddenBy: permReadEntries}
-	opReconcile    = []Operation{opMe, opCompanies, opToday, opLedgers, opListRecon}
+	opReconcile    = []Operation{opMe, opCompanies, opToday, opLedgers, opListRecon, opPickList}
 	opReconEntries = []Operation{opMe, opToday, opLedgers, opAccounts, {ID: "listLedgerReconciliationEntries", HiddenBy: permReadEntries}}
 	// opAccountEntries are the reads of a trial balance account's entries
 	// (report_entries.go, T73j2).
@@ -347,7 +348,7 @@ var Screens = func() map[string][]Operation {
 		"GET /bank/statements/{id}/file":            {{ID: "getBankStatementFile", HiddenBy: permReadStatements, HumanOnly: true}},
 		"GET /bank/house-banks/{id}/reconciliation": {opMe, opHouseBanks, {ID: "getBankReconciliation", HiddenBy: permReadStatements}},
 		"GET /payments":                             opRuns,
-		"POST /payments/propose":                    append([]Operation{{ID: "proposePaymentRun", HiddenBy: permProposeRuns}}, opRuns...),
+		"POST /payments/propose":                    append(append([]Operation{{ID: "proposePaymentRun", HiddenBy: permProposeRuns}}, opRuns...), opPickList),
 		"GET /payments/{id}":                        opRun,
 		"GET /payments/{id}/progress":               opProgress,
 		"GET /payments/{id}/files":                  opFiles,
@@ -370,7 +371,7 @@ var Screens = func() map[string][]Operation {
 		"GET /journal/parked/{id}":                   opParkedEntry,
 		"GET /journal/parked/{id}/edit":              opChangeForm,
 		"POST /journal/parked/{id}/edit":             append(append([]Operation{opUpdateParked}, opChangeForm...), opLookups...),
-		"POST /journal/parked/{id}/lines":            append(append([]Operation{opUpdateParked}, opParkedEntry...), opLookups...),
+		"POST /journal/parked/{id}/lines":            append(append(append([]Operation{opUpdateParked}, opParkedEntry...), opLookups...), opPickList),
 		"GET /journal/entries":                       opJournal,
 		"GET /journal/entries/{id}":                  opEntry,
 		"POST /journal/entries/{id}/reverse":         append([]Operation{{ID: "reverseJournalEntry", HiddenBy: permPostEntries, HumanOnly: true}}, opEntry...),
@@ -379,7 +380,7 @@ var Screens = func() map[string][]Operation {
 		"GET /reports/trial-balance.csv":             {opMe, opToday, opAccounts, paged(opListBalances)},
 		"GET /reports/trial-balance/entries":         opAccountEntries,
 		"GET /reports/open-items":                    opOpenItems,
-		"GET /reports/open-items.csv":                {opMe, opCompanies, opToday, opAccounts, opSupplier, paged(opListItems)},
+		"GET /reports/open-items.csv":                {opMe, opCompanies, opToday, opAccounts, opSupplier, paged(opListItems), opPickList},
 		"GET /reports/gr-ir":                         opGRIR,
 		"GET /reports/gr-ir.csv":                     {opMe, paged(opListGRIR)},
 		"GET /reports/ledger-reconciliation":         opReconcile,

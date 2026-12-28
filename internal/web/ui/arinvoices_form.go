@@ -12,8 +12,11 @@ import (
 // The form of a new customer invoice, credit memo or debit memo
 // (createCustomerInvoice, ADR-0063 §2, §7): its header, its lines as a
 // table of inputs (ds.EditLines), each an account by number, a net amount
-// and an output tax code with the region its tax is levied in, typed as
-// the API takes them. The API calculates the tax and the totals when the
+// and an output tax code with the region its tax is levied in. No code is
+// typed from memory (ADR-0087): the customer and a line's account are
+// searched, the currency, the payment term, the tax code and the region
+// chosen from the company's lists; a person who may not read a list
+// types that field. The API calculates the tax and the totals when the
 // document is entered; the form sums nothing.
 
 // arInvoiceLineFields are a line's inputs in their order, and their
@@ -73,6 +76,17 @@ func arInvoiceFormOf(f ArInvoiceForm) ds.Form {
 		Body:     ds.Group(arInvoiceAccounts(f.Accounts), arInvoiceLines(f)), Actions: ds.Group(buttons...)}
 }
 
+// arInvoiceCompany is the form's company as its pick lists send it: the
+// field a search sends its company from (search), and the one whose
+// change asks a drop-down for the other company's list (choose). A
+// draft's company is hidden and never changes, so nothing is asked again.
+func arInvoiceCompany(f ArInvoiceForm) (search, choose string) {
+	if f.Edit != nil {
+		return "#arinvoice-form input[name=" + FieldCompany + "]", ""
+	}
+	return "#arinvoice-company", "#arinvoice-company"
+}
+
 // arInvoiceHeader are the header's fields; what the person typed is data,
 // never translated.
 func arInvoiceHeader(f ArInvoiceForm) []ds.Field {
@@ -86,7 +100,7 @@ func arInvoiceHeader(f ArInvoiceForm) []ds.Field {
 		msgError(ds.Field{Kind: ds.SelectField, ID: "arinvoice-kind", Name: FieldArInvoiceKind, Label: ds.M(i18n.ArInvoiceKind),
 			Options: choices("", f.Kinds, f.Kind)}, f.Errors[FieldArInvoiceKind]),
 		field(ds.Field{ID: "arinvoice-customer", Name: FieldArInvoiceCustomerNumber, Label: ds.M(i18n.ArInvoiceCustomer), Help: ds.M(i18n.ArInvoiceCustomerHint),
-			Value: f.Customer, Code: true, Required: true}),
+			Value: f.Customer, Code: true, Required: true, Pick: f.Picks.Customers.Search("")}),
 		field(ds.Field{ID: "arinvoice-reference", Name: FieldArInvoiceReferenceNumber, Label: ds.M(i18n.ArInvoiceReference),
 			Help: ds.M(i18n.ArInvoiceReferenceHint), Value: f.Reference, Code: true, Optional: true}),
 		field(ds.Field{Kind: ds.DateField, ID: "arinvoice-date", Name: FieldInvoiceDate, Label: ds.M(i18n.ArInvoiceDate), Help: ds.M(i18n.ArInvoiceDateHint),
@@ -94,9 +108,9 @@ func arInvoiceHeader(f ArInvoiceForm) []ds.Field {
 		field(ds.Field{Kind: ds.DateField, ID: "arinvoice-posting", Name: FieldPostingDate, Label: ds.M(i18n.ArInvoicePostingDate),
 			Help: ds.M(i18n.ArInvoicePostDateHint), Value: f.Posting, Optional: true}),
 		field(ds.Field{ID: "arinvoice-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: ds.M(i18n.EntryCurrencyHint), Value: f.Currency,
-			Code: true, Required: true}),
+			Code: true, Required: true, Pick: f.Picks.Currencies.Choose(f.Currency, false, "")}),
 		field(ds.Field{ID: "arinvoice-term", Name: FieldArInvoiceTerm, Label: ds.M(i18n.ArInvoiceTerm), Help: ds.M(i18n.ArInvoiceTermHint), Value: f.Term,
-			Code: true, Optional: true}),
+			Code: true, Optional: true, Pick: f.Picks.Terms.Choose(f.Term, true, "")}),
 	}
 }
 
@@ -120,27 +134,44 @@ func arInvoiceLines(f ArInvoiceForm) ds.EditLines {
 	lines := ds.EditLines{ID: "arinvoice-lines", Title: ds.M(i18n.EntryLinesTitle), Help: ds.M(i18n.ArInvoiceLinesHint), Columns: cols,
 		Error: keyMsg(f.LinesError)}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, arInvoiceLine(l))
+		lines.Lines = append(lines.Lines, arInvoiceLine(f, l))
 	}
 	return lines
 }
 
-// arInvoiceLine is one line of the form.
-func arInvoiceLine(l ArInvoiceLine) ds.EditLine {
+// arInvoiceLinePick is the pick list of a line's field that holds value:
+// the company's accounts searched, its output tax codes and the regions
+// they name listed; none for a field that is typed (a text, an amount).
+func arInvoiceLinePick(f ArInvoiceForm, name, value string) *ds.Pick {
+	search, choose := arInvoiceCompany(f)
+	switch name {
+	case FieldLineAccount:
+		return f.Picks.Accounts.Search(search)
+	case FieldLineTaxCode:
+		return f.Picks.TaxCodes.Choose(value, true, choose)
+	case FieldLineTaxArea:
+		return f.Picks.Regions.Choose(value, true, choose)
+	}
+	return nil
+}
+
+// arInvoiceLine is one line of the form. Its account offers the chart's
+// suggestions only where it is no search of the accounts' list.
+func arInvoiceLine(f ArInvoiceForm, l ArInvoiceLine) ds.EditLine {
 	values := map[string]string{FieldLineText: l.Description, FieldLineAccount: l.Account, FieldLineAmount: l.Amount, FieldLineTaxCode: l.TaxCode,
 		FieldLineTaxArea: l.Jurisdiction}
 	line := ds.EditLine{Head: ds.M(i18n.EntryLineHeading, l.No)}
 	for _, fd := range arInvoiceLineFields {
-		attrs := templ.Attributes{"translate": "no", "autocomplete": "off"}
-		switch fd.name {
-		case FieldLineAccount:
+		attrs, pick := templ.Attributes{"translate": "no", "autocomplete": "off"}, arInvoiceLinePick(f, fd.name, values[fd.name])
+		switch {
+		case fd.name == FieldLineAccount && (pick == nil || pick.Unread):
 			attrs["list"] = "arinvoice-accounts"
-		case FieldLineAmount:
+		case fd.name == FieldLineAmount:
 			attrs["inputmode"] = "decimal"
 		}
 		line.Cells = append(line.Cells, ds.EditCell{ID: "arinvoice-line-" + strconv.Itoa(l.No) + "-" + fd.name, Name: fd.name, Value: values[fd.name],
 			Error: keyMsg(l.Errors[fd.name]), Numeric: fd.name == FieldLineAmount, Code: fd.name != FieldLineText && fd.name != FieldLineAmount,
-			Attrs: attrs})
+			Attrs: attrs, Pick: pick})
 	}
 	for _, r := range l.Refused {
 		line.Notes = append(line.Notes, ds.M(i18n.EntryLineRefused, r))

@@ -76,7 +76,7 @@ func TestInvoiceForms(t *testing.T) {
 			append([]string{`id="rec-1-0"`, `<input type="radio" checked id="rec-1-2" name="outcome" translate="no" value="ignored">`, `id="rec-1-comment"`, `name="comment"`}, sent...)},
 		"the change": {invoiceEditPage(form), append([]string{`action="/invoices/1/edit"`, `name="was_gross_amount" type="hidden" value="1.00"`, `name="was_item_quantity" type="hidden" value="1"`,
 			`name="item_from" type="hidden" value="1"`, `name="item_remove" translate="no" type="checkbox" value="1"`, `hx-target="#invoice-items"`, `id="invoice-items"`, `id="invoice-buttons"`,
-			`name="op" type="submit" value="send"`, `name="op" type="submit" value="add"`, `list="invoice-accounts"`, `<datalist translate="no" id="invoice-accounts">`, ` autofocus`,
+			`name="op" type="submit" value="send"`, `name="op" type="submit" value="add"`, `list="item-1-item_account-list"`, `<datalist translate="no" id="item-1-item_account-list">`, ` autofocus`,
 			`name="gross_amount"`, `aria-invalid="true"`}, sent...)},
 		"the lines alone": {InvoiceItemsSwap(form), []string{`id="invoice-items"`, `hx-swap-oob="innerHTML:#invoice-buttons"`, `id="invoice-send-button"`}},
 	} {

@@ -275,7 +275,7 @@ func expenseForm(f ExpenseForm) ds.Form {
 		{Kind: ds.SelectField, ID: expenseFormID + "-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.ScrChooseCompany)}}, options(f.Companies)...)},
 		{ID: expenseFormID + "-employee", Name: FieldExpEmployee, Label: ds.M(i18n.ExpEmployee), Help: ds.M(i18n.ExpEmployeeHint), Required: true, Code: true,
-			Attrs: typed(""), Pick: f.Employee.Search("")},
+			Attrs: typed(""), Pick: f.Employee.Search("#" + expenseFormID + "-company")},
 		{ID: expenseFormID + "-currency", Name: FieldExpCurrency, Label: ds.M(i18n.DPReqCurrency), Help: ds.M(i18n.ExpCurrencyHint), Required: true, Code: true,
 			Pick: f.Currency.Choose(f.Values[FieldExpCurrency], false, "")},
 		{ID: expenseFormID + "-text", Name: FieldExpText, Label: ds.M(i18n.ExpText), Help: ds.M(i18n.ExpTextHint), Optional: true},

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"maps"
 	"net/http"
 	"net/url"
@@ -91,6 +92,13 @@ func parseLedgerQuery(q url.Values, recent string, f *ui.LedgerFilters, year fun
 	return lq, valid
 }
 
+// ledgerPicks are the pick lists of a ledger report's filters, read once
+// its query is parsed: the company's fiscal years and the numbers of the
+// year's periods.
+func (s *Server) ledgerPicks(ctx context.Context, m me, company string, f *ui.LedgerFilters) {
+	f.Years, f.Periods = s.fiscalYears(ctx, m, company, nil), s.fiscalPeriods(ctx, m, company, f.Year)
+}
+
 // trialBalance is a company's trial balance: a page of its totals per
 // account, period and transaction currency in the ledger and year (the
 // default company, the leading ledger and this year until chosen).
@@ -103,6 +111,7 @@ func (s *Server) trialBalance(w http.ResponseWriter, r *http.Request, p *person)
 	tp := ui.TrialBalancePage{Filters: ui.LedgerFilters{Action: ui.TrialBalancePath, Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)),
 		Ledgers: ledgerOptions(s.ledgers(ctx, m), q.Get(ui.FieldLedger))}}
 	lq, valid := parseLedgerQuery(q, recentCompany(r), &tp.Filters, s.yearOfCompany(ctx, m))
+	s.ledgerPicks(ctx, m, q.Get(ui.FieldCompany), &tp.Filters)
 	status := http.StatusOK
 	switch {
 	case !valid:
@@ -178,6 +187,7 @@ func (s *Server) ledgerRecon(w http.ResponseWriter, r *http.Request, p *person) 
 		lp.Unknown = true
 	}
 	lq, valid := parseLedgerQuery(q, recentCompany(r), &lp.Filters, s.yearOfCompany(ctx, m))
+	s.ledgerPicks(ctx, m, q.Get(ui.FieldCompany), &lp.Filters)
 	status := http.StatusOK
 	switch {
 	case !valid:

@@ -57,7 +57,7 @@ func (s *Server) customerRoutes(route func(string, http.HandlerFunc)) {
 // page makes six calls (ADR-0052 §10): the exposure of one company at a
 // time, and a credit limit's changes on the credit limit's own page.
 var customerScreens = func() map[string][]Operation {
-	form := []Operation{opMe, opCompanies}
+	form := []Operation{opMe, opCompanies, opPickList}
 	limit := []Operation{opMe, opCompanies, opExposure, opCreditLimits, {ID: "listCreditLimitChanges", HiddenBy: permReadCredit}, opNames}
 	return map[string][]Operation{
 		"GET /customers":     {opMe, opSupplier},

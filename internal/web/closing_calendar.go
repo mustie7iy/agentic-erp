@@ -22,7 +22,7 @@ import (
 // opCloseCalendar are the calendar's reads: who the person is, the
 // companies to choose from, the company's date for the default year, and
 // the calendar.
-var opCloseCalendar = []Operation{opMe, opCompanies, opToday, {ID: "getCloseCalendar", HiddenBy: permReadCloses}}
+var opCloseCalendar = []Operation{opMe, opCompanies, opToday, opPickList, {ID: "getCloseCalendar", HiddenBy: permReadCloses}}
 
 // weekdays are the weekend days the catalog names.
 var weekdays = map[string]i18n.Key{"monday": i18n.WeekdayMonday, "tuesday": i18n.WeekdayTuesday, "wednesday": i18n.WeekdayWednesday,
@@ -47,6 +47,7 @@ func (s *Server) closeCalendar(w http.ResponseWriter, r *http.Request, p *person
 	if v.Filters.Year == "" {
 		v.Filters.Year = s.year(ctx, m, company)
 	}
+	v.Filters.Years = s.fiscalYears(ctx, m, company, nil)
 	id, err := uuid.Parse(company)
 	_, year, yearErr := yearOf(v.Filters.Year)
 	v.Filters.YearError = yearErr

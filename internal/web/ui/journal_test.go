@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ import (
 // (T73h), with the variants their branches need.
 func journalComponents() map[string]templ.Component {
 	r := refusal()
-	return map[string]templ.Component{
+	out := map[string]templ.Component{
 		"Parked":             Parked(signedIn(), parkedList(true)),
 		"parked plain":       parkedListPage(parkedList(false)),
 		"parked invalid":     parkedListPage(ParkedList{Invalid: true}),
@@ -40,6 +41,9 @@ func journalComponents() map[string]templ.Component {
 		"entry form full":    EntryFormView(fullEntryForm()),
 		"EntryLinesSwap":     EntryLinesSwap(fullEntryForm()),
 	}
+	// The lane's forms and filters with their pick lists (lookups_ledger_test.go).
+	maps.Copy(out, ledgerPickComponents())
+	return out
 }
 
 // parkedRow is a parked entry of the list: an agent's proposal with
@@ -214,18 +218,18 @@ func TestJournalHelpers(t *testing.T) {
 	if strings.Join(got, "") != "abcdefghijkl" {
 		t.Errorf("lineValue: got %v", got)
 	}
-	if a := lineAttrs("/journal/new", l, FieldLineAccount); a["list"] != "entry-accounts" || a["autofocus"] != true || a["translate"] != "no" {
+	if a := lineAttrs("/journal/new", l, FieldLineAccount, true); a["list"] != "entry-accounts" || a["autofocus"] != true || a["translate"] != "no" {
 		t.Errorf("the account's input: got %v", a)
 	}
-	if a := lineAttrs("/journal/new", LineInput{No: 2}, FieldLineAccount); a["autofocus"] != nil {
+	if a := lineAttrs("/journal/new", LineInput{No: 2}, FieldLineAccount, false); a["autofocus"] != nil || a["list"] != nil {
 		t.Errorf("an account not just added: got %v", a)
 	}
-	if a := lineAttrs("/journal/new", l, FieldLineAmount); a["inputmode"] != "decimal" || a["hx-target"] != "#entry-totals" ||
+	if a := lineAttrs("/journal/new", l, FieldLineAmount, false); a["inputmode"] != "decimal" || a["hx-target"] != "#entry-totals" ||
 		a["hx-vals"] != `{"op":"totals"}` {
 		t.Errorf("the amount's input: got %v, want decimal, its change asking the totals again", a)
 	}
 	for _, name := range []string{FieldLineTaxBase, FieldLineQuantity} {
-		if a := lineAttrs("/journal/new", l, name); a["inputmode"] != "decimal" || a["hx-post"] != nil {
+		if a := lineAttrs("/journal/new", l, name, false); a["inputmode"] != "decimal" || a["hx-post"] != nil {
 			t.Errorf("%s's input: got %v, want decimal, asking nothing", name, a)
 		}
 	}

@@ -1,8 +1,11 @@
 package web
 
 import (
+	"context"
 	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -30,6 +33,19 @@ func expPaidIn(l *expLine, report string) string {
 		l.errs[ui.FieldExpLineCurrency] = i18n.ScrCurrencyInvalid
 	}
 	return typed
+}
+
+// expPaidListed holds a line's own currency, a search picker's, to the
+// currencies' list (pickedCode): a code that is no entry of it is said
+// at its field and the report is not sent.
+func (s *Server) expPaidListed(ctx context.Context, m me, l *expLine) {
+	typed := strings.ToUpper(l.values[ui.FieldExpLineCurrency])
+	if typed == "" || l.errs[ui.FieldExpLineCurrency] != "" {
+		return
+	}
+	if why := s.pickedCode(ctx, m, ui.LookupCurrency, uuid.Nil, typed, false); why != "" {
+		l.errs[ui.FieldExpLineCurrency] = why
+	}
 }
 
 // expPaid is what a line was paid in another currency and the rate the

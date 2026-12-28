@@ -50,6 +50,7 @@ func (s *Server) showCarryForwards(w http.ResponseWriter, r *http.Request, p *pe
 	q := r.URL.Query()
 	companies := s.companies(r.Context(), m)
 	yq := yearEndQueryOf(q, companies)
+	yq.filters.Years = s.fiscalYears(r.Context(), m, q.Get(ui.FieldCompany), yq.filters.Companies)
 	l := ui.CarryList{Tabs: yearEndTabs(ui.CarryForwardsFor, q, carryTabs, carryStatuses), Filters: yq.filters, RunRefusal: t.refusal}
 	if q.Get("done") == "run" {
 		l.DoneNotice = i18n.YearEndCarryDone
@@ -57,7 +58,7 @@ func (s *Server) showCarryForwards(w http.ResponseWriter, r *http.Request, p *pe
 	// The run shows balances, so it needs that permission besides its own
 	// (x-also-permissions).
 	if m.may(permCarryRun) && m.may(permReadEntries) && len(companies) > 0 {
-		l.Run = yearEndStart(p, companies, q, t)
+		l.Run = s.yearEndStart(r.Context(), p, m, companies, q, t)
 	}
 	got, ok := s.yearEndRead(w, r, p, m, yq, status, "listBalanceCarryForwards", i18n.YearEndCarryRefusedTitle, func() (any, bool, error) {
 		res, err := s.API.ListBalanceCarryForwards(r.Context(), gen.ListBalanceCarryForwardsParams{LegalEntityID: yq.company, FiscalYear: yq.year,

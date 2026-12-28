@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
@@ -93,14 +94,15 @@ func (s *Server) partnerOf(w http.ResponseWriter, r *http.Request, p *person) (m
 }
 
 // partnerChangeForm is a request's form for the partner: barred for a person
-// without perm, else holding the draft.
-func partnerChangeForm(bp gen.BusinessPartner, p *person, m me, perm string, d supplierDraft) ui.PartnerChangeForm {
+// without perm, else holding the draft and the pick lists of its bank's
+// country and its language (shippedLists).
+func (s *Server) partnerChangeForm(ctx context.Context, bp gen.BusinessPartner, p *person, m me, perm string, d supplierDraft) ui.PartnerChangeForm {
 	f := ui.PartnerChangeForm{Number: bp.Number, Partner: bp.ID.String()}
 	if !m.may(perm) {
 		f.Barred = true
 		return f
 	}
-	f.SupplierForm = ui.SupplierForm{CSRF: p.CSRF, Key: uuid.NewString(), Values: d.values, Errors: d.errs, Refusal: d.refusal}
+	f.SupplierForm = ui.SupplierForm{PartnerLists: s.shippedLists(ctx, m), CSRF: p.CSRF, Key: uuid.NewString(), Values: d.values, Errors: d.errs, Refusal: d.refusal}
 	return f
 }
 
@@ -112,7 +114,7 @@ func (s *Server) newBankAccount(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	d := supplierDraft{values: map[string]string{ui.FieldSupplierBankScheme: "iban", ui.FieldSupplierBankHolder: bp.Name}}
-	f := partnerChangeForm(bp, p, m, permChangeBank, d)
+	f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d)
 	s.render(w, r, barredOr(f.Barred), ui.NewBankAccount(s.page(i18n.BankChangeTitle, ui.SuppliersPath, p, m), f))
 }
 
@@ -139,7 +141,7 @@ func (s *Server) requestBankAccount(w http.ResponseWriter, r *http.Request, p *p
 	d.check()
 	page := s.page(i18n.BankChangeTitle, ui.SuppliersPath, p, m)
 	if !m.may(permChangeBank) || !d.valid() {
-		f := partnerChangeForm(bp, p, m, permChangeBank, d)
+		f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d)
 		s.render(w, r, barredOrRefused(f.Barred), ui.NewBankAccount(page, f))
 		return
 	}
@@ -156,7 +158,7 @@ func (s *Server) requestBankAccount(w http.ResponseWriter, r *http.Request, p *p
 	if prob, show := s.refusal(w, r, p, "requestBankAccountChange", res, err); show {
 		d.refused(prob)
 		d.refusal = explainIn(i18n.SupplierProblems, i18n.PartnerChangeRefused, prob, m)
-		s.render(w, r, int(prob.Status), ui.NewBankAccount(page, partnerChangeForm(bp, p, m, permChangeBank, d)))
+		s.render(w, r, int(prob.Status), ui.NewBankAccount(page, s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d)))
 	}
 }
 
@@ -169,7 +171,7 @@ func (s *Server) masterChange(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	d := supplierDraft{values: map[string]string{ui.FieldSupplierFullName: bp.Name, ui.FieldSupplierLegalName: bp.LegalName.Or(""),
 		ui.FieldSupplierLanguage: bp.Language.Or("")}}
-	f := partnerChangeForm(bp, p, m, permChangeSuppliers, d)
+	f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d)
 	s.render(w, r, barredOr(f.Barred), ui.MasterDataChange(s.page(i18n.PartnerChangeTitle, ui.SuppliersPath, p, m), f))
 }
 
@@ -199,7 +201,7 @@ func (s *Server) requestMasterChange(w http.ResponseWriter, r *http.Request, p *
 	payload, changed := masterPayload(bp, d.values)
 	page := s.page(i18n.PartnerChangeTitle, ui.SuppliersPath, p, m)
 	if !m.may(permChangeSuppliers) || !d.valid() || !changed {
-		f := partnerChangeForm(bp, p, m, permChangeSuppliers, d)
+		f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d)
 		f.Nothing = d.valid() && !changed
 		s.render(w, r, barredOrRefused(f.Barred), ui.MasterDataChange(page, f))
 		return
@@ -213,7 +215,7 @@ func (s *Server) requestMasterChange(w http.ResponseWriter, r *http.Request, p *
 	if prob, show := s.refusal(w, r, p, "createPartnerChange", res, err); show {
 		d.refused(prob)
 		d.refusal = explainIn(i18n.SupplierProblems, i18n.PartnerChangeRefused, prob, m)
-		s.render(w, r, int(prob.Status), ui.MasterDataChange(page, partnerChangeForm(bp, p, m, permChangeSuppliers, d)))
+		s.render(w, r, int(prob.Status), ui.MasterDataChange(page, s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d)))
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // The new supplier's form (batch 117, lane suppliers): it requests a
@@ -254,16 +256,39 @@ func (s *Server) showNewSupplier(w http.ResponseWriter, r *http.Request, p *pers
 		s.render(w, r, http.StatusForbidden, ui.NewSupplier(s.page(i18n.SupplierNewTitle, ui.SuppliersPath, p, m), ui.SupplierForm{Barred: true}))
 		return
 	}
-	f := ui.SupplierForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(r.Context(), m), d.values[ui.FieldCompany]),
-		Values: d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal}
+	f := ui.SupplierForm{PartnerLists: s.partnerLists(r.Context(), m), CSRF: p.CSRF, Key: uuid.NewString(),
+		Companies: companyOptions(s.companies(r.Context(), m), d.values[ui.FieldCompany]),
+		Values:    d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal}
 	s.render(w, r, status, ui.NewSupplier(s.page(i18n.SupplierNewTitle, ui.SuppliersPath, p, m), f))
 }
 
+// partnerLists are the pick lists of a new partner's form (ADR-0087):
+// the countries and the languages the workspace ships, the languages
+// those of two letters, which is what a partner's language is; the
+// tenant's payment terms; and the accounts, asked for as the person
+// types.
+func (s *Server) partnerLists(ctx context.Context, m me) ui.PartnerLists {
+	l := s.shippedLists(ctx, m)
+	l.Terms, l.Accounts = s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil), s.lookupOf(m, ui.LookupAccount)
+	return l
+}
+
+// shippedLists are the pick lists a partner's change forms take too: the
+// countries and the languages, which the workspace ships and anyone
+// reads, with no call of the API.
+func (s *Server) shippedLists(ctx context.Context, m me) ui.PartnerLists {
+	l := ui.PartnerLists{Country: s.lookupList(ctx, m, ui.LookupCountry, uuid.Nil), Language: s.lookupList(ctx, m, ui.LookupLanguage, uuid.Nil)}
+	l.Language.Entries = slices.DeleteFunc(l.Language.Entries, func(e ds.Entry) bool { return !languageCode.MatchString(e.Code) })
+	return l
+}
+
 // reconciliationAccount is the id of the reconciliation account the draft names
-// by its number in its company's chart; an account the chart does not
-// hold, or a lookup the API refuses or fails, is said on the field.
-func (s *Server) reconciliationAccount(ctx context.Context, d *supplierDraft) uuid.UUID {
-	id, known, wrong := s.accountFinder(ctx, uuid.MustParse(d.values[ui.FieldCompany]))(d.values[ui.FieldSupplierAccount])
+// by its number in its company's chart, found through the accounts' pick
+// list for a person who reads it (pickedOr); an account the chart does
+// not hold, or a lookup the API refuses or fails, is said on the field.
+func (s *Server) reconciliationAccount(ctx context.Context, m me, d *supplierDraft) uuid.UUID {
+	company := uuid.MustParse(d.values[ui.FieldCompany])
+	id, known, wrong := s.pickedOr(ctx, m, ui.LookupAccount, company, s.accountFinder(ctx, company))(d.values[ui.FieldSupplierAccount])
 	switch {
 	case wrong != "":
 		d.errs[ui.FieldSupplierAccount] = wrong
@@ -295,7 +320,7 @@ func (s *Server) createSupplier(w http.ResponseWriter, r *http.Request, p *perso
 	d.check()
 	var account uuid.UUID
 	if d.valid() && d.sent()[groupCompanyData] {
-		account = s.reconciliationAccount(r.Context(), &d)
+		account = s.reconciliationAccount(r.Context(), m, &d)
 	}
 	if !d.valid() {
 		s.showNewSupplier(w, r, p, m, http.StatusUnprocessableEntity, d)

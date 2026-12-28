@@ -34,6 +34,8 @@ const (
 	LookupTaxCode         = "tax-code"
 	LookupInputTaxCode    = "input-tax-code"
 	LookupExpenseType     = "expense-type"
+	LookupLiquidityItem   = "liquidity-item"
+	LookupPaymentTerm     = "payment-term"
 )
 
 // LookupPath is a kind's lookup.

@@ -58,7 +58,7 @@ func changesHeld(t *testing.T, s partnerPages, partner uuid.UUID) string {
 // customer's page and its block lifted from the supplier's, then again
 // the other way (each refused first without a reason); a new bank
 // account requested (refused first for a date that is none), a change of
-// master data requested (refused first for a language of no shape) and
+// master data requested (refused first for a legal name too long) and
 // the end of the supplier's account requested (refused first without a
 // date).
 func TestRoundTripsOfPartnerPages(t *testing.T) {
@@ -108,8 +108,11 @@ func TestRoundTripsOfPartnerPages(t *testing.T) {
 		read:  func(t *testing.T) string { t.Helper(); return changesHeld(t, s, s.supplier) }, want: "bank_change pending, create applied",
 		done: "The new bank account was requested", shown: []string{"BP80000001"}, list: supplier, listed: []string{"BP80000001"}})
 	roundTrip(t, v, trip{route: "POST /suppliers/{id}/change", page: supplier + "/change", form: "partner-change-form",
-		wrong: map[string]string{"language": "french", "reason": "Corresponds in French."}, field: "language", right: map[string]string{"language": "fr"},
-		read: func(t *testing.T) string { t.Helper(); return changesHeld(t, s, s.supplier) }, want: "bank_change pending, create applied, update pending",
+		// The language is chosen from the list, which offers no wrong one
+		// (ADR-0087): the change is refused first for a legal name too long.
+		wrong: map[string]string{"language": "fr", "legal_name": strings.Repeat("n", 201), "reason": "Corresponds in French."}, field: "legal_name",
+		right: map[string]string{"legal_name": "Nordwind Supplies Inc."},
+		read:  func(t *testing.T) string { t.Helper(); return changesHeld(t, s, s.supplier) }, want: "bank_change pending, create applied, update pending",
 		done: "The change was requested", shown: []string{"BP80000001"}, list: supplier, listed: []string{"BP80000001"}})
 	other := newPartnerPages(t)
 	ov := visiting(t, other.stack)

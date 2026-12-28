@@ -70,8 +70,9 @@ type TaxRegistrationRow struct {
 
 // TaxFilters are the list's filters as chosen.
 type TaxFilters struct {
-	Companies []Option // nil: the companies could not be listed, so no choice is offered
-	Authority string
+	Companies   []Option // nil: the companies could not be listed, so no choice is offered
+	Authority   string
+	Authorities Lookup // the authorities the tenant's registrations are with
 }
 
 // TaxRegistrationList is the registrations' list: the filters, a page of

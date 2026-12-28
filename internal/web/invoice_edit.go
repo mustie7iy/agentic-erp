@@ -216,18 +216,30 @@ func (it *itemTyped) fail(field string, k i18n.Key) {
 // not hold is looked up when it is sent. An id they do not hold is shown
 // as it is, and sent so it is taken as it is (lookUp).
 type invoiceCodes struct {
-	chart          chart
-	costCenters    book
-	profitCenters  book
-	ccFind, pcFind finder
+	chart                  chart
+	costCenters            book
+	profitCenters          book
+	acFind, ccFind, pcFind finder
 }
 
 // invoiceCodes reads the company's accounts, cost centers and profit
-// centers (entry_lookup.go).
+// centers. A person who reads their pick lists is given them from those
+// (pickedCodes, formChart; ADR-0087), under the lookup's permissions
+// alone: the form shows an existing line's account and centers by their
+// codes, not their ids, and the centers' own lists, which that person
+// may be refused, are not read. Anyone else reads the records' own
+// lists (entry_lookup.go), as before.
 func (s *Server) invoiceCodes(ctx context.Context, m me, company uuid.UUID) invoiceCodes {
-	c := invoiceCodes{chart: s.chartOf(ctx, m, company)}
-	c.costCenters, c.ccFind = s.costCenters(ctx, company)
-	c.profitCenters, c.pcFind = s.profitCenters(ctx, company)
+	c := invoiceCodes{chart: s.formChart(ctx, m, company)}
+	c.costCenters, c.ccFind = s.pickedCodes(ctx, m, ui.LookupCostCenter, company, func() (book, finder) { return s.costCenters(ctx, company) })
+	c.profitCenters, c.pcFind = s.pickedCodes(ctx, m, ui.LookupProfitCenter, company, func() (book, finder) { return s.profitCenters(ctx, company) })
+	c.acFind = s.accountFinder(ctx, company)
+	if find, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company); picks {
+		// The chart of a person who may not list the accounts is the pick
+		// list's page (formChart), not the whole chart: a number it does
+		// not hold is found through the list.
+		c.acFind, c.chart.more = find, c.chart.more || !m.may(permReadAccounts)
+	}
 	return c
 }
 
@@ -460,7 +472,7 @@ func (s *Server) invoiceChange(ctx context.Context, loc i18n.Locale, t *invoiceT
 		t.items[i].check(loc, baseOf(inv, t.items[i].from), inv.GrossAmount.Currency)
 	}
 	if len(t.errs) > 0 || t.linesErr != "" || slices.ContainsFunc(t.items, func(it itemTyped) bool { return len(it.errs) > 0 }) ||
-		!s.resolveItems(ctx, inv.LegalEntityID, codes, t.items) {
+		!resolveItems(codes, t.items) {
 		return nil, false
 	}
 	body.Items = t.itemsChange(inv)
@@ -629,10 +641,10 @@ type itemCode struct {
 // company (lookUp: from the pages read, an id as it is, else one call a
 // code within maxCodeLookups) and sets each line's ids, or says on it what
 // is not known. It reports whether every line can be sent.
-func (s *Server) resolveItems(ctx context.Context, company uuid.UUID, codes invoiceCodes, items []itemTyped) bool {
+func resolveItems(codes invoiceCodes, items []itemTyped) bool {
 	lk := &lookups{left: maxCodeLookups}
 	kinds := []itemCode{
-		{ui.FieldItemAccount, book{ids: codes.chart.byNumber, more: codes.chart.more}, s.accountFinder(ctx, company), i18n.EntryAccountUnknown,
+		{ui.FieldItemAccount, book{ids: codes.chart.byNumber, more: codes.chart.more}, codes.acFind, i18n.EntryAccountUnknown,
 			func(it itemTyped) string { return it.account }, func(in *gen.SupplierInvoiceItem, id uuid.UUID) { in.AccountID = gen.NewOptUUID(id) }},
 		{ui.FieldItemCostCenter, codes.costCenters, codes.ccFind, i18n.EntryCostCenterUnknown,
 			func(it itemTyped) string { return it.costCenter }, func(in *gen.SupplierInvoiceItem, id uuid.UUID) { in.CostCenterID = gen.NewOptUUID(id) }},
@@ -691,11 +703,10 @@ func (t *invoiceTyped) itemsChange(inv gen.SupplierInvoice) []gen.SupplierInvoic
 
 // view is the form as the page shows it, each line with its errors and
 // what the API refused of it, and the lines it was opened with.
-func (t invoiceTyped) view(inv gen.SupplierInvoice, p *person, ch chart) ui.InvoiceForm {
+func (t invoiceTyped) view(inv gen.SupplierInvoice, p *person) ui.InvoiceForm {
 	f := ui.InvoiceForm{Action: invoicePath(inv.ID) + "/edit", Back: invoicePath(inv.ID), Number: inv.DocumentNumber, CSRF: p.CSRF, Key: uuid.NewString(),
 		ETag: t.ifMatch, Currency: inv.GrossAmount.Currency, Reference: t.reference, InvoiceDate: t.invoiceDate, PostingDate: t.postingDate,
 		TaxDate: t.taxDate, Gross: t.gross, Tax: t.tax, Errors: t.errs, LinesError: t.linesErr, Refusal: t.refusal, HasOrder: inv.PurchaseOrderID.Set,
-		Accounts: ch.options(),
 		Was: map[string]string{ui.FieldSupplierReference: t.opened.reference, ui.FieldInvoiceDate: t.opened.invoiceDate, ui.FieldPostingDate: t.opened.postingDate,
 			ui.FieldTaxDate: t.opened.taxDate, ui.FieldGross: t.opened.gross, ui.FieldTax: t.opened.tax}}
 	for _, o := range t.opened.items {
@@ -740,19 +751,31 @@ func (s *Server) editInvoice(w http.ResponseWriter, r *http.Request, p *person) 
 	}
 	loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
 	codes := s.invoiceCodes(r.Context(), m, inv.LegalEntityID)
-	s.showInvoiceForm(w, r, p, m, inv, http.StatusOK, invoiceTypedOf(inv, tag, loc, codes), codes.chart)
+	s.showInvoiceForm(w, r, p, m, inv, http.StatusOK, invoiceTypedOf(inv, tag, loc, codes))
 }
 
-// showInvoiceForm renders an invoice's change with status; with htmx,
-// after its lines changed, its lines' section alone.
-func (s *Server) showInvoiceForm(w http.ResponseWriter, r *http.Request, p *person, m me, inv gen.SupplierInvoice, status int, t invoiceTyped, ch chart) {
+// showInvoiceForm renders an invoice's change with status and its lines'
+// pick lists; with htmx, after its lines changed, its lines' section
+// alone.
+func (s *Server) showInvoiceForm(w http.ResponseWriter, r *http.Request, p *person, m me, inv gen.SupplierInvoice, status int, t invoiceTyped) {
 	w.Header().Add("Vary", "HX-Request")
-	f := t.view(inv, p, ch)
+	f := t.view(inv, p)
+	f.InvoiceLists = s.invoiceLists(r.Context(), m, inv.LegalEntityID)
 	if r.Header.Get("HX-Request") == "true" {
 		s.render(w, r, status, ui.InvoiceItemsSwap(f))
 		return
 	}
 	s.render(w, r, status, ui.InvoiceEdit(s.page(i18n.InvoiceEditTitle, ui.InvoicesPath, p, m), f))
+}
+
+// invoiceLists are the pick lists of the lines' fields (ADR-0087), the
+// invoice's company's: the units and the company's input tax codes read
+// for their drop-downs, its accounts, cost centers and profit centers
+// asked for as the person types.
+func (s *Server) invoiceLists(ctx context.Context, m me, company uuid.UUID) ui.InvoiceLists {
+	return ui.InvoiceLists{Company: company.String(), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
+		TaxCodes: s.lookupList(ctx, m, ui.LookupInputTaxCode, company), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Centers: s.lookupOf(m, ui.LookupCostCenter), Profit: s.lookupOf(m, ui.LookupProfitCenter)}
 }
 
 // saveInvoice sends what the person changed of a parked invoice
@@ -781,7 +804,7 @@ func (s *Server) saveInvoice(w http.ResponseWriter, r *http.Request, p *person) 
 	removed := typed.leaveOut(r.PostForm[ui.FieldItemRemove])
 	if typed.op == ui.OpAdd || r.Header.Get("HX-Request") == "true" {
 		typed.edited(typed.op == ui.OpAdd, removed)
-		s.showInvoiceForm(w, r, p, m, inv, http.StatusOK, asTyped(typed, opened, ifMatch, invoiceTyped{}, linesNow), s.chartOf(r.Context(), m, inv.LegalEntityID))
+		s.showInvoiceForm(w, r, p, m, inv, http.StatusOK, asTyped(typed, opened, ifMatch, invoiceTyped{}, linesNow))
 		return
 	}
 	typed.items = slices.DeleteFunc(typed.items, itemTyped.blank)
@@ -810,13 +833,13 @@ func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request, p *person, 
 	t, taken := rebase(sent.typed, sent.opened, invoiceTypedOf(inv, tag, loc, codes))
 	if taken == linesLost {
 		t.linesErr = i18n.InvoiceEditLinesChanged
-		s.showInvoiceForm(w, r, p, m, inv, http.StatusConflict, t, codes.chart)
+		s.showInvoiceForm(w, r, p, m, inv, http.StatusConflict, t)
 		return
 	}
 	body, valid := s.invoiceChange(ctx, loc, &t, inv, codes)
 	switch {
 	case !valid:
-		s.showInvoiceForm(w, r, p, m, inv, http.StatusUnprocessableEntity, asTyped(sent.typed, sent.opened, sent.ifMatch, t, taken), codes.chart)
+		s.showInvoiceForm(w, r, p, m, inv, http.StatusUnprocessableEntity, asTyped(sent.typed, sent.opened, sent.ifMatch, t, taken))
 		return
 	case body == nil:
 		http.Redirect(w, r, invoicePath(inv.ID)+"?done=unchanged", http.StatusSeeOther)
@@ -832,6 +855,6 @@ func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request, p *person, 
 		for i, rf := range refusedFields(prob, "items", len(t.items)) {
 			t.items[i].refused = rf
 		}
-		s.showInvoiceForm(w, r, p, m, inv, int(prob.Status), t, codes.chart)
+		s.showInvoiceForm(w, r, p, m, inv, int(prob.Status), t)
 	}
 }

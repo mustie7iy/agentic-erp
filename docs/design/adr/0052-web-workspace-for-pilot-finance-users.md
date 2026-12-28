@@ -4396,6 +4396,26 @@ the session holds no company. A screens-only step of batch 131
   opening on a plant with stock (P100 rather than SAP's 3100, both
   Maple's) would need a read per plant.
 
+## As built: pick lists and a page's reads (2026-12-28, batch 152, ADR-0087)
+
+- **Departs from §10** ("at most 6 API calls per page render"). A page
+  whose fields are pick lists reads its lists through the one lookup
+  operation (`listLookupEntries`, ADR-0087) besides its own reads: one
+  call for each drop-down or column list the form draws (the journal
+  entry form six, the customer invoice form four), a year filter over
+  the companies shown at most eight, and a search picker's entries only
+  as the person types. The inventory names the operation once for such a
+  page (`opPickList`, an `Operation.Lookup`), so
+  `TestScreensAgainstTheContract` holds the page's own reads to six and
+  counts the lookup as one call within the 40 a page and its send may
+  make; it does not count the lists. Every page built stays far below
+  the 40 and the API's 50 a second for a principal (04 §4.11). A counted
+  bound for each page (the number of lists in the inventory's entry)
+  needs the guarded inventory tests and is a step of its own under the
+  full gates, listed for January. Decided by default, as the earlier
+  departures were; the batch's digest lists it for the product owner to
+  overrule.
+
 ## Sources
 - RFC 10017 (BCP 212), OAuth 2.0 for Browser-Based Applications, August
   2026: architecture ranking (§6), BFF cookie requirements (§6.1.3.2), CSRF

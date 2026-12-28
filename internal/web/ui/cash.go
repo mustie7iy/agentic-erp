@@ -173,6 +173,45 @@ func cashSelect(id, name string, label, every i18n.Key, values []string, names m
 	return f
 }
 
+// CashLists are the pick lists of the cash screens' fields (lookups.go,
+// ADR-0087): the currencies and the tenant's liquidity items, both
+// drop-downs.
+type CashLists struct {
+	Currencies, Items Lookup
+}
+
+// cashChoice is the drop-down of a cash field that holds value. A
+// filter that narrows by the list names every entry as its empty choice
+// (every); a field that must be chosen ("") has the drop-down's own.
+func cashChoice(l Lookup, value string, every i18n.Key) *ds.Pick {
+	pick := l.Choose(value, every != "", "")
+	if every != "" && pick != nil && len(pick.Options) > 0 {
+		pick.Options[0].Label = ds.M(every)
+	}
+	return pick
+}
+
+// cashCurrency is the currency's field as a drop-down of the currencies
+// (cashChoice). The hint that says how a code is typed goes with the
+// typing: a drop-down has none.
+func cashCurrency(f ds.Field, l Lookup, value string, every i18n.Key) ds.Field {
+	f.Code, f.Pick = true, cashChoice(l, value, every)
+	if f.Pick != nil && !f.Pick.Unread {
+		f.Help = ds.Msg{}
+	}
+	return f
+}
+
+// barCurrency is cashCurrency in a filter bar (inBar): a person who may
+// not read the currencies keeps the field typed with its own hint.
+func barCurrency(f ds.Field, l Lookup, value string, every i18n.Key) ds.Field {
+	out := cashCurrency(f, l, value, every)
+	if out.Pick = inBar(out.Pick); out.Pick == nil {
+		out.Code = f.Code
+	}
+	return out
+}
+
 // cashCompany is the company filter; the companies that could not be
 // listed are not offered.
 func cashCompany(id string, companies []Option) []ds.Field {

@@ -144,8 +144,9 @@ func arSendTone(l Label) string {
 
 // arEInvoiceRenderForm renders the document as its e-invoice, or renders
 // it again once what made it invalid is corrected; a credit memo's asks
-// for the reason its credit note gives, the code as the person types it
-// (the API checks it).
+// for the reason its credit note gives, its code searched among the codes
+// a tax credit note may name, which the field offers when it is come to
+// (typed by a person who may not read that list; the API checks it).
 func arEInvoiceRenderForm(f ArEInvoiceRenderForm) ds.ActionForm {
 	form := ds.ActionForm{ID: "arinvoice-render", Action: f.Action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Help: ds.M(i18n.ArInvoiceRenderHint), Submit: ds.Button{Label: ds.M(i18n.ArInvoiceRenderButton), Kind: ds.Primary,
@@ -156,7 +157,8 @@ func arEInvoiceRenderForm(f ArEInvoiceRenderForm) ds.ActionForm {
 	if f.CreditNote {
 		form.Fields = []ds.Field{
 			msgError(ds.Field{ID: "arinvoice-reason-code", Name: FieldArInvoiceReasonCode, Label: ds.M(i18n.ArInvoiceReasonCode),
-				Help: ds.M(i18n.ArInvoiceReasonCodeHint), Value: f.Code, Code: true, Required: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}},
+				Help: ds.M(i18n.ArInvoiceReasonCodeHint), Value: f.Code, Code: true, Required: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"},
+				Pick: f.Reasons.Search("")},
 				f.CodeError),
 			msgError(ds.Field{Kind: ds.TextAreaField, ID: "arinvoice-reason-text", Name: FieldArInvoiceReasonText, Label: ds.M(i18n.ArInvoiceReasonText),
 				Help: ds.M(i18n.ArInvoiceReasonTextHint), Value: f.Text, Required: true}, f.TextError),

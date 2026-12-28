@@ -211,6 +211,7 @@ type ArEInvoiceRenderForm struct {
 	CreditNote, Again    bool
 	Code, Text           string
 	CodeError, TextError i18n.Key
+	Reasons              Lookup // the reasons a credit note may give, searched (lookups.go)
 }
 
 // ArEInvoiceSendForm sends a valid e-invoice through a provider's
@@ -226,8 +227,11 @@ type ArEInvoiceSendForm struct {
 
 // ArInvoiceForm is the form of a new invoice, credit memo or debit memo:
 // its header as typed with each field's error by its name, its lines, the
-// accounts suggested on them, and the API's refusal; Barred, for a person
-// who may not enter one, draws a notice in its place.
+// pick lists of its fields (lookups.go: the customers and a line's
+// accounts searched, the currencies, the payment terms and the company's
+// output tax codes and tax regions listed), the accounts suggested to a
+// person who may not read that list, and the API's refusal; Barred, for
+// a person who may not enter one, draws a notice in its place.
 type ArInvoiceForm struct {
 	Barred     bool
 	Action     string
@@ -245,11 +249,17 @@ type ArInvoiceForm struct {
 	Lines      []ArInvoiceLine
 	LinesError i18n.Key
 	Accounts   []Option
+	Picks      ArInvoicePicks
 	CanAdd     bool
 	Refusal    *Refusal
 	// Edit is the draft the form changes (lane scrcoll,
 	// updateCustomerInvoice); nil: the form enters a new document.
 	Edit *ArInvoiceDraft
+}
+
+// ArInvoicePicks are the pick lists of the form's fields.
+type ArInvoicePicks struct {
+	Customers, Currencies, Terms, Accounts, TaxCodes, Regions Lookup
 }
 
 // ArInvoiceDraft is the draft a form changes: its number, its ETag, and

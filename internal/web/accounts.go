@@ -50,10 +50,10 @@ func (s *Server) masterdataRoutes(route func(string, http.HandlerFunc)) {
 var masterdataScreens = map[string][]Operation{
 	"GET /accounts": {opMe, opCompanies, opAccounts},
 	"GET /accounts/{id}": {opMe, {ID: "getAccount", HiddenBy: permReadAccounts}, opCompanies, opLedgers, opToday,
-		{ID: "listBalances", HiddenBy: permReadEntries}},
-	"GET /exchange-rates":      {opMe, {ID: "listExchangeRates", HiddenBy: permReadRates}, opNames},
-	"GET /exchange-rates/new":  {opMe},
-	"POST /exchange-rates/new": {{ID: "createExchangeRate", HiddenBy: permMaintainRates}, opMe},
+		{ID: "listBalances", HiddenBy: permReadEntries}, opPickList},
+	"GET /exchange-rates":      {opMe, opPickList, {ID: "listExchangeRates", HiddenBy: permReadRates}, opNames},
+	"GET /exchange-rates/new":  {opMe, opPickList},
+	"POST /exchange-rates/new": {{ID: "createExchangeRate", HiddenBy: permMaintainRates}, opMe, opPickList},
 	"GET /companies":           {opMe, opCompanies},
 	"GET /companies/{id}":      {opMe, {ID: "getLegalEntity", HiddenBy: permReadCompanies}, opToday, opLedgers},
 }
@@ -221,6 +221,7 @@ func (s *Server) accountBalances(w http.ResponseWriter, r *http.Request, p *pers
 	b := &ui.AccountBalances{Filters: ui.LedgerFilters{Action: accountPath(account), Companies: companyOptions(companies, q.Get(ui.FieldCompany)),
 		Ledgers: ledgerOptions(s.ledgers(ctx, m), q.Get(ui.FieldLedger))}}
 	lq, valid := parseLedgerQuery(q, recentCompany(r), &b.Filters, s.yearOfCompany(ctx, m))
+	s.ledgerPicks(ctx, m, q.Get(ui.FieldCompany), &b.Filters)
 	switch {
 	case !valid:
 		b.Invalid = true

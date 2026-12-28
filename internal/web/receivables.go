@@ -44,7 +44,7 @@ var opReceivablesAging = Operation{ID: "getReceivablesAging", HiddenBy: permRead
 var receivableScreens = map[string][]Operation{
 	"GET " + ui.ReceivablesAgingPath:                {opMe, opCompanies, opToday, opReceivablesAging},
 	"GET " + ui.ReceivablesAgingPath + ui.CSVSuffix: {opMe, paged(opReceivablesAging)},
-	"GET " + ui.ReceivablesStatementPath: {opMe, opCompanies, opToday, opSupplier,
+	"GET " + ui.ReceivablesStatementPath: {opMe, opCompanies, opToday, opSupplier, opPickList,
 		{ID: "getCustomerAccountStatement", HiddenBy: permReadReceivables}},
 }
 

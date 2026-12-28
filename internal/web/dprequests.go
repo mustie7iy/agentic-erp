@@ -54,7 +54,7 @@ func (s *Server) dpRequestRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opDPList = []Operation{opMe, opCompanies, {ID: "listDownPaymentRequests", HiddenBy: permReadInvoices}, opSupplier}
 	opDPDoc  = []Operation{opMe, {ID: "getDownPaymentRequest", HiddenBy: permReadInvoices}, opCompanies, opSupplier, opReadOrder}
-	opDPNew  = []Operation{opMe, opCompanies, opSupplier, opToday}
+	opDPNew  = []Operation{opMe, opCompanies, opToday, opPickList}
 )
 
 // dpRequestScreens are the operations each route calls.
@@ -269,7 +269,9 @@ func (s *Server) showDPForm(w http.ResponseWriter, r *http.Request, p *person, m
 	}
 	ctx := r.Context()
 	f := ui.DPRequestForm{CSRF: p.CSRF, Key: keptOrNew(t.key), Companies: companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany]),
-		Suppliers: s.supplierSuggestions(ctx, m), Values: t.values, Errors: t.errs, Refusal: refused}
+		Values: t.values, Errors: t.errs, Refusal: refused,
+		DPRequestLists: ui.DPRequestLists{Supplier: s.lookupOf(m, ui.LookupSupplier), Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil),
+			TaxCodes: s.lookupList(ctx, m, ui.LookupInputTaxCode, uuidOr(t.values[ui.FieldCompany]))}}
 	s.render(w, r, status, ui.NewDPRequest(shell, f))
 }
 
@@ -298,7 +300,7 @@ func (s *Server) createDPRequest(w http.ResponseWriter, r *http.Request, p *pers
 		s.showDPForm(w, r, p, m, http.StatusForbidden, t, nil)
 		return
 	}
-	body, ok := s.dpBody(r, &t)
+	body, ok := s.dpBody(r, m, &t)
 	if !ok {
 		s.showDPForm(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
 		return
@@ -316,7 +318,7 @@ func (s *Server) createDPRequest(w http.ResponseWriter, r *http.Request, p *pers
 
 // dpBody is the request the form asks for; ok is false when a field is
 // wrong, each saying why in t.
-func (s *Server) dpBody(r *http.Request, t *dpTyped) (*gen.DownPaymentRequestCreate, bool) {
+func (s *Server) dpBody(r *http.Request, m me, t *dpTyped) (*gen.DownPaymentRequestCreate, bool) {
 	v, body := t.values, &gen.DownPaymentRequestCreate{}
 	fail := func(field string, k i18n.Key) { t.errs[field] = ui.FormSaid{Key: k} }
 	company, err := uuid.Parse(v[ui.FieldCompany])
@@ -351,17 +353,18 @@ func (s *Server) dpBody(r *http.Request, t *dpTyped) (*gen.DownPaymentRequestCre
 	if v[ui.FieldDPTaxCode] != "" {
 		body.TaxCode = gen.NewOptString(v[ui.FieldDPTaxCode])
 	}
-	s.dpParties(r.Context(), t, body)
+	s.dpParties(r.Context(), m, t, body)
 	return body, len(t.errs) == 0
 }
 
-// dpParties looks the typed supplier and order up, once the company is
-// known; a party that is none says why at its field.
-func (s *Server) dpParties(ctx context.Context, t *dpTyped, body *gen.DownPaymentRequestCreate) {
+// dpParties looks the supplier picked (pickedSupplier) and the order
+// typed up, the order once the company is known; a party that is none
+// says why at its field.
+func (s *Server) dpParties(ctx context.Context, m me, t *dpTyped, body *gen.DownPaymentRequestCreate) {
 	v := t.values
 	if v[ui.FieldDPSupplier] == "" {
 		t.errs[ui.FieldDPSupplier] = ui.FormSaid{Key: i18n.DPReqSupplierNeeded}
-	} else if id, why := s.typedSupplier(ctx, v[ui.FieldDPSupplier]); why != "" {
+	} else if id, why := s.pickedSupplier(ctx, m, v[ui.FieldDPSupplier]); why != "" {
 		t.errs[ui.FieldDPSupplier] = ui.FormSaid{Key: why}
 	} else {
 		body.SupplierID = id

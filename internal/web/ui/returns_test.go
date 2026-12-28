@@ -8,6 +8,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // returnsComponents are the lane scrsales's returns orders' and credit
@@ -77,12 +78,14 @@ func returnsComponents() map[string]templ.Component {
 		"personal data blocked": personalDataPage(PersonalDataPage{Base: CustomersPath, Blocked: &day, Deleted: &day, Why: i18n.PrivacyNotAllowed,
 			Refusal: &r, Action: &SupplierAction{Verb: PersonalDataUnblock, Action: "/u"}}),
 		"NewBankAccount": NewBankAccount(signedIn(), PartnerChangeForm{Number: "BP7", Partner: "p1", SupplierForm: SupplierForm{CSRF: "c", Key: "k",
-			Values: map[string]string{FieldSupplierBankNumber: "DE89", FieldBankPurpose: "collections"},
-			Errors: map[string]i18n.Key{FieldSupplierBankNumber: i18n.SupplierFieldRefused}, Refusal: &r}}),
+			PartnerLists: PartnerLists{Country: Lookup{Kind: LookupCountry, Listed: true, Entries: []ds.Entry{{Code: "DE", Name: "Germany"}}}},
+			Values:       map[string]string{FieldSupplierBankNumber: "DE89", FieldBankPurpose: "collections"},
+			Errors:       map[string]i18n.Key{FieldSupplierBankNumber: i18n.SupplierFieldRefused}, Refusal: &r}}),
 		"bank account barred": partnerChangePage(PartnerChangeForm{Number: "BP7", Partner: "p1", SupplierForm: SupplierForm{Barred: true}},
 			i18n.BankChangeTitle, i18n.BankChangeLead, partnerForm{back: "/s"}),
 		"MasterDataChange": MasterDataChange(signedIn(), PartnerChangeForm{Number: "BP7", Partner: "p1", Nothing: true,
-			SupplierForm: SupplierForm{Values: map[string]string{FieldSupplierFullName: "Northwind"}}}),
+			SupplierForm: SupplierForm{Values: map[string]string{FieldSupplierFullName: "Northwind"},
+				PartnerLists: PartnerLists{Language: Lookup{Kind: LookupLanguage, Listed: true, Entries: []ds.Entry{{Code: "en", Name: "English"}}}}}}),
 		"BankAccount": BankAccount(signedIn(), BankAccountPage{Number: "BP7", Partner: "p1", Account: SupplierAccount{Purpose: Label{Key: i18n.SupplierAccountPayments},
 			Scheme: Label{Key: i18n.SupplierSchemeIBAN}, Last4: "1234", Country: "DE", Holder: "Northwind", From: day, To: &day}, EndDate: "x",
 			EndDateError: i18n.ActionDateInvalid, Refusal: &r, End: &SupplierAction{Verb: BankAccountEnd, Action: "/e", CSRF: "c", ETag: `"1"`, Key: "k"}}),

@@ -115,6 +115,7 @@ type ClearingForm struct {
 	Account      string
 	Partner      string
 	PartnerError i18n.Key
+	Partners     Lookup // the business partners' pick list, searched by number or name
 	Invalid      bool
 	Barred       bool // the person may not post clearings: no form
 	CSRF         string

@@ -56,8 +56,8 @@ func closeFilters(f CloseFilters) ds.FilterBar {
 	if f.Companies != nil {
 		bar.Fields = append(bar.Fields, companyChoice("closes-company", f.Companies))
 	}
-	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: "closes-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
-		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError))
+	bar.Fields = append(bar.Fields, filtered(msgError(ds.Field{ID: "closes-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
+		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Years.Filter(f.Year, i18n.InvoicesStatusAll)))
 	return bar
 }
 
@@ -107,18 +107,21 @@ func closeTone(l Label) string {
 	}
 }
 
-// closeStartForm starts a close: the company, the fiscal year and the
-// period, posted with the CSRF token and a fresh idempotency key. Its
+// closeStartForm starts a close: the company, one of its fiscal years
+// and the number of a period, both chosen from the company's, posted with the CSRF token and a fresh idempotency key. Its
 // button is the list's primary action.
 func closeStartForm(f CloseStartForm) ds.Form {
 	fields := []ds.Field{
 		msgError(ds.Field{Kind: ds.SelectField, ID: "start-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Options: options(f.Companies),
 			Required: true}, f.CompanyError),
-		msgError(ds.Field{ID: "start-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint), Value: f.Year, Required: true,
-			Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError),
-		msgError(ds.Field{ID: "start-period", Name: FieldFiscalPeriod, Label: ds.M(i18n.ClosingPeriod), Help: ds.M(i18n.ClosingStartPeriodHint), Value: f.Period,
-			Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.PeriodError),
+		picked(msgError(ds.Field{ID: "start-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint), Value: f.Year, Required: true,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Years.Choose(f.Year, false, "#start-company")),
+		picked(msgError(ds.Field{ID: "start-period", Name: FieldFiscalPeriod, Label: ds.M(i18n.ClosingPeriod), Help: ds.M(i18n.ClosingStartPeriodHint), Value: f.Period,
+			Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.PeriodError), f.Periods.Choose(f.Period, false, "")),
 	}
+	// The list holds the regular periods alone (the workspace leaves the
+	// special periods out); the hint says which a close is of.
+	fields[2].Help = ds.M(i18n.ClosingStartPeriodHint)
 	return ds.Form{Action: ClosingStartPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ClosingStartTitle), Help: ds.M(i18n.ClosingStartLead), Fields: fields}},
 		Actions:  ds.Button{Label: ds.M(i18n.ClosingStartSubmit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "close-start-button"}}}

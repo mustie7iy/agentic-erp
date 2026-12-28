@@ -79,6 +79,8 @@ func (s *Server) showRuns(w http.ResponseWriter, r *http.Request, p *person, m m
 			pr.dueBy = pr.runDate
 		}
 		l.Propose = proposeForm(p, companies, banks, pr)
+		// Searched, not read for a drop-down: the page is at its six reads.
+		l.Propose.Currencies = s.lookupOf(m, ui.LookupCurrency)
 	}
 	params, valid := runParams(q, l.Filters)
 	if !valid {
@@ -226,6 +228,10 @@ func (s *Server) propose(w http.ResponseWriter, r *http.Request, p *person) {
 	pr := proposal{company: f.Get(ui.FieldCompany), bank: bank, currency: strings.TrimSpace(f.Get(ui.FieldCurrency)),
 		runDate: strings.TrimSpace(f.Get(ui.FieldRunDate)), dueBy: strings.TrimSpace(f.Get(ui.FieldDueBy))}
 	body := pr.check()
+	if pr.currencyErr == "" && pr.currency != "" {
+		// The currency is a search picker's: an entry of its list or refused.
+		pr.currencyErr = s.pickedCode(r.Context(), m, ui.LookupCurrency, uuid.Nil, pr.currency, false)
+	}
 	if !pr.valid() {
 		s.showRuns(w, r, p, m, http.StatusUnprocessableEntity, pr)
 		return

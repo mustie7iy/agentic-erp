@@ -62,7 +62,7 @@ var dunningMailScreens = map[string][]Operation{
 	"GET /dunning-recipients":     opDunningRecipients,
 	"GET /dunning-recipients/new": opDunningRecipientNew,
 	"POST /dunning-recipients/new": append([]Operation{{ID: "createDunningRecipient", HiddenBy: permRunDunning, HumanOnly: true},
-		{ID: "listBusinessPartners", Lookup: true}}, opDunningRecipientNew...),
+		{ID: "listBusinessPartners", Lookup: true}, opPickList}, opDunningRecipientNew...),
 	"GET /dunning-recipients/{id}/change": opDunningRecipients,
 	"POST /dunning-recipients/{id}/change": append([]Operation{{ID: "updateDunningRecipient", HiddenBy: permRunDunning, HumanOnly: true}},
 		opDunningRecipients...),

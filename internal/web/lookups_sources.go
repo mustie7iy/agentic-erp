@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"iter"
 	"maps"
@@ -37,8 +38,16 @@ const (
 // is shown to there and the log says so.
 const lookupPageSize = 500
 
-// opPickList is the read behind every pick list of the API's.
-var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes}
+// opPickList is the read behind every pick list of the API's
+// (listLookupEntries), the one name a screen's inventory has for it:
+// the lists a page's fields choose from, and the lookup that finds what
+// was picked by its code for the id a form sends or a filter reads by.
+// It is a lookup (Operation.Lookup), not one of the page's six reads
+// (ADR-0052 §10): a form reads a list for each of its drop-downs, so
+// the lists are counted as a send's lookups are, within the 40 calls
+// TestScreensAgainstTheContract allows (ADR-0087 As built, batch 152).
+// HiddenBy names the permission without which nothing of it is called.
+var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, Lookup: true}
 
 // lookupSource is a kind's source: the API's kind (kind), whether its
 // entries name persons or trading partners (party) and whether the list
@@ -78,8 +87,25 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupTaxCode:         {kind: "tax_code", company: true},
 	ui.LookupInputTaxCode:    {kind: "input_tax_code", company: true},
 	ui.LookupExpenseType:     {kind: "expense_type", company: true},
+	ui.LookupLiquidityItem:   {kind: "liquidity_item"},
+	ui.LookupPaymentTerm:     {kind: "payment_term"},
 	ui.LookupCountry:         {shipped: countries},
 	ui.LookupLanguage:        {shipped: languages},
+
+	// The receivables' and the collections' forms (lane lf3).
+	ui.LookupOutputTaxCode:    {kind: "output_tax_code", company: true},
+	ui.LookupTaxJurisdiction:  {kind: "tax_jurisdiction", company: true},
+	ui.LookupPaymentMethod:    {kind: "payment_method", company: true},
+	ui.LookupContactOutcome:   {kind: "contact_outcome"},
+	ui.LookupCreditNoteReason: {kind: "credit_note_reason"},
+	// The ledger and close screens' kinds (lookups_ledger.go). A partner
+	// is any business partner, by number, whatever its role.
+	ui.LookupFiscalYear:   {kind: "fiscal_year", company: true},
+	ui.LookupFiscalPeriod: {kind: "fiscal_period", company: true},
+	ui.LookupDocumentType: {kind: "journal_document_type", company: true},
+	ui.LookupSegment:      {kind: "segment"},
+	ui.LookupPartner:      {kind: "business_partner", party: true},
+	ui.LookupTaxAuthority: {kind: "tax_authority"},
 }
 
 // lookupKinds are the kinds the table holds.
@@ -120,37 +146,97 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 // (its q): a longer one is the code of no entry.
 const lookupLongestCode = 100
 
+// A search picker is never a free-text box (product owner 2026-12-28):
+// what its field holds is an entry of the list it offered, read again
+// with the form's own company under the lookup's permissions, or the
+// field says "Choose an entry from the list." and nothing is sent to the
+// API. An entry no longer chosen anew (inactive) is refused the same way
+// on a form; a filter still finds what exists by it. The rule is
+// pickedEntry's, which every form's finder and check goes through.
+
+// pickedEntry is the entry of the kind's list whose code is code, as
+// the API's lookup or the list the workspace ships holds it; why says
+// what the field shows when there is none: i18n.DSPickNotListed, or
+// that the list could not be read. picks is false, nothing read, for a
+// kind that has no list and for a person who may not read it, whose
+// form takes what was typed as it did before (the typed fallback). The
+// company narrows a company's list (uuid.Nil: the tenant's).
+func (s *Server) pickedEntry(ctx context.Context, m me, kind string, company uuid.UUID, code string, filter bool) (e gen.LookupEntry, picks bool, why i18n.Key) {
+	src, listed := lookupSources[kind]
+	if !listed || !src.readable(m) {
+		return gen.LookupEntry{}, false, ""
+	}
+	if n := utf8.RuneCountInString(code); n == 0 || n > lookupLongestCode {
+		return gen.LookupEntry{}, true, i18n.DSPickNotListed
+	}
+	entries, why := s.pickedFrom(ctx, src, company, code)
+	for _, e := range entries {
+		if strings.EqualFold(e.Code, code) && (filter || !e.Inactive.Or(false)) {
+			return e, true, why
+		}
+	}
+	return gen.LookupEntry{}, true, cmp.Or(why, i18n.DSPickNotListed)
+}
+
+// pickedFrom are the entries a code may be one of: the API's, searched
+// by the code, or the shipped list's; why is set when the API's list
+// could not be read (refused or failed: logged).
+func (s *Server) pickedFrom(ctx context.Context, src lookupSource, company uuid.UUID, code string) (entries []gen.LookupEntry, why i18n.Key) {
+	if src.shipped != nil {
+		for _, e := range src.shipped(ctx) {
+			entries = append(entries, gen.LookupEntry{Code: e.Code, Name: e.Name})
+		}
+		return entries, ""
+	}
+	params := gen.ListLookupEntriesParams{Kind: src.kind, Q: gen.NewOptString(code), PageSize: gen.NewOptInt32(lookupPageSize)}
+	if company != uuid.Nil {
+		params.LegalEntityID = gen.NewOptUUID(company)
+	}
+	res, err := s.API.ListLookupEntries(ctx, params)
+	page, ok := res.(*gen.LookupEntryPage)
+	if !ok {
+		return nil, s.lookupUnread(ctx, opPickList.ID, res, err)
+	}
+	return page.Items, ""
+}
+
+// pickedCode checks a search picker whose form sends the code itself:
+// why is what the field says when the code is no entry of its list,
+// "" when it is one, and for a person who may not read the list, whose
+// code the API judges as before.
+func (s *Server) pickedCode(ctx context.Context, m me, kind string, company uuid.UUID, code string, filter bool) (why i18n.Key) {
+	_, _, why = s.pickedEntry(ctx, m, kind, company, code, filter)
+	return why
+}
+
 // pickedFinder finds the entry of a kind by its code, for the id a form
-// sends, through the API's lookup: a person offered a list under the
+// sends, through pickedEntry: a person offered a list under the
 // lookup's permissions sends what they picked under the same
 // permissions, whatever read of the records themselves their role
-// lacks (ADR-0087, the permission trap). picks is false for a person
-// who may not read the kind's list, whose form resolves the code it was
-// typed with by the record's own read as before. The company narrows a
-// company's list (uuid.Nil: the tenant's).
+// lacks (ADR-0087, the permission trap). A code that is no entry of the
+// list, or an entry without an id, is refused with pickedEntry's
+// sentence: the finder never answers "unknown" with no reason. picks is
+// false for a person who may not read the kind's list, whose form
+// resolves the code it was typed with by the record's own read as
+// before.
 func (s *Server) pickedFinder(ctx context.Context, m me, kind string, company uuid.UUID) (find finder, picks bool) {
-	src := lookupSources[kind]
-	if src.kind == "" || !src.readable(m) {
+	return s.pickedBy(ctx, m, kind, company, false)
+}
+
+// pickedBy is pickedFinder, or for a filter the finder that finds an
+// entry no longer chosen anew as well: what exists may still name it.
+func (s *Server) pickedBy(ctx context.Context, m me, kind string, company uuid.UUID, filter bool) (find finder, picks bool) {
+	if src := lookupSources[kind]; src.kind == "" || !src.readable(m) {
 		return nil, false
 	}
 	return func(code string) (uuid.UUID, bool, i18n.Key) {
-		if n := utf8.RuneCountInString(code); n == 0 || n > lookupLongestCode {
-			return uuid.Nil, false, ""
+		e, _, why := s.pickedEntry(ctx, m, kind, company, code, filter)
+		switch {
+		case why != "":
+			return uuid.Nil, false, why
+		case !e.ID.Set:
+			return uuid.Nil, false, i18n.DSPickNotListed
 		}
-		params := gen.ListLookupEntriesParams{Kind: src.kind, Q: gen.NewOptString(code), PageSize: gen.NewOptInt32(lookupPageSize)}
-		if company != uuid.Nil {
-			params.LegalEntityID = gen.NewOptUUID(company)
-		}
-		res, err := s.API.ListLookupEntries(ctx, params)
-		page, ok := res.(*gen.LookupEntryPage)
-		if !ok {
-			return uuid.Nil, false, s.lookupUnread(ctx, opPickList.ID, res, err)
-		}
-		for _, e := range page.Items {
-			if e.ID.Set && strings.EqualFold(e.Code, code) {
-				return e.ID.Value, true, ""
-			}
-		}
-		return uuid.Nil, false, ""
+		return e.ID.Value, true, ""
 	}, true
 }

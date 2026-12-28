@@ -59,6 +59,8 @@ func entryFormOf(f EntryForm) ds.Form {
 		for _, name := range EntryWasFields {
 			hidden = append(hidden, ds.Hidden{Name: FieldWas + name, Value: f.Was[name]})
 		}
+		// A change's company is not chosen: the form holds it for its lists.
+		hidden = append(hidden, ds.Hidden{Name: FieldCompany, Value: f.CompanyID})
 	} else {
 		hidden = append(hidden, ds.Hidden{Name: FieldFilledFor, Value: f.FilledFor}, ds.Hidden{Name: FieldFilledOn, Value: f.FilledOn})
 	}
@@ -66,7 +68,7 @@ func entryFormOf(f EntryForm) ds.Form {
 	if f.Changed {
 		body = append(body, ds.Message{Tone: ds.Warning, ID: "entry-changed", Title: ds.M(i18n.EntryCompanyChangedTitle), Body: ds.M(i18n.EntryCompanyChanged)})
 	}
-	body = append(body, entryAccounts(f.Accounts), EntryLines(f),
+	body = append(body, entryLists(f), EntryLines(f),
 		ds.Card{Title: ds.M(i18n.EntryTotalsTitle), Body: ds.Region{ID: "entry-totals", Live: true, Body: EntryTotalsBody(f.Totals)}})
 	actions := []templ.Component{ds.Region{ID: "entry-buttons", Row: true, Body: entryButtons(f)}}
 	if f.File != nil {
@@ -96,12 +98,13 @@ func entryHeaderFields(f EntryForm) []ds.Field {
 		currencyHelp = ds.M(i18n.EntryCurrencyOf, f.Local)
 	}
 	fields = append(fields,
-		entryField(f, ds.Field{ID: "entry-doctype", Name: FieldDocType, Label: ds.M(i18n.EntryDocType), Help: ds.M(i18n.EntryDocTypeHint), Value: f.DocType, Code: true}),
+		picked(entryField(f, ds.Field{ID: "entry-doctype", Name: FieldDocType, Label: ds.M(i18n.EntryDocType), Help: ds.M(i18n.EntryDocTypeHint), Value: f.DocType,
+			Code: true}), f.Picks.DocTypes.Choose(f.DocType, false, "")),
 		entryField(f, ds.Field{Kind: ds.DateField, ID: "entry-docdate", Name: FieldDocDate, Label: ds.M(i18n.EntryDocDate), Value: f.DocDate}),
 		entryField(f, ds.Field{Kind: ds.DateField, ID: "entry-postingdate", Name: FieldPostingDate, Label: ds.M(i18n.EntryPostingDate),
 			Help: ds.M(i18n.EntryPostingDateHint), Value: f.PostingDate}),
 		entryField(f, ds.Field{Kind: ds.DateField, ID: "entry-taxdate", Name: FieldTaxDate, Label: ds.M(i18n.EntryTaxDate), Help: ds.M(i18n.EntryTaxDateHint), Value: f.TaxDate}),
-		entryField(f, ds.Field{ID: "entry-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: currencyHelp, Value: f.Currency, Code: true}))
+		entryCurrency(f, currencyHelp))
 	if len(f.PostTo) > 0 {
 		postTo := ds.Field{Kind: ds.SelectField, ID: "entry-post-to", Name: FieldPostTo, Label: ds.M(i18n.EntryPostTo), Help: ds.M(i18n.EntryPostToHint)}
 		for _, o := range f.PostTo {
@@ -113,6 +116,18 @@ func entryHeaderFields(f EntryForm) []ds.Field {
 		entryField(f, ds.Field{ID: "entry-reference", Name: FieldReference, Label: ds.M(i18n.EntryReference), Help: ds.M(i18n.EntryReferenceHint), Value: f.Reference}),
 		entryField(f, ds.Field{ID: "entry-header", Name: FieldHeaderText, Label: ds.M(i18n.EntryHeaderText), Help: ds.M(i18n.EntryHeaderTextHint), Value: f.Header,
 			Wide: true}))
+}
+
+// entryCurrency is the entry's currency, chosen from the currencies: the
+// hint that names the company's stays, the one that says how a code is
+// typed does not.
+func entryCurrency(f EntryForm, help ds.Msg) ds.Field {
+	currency := picked(entryField(f, ds.Field{ID: "entry-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: help, Value: f.Currency,
+		Code: true}), f.Picks.Currency.Choose(f.Currency, false, ""))
+	if f.Local != "" {
+		currency.Help = help
+	}
+	return currency
 }
 
 // entryField is a header's field with its error, by its name, and its
@@ -153,14 +168,65 @@ func postToText(o Option) ds.Msg {
 	}
 }
 
-// entryAccounts are the company's accounts, suggested by number on a
-// line's account.
-func entryAccounts(accounts []Option) ds.Suggestions {
-	s := ds.Suggestions{ID: "entry-accounts"}
-	for _, o := range accounts {
-		s.Options = append(s.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
+// The lists a column of the lines shares, each drawn once.
+const (
+	entryAccountList  = "entry-accounts"
+	entrySegmentList  = "entry-segments"
+	entryTaxCodeList  = "entry-tax-codes"
+	entryTaxAreaList  = "entry-tax-areas"
+	entryUnitList     = "entry-units"
+	entryCompanyField = "#entry-form [name=" + FieldCompany + "]" // a new entry's choice, a change's hidden field
+)
+
+// entryLists are the lists the lines' columns share, drawn once outside
+// the lines, so they stay when htmx swaps the lines: the segments, the
+// company's tax codes and tax jurisdictions and the units; and, for a
+// person who may not read the accounts' pick list, the company's
+// accounts suggested by number, as before the lists.
+func entryLists(f EntryForm) templ.Component {
+	var lists []templ.Component
+	if !f.Picks.Accounts.searched() {
+		s := ds.Suggestions{ID: entryAccountList}
+		for _, o := range f.Accounts {
+			s.Options = append(s.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
+		}
+		lists = append(lists, s)
 	}
-	return s
+	for _, l := range []struct {
+		list Lookup
+		id   string
+	}{{f.Picks.Segments, entrySegmentList}, {f.Picks.TaxCodes, entryTaxCodeList}, {f.Picks.TaxAreas, entryTaxAreaList}, {f.Picks.Units, entryUnitList}} {
+		if l.list.searched() {
+			lists = append(lists, l.list.SharedList(l.id))
+		}
+	}
+	return ds.Group(lists...)
+}
+
+// entryLinePick is the pick list of a line's field: its account, cost
+// center and profit center searched in the form's company, its partner
+// among every partner, and its segment, tax code, tax jurisdiction and
+// unit from the column's list; none for an amount, a quantity or a text.
+func entryLinePick(p EntryPicks, name string) *ds.Pick {
+	switch name {
+	case FieldLineAccount:
+		return p.Accounts.Search(entryCompanyField)
+	case FieldLineCostCenter:
+		return p.CostCenters.Search(entryCompanyField)
+	case FieldLineProfit:
+		return p.ProfitCenters.Search(entryCompanyField)
+	case FieldLinePartner:
+		return p.Partners.Search("")
+	case FieldLineSegment:
+		return p.Segments.Shared(entrySegmentList)
+	case FieldLineTaxCode:
+		return p.TaxCodes.Shared(entryTaxCodeList)
+	case FieldLineTaxArea:
+		return p.TaxAreas.Shared(entryTaxAreaList)
+	case FieldLineUnit:
+		return p.Units.Shared(entryUnitList)
+	}
+	return nil
 }
 
 // EntryLines are the form's lines, the section htmx swaps when a line is
@@ -177,17 +243,19 @@ func EntryLines(f EntryForm) templ.Component {
 		lines.Error = ds.M(f.LinesError)
 	}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, entryLine(f.Action, l))
+		lines.Lines = append(lines.Lines, entryLine(f, l))
 	}
 	return lines
 }
 
 // entryLine is one line of the form.
-func entryLine(action string, l LineInput) ds.EditLine {
+func entryLine(f EntryForm, l LineInput) ds.EditLine {
+	action := f.Action
 	line := ds.EditLine{Head: ds.M(i18n.EntryLineHeading, l.No)}
 	for _, fd := range lineFields {
 		cell := ds.EditCell{ID: lineID(l.No, fd.Name), Name: fd.Name, Value: lineValue(l, fd.Name), Numeric: lineNumeric(fd.Name),
-			Code: !lineNumeric(fd.Name) && fd.Name != FieldLineText, Attrs: lineAttrs(action, l, fd.Name)}
+			Code: !lineNumeric(fd.Name) && fd.Name != FieldLineText, Attrs: lineAttrs(action, l, fd.Name, !f.Picks.Accounts.searched()),
+			Pick: entryLinePick(f.Picks, fd.Name)}
 		if err := l.Errors[fd.Name]; err != "" {
 			cell.Error = ds.M(err)
 		}
@@ -212,13 +280,16 @@ func lineNumeric(name string) bool {
 
 // lineAttrs are more of a line's input: what is typed is data, never
 // translated or completed by the browser; the accounts' suggestions on
-// the account, autofocus on the line just added, and on the amount the
+// the account of a person who may not read the accounts' pick list
+// (suggested), autofocus on the line just added, and on the amount the
 // running totals asked again when it changes (htmx).
-func lineAttrs(action string, l LineInput, name string) templ.Attributes {
+func lineAttrs(action string, l LineInput, name string, suggested bool) templ.Attributes {
 	a := templ.Attributes{"translate": "no", "autocomplete": "off"}
 	switch name {
 	case FieldLineAccount:
-		a["list"] = "entry-accounts"
+		if suggested {
+			a["list"] = entryAccountList
+		}
 		if l.Focus {
 			a["autofocus"] = true
 		}

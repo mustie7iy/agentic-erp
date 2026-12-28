@@ -20,7 +20,10 @@ import (
 // and created a draft, which its page posts. The person names the
 // customer, the invoice a credit memo credits and each line's account by
 // their numbers, as in SAP; the API takes ids, so each is looked up before
-// the call (Lookup operations, not the page's reads). An amount is typed
+// the call (Lookup operations, not the page's reads). The customer and an
+// account picked from their lists are found through the API's lookup,
+// under the lookup's permissions alone (ADR-0087): a person who reads
+// neither the partners nor the accounts enters a document. An amount is typed
 // in the person's locale and sent as the API's decimal; the API
 // calculates the tax and the totals. Refused, the form says why with what
 // was typed kept, a line's own refusal under it.
@@ -81,7 +84,8 @@ func (s *Server) newArInvoice(w http.ResponseWriter, r *http.Request, p *person)
 }
 
 // showArInvoiceForm renders the form with status, a fresh idempotency
-// key, the chosen company's accounts suggested and the API's refusal of
+// key, its fields' pick lists (the chosen company's accounts suggested
+// to a person who may not read their list) and the API's refusal of
 // what was sent; fresh, its currency and date are the company's. A person
 // who may not enter a document gets no form and nothing read, and the
 // page says so.
@@ -111,13 +115,17 @@ func (s *Server) showArInvoiceFormOf(w http.ResponseWriter, r *http.Request, p *
 	f := ui.ArInvoiceForm{Action: action, Edit: edit, CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(names, t.company),
 		Kinds: arInvoiceKindList, Kind: t.kind, Customer: t.customer, Reference: t.reference, Date: t.date, Posting: t.posting, Currency: t.currency,
 		Term: t.term, Errors: t.errs, LinesError: t.linesErr, CanAdd: len(t.lines) < maxArLines, Refusal: refused}
-	if company, err := uuid.Parse(defaultCompany(t.company, recentCompany(r), f.Companies)); err == nil {
+	company, err := uuid.Parse(defaultCompany(t.company, recentCompany(r), f.Companies))
+	if err == nil {
 		if fresh && f.Currency == "" {
 			f.Currency = entities[company].LocalCurrency
 		}
 		if fresh {
 			f.Date = s.today(ctx, m, company.String())
 		}
+	}
+	f.Picks = s.arInvoicePicks(ctx, m, company)
+	if err == nil && f.Picks.Accounts.Unread {
 		f.Accounts = s.chartOf(ctx, m, company).options()
 	}
 	for i, l := range t.lines {
@@ -125,6 +133,16 @@ func (s *Server) showArInvoiceFormOf(w http.ResponseWriter, r *http.Request, p *
 			Jurisdiction: l.region, Errors: l.errs, Refused: l.refused})
 	}
 	s.render(w, r, status, ui.NewArInvoice(shell, f))
+}
+
+// arInvoicePicks are the form's pick lists: the customers and the
+// company's accounts searched as the person types, the currencies and the
+// payment terms listed, and the company's output tax codes and the
+// regions they name listed once a company is chosen (uuid.Nil: none).
+func (s *Server) arInvoicePicks(ctx context.Context, m me, company uuid.UUID) ui.ArInvoicePicks {
+	return ui.ArInvoicePicks{Customers: s.lookupOf(m, ui.LookupCustomer), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Terms: s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil),
+		TaxCodes: s.lookupList(ctx, m, ui.LookupOutputTaxCode, company), Regions: s.lookupList(ctx, m, ui.LookupTaxJurisdiction, company)}
 }
 
 // readArSent is the form as sent.
@@ -316,15 +334,13 @@ func (l *arLine) check(loc i18n.Locale, currency string) {
 	}
 }
 
-// arLookUps turns the numbers typed into ids: the customer
-// (typedCustomer: its number, else the one customer whose name
-// begins so), the invoice a
-// memo names (listCustomerInvoices of the company by number) and each
-// line's account (the company's chart, then by number); what is not known
-// is said on its field.
+// arLookUps turns the numbers typed into ids: the customer (customerID:
+// the one picked, else the one typed), the invoice a memo names
+// (listCustomerInvoices of the company by number) and each line's account
+// (arAccounts); what is not known is said on its field.
 func (s *Server) arLookUps(ctx context.Context, m me, company uuid.UUID, t *arSent, body *gen.CustomerInvoiceCreate) {
 	if t.customer != "" {
-		if id, why := s.typedCustomer(ctx, t.customer); why != "" {
+		if id, why := s.customerID(ctx, m, t.customer); why != "" {
 			arFail(&t.errs, ui.FieldArInvoiceCustomerNumber, why)
 		} else {
 			body.CustomerID = id
@@ -347,9 +363,7 @@ func (s *Server) arLookUps(ctx context.Context, m me, company uuid.UUID, t *arSe
 	for _, l := range t.lines {
 		numbers = append(numbers, l.account)
 	}
-	ch := s.chartOf(ctx, m, company)
-	lk := &lookups{left: maxCodeLookups}
-	found := lk.lookUp(numbers, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
+	found := s.arAccounts(ctx, m, company, numbers)
 	for i := range t.lines {
 		l := &t.lines[i]
 		if l.blank() || l.account == "" {
@@ -366,4 +380,19 @@ func (s *Server) arLookUps(ctx context.Context, m me, company uuid.UUID, t *arSe
 			body.Items = append(body.Items, t.lines[i].sent)
 		}
 	}
+}
+
+// arAccounts are the ids of the accounts the lines name by number: from
+// the company's chart where the person reads it, else found one by one,
+// through the accounts' pick list for a person who reads that (whatever
+// read of the chart their role lacks), by the accounts' own read for one
+// who does not.
+func (s *Server) arAccounts(ctx context.Context, m me, company uuid.UUID, numbers []string) map[string]found {
+	ch := s.chartOf(ctx, m, company)
+	known, find := book{ids: ch.byNumber, more: ch.more}, s.accountFinder(ctx, company)
+	if picked, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company); picks {
+		known.more, find = true, picked
+	}
+	lk := &lookups{left: maxCodeLookups}
+	return lk.lookUp(numbers, known, i18n.EntryAccountUnknown, find)
 }

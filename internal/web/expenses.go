@@ -414,7 +414,7 @@ func (s *Server) expBody(ctx context.Context, m me, t *expTyped) *gen.ExpenseRep
 	body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(ctx, m, t)
 	if v := t.values; v[ui.FieldExpEmployee] == "" {
 		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: i18n.ExpEmployeeNeeded}
-	} else if id, why := s.expEmployee(ctx, m, v[ui.FieldExpEmployee]); why != "" {
+	} else if id, why := s.expEmployee(ctx, m, body.LegalEntityID, v[ui.FieldExpEmployee]); why != "" {
 		t.errs[ui.FieldExpEmployee] = ui.FormSaid{Key: why}
 	} else {
 		body.EmployeeID = id
@@ -426,18 +426,19 @@ func (s *Server) expBody(ctx context.Context, m me, t *expTyped) *gen.ExpenseRep
 }
 
 // expEmployee is the employee the form names, or why there is none: the
-// one picked from the employees' list, by its number, for a person who
-// reads that list; the supplier typed, by number or name, for one who
-// does not (typedSupplier, under the suppliers' own read).
-func (s *Server) expEmployee(ctx context.Context, m me, typed string) (uuid.UUID, i18n.Key) {
-	find, picks := s.pickedFinder(ctx, m, ui.LookupEmployee, uuid.Nil)
+// one picked from the employees' list of the form's company (uuid.Nil
+// while none is chosen: the tenant's), by its number, for a person who
+// reads that list, and a number that is no entry of it is refused at
+// the field (product owner 2026-12-28: a partner not set up in the
+// company was typed, sent and refused by the API); the supplier typed,
+// by number or name, for one who does not (typedSupplier, under the
+// suppliers' own read).
+func (s *Server) expEmployee(ctx context.Context, m me, company uuid.UUID, typed string) (uuid.UUID, i18n.Key) {
+	find, picks := s.pickedFinder(ctx, m, ui.LookupEmployee, company)
 	if !picks {
 		return s.typedSupplier(ctx, typed)
 	}
-	id, known, why := find(typed)
-	if why == "" && !known {
-		why = i18n.POFormSupplierUnknown
-	}
+	id, _, why := find(typed)
 	return id, why
 }
 
@@ -494,6 +495,7 @@ func (s *Server) expLineOf(ctx context.Context, m me, loc i18n.Locale, company u
 		l.errs[ui.FieldExpLineAmount] = i18n.ScrAmountInvalid
 	}
 	line.Amount = gen.Money{Amount: amount, Currency: expPaidIn(l, currency)}
+	s.expPaidListed(ctx, m, l)
 	if code := v[ui.FieldExpLineTax]; code != "" {
 		line.TaxCode = gen.NewOptString(code)
 	}

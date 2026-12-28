@@ -56,7 +56,7 @@ func (s *Server) supplierRoutes(route func(string, http.HandlerFunc)) {
 // page makes six calls (ADR-0052 §10), so it does not name a company's
 // reconciliation account, which would take a seventh for each chart.
 var supplierScreens = func() map[string][]Operation {
-	form := []Operation{opMe, opCompanies}
+	form := []Operation{opMe, opCompanies, opPickList}
 	page := []Operation{opMe, {ID: "getBusinessPartner", HiddenBy: permReadSuppliers}, {ID: "listBankAccounts", HiddenBy: permReadSuppliers},
 		{ID: "listPartnerChanges", HiddenBy: permReadSuppliers}, opCompanies, opNames}
 	screens := map[string][]Operation{
