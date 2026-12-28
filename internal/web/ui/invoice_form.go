@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"net/url"
 	"strconv"
 
 	"github.com/a-h/templ"
@@ -14,8 +15,47 @@ import (
 const (
 	invoiceItemsID   = "invoice-items"
 	invoiceButtonsID = "invoice-buttons"
-	invoiceAccounts  = "invoice-accounts"
 )
+
+// InvoiceLists are the pick lists of a line's fields (lookups.go,
+// ADR-0087), all of the invoice's company (Company, its id): the units
+// and its input tax codes listed, its accounts, cost centers and profit
+// centers searched.
+type InvoiceLists struct {
+	Company                                    string
+	Units, TaxCodes, Accounts, Centers, Profit Lookup
+}
+
+// searchIn is the search picker of a company's list on a form no field
+// of which names the company (a document's change: the document's own).
+// The lookup is asked with the company in its address.
+func searchIn(l Lookup, company string) *ds.Pick {
+	pick := l.Search("")
+	if pick != nil && pick.Search != "" {
+		pick.Search += "?" + url.Values{FieldCompany: {company}}.Encode()
+	}
+	return pick
+}
+
+// pick is the pick list of a line's field that holds value: a drop-down
+// of the units or of the company's input tax codes, a search of its
+// accounts, cost centers or profit centers; none for a field that is
+// typed (a text, a quantity, an amount, the order's item number).
+func (l InvoiceLists) pick(name, value string) *ds.Pick {
+	switch name {
+	case FieldItemUnit:
+		return l.Units.Choose(value, false, "")
+	case FieldItemTaxCode:
+		return l.TaxCodes.Choose(value, true, "")
+	case FieldItemAccount:
+		return searchIn(l.Accounts, l.Company)
+	case FieldItemCostCenter:
+		return searchIn(l.Centers, l.Company)
+	case FieldItemProfit:
+		return searchIn(l.Profit, l.Company)
+	}
+	return nil
+}
 
 // InvoiceEdit is a parked invoice's change (T73e2): its header and lines
 // as the document should read, sent as a merge patch of what changed. It
@@ -25,13 +65,8 @@ func InvoiceEdit(s Shell, f InvoiceForm) templ.Component {
 }
 
 // invoiceEditPage fills the form: the header's fields as its section,
-// then the accounts' suggestions and the lines, and the buttons in the
-// bar that stays in view.
+// then the lines, and the buttons in the bar that stays in view.
 func invoiceEditPage(f InvoiceForm) ds.FormPage {
-	accounts := ds.Suggestions{ID: invoiceAccounts}
-	for _, o := range f.Accounts {
-		accounts.Options = append(accounts.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
-	}
 	p := ds.FormPage{
 		Header: ds.PageHeader{
 			Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.InvoicesTitle), Href: InvoicesPath}, {Label: ds.M(i18n.InvoiceTitle), Href: f.Back}, {Label: ds.M(i18n.InvoiceEditTitle)}},
@@ -40,7 +75,7 @@ func invoiceEditPage(f InvoiceForm) ds.FormPage {
 		},
 		Form: ds.Form{Action: f.Action, CSRF: f.CSRF, Hidden: invoiceOpened(f),
 			Sections: []ds.Section{{Title: ds.M(i18n.InvoiceEditHeader), Fields: invoiceHeaderFields(f)}},
-			Body:     ds.Group(accounts, invoiceItems(f)),
+			Body:     invoiceItems(f),
 			Actions:  ds.Region{ID: invoiceButtonsID, Row: true, Body: invoiceButtons(f)}},
 	}
 	if f.Refusal != nil {
@@ -132,7 +167,7 @@ func invoiceItem(f InvoiceForm, it ItemInput) ds.Fieldset {
 	}
 	group := ds.Fieldset{Legend: ds.M(i18n.InvoiceEditItem, it.No), Hidden: []ds.Hidden{{Name: FieldItemFrom, Value: from}}}
 	for i, name := range shownFields(f.HasOrder) {
-		group.Fields = append(group.Fields, invoiceItemField(f.Currency, it, name, i == 0))
+		group.Fields = append(group.Fields, invoiceItemField(f, it, name, i == 0))
 	}
 	var below []templ.Component
 	if len(it.Refused) > 0 {
@@ -145,21 +180,19 @@ func invoiceItem(f InvoiceForm, it ItemInput) ds.Fieldset {
 }
 
 // invoiceItemField is one field of a line: its label, hint and error, a
-// number's input mode, the amount beside the invoice's currency, the
-// accounts' suggestions on the account, and the focus on the first field
-// of a line just added.
-func invoiceItemField(currency string, it ItemInput, name string, first bool) ds.Field {
+// number's input mode, the amount beside the invoice's currency, the pick
+// list of a field that names a code, and the focus on the first field of
+// a line just added.
+func invoiceItemField(f InvoiceForm, it ItemInput, name string, first bool) ds.Field {
 	fd := ds.Field{ID: itemID(it.No, name), Name: name, Label: ds.M(itemLabel(name)), Help: ds.M(itemHint(name)), Value: ItemValue(it, name),
-		Error: keyMsg(it.Errors[name]), Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}
+		Error: keyMsg(it.Errors[name]), Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}, Pick: f.pick(name, ItemValue(it, name))}
 	switch name {
 	case FieldItemQuantity:
 		fd.Attrs["inputmode"] = "decimal"
 	case FieldItemAmount:
-		fd.Kind, fd.Unit = ds.AmountField, currency
+		fd.Kind, fd.Unit = ds.AmountField, f.Currency
 	case FieldItemOrder:
 		fd.Attrs["inputmode"] = "numeric"
-	case FieldItemAccount:
-		fd.Attrs["list"] = invoiceAccounts
 	}
 	if first && it.Focus {
 		fd.Attrs["autofocus"] = true

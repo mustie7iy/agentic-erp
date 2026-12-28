@@ -364,6 +364,7 @@ const (
 // left out: a line of an order item takes the order item's account and
 // cost center.
 type InvoiceForm struct {
+	InvoiceLists
 	Action, Back string
 	Number       string
 	CSRF         string
@@ -378,8 +379,7 @@ type InvoiceForm struct {
 	Errors       map[string]i18n.Key // by the header's field
 	LinesError   i18n.Key
 	Items        []ItemInput
-	HasOrder     bool     // the invoice is on a purchase order: its lines name order items
-	Accounts     []Option // the company's accounts, suggested by number
+	HasOrder     bool // the invoice is on a purchase order: its lines name order items
 	Refusal      *Refusal
 	Was          map[string]string   // the header's values the form was opened with, by field
 	Opened       []map[string]string // the lines' values the form was opened with, by field, in their order

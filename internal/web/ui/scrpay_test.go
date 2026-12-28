@@ -61,7 +61,7 @@ func scrpayPayables() map[string]templ.Component {
 		Errors:   map[string]FormSaid{FieldExpEmployee: {Key: i18n.ExpEmployeeNeeded}}, CanAdd: true, LinesError: i18n.ExpLinesNeeded, Refusal: &r,
 		Lines: []ExpenseLine{{No: 1, Values: map[string]string{FieldExpLineAmount: "x"}, Errors: map[string]i18n.Key{FieldExpLineAmount: i18n.ScrAmountInvalid},
 			Refused: []string{"The expense type is unknown."}}, {No: 2}}}
-	newInv := NewInvoiceForm{CSRF: "c", Key: "k", Companies: companies, Values: map[string]string{FieldNewInvKind: "invoice"},
+	newInv := NewInvoiceForm{NewInvoiceLists: newInvoiceLists(), CSRF: "c", Key: "k", Companies: companies, Values: map[string]string{FieldNewInvKind: "invoice"},
 		Errors: map[string]FormSaid{FieldNewInvReference: {Key: i18n.NewInvReferenceNeeded}, FieldNewInvAccount: {Key: i18n.NewInvAccountNeeded}}, Refusal: &r}
 	bill := ICBillingRow{Number: "BD1", Supplying: "AE01", Receiving: "3000", Order: "PO42", Date: day, Net: m, Tax: m, Gross: m,
 		Enter: &ICBillingEnterForm{ID: "icbilling-1", Action: "/intercompany-billings/1/enter", CSRF: "c", Key: "k"}}

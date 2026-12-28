@@ -2,11 +2,6 @@
 # This list only shrinks: convert a field to a pick list (ds.Pick) and take its line out.
 -	currency	currency
 -	fiscal_year	fiscal-period
--	item_account	account
--	item_cost_center	cost-center
--	item_profit_center	profit-center
--	item_tax_code	tax-code
--	item_unit	unit
 -	line_account	account
 -	line_cost_center	cost-center
 -	line_partner	partner
@@ -53,11 +48,6 @@
 /exchange-rates	to_currency	currency
 /fixed-assets	asset_number	fixed-asset
 /internal-orders	order_type	internal-order-type
-/invoices/1/edit	item_account	account
-/invoices/1/edit	item_cost_center	cost-center
-/invoices/1/edit	item_profit_center	profit-center
-/invoices/1/edit	item_tax_code	tax-code
-/invoices/1/edit	item_unit	unit
 /key-figures/	fiscal_year	fiscal-period
 /key-figures/	period	fiscal-period
 /key-figures/1	fiscal_year	fiscal-period
@@ -220,12 +210,6 @@ movement-form	to_location	storage-location
 movement-form	to_plant	plant
 mrp-plan-form	account	account
 mrp-plan-form	material	material
-newinvoice	currency	currency
-newinvoice	item_account	account
-newinvoice	item_cost_center	cost-center
-newinvoice	item_tax_code	tax-code
-newinvoice	item_unit	unit
-newinvoice	supplier	supplier
 orderentry	bill_to	customer
 orderentry	currency	currency
 orderentry	customer	customer

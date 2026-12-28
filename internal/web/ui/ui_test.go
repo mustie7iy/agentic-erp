@@ -540,8 +540,8 @@ func invoiceForm(refused bool) InvoiceForm {
 		f.Refusal, f.LinesError = &r, i18n.InvoiceEditLinesChanged
 		f.Errors = map[string]i18n.Key{FieldGross: i18n.EntryAmountInvalid}
 		f.Items[0].OrderItem, f.Items[0].From, f.Items[0].Focus, f.HasOrder = "1", 1, true, true
+		f.InvoiceLists = invoiceLists()
 		f.Opened = []map[string]string{{FieldItemQuantity: "1", FieldItemUnit: "EA", FieldItemAmount: "1.00"}}
-		f.Accounts = []Option{{Value: "6000", Text: "6000 Fees"}}
 		f.Items[0].Errors = map[string]i18n.Key{FieldItemQuantity: i18n.InvoiceEditQuantityInvalid}
 		f.Items[0].Refused = []FieldRefusal{{Field: ItemFieldLabel("tax_code"), Reason: "unknown"}}
 	}

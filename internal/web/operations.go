@@ -160,9 +160,10 @@ var (
 		{ID: "listRecommendations", HiddenBy: permReadRecommendations}, opNames, opCompanies}
 	// opInvoiceForm are the reads of a parked invoice's change form
 	// (invoice_edit.go): its lines name accounts and centers by their codes
-	// (invoiceCodes), and sending it looks codes up besides (opLookups).
+	// (invoiceCodes), offered from their pick lists, and sending it looks
+	// codes up besides (opLookups).
 	opInvoiceForm = []Operation{opMe, {ID: "getSupplierInvoice", HiddenBy: permReadInvoices}, opAccounts,
-		{ID: "listCostCenters", HiddenBy: permReadCenters}, {ID: "listProfitCenters", HiddenBy: permReadCenters}}
+		{ID: "listCostCenters", HiddenBy: permReadCenters}, {ID: "listProfitCenters", HiddenBy: permReadCenters}, opPickList}
 	// opDownPayments are the reads of the clearing of down payments against
 	// a posted invoice (downpayments.go): the supplier's open down payments
 	// and their paid requests, and the company's date today, the transfer's
