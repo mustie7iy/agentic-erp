@@ -138,7 +138,7 @@ func typedFields(t *testing.T) map[string]bool {
 		_, field, _ := strings.Cut(key, "\t")
 		typed[key] = false
 		for control := range controls {
-			typed[key] = typed[key] || !picked[key][control] && !(control != "" && anywhere[field+"\t"+control])
+			typed[key] = typed[key] || !picked[key][control] && (control == "" || !anywhere[field+"\t"+control])
 		}
 	}
 	return typed
