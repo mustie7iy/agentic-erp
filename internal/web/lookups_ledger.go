@@ -155,17 +155,41 @@ func (s *Server) entryPicks(ctx context.Context, m me, company uuid.UUID, lists 
 
 // pickedCodes are a kind's codes for a send that names several: for a
 // person who reads the kind's pick list, the list's first page with the
-// ids a document takes, and its finder for a code the page does not
-// hold (pickedFinder), so that what the form offered is found under the
-// lookup's permissions, whatever read of the records the person lacks;
-// for anyone else the records' own list (own), as before the lists. A
-// page that could not be read leaves every code to be found by itself.
+// ids a document takes (pickedPage), and its finder for a code the page
+// does not hold (pickedFinder), so that what the form offered is found
+// under the lookup's permissions, whatever read of the records the
+// person lacks; for anyone else the records' own list (own), as before
+// the lists. The book holds the entries chosen anew alone and always
+// leaves a code it lacks to the finder, which refuses it in the picker's
+// words (pickedEntry): an inactive entry, and a code of no entry.
 func (s *Server) pickedCodes(ctx context.Context, m me, kind string, company uuid.UUID, own func() (book, finder)) (book, finder) {
 	find, picks := s.pickedFinder(ctx, m, kind, company)
 	if !picks {
 		return own()
 	}
-	params := gen.ListLookupEntriesParams{Kind: lookupSources[kind].kind, PageSize: gen.NewOptInt32(lookupPageSize)}
+	items, _, _ := s.pickedPage(ctx, m, kind, company)
+	b := book{ids: make(map[string]uuid.UUID, len(items)), more: true}
+	for _, e := range items {
+		if e.ID.Set && !e.Inactive.Or(false) {
+			b.ids[e.Code] = e.ID.Value
+		}
+	}
+	return b, find
+}
+
+// pickedPage is the first page of a kind's pick list, a company's or
+// the tenant's (uuid.Nil), as the API's lookup answers it under the
+// lookup's permissions: the entries with their ids, by which a page
+// shows what a document names (its code and name in place of an id) for
+// a person who reads the list and not the records. more is true when
+// the list is longer than the page or could not be read (logged); picks
+// is false, nothing read, for a person who may not read the list.
+func (s *Server) pickedPage(ctx context.Context, m me, kind string, company uuid.UUID) (items []gen.LookupEntry, more, picks bool) {
+	src := lookupSources[kind]
+	if src.kind == "" || !src.readable(m) {
+		return nil, false, false
+	}
+	params := gen.ListLookupEntriesParams{Kind: src.kind, PageSize: gen.NewOptInt32(lookupPageSize)}
 	if company != uuid.Nil {
 		params.LegalEntityID = gen.NewOptUUID(company)
 	}
@@ -173,15 +197,22 @@ func (s *Server) pickedCodes(ctx context.Context, m me, kind string, company uui
 	page, ok := res.(*gen.LookupEntryPage)
 	if !ok {
 		s.lookupUnread(ctx, opPickList.ID, res, err)
-		return book{more: true}, find
+		return nil, true, true
 	}
-	b := book{ids: make(map[string]uuid.UUID, len(page.Items)), more: page.NextPageToken.Set}
-	for _, e := range page.Items {
+	return page.Items, page.NextPageToken.Set, true
+}
+
+// pickedNames are a kind's entries of pickedPage by their ids: the code
+// and the name a page shows for an id.
+func (s *Server) pickedNames(ctx context.Context, m me, kind string, company uuid.UUID) map[uuid.UUID]gen.LookupEntry {
+	items, _, _ := s.pickedPage(ctx, m, kind, company)
+	out := make(map[uuid.UUID]gen.LookupEntry, len(items))
+	for _, e := range items {
 		if e.ID.Set {
-			b.ids[e.Code] = e.ID.Value
+			out[e.ID.Value] = e
 		}
 	}
-	return b, find
+	return out
 }
 
 // partnerNamed is the partner a filter names by number, with its number

@@ -562,7 +562,7 @@ func (s *Server) editEntry(w http.ResponseWriter, r *http.Request, p *person) {
 		http.Redirect(w, r, parkedPath(id), http.StatusSeeOther)
 		return
 	}
-	ch := s.chartOf(r.Context(), m, pe.LegalEntityID)
+	ch := s.formChart(r.Context(), m, pe.LegalEntityID)
 	t := s.parkedTyped(r.Context(), m, pe, tag, ch)
 	t.pad()
 	s.showEdit(w, r, p, m, pe, http.StatusOK, t, ch)
@@ -735,7 +735,7 @@ func (s *Server) saveEntry(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	ctx := r.Context()
-	ch := s.chartOf(ctx, m, pe.LegalEntityID)
+	ch := s.formChart(ctx, m, pe.LegalEntityID)
 	if t.op == ui.OpAdd || r.Header.Get("HX-Request") == "true" {
 		t.edited(t.op == ui.OpAdd, removed)
 		s.showEdit(w, r, p, m, pe, http.StatusOK, t, ch)

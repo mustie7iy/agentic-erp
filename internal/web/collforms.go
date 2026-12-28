@@ -305,6 +305,11 @@ func (s *Server) collCustomer(ctx context.Context, m me, typed, chosen string) (
 		if b, ok := s.partnersByID(ctx, m, "the form's customer", []gen.OptUUID{gen.NewOptUUID(id)})[id]; ok {
 			return b, ""
 		}
+		// A person who reads the customers' pick list and not the partners
+		// is shown the customer by its number and name from the list.
+		if e, listed := s.pickedNames(ctx, m, ui.LookupCustomer, uuid.Nil)[id]; listed {
+			return gen.BusinessPartner{ID: id, Number: e.Code, Name: e.Name}, ""
+		}
 		return gen.BusinessPartner{ID: id, Number: id.String()}, ""
 	}
 	if typed == "" {

@@ -1,9 +1,6 @@
 # The fields of a known list still typed (TestFixedFieldsArePickLists): form, field, kind.
 # This list only shrinks: convert a field to a pick list (ds.Pick) and take its line out.
--	currency	currency
 -	fiscal_year	fiscal-period
--	liquidity_item	liquidity-item
--	period	fiscal-period
 -	period_from	fiscal-period
 -	period_to	fiscal-period
 /allocation-runs	fiscal_year	fiscal-period

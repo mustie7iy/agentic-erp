@@ -223,21 +223,23 @@ type invoiceCodes struct {
 }
 
 // invoiceCodes reads the company's accounts, cost centers and profit
-// centers (entry_lookup.go). A code the pages do not hold is found
-// through its pick list for a person who reads it there (pickedOr,
-// ADR-0087), else by the records' own read.
+// centers. A person who reads their pick lists is given them from those
+// (pickedCodes, formChart; ADR-0087), under the lookup's permissions
+// alone: the form shows an existing line's account and centers by their
+// codes, not their ids, and the centers' own lists, which that person
+// may be refused, are not read. Anyone else reads the records' own
+// lists (entry_lookup.go), as before.
 func (s *Server) invoiceCodes(ctx context.Context, m me, company uuid.UUID) invoiceCodes {
-	c := invoiceCodes{chart: s.chartOf(ctx, m, company)}
-	c.costCenters, c.ccFind = s.costCenters(ctx, company)
-	c.profitCenters, c.pcFind = s.profitCenters(ctx, company)
+	c := invoiceCodes{chart: s.formChart(ctx, m, company)}
+	c.costCenters, c.ccFind = s.pickedCodes(ctx, m, ui.LookupCostCenter, company, func() (book, finder) { return s.costCenters(ctx, company) })
+	c.profitCenters, c.pcFind = s.pickedCodes(ctx, m, ui.LookupProfitCenter, company, func() (book, finder) { return s.profitCenters(ctx, company) })
 	c.acFind = s.accountFinder(ctx, company)
 	if find, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company); picks {
-		// The chart of a person who may not list the accounts is empty,
-		// not the whole chart: a number is then found through the list.
+		// The chart of a person who may not list the accounts is the pick
+		// list's page (formChart), not the whole chart: a number it does
+		// not hold is found through the list.
 		c.acFind, c.chart.more = find, c.chart.more || !m.may(permReadAccounts)
 	}
-	c.ccFind = s.pickedOr(ctx, m, ui.LookupCostCenter, company, c.ccFind)
-	c.pcFind = s.pickedOr(ctx, m, ui.LookupProfitCenter, company, c.pcFind)
 	return c
 }
 

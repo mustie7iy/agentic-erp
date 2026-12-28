@@ -49,10 +49,20 @@ func (l Lookup) Filter(value string, all i18n.Key) *ds.Pick {
 // a hint of several lines in a narrow field breaks
 // (TestFilterBarsInTheBrowser), and a filter left empty refuses nothing.
 func filtered(f ds.Field, pick *ds.Pick) ds.Field {
-	if pick != nil && pick.Unread {
+	if inBar(pick) == nil {
 		return f
 	}
 	return picked(f, pick)
+}
+
+// inBar is a pick list as a filter bar's field takes it, filtered's
+// rule for a bar that sets its fields' lists itself: none for a person
+// who may not read the list, whose field stays as it was.
+func inBar(pick *ds.Pick) *ds.Pick {
+	if pick != nil && pick.Unread {
+		return nil
+	}
+	return pick
 }
 
 // searched reports whether the kind's field is a search of its list: the

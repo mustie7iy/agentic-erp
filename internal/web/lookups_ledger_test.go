@@ -128,8 +128,7 @@ func TestLedgerPagesOfferTheirLists(t *testing.T) {
 		"the closes of every company": {ui.ClosingPath, []string{"fiscal_period|dubai|", "fiscal_year|dubai|", "fiscal_year|dubai|", "fiscal_year|toronto|"},
 			map[string][]string{"closes-year": {`<select`, `data-erp-pick="list"`}, "start-year": {`<select`, `hx-include="#start-company"`},
 				"start-period": {`<select`, `data-erp-pick="list"`}},
-			[]string{`<option value="2025">2025</option>`, `<option value="2026">2026 2026-01-01/2026-12-31</option>`, `<option value="12">12</option>`,
-				`<option value="13">13</option>`}},
+			[]string{`<option value="2025">2025</option>`, `<option value="2026">2026 2026-01-01/2026-12-31</option>`, `<option value="12">12</option>`}},
 		"the calendar": {c.in(ui.ClosingPath + "/calendar"), []string{"fiscal_year|toronto|"}, map[string][]string{"calendar-year": {`<select`}}, nil},
 		"the year-end closes": {c.in("/year-end"), []string{"fiscal_year|toronto|", "fiscal_year|toronto|"}, map[string][]string{
 			"year-end-filter-year": {`<select`}, "year-end-start-year": {`<select`, `hx-include="#year-end-start-company"`}}, nil},
@@ -153,7 +152,7 @@ func TestLedgerPagesOfferTheirLists(t *testing.T) {
 			"line-1-line_segment": {`data-erp-pick="search"`, `list="entry-segments"`}, "line-1-line_tax_code": {`list="entry-tax-codes"`},
 			"line-1-line_tax_jurisdiction": {`list="entry-tax-areas"`}, "line-2-line_unit": {`list="entry-units"`}},
 			[]string{`<option selected value="CAD">CAD Canadian Dollar</option>`, `<option value="AB">AB</option>`, `id="entry-segments"><option value="S1">S1 Retail</option>`,
-				`id="entry-tax-codes"><option value="A1">A1 Output tax</option>`, `id="entry-tax-areas"><option value="CA-ON">CA-ON</option>`,
+				`id="entry-tax-codes"><option value="A1">A1 Output tax</option>`, `id="entry-tax-areas"><option value="AE-DU">AE-DU</option><option value="CA-ON">CA-ON</option>`,
 				`id="entry-units"><option value="EA">EA Each</option>`}},
 	} {
 		c.read()

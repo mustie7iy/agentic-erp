@@ -452,6 +452,40 @@ func (s *Server) chartOf(ctx context.Context, m me, company uuid.UUID) chart {
 	return c
 }
 
+// formChart is chartOf for a form that shows what a document already
+// names (an invoice's change, a parked entry's): a person who may not
+// list the accounts and reads their pick list (ADR-0087) is given the
+// list's first page, an account's number and name alone, so that the
+// form shows a line's account by its number, not its id, and finds a
+// number it offered. An account no longer chosen anew is shown and not
+// found by its number (the finder refuses it); a longer list leaves the
+// rest to the finder. Without the lookup's permission the chart stays
+// empty, as before.
+func (s *Server) formChart(ctx context.Context, m me, company uuid.UUID) chart {
+	c := s.chartOf(ctx, m, company)
+	if m.may(permReadAccounts) {
+		return c
+	}
+	items, more, picks := s.pickedPage(ctx, m, ui.LookupAccount, company)
+	if !picks {
+		return c
+	}
+	c.more = more
+	for _, e := range items {
+		id, held := e.ID.Get()
+		if !held {
+			continue
+		}
+		c.byID[id] = gen.Account{ID: id, Number: e.Code, Name: e.Name}
+		if e.Inactive.Or(false) {
+			c.more = true
+			continue
+		}
+		c.byNumber[e.Code] = id
+	}
+	return c
+}
+
 // names are the chart's accounts by number and name, by id.
 func (c chart) names() map[uuid.UUID]string {
 	out := make(map[uuid.UUID]string, len(c.byID))

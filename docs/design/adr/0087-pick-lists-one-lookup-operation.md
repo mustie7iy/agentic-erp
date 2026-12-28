@@ -357,3 +357,60 @@ programme (a document search is another component).
   converted form, hold neither.
 - Operation count 860 of the ceiling's 896, unchanged by the
   integration.
+
+## As built (batch 152: the roll-out to Finance, lanes lf1, lf2 and lf3)
+
+- **Finance's forms and filter bars pick.** Ledger and close (journal
+  entry form, exchange rates, periods, closes and their calendar,
+  year-end and carry-forwards, ledger reports, open items, clearings, tax
+  registrations), payables, bank and cash (supplier invoices new and
+  changed, down payment requests, payment runs, cash filters and memo
+  records, new suppliers and customers, a partner's change forms) and
+  receivables and collections (customer invoices, e-invoice reason,
+  collections' forms, dunning addresses, receipts, the account statement).
+  The guard's list went from 343 to 242 fields.
+- **A search picker is no free-text box** (product owner 2026-12-28).
+  What a search picker's field holds is an entry of the list it offered,
+  read again with the form's own company and the kind the list was
+  filled from, under the lookup's permissions; anything else is refused
+  at the field with "Choose an entry from the list." and nothing is sent
+  to the API. An entry marked `inactive` is refused the same way on a
+  form and found by a filter. The rule is one function
+  (`internal/web/lookups_sources.go` `pickedEntry`), which every finder
+  and check of a picked value goes through; a person who may not read a
+  list keeps the typed field, judged as before.
+- **The expense form's employees are the form's company's** (decided at
+  integration): the list is searched and what was picked is found with
+  the company chosen on the form. The suppliers' and the customers'
+  pickers of the other forms are still the tenant's.
+- **A refused partner says its real reason** (product owner
+  2026-12-28). The API refuses a partner that cannot be named under one
+  code for four reasons and says which in the problem's detail; the
+  workspace reads it (`internal/web/partner_reason.go`) for
+  `payables.supplier_not_usable`, `procurement.supplier_not_usable`,
+  `leases.lessor_not_usable`, `receivables.customer_not_usable` and
+  `sales.customer_not_usable`, and shows the reason's own sentence. The
+  workspace matches the detail's English wording: a contract field for
+  the reason would be the durable form, and is not in this batch (a
+  screens-only change).
+- **The lookup's reads are outside a page's six reads** (ADR-0052 §10).
+  A form reads one list for each of its drop-downs, so the pick lists
+  cannot be one of a page's six calls. The screens' inventory names the
+  read once, `opPickList` (`listLookupEntries`, a lookup:
+  `Operation.Lookup`), for the lists a page reads and for the lookup that
+  finds what was picked; `TestScreensAgainstTheContract` counts it with a
+  send's lookups, within 40 calls for a route. The three lanes had three
+  names for it (`opPickList` among the six, `opPickLists` and `opPicked`
+  outside); one is kept. The inventory names the operation, not how many
+  lists a page reads: a page's number of lists is bounded by its form's
+  drop-downs, not by a test.
+- **A filter bar's field of a person who may not read the list** stays
+  the plain field it was, without the words that say so: the hint breaks
+  the bar's one line (`TestFilterBarsInTheBrowser`). A form keeps the
+  typed field with its hint.
+- **Left typed in Finance:** the consolidation's fiscal year and period
+  (five fields: the fiscal kinds are a company's, a group has none) and
+  its group account (no kind), a partner's tax number scheme (two fields,
+  no kind), the employee on the expense employees' assignment form (the
+  kind exists; the form was in no lane), and the document references
+  (out of the programme, §6).

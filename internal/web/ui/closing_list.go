@@ -119,8 +119,8 @@ func closeStartForm(f CloseStartForm) ds.Form {
 		picked(msgError(ds.Field{ID: "start-period", Name: FieldFiscalPeriod, Label: ds.M(i18n.ClosingPeriod), Help: ds.M(i18n.ClosingStartPeriodHint), Value: f.Period,
 			Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.PeriodError), f.Periods.Choose(f.Period, false, "")),
 	}
-	// The API lists a company's special periods with the others: the
-	// hint says which a close is of, on the list too.
+	// The list holds the regular periods alone (the workspace leaves the
+	// special periods out); the hint says which a close is of.
 	fields[2].Help = ds.M(i18n.ClosingStartPeriodHint)
 	return ds.Form{Action: ClosingStartPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ClosingStartTitle), Help: ds.M(i18n.ClosingStartLead), Fields: fields}},

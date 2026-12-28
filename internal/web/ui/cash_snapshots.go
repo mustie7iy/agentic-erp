@@ -310,10 +310,10 @@ func CashSnapshotFlows(s Shell, fp SnapshotFlowsPage) templ.Component {
 // snapshotFlowFilters are the lines' parameters as a GET form.
 func snapshotFlowFilters(action string, f SnapshotFlowFilters) ds.FilterBar {
 	currency := reportField("snapflows-currency", FieldCurrency, i18n.CashCurrency, i18n.CashCurrencyHint, f.Currency, f.CurrencyError)
-	currency = cashCurrency(currency, f.Currencies, f.Currency, "")
+	currency = barCurrency(currency, f.Currencies, f.Currency, "")
 	currency.Required = true
 	item := reportField("snapflows-item", FieldItem, i18n.CashItem, "", f.Item, "")
-	item.Code, item.Pick = true, cashChoice(f.Items, f.Item, i18n.CashEveryItem)
+	item.Code, item.Pick = true, inBar(cashChoice(f.Items, f.Item, i18n.CashEveryItem))
 	return ds.FilterBar{Action: action, Fields: []ds.Field{currency, item,
 		cashSelect("snapflows-source", FieldSource, i18n.CashSource, i18n.CashEverySource, cashSources, CashSources, f.Source),
 		reportDate("snapflows-from", FieldFrom, i18n.CashFilterFrom, "", f.From, f.FromError),

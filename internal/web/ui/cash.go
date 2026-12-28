@@ -202,6 +202,16 @@ func cashCurrency(f ds.Field, l Lookup, value string, every i18n.Key) ds.Field {
 	return f
 }
 
+// barCurrency is cashCurrency in a filter bar (inBar): a person who may
+// not read the currencies keeps the field typed with its own hint.
+func barCurrency(f ds.Field, l Lookup, value string, every i18n.Key) ds.Field {
+	out := cashCurrency(f, l, value, every)
+	if out.Pick = inBar(out.Pick); out.Pick == nil {
+		out.Code = f.Code
+	}
+	return out
+}
+
 // cashCompany is the company filter; the companies that could not be
 // listed are not offered.
 func cashCompany(id string, companies []Option) []ds.Field {

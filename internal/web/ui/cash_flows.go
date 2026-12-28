@@ -69,10 +69,10 @@ func CashFlows(s Shell, fp ForecastFlowsPage) templ.Component { return Screen(s,
 // cashFlowFilters are the drill-down's parameters as a GET form.
 func cashFlowFilters(f ForecastFlowFilters) ds.FilterBar {
 	currency := reportField("flows-currency", FieldCurrency, i18n.CashCurrency, i18n.CashCurrencyHint, f.Currency, f.CurrencyError)
-	currency = cashCurrency(currency, f.Currencies, f.Currency, "")
+	currency = barCurrency(currency, f.Currencies, f.Currency, "")
 	currency.Required = true
 	item := reportField("flows-item", FieldItem, i18n.CashItem, "", f.Item, "")
-	item.Code, item.Pick = true, cashChoice(f.Items, f.Item, i18n.CashEveryItem)
+	item.Code, item.Pick = true, inBar(cashChoice(f.Items, f.Item, i18n.CashEveryItem))
 	return ds.FilterBar{Action: CashFlowsPath, Fields: append(cashCompany("flows-company", f.Companies), currency,
 		reportDate("flows-from", FieldFrom, i18n.CashFilterFrom, "", f.From, f.FromError),
 		reportDate("flows-to", FieldTo, i18n.CashFilterTo, "", f.To, f.ToError), item,

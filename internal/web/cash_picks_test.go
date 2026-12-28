@@ -83,10 +83,14 @@ func TestCashFiltersArePickLists(t *testing.T) {
 		r := b.get(path)
 		status(t, name+", lists not readable", r, http.StatusOK)
 		wantPicks(t, name+", lists not readable", r.body, map[string][]string{
-			name + "-currency": {`<input`, `data-erp-pick="typed"`, `value="AED"`},
-			name + "-item":     {`<input`, `data-erp-pick="typed"`, `value="TAX"`},
+			name + "-currency": {`<input`, `type="text"`, `value="AED"`},
+			name + "-item":     {`<input`, `type="text"`, `value="TAX"`},
 		})
-		holds(t, name+", lists not readable", r.page(t).mainText(), "You may not see this list: type the code.")
+		// A filter bar's field stays as it was, without the hint, which
+		// breaks the bar's line (TestFilterBarsInTheBrowser).
+		if strings.Contains(r.body, "data-erp-pick") || strings.Contains(r.body, "You may not see this list") {
+			t.Errorf("%s, lists not readable: got a pick or its hint in the bar, want the plain fields", name)
+		}
 	}
 	if got := asked(); len(got) != 0 {
 		t.Errorf("lists not readable: got %q read, want none", got)

@@ -296,9 +296,9 @@ func lvDocsPage(dp VarianceDocsPage) ds.ListPage {
 	f := dp.Filters
 	bar := lvFilters(CashVarianceDocumentsPath, f.Variance, nil)
 	item := reportField("vdocs-item", FieldItem, i18n.CashItem, "", f.Item, "")
-	item.Code, item.Pick = true, cashChoice(f.Items, f.Item, i18n.CashEveryItem)
+	item.Code, item.Pick = true, inBar(cashChoice(f.Items, f.Item, i18n.CashEveryItem))
 	currency := reportField("vdocs-currency", FieldCurrency, i18n.CashCurrency, i18n.CashCurrencyHint, f.Currency, f.CurrencyError)
-	currency = cashCurrency(currency, f.Currencies, f.Currency, i18n.CashEveryCurrency)
+	currency = barCurrency(currency, f.Currencies, f.Currency, i18n.CashEveryCurrency)
 	bar.Fields = append(bar.Fields, item, currency,
 		cashSelect("vdocs-side", FieldSide, i18n.CashSide, i18n.CashEverySide, cashSides, CashSides, f.Side),
 		cashSelect("vdocs-attribution", FieldAttribution, i18n.CashAttribution, i18n.CashEveryAttribution, cashAttributions, CashAttributions, f.Attribution),

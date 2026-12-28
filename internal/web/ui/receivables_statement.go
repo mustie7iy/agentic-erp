@@ -120,7 +120,7 @@ func receivableStatementFilters(f ReceivableStatementFilters) ds.FilterBar {
 		bar.Fields = append(bar.Fields, reportSelect("statement-company", FieldCompany, i18n.FilterCompany, f.Companies, ""))
 	}
 	customer := reportField("statement-customer", ReceivablesCustomer, i18n.ReceivableCustomer, i18n.ReceivableCustomerHint, f.Customer, f.CustomerError)
-	customer.Pick = f.Customers.Search("")
+	customer.Pick = inBar(f.Customers.Search(""))
 	bar.Fields = append(bar.Fields, customer,
 		reportDate("statement-from", FieldFrom, i18n.ReceivableFrom, "", f.From, f.FromError),
 		reportDate("statement-to", FieldTo, i18n.ReceivableTo, "", f.To, f.ToError))

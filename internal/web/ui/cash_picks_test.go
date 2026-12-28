@@ -87,9 +87,14 @@ func TestCashFieldsArePickLists(t *testing.T) {
 		typed := drawn(t, page(CashLists{Currencies: Lookup{Kind: LookupCurrency, Listed: true, Unread: true},
 			Items: Lookup{Kind: LookupLiquidityItem, Listed: true, Unread: true}}))
 		wantControls(t, name+" not readable", typed, map[string][]string{
-			name + "-currency": {`<input`, `data-erp-pick="typed"`, `value="AED"`, name + `-currency-unread`},
-			name + "-item":     {`<input`, `data-erp-pick="typed"`, `value="TAX"`, name + `-item-unread`},
+			name + "-currency": {`<input`, `type="text"`, `value="AED"`},
+			name + "-item":     {`<input`, `type="text"`, `value="TAX"`},
 		})
+		// A filter bar's field stays as it was, without the hint, which
+		// breaks the bar's line (TestFilterBarsInTheBrowser).
+		if strings.Contains(typed, ds.PickAttr) || strings.Contains(typed, "-unread") {
+			t.Errorf("%s not readable: got a pick or its hint in the bar, want the plain fields", name)
+		}
 		if !strings.Contains(typed, hint) {
 			t.Errorf("%s not readable: got no hint on how a currency is typed", name)
 		}
