@@ -61,6 +61,8 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"payment_method":     {entry("C", "Cheque"), entry("T", "Bank transfer")},
 		"contact_outcome":    {entry("left_message", "Left a message"), entry("reached", "Reached")},
 		"credit_note_reason": {entry("DL8.61.1.A", "DL8.61.1.A"), entry("VD", "VD")},
+		// The payables', bank's and cash's forms (lane lf2).
+		"liquidity_item": {entry("OPS", "Operations"), entry("TAX", "Taxes")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),

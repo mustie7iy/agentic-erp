@@ -40,7 +40,7 @@ func scrpayPayables() map[string]templ.Component {
 		Cancel: &ReasonForm{Action: "/down-payment-requests/1/cancel", CSRF: "c", ETag: `"1"`, Key: "k", ReasonError: i18n.ActionReasonNeeded}}
 	cancelled := dpDoc
 	cancelled.Cancel, cancelled.Refusal, cancelled.Done, cancelled.CancelReason, cancelled.Order, cancelled.SupplierPath = nil, nil, "", "Twice", "", ""
-	dpForm := DPRequestForm{CSRF: "c", Key: "k", Companies: companies, Suppliers: []Option{{Value: "BP1", Text: "BP1 Acme"}},
+	dpForm := DPRequestForm{CSRF: "c", Key: "k", Companies: companies, DPRequestLists: dpRequestLists(),
 		Values: map[string]string{FieldDPAmount: "x"}, Errors: map[string]FormSaid{FieldDPAmount: {Key: i18n.ScrAmountInvalid}}, Refusal: &r}
 	posted := day
 	exp := ExpenseDoc{Number: "ER1", Company: "3000 Maple", Employee: PartyName{Number: "BP9", Name: "Sam"}, EmployeePath: "/suppliers/9",
@@ -61,7 +61,7 @@ func scrpayPayables() map[string]templ.Component {
 		Errors:   map[string]FormSaid{FieldExpEmployee: {Key: i18n.ExpEmployeeNeeded}}, CanAdd: true, LinesError: i18n.ExpLinesNeeded, Refusal: &r,
 		Lines: []ExpenseLine{{No: 1, Values: map[string]string{FieldExpLineAmount: "x"}, Errors: map[string]i18n.Key{FieldExpLineAmount: i18n.ScrAmountInvalid},
 			Refused: []string{"The expense type is unknown."}}, {No: 2}}}
-	newInv := NewInvoiceForm{CSRF: "c", Key: "k", Companies: companies, Values: map[string]string{FieldNewInvKind: "invoice"},
+	newInv := NewInvoiceForm{NewInvoiceLists: newInvoiceLists(), CSRF: "c", Key: "k", Companies: companies, Values: map[string]string{FieldNewInvKind: "invoice"},
 		Errors: map[string]FormSaid{FieldNewInvReference: {Key: i18n.NewInvReferenceNeeded}, FieldNewInvAccount: {Key: i18n.NewInvAccountNeeded}}, Refusal: &r}
 	bill := ICBillingRow{Number: "BD1", Supplying: "AE01", Receiving: "3000", Order: "PO42", Date: day, Net: m, Tax: m, Gross: m,
 		Enter: &ICBillingEnterForm{ID: "icbilling-1", Action: "/intercompany-billings/1/enter", CSRF: "c", Key: "k"}}
@@ -174,7 +174,7 @@ func TestScrpayViews(t *testing.T) {
 		"DPRequests":              {"Down payment requests", `href="/down-payment-requests/new"`, "BP1", "113.00", "CAD"},
 		"DPRequest":               {`action="/down-payment-requests/1/cancel"`, `name="if_match"`, "Cancel the request", `href="/purchase-orders/1"`},
 		"DPRequest cancelled":     {"Twice", "Reason for the cancellation"},
-		"NewDPRequest":            {`action="/down-payment-requests/new"`, "Enter the amount as digits", `list="dprequest-suppliers"`},
+		"NewDPRequest":            {`action="/down-payment-requests/new"`, "Enter the amount as digits", `hx-get="/lookups/supplier"`},
 		"Expense":                 {"MEALS Meals", "SALES Sales", `action="/expense-reports/1/post"`, "Post the report", "Net amount"},
 		"Expense posted":          {`href="/journal/entries/1"`, "NT30", "Posted on"},
 		"NewExpense":              {`name="exp_amount"`, "The expense type is unknown.", "Enter at least one expense.", `value="add"`},

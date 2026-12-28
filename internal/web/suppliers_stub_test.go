@@ -347,7 +347,7 @@ func TestNewSupplierStubbed(t *testing.T) {
 			t.Errorf("the form sent back: holds %q", secret)
 		}
 	}
-	if f := p.form("/suppliers/new"); field(f, ui.FieldSupplierFullName) != "Tyrell" || field(f, ui.FieldSupplierCountry) != "AE" || field(f, "idempotency_key") == "" {
+	if f := p.form("/suppliers/new"); field(f, ui.FieldSupplierFullName) != "Tyrell" || formValues(f).Get(ui.FieldSupplierCountry) != "AE" || field(f, "idempotency_key") == "" {
 		t.Error("the form sent back: the name or the country is not kept, or it has no key")
 	}
 	st.routes["POST /v1/business-partners"] = record(answer(422, `{"type":"about:blank","title":"Stubbed","status":422,"code":"request.validation_failed",

@@ -137,7 +137,7 @@ func forecastFlows(full bool) ForecastFlowsPage {
 	more := plain
 	more.Further = 1
 	return ForecastFlowsPage{Forecast: CashForecastPath + "?legal_entity_id=c1",
-		Filters: ForecastFlowFilters{Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Currency: "aed", From: "x", To: "y", Item: "OPS",
+		Filters: ForecastFlowFilters{CashLists: cashLists(), Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Currency: "aed", From: "x", To: "y", Item: "OPS",
 			Unclassified: true, Certainty: "planned", Blocked: true, CurrencyError: i18n.CashCurrencyInvalid, FromError: i18n.FilterDateInvalid,
 			ToError: i18n.FilterDateInvalid},
 		Flows: &ForecastFlowList{ReadDate: day, TimeZone: "Asia/Dubai", Total: aed("-238.00"), Count: 51, Rows: []ForecastFlowRow{plain, blocked, more},

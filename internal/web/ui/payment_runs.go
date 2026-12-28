@@ -96,7 +96,7 @@ func proposeFormView(f ProposeForm) ds.Form {
 	}
 	fields = append(fields,
 		msgError(ds.Field{ID: "propose-currency", Name: FieldCurrency, Label: ds.M(i18n.ProposeCurrency), Help: ds.M(i18n.ProposeCurrencyHint),
-			Value: f.Currency, Code: true}, f.CurrencyError),
+			Value: f.Currency, Code: true, Attrs: typed(""), Pick: f.Currencies.Search("")}, f.CurrencyError),
 		msgError(ds.Field{Kind: ds.DateField, ID: "propose-rundate", Name: FieldRunDate, Label: ds.M(i18n.ProposeRunDate),
 			Value: f.RunDate, Required: true}, f.RunDateError),
 		msgError(ds.Field{Kind: ds.DateField, ID: "propose-dueby", Name: FieldDueBy, Label: ds.M(i18n.ProposeDueBy),

@@ -45,11 +45,21 @@ func (s *Server) cashRoutes(route func(string, http.HandlerFunc)) {
 // cashScreens are the operations each of the lane's routes calls, by its
 // pattern; operations.go's Screens takes them in, and
 // TestScreensAgainstTheContract holds them to the contract. The position
-// makes four calls, the forecast and its flows three each.
+// makes four calls, the forecast three, and its flows three and their
+// filters' two pick lists.
 var cashScreens = map[string][]Operation{
 	"GET " + ui.CashPath:         {opMe, opCompanies, {ID: "getCashPosition", HiddenBy: permReadCashPosition}, opHouseBanks},
 	"GET " + ui.CashForecastPath: {opMe, opCompanies, {ID: "getLiquidityForecast", HiddenBy: permReadCashForecast}},
-	"GET " + ui.CashFlowsPath:    {opMe, opCompanies, {ID: "listLiquidityForecastFlows", HiddenBy: permReadCashForecast}},
+	"GET " + ui.CashFlowsPath:    {opMe, opCompanies, {ID: "listLiquidityForecastFlows", HiddenBy: permReadCashForecast}, opPickList},
+}
+
+// cashLists are the pick lists of a cash screen's fields (ADR-0087): the
+// currencies and the tenant's liquidity items, read for their
+// drop-downs under the lookup's permission; a person without it types
+// the codes as before.
+func (s *Server) cashLists(ctx context.Context, m me) ui.CashLists {
+	return ui.CashLists{Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil),
+		Items: s.lookupList(ctx, m, ui.LookupLiquidityItem, uuid.Nil)}
 }
 
 // cashCompany is the company a cash page is of: the one its address

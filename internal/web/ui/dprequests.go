@@ -162,15 +162,23 @@ func codeLinkOrNone(number, path string) templ.Component {
 	return codeLink(number, path)
 }
 
-// DPRequestForm is the form that requests a down payment: the companies
-// and the suppliers it suggests, what was typed, what is wrong with it,
+// DPRequestLists are the pick lists of the form's fields (lookups.go,
+// ADR-0087): the suppliers searched, the currencies and the company's
+// input tax codes listed.
+type DPRequestLists struct {
+	Supplier, Currency, TaxCodes Lookup
+}
+
+// DPRequestForm is the form that requests a down payment: the companies,
+// the pick lists of its fields, what was typed, what is wrong with it,
 // and the API's refusal. Barred is the page of a person who may not
-// request down payments.
+// request down payments. The purchase order, a document's number, is
+// typed.
 type DPRequestForm struct {
+	DPRequestLists
 	Barred    bool
 	CSRF, Key string
 	Companies []Option
-	Suppliers []Option
 	Values    map[string]string
 	Errors    map[string]FormSaid
 	Refusal   *Refusal
@@ -188,19 +196,20 @@ func NewDPRequest(s Shell, f DPRequestForm) templ.Component {
 		{Kind: ds.SelectField, ID: dpRequestFormID + "-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.ScrChooseCompany)}}, options(f.Companies)...)},
 		{ID: dpRequestFormID + "-supplier", Name: FieldDPSupplier, Label: ds.M(i18n.DPReqSupplier), Help: ds.M(i18n.DPReqSupplierHint), Required: true,
-			Code: true, Attrs: typed(dpRequestFormID + "-suppliers")},
+			Code: true, Attrs: typed(""), Pick: f.Supplier.Search("")},
 		{ID: dpRequestFormID + "-order", Name: FieldDPOrder, Label: ds.M(i18n.DPReqOrder), Help: ds.M(i18n.DPReqOrderHint), Optional: true, Code: true},
 		{Kind: ds.AmountField, ID: dpRequestFormID + "-amount", Name: FieldDPAmount, Label: ds.M(i18n.DPReqAmount), Help: ds.M(i18n.DPReqAmountHint),
 			Required: true},
-		{ID: dpRequestFormID + "-currency", Name: FieldDPCurrency, Label: ds.M(i18n.DPReqCurrency), Help: ds.M(i18n.DPReqCurrencyHint), Required: true, Code: true},
-		{ID: dpRequestFormID + "-tax", Name: FieldDPTaxCode, Label: ds.M(i18n.DPReqTaxCode), Help: ds.M(i18n.DPReqTaxCodeHint), Optional: true, Code: true},
+		{ID: dpRequestFormID + "-currency", Name: FieldDPCurrency, Label: ds.M(i18n.DPReqCurrency), Help: ds.M(i18n.DPReqCurrencyHint), Required: true, Code: true,
+			Pick: f.Currency.Choose(f.Values[FieldDPCurrency], false, "")},
+		{ID: dpRequestFormID + "-tax", Name: FieldDPTaxCode, Label: ds.M(i18n.DPReqTaxCode), Help: ds.M(i18n.DPReqTaxCodeHint), Optional: true, Code: true,
+			Pick: f.TaxCodes.Choose(f.Values[FieldDPTaxCode], true, "#"+dpRequestFormID+"-company")},
 		{Kind: ds.DateField, ID: dpRequestFormID + "-due", Name: FieldDPDue, Label: ds.M(i18n.DPReqDue), Required: true},
 		{ID: dpRequestFormID + "-reference", Name: FieldDPReference, Label: ds.M(i18n.DPReqReference), Help: ds.M(i18n.DPReqReferenceHint), Optional: true},
 	}
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	form := ds.Form{ID: dpRequestFormID, Action: NewDPRequestPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.DPReqWhat), Fields: fields}},
-		Body:     ds.Suggestions{ID: dpRequestFormID + "-suppliers", Options: options(f.Suppliers)},
 		Actions:  formActions(i18n.DPReqSubmit, dpRequestFormID+"-submit", i18n.DPReqBack, DPRequestsPath)}
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: dpRequestFormID + "-errors", Title: ds.M(i18n.ScrFormErrors), Items: wrong}

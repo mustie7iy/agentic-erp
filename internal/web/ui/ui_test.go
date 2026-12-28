@@ -287,6 +287,7 @@ func proposeForm(failed bool) ProposeForm {
 	f := ProposeForm{CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme", Selected: true}}, RunDate: "2026-04-15", DueBy: "2026-04-15"}
 	if failed {
 		f.Banks = []Option{{Value: "b1", Text: "MAIN", Selected: true}}
+		f.Currencies = listed(LookupCurrency)
 		f.Currency, f.CompanyError, f.CurrencyError, f.RunDateError, f.DueByError = "euro", i18n.ProposeCompanyNeeded, i18n.ProposeCurrencyInvalid,
 			i18n.ActionDateInvalid, i18n.ActionDateInvalid
 	}
@@ -540,8 +541,8 @@ func invoiceForm(refused bool) InvoiceForm {
 		f.Refusal, f.LinesError = &r, i18n.InvoiceEditLinesChanged
 		f.Errors = map[string]i18n.Key{FieldGross: i18n.EntryAmountInvalid}
 		f.Items[0].OrderItem, f.Items[0].From, f.Items[0].Focus, f.HasOrder = "1", 1, true, true
+		f.InvoiceLists = invoiceLists()
 		f.Opened = []map[string]string{{FieldItemQuantity: "1", FieldItemUnit: "EA", FieldItemAmount: "1.00"}}
-		f.Accounts = []Option{{Value: "6000", Text: "6000 Fees"}}
 		f.Items[0].Errors = map[string]i18n.Key{FieldItemQuantity: i18n.InvoiceEditQuantityInvalid}
 		f.Items[0].Refused = []FieldRefusal{{Field: ItemFieldLabel("tax_code"), Reason: "unknown"}}
 	}

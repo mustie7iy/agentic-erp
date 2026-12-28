@@ -63,6 +63,7 @@ type ProposeForm struct {
 	Key           string
 	Companies     []Option
 	Banks         []Option // nil: the house banks could not be listed, so none is offered
+	Currencies    Lookup   // the currencies' pick list, searched (lookups.go, ADR-0087)
 	Currency      string
 	RunDate       string
 	DueBy         string

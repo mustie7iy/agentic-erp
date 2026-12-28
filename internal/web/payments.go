@@ -79,6 +79,8 @@ func (s *Server) showRuns(w http.ResponseWriter, r *http.Request, p *person, m m
 			pr.dueBy = pr.runDate
 		}
 		l.Propose = proposeForm(p, companies, banks, pr)
+		// Searched, not read for a drop-down: the page is at its six reads.
+		l.Propose.Currencies = s.lookupOf(m, ui.LookupCurrency)
 	}
 	params, valid := runParams(q, l.Filters)
 	if !valid {

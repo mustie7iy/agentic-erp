@@ -126,7 +126,7 @@ func (s *Server) cashActualLines(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	options, company, st, local := s.cashCompany(ctx, m, q, recentCompany(r))
-	f := ui.ActualLinesFilters{Companies: options, Currency: cmp.Or(strings.TrimSpace(q.Get(ui.FieldCurrency)), local),
+	f := ui.ActualLinesFilters{CashLists: s.cashLists(ctx, m), Companies: options, Currency: cmp.Or(strings.TrimSpace(q.Get(ui.FieldCurrency)), local),
 		Item: strings.TrimSpace(q.Get(ui.FieldItem)), HouseBank: q.Get(ui.FieldHouseBank), Unclassified: q.Get(ui.FieldUnclassified) == "true"}
 	lp := ui.ActualLinesPage{CashState: st, Actuals: ui.CashActualsPath}
 	if !st.NoCompany && !st.Invalid {

@@ -12166,6 +12166,8 @@ const (
 	CashSnapshotFlowsRefusedTitle Key = "cash.snapshot_flows.refused.title"
 	CashSnapshotFlowsChoose       Key = "cash.snapshot_flows.choose"
 	CashEverySource               Key = "cash.every_source"
+	CashEveryItem                 Key = "cash.every_item"     // a filter's drop-down of liquidity items, its empty choice
+	CashEveryCurrency             Key = "cash.every_currency" // and of currencies, where the currency is no must
 	CashLine                      Key = "cash.line"
 	CashFlows                     Key = "cash.flows"
 	CashDayRange                  Key = "cash.day_range"

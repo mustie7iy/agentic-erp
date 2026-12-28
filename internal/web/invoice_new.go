@@ -27,8 +27,9 @@ func (s *Server) invoiceNewRoutes(route func(string, http.HandlerFunc)) {
 	route("POST "+ui.NewInvoicePath, s.signedIn(s.csrf(s.createInvoice)))
 }
 
-// opNewInv are the form's reads.
-var opNewInv = []Operation{opMe, opCompanies, opSupplier, opToday}
+// opNewInv are the form's reads: the pick lists of its fields besides
+// the person, the companies and the company's today.
+var opNewInv = []Operation{opMe, opCompanies, opToday, opPickList}
 
 // invoiceNewScreens are the operations each route calls.
 var invoiceNewScreens = map[string][]Operation{
@@ -71,9 +72,46 @@ func (s *Server) showNewInvoice(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	ctx := r.Context()
-	s.render(w, r, status, ui.NewInvoice(shell, ui.NewInvoiceForm{CSRF: p.CSRF, Key: keptOrNew(t.key),
-		Companies: companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany]), Suppliers: s.supplierSuggestions(ctx, m), Values: t.values,
+	s.render(w, r, status, ui.NewInvoice(shell, ui.NewInvoiceForm{NewInvoiceLists: s.newInvLists(ctx, m, uuidOr(t.values[ui.FieldCompany])),
+		CSRF: p.CSRF, Key: keptOrNew(t.key), Companies: companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany]), Values: t.values,
 		Errors: t.errs, Refusal: refused}))
+}
+
+// newInvLists are the form's pick lists (ADR-0087): the suppliers, the
+// company's accounts and its cost centers asked for as the person types,
+// the currencies, the units and the company's input tax codes read for
+// their drop-downs.
+func (s *Server) newInvLists(ctx context.Context, m me, company uuid.UUID) ui.NewInvoiceLists {
+	return ui.NewInvoiceLists{Supplier: s.lookupOf(m, ui.LookupSupplier), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Centers: s.lookupOf(m, ui.LookupCostCenter), Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil),
+		Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil), TaxCodes: s.lookupList(ctx, m, ui.LookupInputTaxCode, company)}
+}
+
+// pickedSupplier is the supplier a form names, or why there is none: the
+// one picked from the suppliers' list, by its number, for a person who
+// reads that list (pickedFinder); the supplier typed, by number or name,
+// for one who does not (typedSupplier, under the suppliers' own read).
+func (s *Server) pickedSupplier(ctx context.Context, m me, typed string) (uuid.UUID, i18n.Key) {
+	find, picks := s.pickedFinder(ctx, m, ui.LookupSupplier, uuid.Nil)
+	if !picks {
+		return s.typedSupplier(ctx, typed)
+	}
+	id, known, why := find(typed)
+	if why == "" && !known {
+		why = i18n.POFormSupplierUnknown
+	}
+	return id, why
+}
+
+// pickedOr finds what a form's field names by its code: through the
+// kind's pick list for a person who reads it (pickedFinder: what was
+// offered is found under the permissions it was offered with), else by
+// the records' own read (typed).
+func (s *Server) pickedOr(ctx context.Context, m me, kind string, company uuid.UUID, typed finder) finder {
+	if find, picks := s.pickedFinder(ctx, m, kind, company); picks {
+		return find
+	}
+	return typed
 }
 
 // createInvoice enters the invoice as typed: wrong, each field says why
@@ -96,7 +134,7 @@ func (s *Server) createInvoice(w http.ResponseWriter, r *http.Request, p *person
 		s.showNewInvoice(w, r, p, m, http.StatusForbidden, t, nil)
 		return
 	}
-	body := s.newInvBody(r.Context(), &t)
+	body := s.newInvBody(r.Context(), m, &t)
 	if body == nil {
 		s.showNewInvoice(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
 		return
@@ -114,7 +152,7 @@ func (s *Server) createInvoice(w http.ResponseWriter, r *http.Request, p *person
 
 // newInvBody is the invoice the form asks for; nil when a field is
 // wrong, each saying why in t.
-func (s *Server) newInvBody(ctx context.Context, t *dpTyped) *gen.SupplierInvoiceCreate {
+func (s *Server) newInvBody(ctx context.Context, m me, t *dpTyped) *gen.SupplierInvoiceCreate {
 	v := t.values
 	fail := func(field string, k i18n.Key) { t.errs[field] = ui.FormSaid{Key: k} }
 	body := &gen.SupplierInvoiceCreate{Kind: gen.NewOptString(v[ui.FieldNewInvKind]), Source: gen.NewOptString("manual")}
@@ -152,7 +190,7 @@ func (s *Server) newInvBody(ctx context.Context, t *dpTyped) *gen.SupplierInvoic
 	newInvItem(loc, t, &item)
 	if v[ui.FieldNewInvSupplier] == "" {
 		fail(ui.FieldNewInvSupplier, i18n.DPReqSupplierNeeded)
-	} else if id, why := s.typedSupplier(ctx, v[ui.FieldNewInvSupplier]); why != "" {
+	} else if id, why := s.pickedSupplier(ctx, m, v[ui.FieldNewInvSupplier]); why != "" {
 		fail(ui.FieldNewInvSupplier, why)
 	} else {
 		body.SupplierID = id
@@ -161,7 +199,7 @@ func (s *Server) newInvBody(ctx context.Context, t *dpTyped) *gen.SupplierInvoic
 		fail(ui.FieldNewInvAccount, i18n.NewInvAccountNeeded)
 	}
 	if company != uuid.Nil {
-		s.newInvCodes(ctx, company, t, &item)
+		s.newInvCodes(ctx, m, company, t, &item)
 	}
 	body.Items = []gen.SupplierInvoiceItem{item}
 	if len(t.errs) > 0 {
@@ -194,12 +232,13 @@ func newInvItem(loc i18n.Locale, t *dpTyped, item *gen.SupplierInvoiceItem) {
 }
 
 // newInvCodes looks the item's account up by its number and its cost
-// center by its code, in the company; a code none has is said on its
-// field (an account not typed is said before, with a company or without).
-func (s *Server) newInvCodes(ctx context.Context, company uuid.UUID, t *dpTyped, item *gen.SupplierInvoiceItem) {
+// center by its code, in the company, each through its pick list for a
+// person who reads it (pickedOr); a code none has is said on its field
+// (an account not typed is said before, with a company or without).
+func (s *Server) newInvCodes(ctx context.Context, m me, company uuid.UUID, t *dpTyped, item *gen.SupplierInvoiceItem) {
 	v := t.values
 	if v[ui.FieldNewInvAccount] != "" {
-		id, known, why := s.accountFinder(ctx, company)(v[ui.FieldNewInvAccount])
+		id, known, why := s.pickedOr(ctx, m, ui.LookupAccount, company, s.accountFinder(ctx, company))(v[ui.FieldNewInvAccount])
 		switch {
 		case why != "":
 			t.errs[ui.FieldNewInvAccount] = ui.FormSaid{Key: why}
@@ -210,7 +249,7 @@ func (s *Server) newInvCodes(ctx context.Context, company uuid.UUID, t *dpTyped,
 		}
 	}
 	if code := v[ui.FieldNewInvCenter]; code != "" {
-		id, known, why := s.centerFinder(ctx, company)(code)
+		id, known, why := s.pickedOr(ctx, m, ui.LookupCostCenter, company, s.centerFinder(ctx, company))(code)
 		switch {
 		case why != "":
 			t.errs[ui.FieldNewInvCenter] = ui.FormSaid{Key: why}

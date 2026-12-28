@@ -206,6 +206,7 @@ func actualsItemsTable(c ActualsCurrency) ds.Table {
 // ActualLinesFilters are the lines' parameters as the person chose them;
 // HouseBank is kept as the address names it.
 type ActualLinesFilters struct {
+	CashLists
 	Companies                         []Option
 	Currency, From, To, Item          string
 	HouseBank                         string
@@ -263,12 +264,13 @@ func CashActualLines(s Shell, lp ActualLinesPage) templ.Component {
 // bank a row of the actuals chose is kept.
 func actualLinesFilters(f ActualLinesFilters) ds.FilterBar {
 	currency := reportField("lines-currency", FieldCurrency, i18n.CashCurrency, i18n.CashCurrencyHint, f.Currency, f.CurrencyError)
-	currency.Required, currency.Code = true, true
+	currency = cashCurrency(currency, f.Currencies, f.Currency, "")
+	currency.Required = true
 	from := reportDate("lines-from", FieldFrom, i18n.CashFilterFrom, "", f.From, f.FromError)
 	to := reportDate("lines-to", FieldTo, i18n.CashFilterTo, "", f.To, f.ToError)
 	from.Required, to.Required = true, true
 	item := reportField("lines-item", FieldItem, i18n.CashItem, "", f.Item, "")
-	item.Code = true
+	item.Code, item.Pick = true, cashChoice(f.Items, f.Item, i18n.CashEveryItem)
 	bar := ds.FilterBar{Action: CashActualLinesPath, Fields: append(cashCompany("lines-company", f.Companies), currency, from, to, item,
 		ds.Field{Kind: ds.CheckboxField, ID: "lines-unclassified", Name: FieldUnclassified, Label: ds.M(i18n.CashFilterUnmatched), Checked: f.Unclassified})}
 	if f.HouseBank != "" {

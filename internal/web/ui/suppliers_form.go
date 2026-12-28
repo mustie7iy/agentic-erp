@@ -46,11 +46,42 @@ const (
 // a tax identifier's value and a bank account's number.
 var SupplierSecret = map[string]bool{FieldSupplierTaxValue: true, FieldSupplierBankNumber: true}
 
+// PartnerLists are the pick lists of a new partner's form (lookups.go,
+// ADR-0087): the countries, the languages and the payment terms listed,
+// the accounts of the company chosen searched. A form that holds none
+// of them (a partner's change) types its codes.
+type PartnerLists struct {
+	Country, Language, Terms, Accounts Lookup
+}
+
+// pick is the pick list of the form's field that holds value: the
+// partner's country a required drop-down, the bank's country, the
+// language and the payment term optional ones, the reconciliation
+// account a search of the company chosen; none for a field that is
+// typed.
+func (l PartnerLists) pick(name, value string) *ds.Pick {
+	switch name {
+	case FieldSupplierCountry:
+		return l.Country.Choose(value, false, "")
+	case FieldSupplierBankCountry:
+		return l.Country.Choose(value, true, "")
+	case FieldSupplierLanguage:
+		return l.Language.Choose(value, true, "")
+	case FieldSupplierTerm:
+		return l.Terms.Choose(value, true, "")
+	case FieldSupplierAccount:
+		return l.Accounts.Search("#" + supplierFieldID(FieldCompany))
+	}
+	return nil
+}
+
 // SupplierForm is the new supplier's form: what the person sent by
 // field, what is wrong with each, the companies to choose from (nil: the
-// company's data is not offered), whether the page asks to confirm a
-// possible duplicate and whether the person did, and the API's refusal.
+// company's data is not offered), the pick lists of its fields, whether
+// the page asks to confirm a possible duplicate and whether the person
+// did, and the API's refusal.
 type SupplierForm struct {
+	PartnerLists
 	CSRF, Key          string
 	Companies          []Option
 	Values             map[string]string
@@ -218,7 +249,7 @@ func newPartnerForm(f SupplierForm, pf partnerForm) ds.Form {
 // keep it.
 func supplierField(f SupplierForm, in supplierInput) ds.Field {
 	field := ds.Field{Kind: in.kind, ID: supplierFieldID(in.name), Name: in.name, Label: ds.M(in.label), Help: keyMsg(in.help), Value: f.Values[in.name],
-		Required: in.required, Code: in.code, Wide: in.wide}
+		Required: in.required, Code: in.code, Wide: in.wide, Pick: f.pick(in.name, f.Values[in.name])}
 	switch in.name {
 	case FieldSupplierKind:
 		field.Options = choices("", supplierKindChoices, field.Value)

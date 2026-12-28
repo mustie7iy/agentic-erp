@@ -179,7 +179,7 @@ func (s *Server) cashVarianceDocuments(w http.ResponseWriter, r *http.Request, p
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	options, company, st, _ := s.cashCompany(ctx, m, q, recentCompany(r))
-	f := ui.VarianceDocFilters{Variance: ui.VarianceFilters{Companies: options}, Item: strings.TrimSpace(q.Get(ui.FieldItem)),
+	f := ui.VarianceDocFilters{CashLists: s.cashLists(ctx, m), Variance: ui.VarianceFilters{Companies: options}, Item: strings.TrimSpace(q.Get(ui.FieldItem)),
 		Unclassified: q.Get(ui.FieldUnclassified) == "true", Side: q.Get(ui.FieldSide), Attribution: q.Get(ui.FieldAttribution),
 		Currency: strings.TrimSpace(q.Get(ui.FieldCurrency))}
 	dp := ui.VarianceDocsPage{CashState: st, Variance: ui.CashVariancePath}

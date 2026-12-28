@@ -67,8 +67,9 @@ func (s *Server) showNewCustomer(w http.ResponseWriter, r *http.Request, p *pers
 		s.render(w, r, http.StatusForbidden, ui.NewCustomer(shell, ui.CustomerForm{Barred: true}))
 		return
 	}
-	f := ui.SupplierForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(r.Context(), m), d.values[ui.FieldCompany]),
-		Values: d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal}
+	f := ui.SupplierForm{PartnerLists: s.partnerLists(r.Context(), m), CSRF: p.CSRF, Key: uuid.NewString(),
+		Companies: companyOptions(s.companies(r.Context(), m), d.values[ui.FieldCompany]),
+		Values:    d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal}
 	s.render(w, r, status, ui.NewCustomer(shell, ui.CustomerForm{SupplierForm: f}))
 }
 
@@ -93,7 +94,7 @@ func (s *Server) createCustomer(w http.ResponseWriter, r *http.Request, p *perso
 	d.check()
 	var account uuid.UUID
 	if d.valid() && d.sent()[groupCompanyData] {
-		account = s.reconciliationAccount(r.Context(), &d)
+		account = s.reconciliationAccount(r.Context(), m, &d)
 	}
 	if !d.valid() {
 		s.showNewCustomer(w, r, p, m, http.StatusUnprocessableEntity, d)

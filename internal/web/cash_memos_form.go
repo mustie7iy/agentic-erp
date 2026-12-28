@@ -82,8 +82,8 @@ func (s *Server) newCashMemo(w http.ResponseWriter, r *http.Request, p *person) 
 		return
 	}
 	companies := companyOptions(s.companies(r.Context(), m), "")
-	f := ui.MemoForm{Action: ui.NewCashMemoPath, Back: ui.CashMemosPath, CSRF: p.CSRF, Key: uuid.NewString(), Companies: companies,
-		Banks: s.memoBanks(r, m), Values: map[string]string{ui.FieldCompany: defaultCompanyIn(r.URL.Query(), recentCompany(r), companies)}}
+	f := ui.MemoForm{CashLists: s.cashLists(r.Context(), m), Action: ui.NewCashMemoPath, Back: ui.CashMemosPath, CSRF: p.CSRF, Key: uuid.NewString(),
+		Companies: companies, Banks: s.memoBanks(r, m), Values: map[string]string{ui.FieldCompany: defaultCompanyIn(r.URL.Query(), recentCompany(r), companies)}}
 	s.render(w, r, http.StatusOK, ui.CashMemoForm(s.page(i18n.CashMemoNew, ui.CashPath, p, m), f))
 }
 
@@ -223,7 +223,7 @@ func (s *Server) showMemoForm(w http.ResponseWriter, r *http.Request, p *person,
 	} else {
 		f.Companies = companyOptions(s.companies(r.Context(), m), "")
 	}
-	f.Banks = s.memoBanks(r, m)
+	f.Banks, f.CashLists = s.memoBanks(r, m), s.cashLists(r.Context(), m)
 	s.render(w, r, status, ui.CashMemoForm(s.page(title, ui.CashMemosPath, p, m), f))
 }
 
