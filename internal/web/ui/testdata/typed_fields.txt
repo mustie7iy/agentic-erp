@@ -59,7 +59,6 @@
 /metric-watchers	metric	analytics-metric
 /number-ranges	document_type	document-type
 /number-ranges	fiscal_year	fiscal-period
-/payments/propose	currency	currency
 /plan-actual	account	account
 /plan-actual	customer	customer
 /plan-actual	fiscal_year	fiscal-period
@@ -146,16 +145,9 @@ costplan-batch-form	line_period	fiscal-period
 costplan-batch-form	line_profit_center	profit-center
 costplan-copy-form	fiscal_year	fiscal-period
 costplan-upload-form	fiscal_year	fiscal-period
-customer-form	country_code	country
-customer-form	language	language
-customer-form	payment_term_code	payment-term
-customer-form	reconciliation_account	account
 customer-form	tax_scheme	tax-number-scheme
 deprrun-ask	fiscal_year	fiscal-period
 deprrun-ask	period	fiscal-period
-dprequest	currency	currency
-dprequest	supplier	supplier
-dprequest	tax_code	tax-code
 entry-form	currency	currency
 entry-form	document_type	document-type
 entry-form	line_account	account
@@ -305,11 +297,6 @@ stockorder-goods-issue	batch_number	batch-serial
 stockorder-goods-issue	serial_numbers	batch-serial
 stockorder-goods-receipt	batch_number	batch-serial
 stockorder-goods-receipt	serial_numbers	batch-serial
-supplier-form	bank_country_code	country
-supplier-form	country_code	country
-supplier-form	language	language
-supplier-form	payment_term_code	payment-term
-supplier-form	reconciliation_account	account
 supplier-form	tax_scheme	tax-number-scheme
 user-form	budget_currency	currency
 user-form	model	model-alias
