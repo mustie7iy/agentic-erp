@@ -39,18 +39,19 @@ func ratesPage(l RateList) ds.ListPage {
 func rateFilters(f RateFilters) ds.FilterBar {
 	return ds.FilterBar{Action: ExchangeRatesPath, Clear: ExchangeRatesPath, Fields: []ds.Field{
 		{Kind: ds.SelectField, ID: "rates-type", Name: FieldRateType, Label: ds.M(i18n.MasterRateType), Options: choices(i18n.MasterRateTypeAll, RateTypes, f.Type)},
-		currencyField("rates-from", FieldFromCurrency, i18n.MasterRateFrom, f.From, f.FromError),
-		currencyField("rates-to", FieldToCurrency, i18n.MasterRateTo, f.To, f.ToError),
+		currencyField("rates-from", FieldFromCurrency, i18n.MasterRateFrom, f.From, f.FromError, f.Currency),
+		currencyField("rates-to", FieldToCurrency, i18n.MasterRateTo, f.To, f.ToError, f.Currency),
 		msgError(ds.Field{Kind: ds.DateField, ID: "rates-valid-on", Name: FieldValidOn, Label: ds.M(i18n.MasterRateValidOn),
 			Value: f.ValidOn}, f.ValidError),
 	}}
 }
 
-// currencyField is a currency typed by its ISO code, with what is wrong
-// with it.
-func currencyField(id, name string, label i18n.Key, value string, err i18n.Key) ds.Field {
-	return msgError(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.MasterCurrencyHint), Value: value, Code: true,
-		Attrs: templ.Attributes{"translate": "no", "autocomplete": "off", "maxlength": "3"}}, err)
+// currencyField is a filter's currency, chosen from the currencies (every
+// currency its empty choice) or, by a person who may not read them, typed
+// by its ISO code, with what is wrong with it.
+func currencyField(id, name string, label i18n.Key, value string, err i18n.Key, currencies Lookup) ds.Field {
+	return picked(msgError(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.MasterCurrencyHint), Value: value, Code: true,
+		Attrs: templ.Attributes{"translate": "no", "autocomplete": "off", "maxlength": "3"}}, err), currencies.Filter(value, i18n.InvoicesStatusAll))
 }
 
 // ratesTable is a page of rates.
@@ -108,10 +109,10 @@ func rateForm(f RateForm) ds.Form {
 				Options: choices("", RateTypes, f.Type)}),
 			field(ds.Field{Kind: ds.DateField, ID: "rate-valid-from", Name: FieldValidFrom, Label: ds.M(i18n.MasterRateValidFrom),
 				Help: ds.M(i18n.MasterRateValidFromHint), Value: f.ValidFrom, Required: true}),
-			field(ds.Field{ID: "rate-from", Name: FieldFromCurrency, Label: ds.M(i18n.MasterRateFrom), Help: ds.M(i18n.MasterCurrencyHint), Value: f.From,
-				Code: true, Required: true, Attrs: plain}),
-			field(ds.Field{ID: "rate-to", Name: FieldToCurrency, Label: ds.M(i18n.MasterRateTo), Help: ds.M(i18n.MasterCurrencyHint), Value: f.To,
-				Code: true, Required: true, Attrs: plain}),
+			picked(field(ds.Field{ID: "rate-from", Name: FieldFromCurrency, Label: ds.M(i18n.MasterRateFrom), Help: ds.M(i18n.MasterCurrencyHint), Value: f.From,
+				Code: true, Required: true, Attrs: plain}), f.Currency.Choose(f.From, false, "")),
+			picked(field(ds.Field{ID: "rate-to", Name: FieldToCurrency, Label: ds.M(i18n.MasterRateTo), Help: ds.M(i18n.MasterCurrencyHint), Value: f.To,
+				Code: true, Required: true, Attrs: plain}), f.Currency.Choose(f.To, false, "")),
 			field(ds.Field{ID: "rate-rate", Name: FieldRate, Label: ds.M(i18n.MasterRate), Help: ds.M(i18n.MasterRateHint), Value: f.Rate,
 				Code: true, Required: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off", "inputmode": "decimal"}}),
 			field(ds.Field{ID: "rate-source", Name: FieldSource, Label: ds.M(i18n.MasterRateSource), Help: ds.M(i18n.MasterRateSourceHint), Value: f.Source,

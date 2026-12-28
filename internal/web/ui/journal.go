@@ -405,13 +405,28 @@ type EntryForm struct {
 	LinesError   i18n.Key
 	Lines        []LineInput
 	Totals       EntryTotals
-	Accounts     []Option     // the company's accounts, suggested by number
+	Accounts     []Option     // the company's accounts, suggested by number to a person who may not read the accounts' pick list
+	Picks        EntryPicks   // the pick lists of the header's and the lines' fields
+	CompanyID    string       // a change's company, by id: its lists are that company's
 	CanPost      bool         // a new entry may be posted at once
 	File         *LinesUpload // a new entry parked from a file: what is wrong with it; nil when not offered
 	TemplateName string       // a new entry's template name, saved with "Save as a template"
 	CanTemplate  bool         // a new entry may be saved as a template
 	Refusal      *Refusal
 	Back         string
+}
+
+// EntryPicks are the entry form's pick lists (ADR-0087): the document
+// types of the company and the currencies, each a drop-down of the
+// header; a line's account, cost center, profit center and partner,
+// each searched as the person types; and its segment, tax code, tax
+// jurisdiction and unit, each a list drawn once for its column, since
+// an entry takes MaxFormLines lines and a drop-down a cell would repeat
+// every list on each.
+type EntryPicks struct {
+	DocTypes, Currency                             Lookup
+	Accounts, CostCenters, ProfitCenters, Partners Lookup
+	Segments, TaxCodes, TaxAreas, Units            Lookup
 }
 
 // EntryTotals are the form's running debits, credits and their

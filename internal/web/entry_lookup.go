@@ -367,9 +367,12 @@ func named(lines []entryLine, code func(entryLine) string) []string {
 
 // resolve looks up the codes the lines name, in the company and its
 // chart (a kind's page read only when a line names one), and sets each
-// line's ids, or says on it what is not known. It reports whether every
-// line can be sent.
-func (s *Server) resolve(ctx context.Context, company uuid.UUID, ch chart, lines []entryLine) bool {
+// line's ids, or says on it what is not known. A person who reads a
+// kind's pick list is offered it by the form, and what was picked is
+// found in that list, under the lookup's permissions (pickedCodes,
+// ADR-0087); anyone else's codes are found by the records' own lists,
+// as before. It reports whether every line can be sent.
+func (s *Server) resolve(ctx context.Context, m me, company uuid.UUID, ch chart, lines []entryLine) bool {
 	lk := &lookups{left: maxCodeLookups}
 	paged := func(read func() (book, finder), unknown i18n.Key) func([]string) map[string]found {
 		return func(codes []string) map[string]found {
@@ -380,19 +383,24 @@ func (s *Server) resolve(ctx context.Context, company uuid.UUID, ch chart, lines
 			return lk.lookUp(codes, b, unknown, f)
 		}
 	}
+	picks := func(kind string, of uuid.UUID, own func() (book, finder)) func() (book, finder) {
+		return func() (book, finder) { return s.pickedCodes(ctx, m, kind, of, own) }
+	}
 	kinds := []lineKind{
-		{ui.FieldLineAccount, func(codes []string) map[string]found {
-			return lk.lookUp(codes, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
-		}, func(l entryLine) string { return l.account }, func(in *gen.JournalLineInput, id uuid.UUID) { in.AccountID = id }},
-		{ui.FieldLineCostCenter, paged(func() (book, finder) { return s.costCenters(ctx, company) }, i18n.EntryCostCenterUnknown),
+		{ui.FieldLineAccount, paged(picks(ui.LookupAccount, company, func() (book, finder) {
+			return book{ids: ch.byNumber, more: ch.more}, s.accountFinder(ctx, company)
+		}), i18n.EntryAccountUnknown), func(l entryLine) string { return l.account }, func(in *gen.JournalLineInput, id uuid.UUID) { in.AccountID = id }},
+		{ui.FieldLineCostCenter, paged(picks(ui.LookupCostCenter, company, func() (book, finder) { return s.costCenters(ctx, company) }),
+			i18n.EntryCostCenterUnknown),
 			func(l entryLine) string { return l.costCenter }, func(in *gen.JournalLineInput, id uuid.UUID) { in.CostCenterID = gen.NewOptUUID(id) }},
-		{ui.FieldLineProfit, paged(func() (book, finder) { return s.profitCenters(ctx, company) }, i18n.EntryProfitCenterUnknown),
+		{ui.FieldLineProfit, paged(picks(ui.LookupProfitCenter, company, func() (book, finder) { return s.profitCenters(ctx, company) }),
+			i18n.EntryProfitCenterUnknown),
 			func(l entryLine) string { return l.profitCenter }, func(in *gen.JournalLineInput, id uuid.UUID) { in.ProfitCenterID = gen.NewOptUUID(id) }},
-		{ui.FieldLineSegment, paged(func() (book, finder) { return s.segments(ctx) }, i18n.EntrySegmentUnknown),
+		{ui.FieldLineSegment, paged(picks(ui.LookupSegment, uuid.Nil, func() (book, finder) { return s.segments(ctx) }), i18n.EntrySegmentUnknown),
 			func(l entryLine) string { return l.segment }, func(in *gen.JournalLineInput, id uuid.UUID) { in.SegmentID = gen.NewOptUUID(id) }},
-		{ui.FieldLinePartner, func(codes []string) map[string]found {
-			return lk.lookUp(codes, book{more: true}, i18n.EntryPartnerUnknown, s.partnerFinder(ctx))
-		}, func(l entryLine) string { return l.partner }, func(in *gen.JournalLineInput, id uuid.UUID) { in.PartnerID = gen.NewOptUUID(id) }},
+		{ui.FieldLinePartner, paged(picks(ui.LookupPartner, uuid.Nil, func() (book, finder) { return book{more: true}, s.partnerFinder(ctx) }),
+			i18n.EntryPartnerUnknown),
+			func(l entryLine) string { return l.partner }, func(in *gen.JournalLineInput, id uuid.UUID) { in.PartnerID = gen.NewOptUUID(id) }},
 	}
 	ok := true
 	for _, k := range kinds {

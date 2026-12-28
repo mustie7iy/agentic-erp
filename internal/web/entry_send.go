@@ -92,7 +92,7 @@ func (s *Server) parkFile(w http.ResponseWriter, r *http.Request, p *person) {
 	lines, fileErr := uploadedLines(r, t.currency)
 	t.file.FileError = fileErr
 	// The codes are looked up once the header and every row are right.
-	if !known || len(t.errs) > 0 || fileErr != "" || !shaped(lines) || !s.resolve(ctx, company, ch, lines) {
+	if !known || len(t.errs) > 0 || fileErr != "" || !shaped(lines) || !s.resolve(ctx, m, company, ch, lines) {
 		t.file.Rows, t.file.More = rowErrors(lines)
 		s.showNewEntry(w, r, p, m, http.StatusUnprocessableEntity, t, fillNone, &ch)
 		return

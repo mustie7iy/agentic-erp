@@ -191,7 +191,7 @@ var (
 	// pre-close checks (close_checks.go), where the statements not
 	// reconciled are read once per status.
 	opLedgers    = Operation{ID: "listLedgers", HiddenBy: permReadAccounts}
-	opPeriods    = []Operation{opMe, opCompanies, opToday, opLedgers, {ID: "listFiscalPeriods", HiddenBy: permReadPeriods}, opNames}
+	opPeriods    = []Operation{opMe, opCompanies, opToday, opLedgers, {ID: "listFiscalPeriods", HiddenBy: permReadPeriods}, opNames, opPickLists}
 	opPeriod     = []Operation{opMe, {ID: "getFiscalPeriod", HiddenBy: permReadPeriods}, opCompanies, opLedgers, opNames}
 	opStatements = Operation{ID: "listBankStatements", HiddenBy: permReadStatements}
 	opChecks     = []Operation{opMe, opLedgers, {ID: "listGrIrBalances", HiddenBy: permReadEntries},
@@ -212,8 +212,8 @@ var (
 	opJournal     = []Operation{opMe, opCompanies, opLedgers, {ID: "listCostCenters", HiddenBy: permReadCenters}, {ID: "listProfitCenters", HiddenBy: permReadCenters}, {ID: "listJournalEntries", HiddenBy: permReadEntries}}
 	opEntry       = []Operation{opMe, {ID: "getJournalEntry", HiddenBy: permReadEntries}, opCompanies, opLedgers, opAccounts, opNames}
 	opGetParked   = Operation{ID: "getParkedJournalEntry", HiddenBy: permReadEntries}
-	opEntryForm   = []Operation{opMe, opCompanies, opToday, opAccounts, opLedgers, {ID: "listLedgerGroups", HiddenBy: permReadAccounts}}
-	opChangeForm  = []Operation{opMe, opGetParked, opCompanies, opAccounts, {ID: "listBusinessPartners", HiddenBy: permReadSuppliers}}
+	opEntryForm   = []Operation{opMe, opCompanies, opToday, opAccounts, opLedgers, {ID: "listLedgerGroups", HiddenBy: permReadAccounts}, opPickLists}
+	opChangeForm  = []Operation{opMe, opGetParked, opCompanies, opAccounts, {ID: "listBusinessPartners", HiddenBy: permReadSuppliers}, opPickLists}
 	opParkEntry   = Operation{ID: "parkJournalEntry", HiddenBy: permParkEntries}
 	opParkedEntry = []Operation{opMe, opGetParked, opCompanies, opAccounts, opNames, opGet}
 	opLookups     = []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listCostCenters", Lookup: true}, {ID: "listProfitCenters", Lookup: true},
@@ -228,12 +228,12 @@ var (
 	opListBalances = Operation{ID: "listBalances", HiddenBy: permReadEntries}
 	opListItems    = Operation{ID: "listOpenItems", HiddenBy: permReadEntries}
 	opListGRIR     = Operation{ID: "listGrIrBalances", HiddenBy: permReadEntries}
-	opBalances     = []Operation{opMe, opCompanies, opToday, opLedgers, opAccounts, opListBalances}
+	opBalances     = []Operation{opMe, opCompanies, opToday, opLedgers, opAccounts, opListBalances, opPickLists}
 	opSupplier     = Operation{ID: "listBusinessPartners", HiddenBy: permReadSuppliers}
-	opOpenItems    = []Operation{opMe, opCompanies, opToday, opAccounts, opSupplier, opListItems}
+	opOpenItems    = []Operation{opMe, opCompanies, opToday, opAccounts, opSupplier, opListItems, opPickLists}
 	opGRIR         = []Operation{opMe, opCompanies, opListGRIR}
 	opListRecon    = Operation{ID: "listLedgerReconciliation", HiddenBy: permReadEntries}
-	opReconcile    = []Operation{opMe, opCompanies, opToday, opLedgers, opListRecon}
+	opReconcile    = []Operation{opMe, opCompanies, opToday, opLedgers, opListRecon, opPickList}
 	opReconEntries = []Operation{opMe, opToday, opLedgers, opAccounts, {ID: "listLedgerReconciliationEntries", HiddenBy: permReadEntries}}
 	// opAccountEntries are the reads of a trial balance account's entries
 	// (report_entries.go, T73j2).
@@ -370,7 +370,7 @@ var Screens = func() map[string][]Operation {
 		"GET /journal/parked/{id}":                   opParkedEntry,
 		"GET /journal/parked/{id}/edit":              opChangeForm,
 		"POST /journal/parked/{id}/edit":             append(append([]Operation{opUpdateParked}, opChangeForm...), opLookups...),
-		"POST /journal/parked/{id}/lines":            append(append([]Operation{opUpdateParked}, opParkedEntry...), opLookups...),
+		"POST /journal/parked/{id}/lines":            append(append(append([]Operation{opUpdateParked}, opParkedEntry...), opLookups...), opPickLists),
 		"GET /journal/entries":                       opJournal,
 		"GET /journal/entries/{id}":                  opEntry,
 		"POST /journal/entries/{id}/reverse":         append([]Operation{{ID: "reverseJournalEntry", HiddenBy: permPostEntries, HumanOnly: true}}, opEntry...),
@@ -379,7 +379,7 @@ var Screens = func() map[string][]Operation {
 		"GET /reports/trial-balance.csv":             {opMe, opToday, opAccounts, paged(opListBalances)},
 		"GET /reports/trial-balance/entries":         opAccountEntries,
 		"GET /reports/open-items":                    opOpenItems,
-		"GET /reports/open-items.csv":                {opMe, opCompanies, opToday, opAccounts, opSupplier, paged(opListItems)},
+		"GET /reports/open-items.csv":                {opMe, opCompanies, opToday, opAccounts, opSupplier, paged(opListItems), opPickLists},
 		"GET /reports/gr-ir":                         opGRIR,
 		"GET /reports/gr-ir.csv":                     {opMe, paged(opListGRIR)},
 		"GET /reports/ledger-reconciliation":         opReconcile,

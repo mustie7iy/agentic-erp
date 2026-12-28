@@ -43,7 +43,8 @@ func openItemsPage(op OpenItemsPage) ds.ListPage {
 
 // itemFilters are the open items' filters; the reconciliation accounts
 // are offered when the chart could be read, the supplier when the person
-// may look suppliers up (or the address named one they may not).
+// may pick one from the suppliers' list or look suppliers up by number
+// (or the address named one they may not).
 func itemFilters(f ItemFilters) ds.FilterBar {
 	bar := ds.FilterBar{Action: OpenItemsPath}
 	if f.Companies != nil {
@@ -52,8 +53,10 @@ func itemFilters(f ItemFilters) ds.FilterBar {
 	if f.Accounts != nil {
 		bar.Fields = append(bar.Fields, reportSelect("items-account", FieldAccount, i18n.OpenItemsAccount, f.Accounts, ""))
 	}
-	if f.Suppliers || f.SupplierError != "" {
-		bar.Fields = append(bar.Fields, reportField("items-supplier", FieldSupplier, i18n.OpenItemsSupplier, i18n.OpenItemsSupplierHint, f.Supplier, f.SupplierError))
+	if lists := f.SupplierList.Listed && !f.SupplierList.Unread; lists || f.Suppliers || f.SupplierError != "" {
+		supplier := reportField("items-supplier", FieldSupplier, i18n.OpenItemsSupplier, i18n.OpenItemsSupplierHint, f.Supplier, f.SupplierError)
+		supplier.Code, supplier.Attrs = true, typed("")
+		bar.Fields = append(bar.Fields, picked(supplier, f.SupplierList.Search("")))
 	}
 	bar.Fields = append(bar.Fields,
 		reportDate("items-posting-to", FieldPostingDateTo, i18n.OpenItemsPostingTo, "", f.PostingTo, f.PostingError),

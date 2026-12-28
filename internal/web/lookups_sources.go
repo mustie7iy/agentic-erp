@@ -80,6 +80,15 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupExpenseType:     {kind: "expense_type", company: true},
 	ui.LookupCountry:         {shipped: countries},
 	ui.LookupLanguage:        {shipped: languages},
+	// The ledger and close screens' kinds (lookups_ledger.go). A partner
+	// is any business partner, by number, whatever its role.
+	ui.LookupFiscalYear:      {kind: "fiscal_year", company: true},
+	ui.LookupFiscalPeriod:    {kind: "fiscal_period", company: true},
+	ui.LookupDocumentType:    {kind: "journal_document_type", company: true},
+	ui.LookupSegment:         {kind: "segment"},
+	ui.LookupPartner:         {kind: "business_partner", party: true},
+	ui.LookupTaxJurisdiction: {kind: "tax_jurisdiction", company: true},
+	ui.LookupTaxAuthority:    {kind: "tax_authority"},
 }
 
 // lookupKinds are the kinds the table holds.

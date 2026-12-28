@@ -19,6 +19,7 @@ type CalendarFilters struct {
 	Companies []Option // nil: the companies could not be listed
 	Year      string
 	YearError i18n.Key
+	Years     Lookup // the company's fiscal years
 }
 
 // CalendarClose is a period's close: its page, status and tasks' counts.
@@ -85,15 +86,16 @@ func closeCalendarPage(v CloseCalendarPage) ds.ListPage {
 }
 
 // calendarFilters are the company (one company: the calendar is a
-// company's) and the year, a plain GET form.
+// company's) and the year, one of the company's fiscal years, a plain
+// GET form.
 func calendarFilters(f CalendarFilters) ds.FilterBar {
 	bar := ds.FilterBar{Action: ClosingCalendarPath}
 	if len(f.Companies) > 0 {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: "calendar-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany),
 			Options: options(f.Companies)})
 	}
-	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: "calendar-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
-		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError))
+	bar.Fields = append(bar.Fields, picked(msgError(ds.Field{ID: "calendar-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
+		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Years.Choose(f.Year, false, "#calendar-company")))
 	return bar
 }
 

@@ -221,7 +221,7 @@ func (t *entryTyped) checkPostTo(sent *entrySent) {
 // in the company and its chart: the header, at least two lines that are
 // not empty, and each line. ok is false when anything is wrong; the lines
 // left are then those not empty.
-func (s *Server) check(ctx context.Context, t *entryTyped, company uuid.UUID, ch chart, lookup bool) (entrySent, bool) {
+func (s *Server) check(ctx context.Context, m me, t *entryTyped, company uuid.UUID, ch chart, lookup bool) (entrySent, bool) {
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	sent := t.checkHeader()
 	lines := t.lines[:0]
@@ -238,7 +238,7 @@ func (s *Server) check(ctx context.Context, t *entryTyped, company uuid.UUID, ch
 	}
 	// The codes are looked up once everything else is right: a send
 	// that cannot go makes no call.
-	ok := lookup && len(t.errs) == 0 && t.linesErr == "" && shaped(t.lines) && s.resolve(ctx, company, ch, t.lines)
+	ok := lookup && len(t.errs) == 0 && t.linesErr == "" && shaped(t.lines) && s.resolve(ctx, m, company, ch, t.lines)
 	sent.lines = linesSent(t.lines)
 	return sent, ok
 }
@@ -371,6 +371,7 @@ func (s *Server) showNewEntry(w http.ResponseWriter, r *http.Request, p *person,
 	if !linesAlone(r, t.op) {
 		f.PostTo = s.postToOptions(ctx, m, company, t.postTo)
 	}
+	f.Picks = s.entryPicks(ctx, m, company, !linesAlone(r, t.op))
 	s.renderForm(w, r, p, m, status, f, t.op)
 }
 
@@ -508,7 +509,7 @@ func (s *Server) parkEntry(w http.ResponseWriter, r *http.Request, p *person) {
 	}
 	ctx := r.Context()
 	company, ch, known := s.companyOf(ctx, m, &t)
-	sent, valid := s.check(ctx, &t, company, ch, known)
+	sent, valid := s.check(ctx, m, &t, company, ch, known)
 	if !valid {
 		t.pad()
 		s.showNewEntry(w, r, p, m, http.StatusUnprocessableEntity, t, fillNone, &ch)
@@ -697,7 +698,8 @@ func (s *Server) showEdit(w http.ResponseWriter, r *http.Request, p *person, m m
 	loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
 	f := t.view(loc, parkedPath(pe.ID)+"/edit", p, ch)
 	f.Company, f.Back = s.companies(r.Context(), m)[pe.LegalEntityID], parkedPath(pe.ID)
-	f.Edit = true
+	f.Edit, f.CompanyID = true, pe.LegalEntityID.String()
+	f.Picks = s.entryPicks(r.Context(), m, pe.LegalEntityID, r.Header.Get("HX-Request") != "true")
 	s.renderForm(w, r, p, m, status, f, t.op)
 }
 
@@ -739,7 +741,7 @@ func (s *Server) saveEntry(w http.ResponseWriter, r *http.Request, p *person) {
 		s.showEdit(w, r, p, m, pe, http.StatusOK, t, ch)
 		return
 	}
-	sent, valid := s.check(ctx, &t, pe.LegalEntityID, ch, true)
+	sent, valid := s.check(ctx, m, &t, pe.LegalEntityID, ch, true)
 	if !valid {
 		t.pad()
 		s.showEdit(w, r, p, m, pe, http.StatusUnprocessableEntity, t, ch)

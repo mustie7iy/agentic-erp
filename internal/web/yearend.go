@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -54,9 +55,9 @@ var yearTaskOps = map[string]Operation{
 // page, the carry-forward runs' list and a run's page. The API names the
 // companies, ledgers and people on each, so none is looked up besides.
 var (
-	opYearCloses    = []Operation{opMe, opCompanies, {ID: "listYearCloses", HiddenBy: permYearEndRead}}
+	opYearCloses    = []Operation{opMe, opCompanies, opPickList, {ID: "listYearCloses", HiddenBy: permYearEndRead}}
 	opYearClose     = append([]Operation{opMe, {ID: "getYearClose", HiddenBy: permYearEndRead}}, opPeople...)
-	opCarryForwards = []Operation{opMe, opCompanies, {ID: "listBalanceCarryForwards", HiddenBy: permReadEntries}}
+	opCarryForwards = []Operation{opMe, opCompanies, opPickList, {ID: "listBalanceCarryForwards", HiddenBy: permReadEntries}}
 	opCarryForward  = []Operation{opMe, {ID: "getBalanceCarryForward", HiddenBy: permReadEntries},
 		{ID: "listBalanceCarryForwardBalances", HiddenBy: permReadEntries}}
 )
@@ -133,12 +134,13 @@ func yearEndSent(r *http.Request) yearEndTyped {
 // yearEndStart is a year-end list's form, fresh (a new idempotency key)
 // and holding what was sent; a form not sent yet is of the company and
 // year the list is filtered by, or the only company.
-func yearEndStart(p *person, companies map[uuid.UUID]string, q url.Values, t yearEndTyped) *ui.YearEndStart {
+func (s *Server) yearEndStart(ctx context.Context, p *person, m me, companies map[uuid.UUID]string, q url.Values, t yearEndTyped) *ui.YearEndStart {
 	if t.fresh {
 		t.company, t.year = datedCompany(q.Get(ui.FieldCompany), companyOptions(companies, "")), q.Get(ui.FieldYear)
 	}
-	return &ui.YearEndStart{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(companies, t.company), Year: t.year,
-		CompanyError: t.companyErr, YearError: t.yearErr}
+	options := companyOptions(companies, t.company)
+	return &ui.YearEndStart{CSRF: p.CSRF, Key: uuid.NewString(), Companies: options, Year: t.year,
+		CompanyError: t.companyErr, YearError: t.yearErr, Years: s.fiscalYears(ctx, m, formCompany(options), nil)}
 }
 
 // yearEndQuery is a year-end list's query: its filters as chosen, the
@@ -212,12 +214,13 @@ func (s *Server) showYearCloses(w http.ResponseWriter, r *http.Request, p *perso
 	q := r.URL.Query()
 	companies := s.companies(r.Context(), m)
 	yq := yearEndQueryOf(q, companies)
+	yq.filters.Years = s.fiscalYears(r.Context(), m, q.Get(ui.FieldCompany), yq.filters.Companies)
 	l := ui.YearCloseList{Tabs: yearEndTabs(ui.YearClosesPath, q, yearCloseTabs, yearCloseStatuses), Filters: yq.filters, StartRefusal: t.refusal}
 	if m.may(permReadEntries) {
 		l.CarryForwards = ui.CarryForwardsPath
 	}
 	if m.may(permYearEndManage) && len(companies) > 0 {
-		l.Start = yearEndStart(p, companies, q, t)
+		l.Start = s.yearEndStart(r.Context(), p, m, companies, q, t)
 	}
 	got, ok := s.yearEndRead(w, r, p, m, yq, status, "listYearCloses", i18n.YearEndRefusedTitle, func() (any, bool, error) {
 		res, err := s.API.ListYearCloses(r.Context(), gen.ListYearClosesParams{LegalEntityID: yq.company, FiscalYear: yq.year, Status: yq.status,

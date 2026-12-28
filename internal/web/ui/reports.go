@@ -64,6 +64,8 @@ type LedgerFilters struct {
 	Ledgers      []Option // nil: the ledgers could not be listed
 	Compare      []Option // nil: not a reconciliation, or the ledgers could not be listed
 	CompareError i18n.Key // the reconciliation's ledger compared with itself
+	Years        Lookup   // the company's fiscal years
+	Periods      Lookup   // the numbers of the year's periods
 	Year         string
 	YearError    i18n.Key
 	Period       string
@@ -104,7 +106,8 @@ type ItemFilters struct {
 	Accounts      []Option // nil: the chart could not be read, so every reconciliation account's items are listed
 	Supplier      string
 	SupplierError i18n.Key
-	Suppliers     bool // the person may look suppliers up by number
+	Suppliers     bool   // the person may look suppliers up by number
+	SupplierList  Lookup // the suppliers' pick list, searched by number or name
 	PostingTo     string
 	PostingError  i18n.Key
 	DueTo         string

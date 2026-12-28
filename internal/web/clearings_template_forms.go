@@ -47,7 +47,7 @@ func (s *Server) saveAsTemplate(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	ctx := r.Context()
 	company, ch, known := s.companyOf(ctx, m, &t)
-	sent, valid := s.check(ctx, &t, company, ch, known && !t.switched())
+	sent, valid := s.check(ctx, m, &t, company, ch, known && !t.switched())
 	if !valid {
 		t.pad()
 		s.showNewEntry(w, r, p, m, http.StatusUnprocessableEntity, t, fillNone, &ch)

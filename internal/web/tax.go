@@ -83,7 +83,7 @@ var taxOps = map[string]Operation{
 // TestScreensAgainstTheContract holds them to the contract.
 var taxScreens = func() map[string][]Operation {
 	screens := map[string][]Operation{
-		"GET /tax": {opMe, {ID: "listTaxRegistrations", HiddenBy: permReadRegistrations}, opCompanies},
+		"GET /tax": {opMe, {ID: "listTaxRegistrations", HiddenBy: permReadRegistrations}, opCompanies, opPickList},
 		"GET /tax/registrations/{id}": {opMe, {ID: "listTaxPeriods", HiddenBy: permReadRegistrations},
 			{ID: "listTaxReturns", HiddenBy: permReadReturns}, opNames, {ID: "listTaxRegistrations", HiddenBy: permReadRegistrations}},
 		"GET /tax/registrations/{id}/draft": opTaxDraft,
@@ -122,7 +122,8 @@ func (s *Server) taxRegistrations(w http.ResponseWriter, r *http.Request, p *per
 	}
 	q := r.URL.Query()
 	companies := s.companies(r.Context(), m)
-	l := ui.TaxRegistrationList{Filters: ui.TaxFilters{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Authority: strings.TrimSpace(q.Get("authority"))}}
+	l := ui.TaxRegistrationList{Filters: ui.TaxFilters{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Authority: strings.TrimSpace(q.Get("authority")),
+		Authorities: s.lookupList(r.Context(), m, ui.LookupTaxAuthority, uuid.Nil)}}
 	status := http.StatusOK
 	params, valid := registrationParams(q, l.Filters.Authority)
 	if !valid {

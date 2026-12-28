@@ -8,8 +8,9 @@ import (
 )
 
 // ledgerFilters are a ledger report's choice of company, ledger, the
-// ledger compared with, year and period; a choice that could not be
-// listed is not offered.
+// ledger compared with, year (one of the company's fiscal years) and
+// period (one of the year's, every period its empty choice); a choice
+// that could not be listed is not offered.
 func ledgerFilters(f LedgerFilters) ds.FilterBar {
 	bar := ds.FilterBar{Action: f.Action}
 	if f.Companies != nil {
@@ -24,7 +25,8 @@ func ledgerFilters(f LedgerFilters) ds.FilterBar {
 	year := reportField("report-year", FieldYear, i18n.PeriodYear, i18n.PeriodYearHint, f.Year, f.YearError)
 	period := reportField("report-period", FieldPeriod, i18n.ReportPeriod, i18n.ReportPeriodHint, f.Period, f.PeriodError)
 	year.Attrs, period.Attrs = templ.Attributes{"inputmode": "numeric"}, templ.Attributes{"inputmode": "numeric"}
-	bar.Fields = append(bar.Fields, year, period)
+	bar.Fields = append(bar.Fields, picked(year, f.Years.Choose(f.Year, false, "#report-company")),
+		picked(period, f.Periods.Filter(f.Period, i18n.InvoicesStatusAll)))
 	return bar
 }
 

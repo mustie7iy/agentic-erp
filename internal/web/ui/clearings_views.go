@@ -179,8 +179,8 @@ func clearingFilters(f ClearingForm) ds.FilterBar {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: "clearing-account", Name: FieldAccount, Label: ds.M(i18n.ClearingAccount),
 			Options: append(all, options(f.Accounts)...)})
 	}
-	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: "clearing-partner", Name: FieldPartner, Label: ds.M(i18n.ClearingPartner),
-		Help: ds.M(i18n.ClearingPartnerHint), Value: f.Partner, Code: true}, f.PartnerError))
+	bar.Fields = append(bar.Fields, picked(msgError(ds.Field{ID: "clearing-partner", Name: FieldPartner, Label: ds.M(i18n.ClearingPartner),
+		Help: ds.M(i18n.ClearingPartnerHint), Value: f.Partner, Code: true, Attrs: typed("")}, f.PartnerError), f.Partners.Search("")))
 	return bar
 }
 

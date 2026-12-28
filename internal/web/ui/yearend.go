@@ -55,6 +55,7 @@ type YearEndFilters struct {
 	Companies []Option // nil: the companies could not be listed, so no choice is offered
 	Year      string
 	YearError i18n.Key
+	Years     Lookup // the fiscal years of the company chosen, or of every company offered
 }
 
 // YearEndStart is a year-end list's form: the start of a year close
@@ -68,6 +69,7 @@ type YearEndStart struct {
 	Year         string
 	CompanyError i18n.Key
 	YearError    i18n.Key
+	Years        Lookup // the fiscal years of the company shown
 }
 
 // YearCloseRow is one year close of the list: its company as the API

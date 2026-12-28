@@ -54,6 +54,15 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"tax_code":         {entry("A1", "Output tax"), entry("P1", "Input tax")},
 		"input_tax_code":   {entry("P1", "Input tax")},
 		"expense_type":     {entry("MEALS", "Meals"), entry("TRAVEL", "Travel")},
+		// The ledger and close screens' kinds (lookups_ledger.go).
+		"fiscal_year": {entry("2025", "2025-01-01/2025-12-31"), entry("2026", "2026-01-01/2026-12-31")},
+		"fiscal_period": {entry("2025-12", "2025-12-01/2025-12-31"), entry("2026-01", "2026-01-01/2026-01-31"), entry("2026-02", "2026-02-01/2026-02-28"),
+			entry("2026-13", "2026-12-31/2026-12-31")},
+		"journal_document_type": {entry("AB", "AB"), entry("SA", "SA")},
+		"segment":               {entry("S1", "Retail")},
+		"business_partner":      {entry("BP100", "Acme Supplies"), entry("BP400", "Globex")},
+		"tax_jurisdiction":      {entry("CA-ON", "CA-ON"), entry("CA-QC", "CA-QC")},
+		"tax_authority":         {entry("CRA", "CRA"), entry("FTA", "FTA")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),

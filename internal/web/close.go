@@ -59,6 +59,7 @@ func (s *Server) periods(w http.ResponseWriter, r *http.Request, p *person) {
 	if f.Year == "" {
 		f.Year = s.year(r.Context(), m, company)
 	}
+	f.Years = s.fiscalYears(r.Context(), m, company, nil)
 	l := ui.PeriodList{Filters: f}
 	if m.may(permReadEntries) {
 		l.Revalue = ui.RevaluationFor(url.Values{ui.FieldCompany: {company}, ui.FieldLedger: {ledger}})
