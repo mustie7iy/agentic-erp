@@ -166,7 +166,8 @@ func (s *Server) showNewRecipient(w http.ResponseWriter, r *http.Request, p *per
 	options := companyOptions(s.companies(r.Context(), m), t.v[ui.FieldCompany])
 	t.v[ui.FieldCompany] = defaultCompany(t.v[ui.FieldCompany], recentCompany(r), options)
 	s.render(w, r, status, ui.DunningRecipientPage(s.page(i18n.DunMailRecipientsTitle, ui.DunningPath, p, m), ui.DunningRecipientForm{
-		Action: ui.DunningRecipientNewPath, CSRF: p.CSRF, Key: uuid.NewString(), Values: t.v, Errors: t.errs, Companies: options, Refusal: t.refusal}))
+		Action: ui.DunningRecipientNewPath, CSRF: p.CSRF, Key: uuid.NewString(), Values: t.v, Errors: t.errs, Companies: options,
+		Customers: s.lookupOf(m, ui.LookupCustomer), Refusal: t.refusal}))
 }
 
 // createDunningRecipient adds the address (createDunningRecipient): the
@@ -195,7 +196,7 @@ func (s *Server) createDunningRecipient(w http.ResponseWriter, r *http.Request, 
 	var customer uuid.UUID
 	if len(t.errs) == 0 {
 		var why i18n.Key
-		if customer, why = s.typedCustomer(r.Context(), t.v[ui.FieldCollCustomer]); why != "" {
+		if customer, why = s.customerID(r.Context(), m, t.v[ui.FieldCollCustomer]); why != "" {
 			t.say(ui.FieldCollCustomer, ui.FormSaid{Key: why})
 		}
 	}

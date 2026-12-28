@@ -61,9 +61,9 @@ var (
 		{ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices}, {ID: "listConnectors", HiddenBy: permReadConnectors},
 		// The written-off cases a bad debt relief names (lane scrcoll).
 		{ID: "listDisputeCases", HiddenBy: permReadDisputes}}
-	opArInvoiceForm    = []Operation{opMe, opCompanies, opAccounts, opToday}
+	opArInvoiceForm    = []Operation{opMe, opCompanies, opAccounts, opToday, opPickList}
 	opArInvoiceLookups = []Operation{{ID: "listBusinessPartners", Lookup: true}, {ID: "listAccounts", Lookup: true},
-		{ID: "listCustomerInvoices", Lookup: true}}
+		{ID: "listCustomerInvoices", Lookup: true}, opPicked}
 )
 
 // arInvoiceScreens are the operations each of the lane's routes calls, by its

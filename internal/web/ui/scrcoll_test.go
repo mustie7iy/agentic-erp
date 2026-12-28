@@ -39,6 +39,7 @@ func scrcollComponents() map[string]templ.Component {
 		Assignee: "p1", Note: "Call back", NoteError: i18n.CollRecTooLong}
 	out["Dispute update"] = Dispute(signedIn(), page)
 	maps.Copy(out, scrcollArComponents())
+	maps.Copy(out, collPickComponents()) // with their pick lists
 	return out
 }
 

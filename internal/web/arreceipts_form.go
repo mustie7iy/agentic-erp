@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -96,7 +97,7 @@ func (s *Server) showArReceiptForm(w http.ResponseWriter, r *http.Request, p *pe
 		return
 	}
 	f := ui.ArReceiptForm{Action: ui.NewArReceiptPath, Company: t.company, ReceiptID: t.receipt, ReceiptDay: t.day, Customer: t.customer, CSRF: p.CSRF,
-		Key: uuid.NewString(), Page: t.page, Date: t.date, DateError: t.dateErr, ChooseError: t.chooseErr, OnAccount: t.onAccount, Refusal: refused}
+		Customers: s.lookupOf(m, ui.LookupCustomer), Key: uuid.NewString(), Page: t.page, Date: t.date, DateError: t.dateErr, ChooseError: t.chooseErr, OnAccount: t.onAccount, Refusal: refused}
 	listed, ok := s.arReceiptFormBody(w, r, p, m, t, &f)
 	if !ok {
 		return
@@ -118,19 +119,8 @@ func (s *Server) arReceiptFormBody(w http.ResponseWriter, r *http.Request, p *pe
 	if !ok || f.Receipt == nil || t.customer == "" {
 		return status, ok
 	}
-	customer := uuid.Nil
-	if !m.may(permReadSuppliers) {
-		// A customer named by a person who may not look partners up: said,
-		// rather than its items left unlisted without a word.
-		f.CustomerError = i18n.EntryLookupRefused
-	} else {
-		var failed i18n.Key
-		customer, f.CustomerName, failed = s.supplierOf(r.Context(), t.customer)
-		if in, known := partnerErrors[failed]; known {
-			failed = in
-		}
-		f.CustomerError = failed
-	}
+	var customer uuid.UUID
+	customer, f.CustomerName, f.CustomerError = s.arReceiptCustomer(r.Context(), m, t.customer)
 	if f.CustomerError != "" {
 		return http.StatusUnprocessableEntity, true
 	}
@@ -336,4 +326,24 @@ func (s *Server) arReceiptApply(w http.ResponseWriter, r *http.Request, p *perso
 	if prob, show := s.refusal(w, r, p, "applyIncomingPaymentOnAccount", res, err); show {
 		s.showArReceiptApply(w, r, p, m, id, int(prob.Status), t, explainIn(arReceiptProblems, i18n.ArReceiptApplyRefused, prob, m))
 	}
+}
+
+// arReceiptCustomer is the customer the filter names, with its number
+// and name, or why there is none: the one picked from the customers'
+// list (pickedCustomerOf) by a person who reads it, else the partner
+// with the number typed, by the partners' own read.
+func (s *Server) arReceiptCustomer(ctx context.Context, m me, typed string) (uuid.UUID, string, i18n.Key) {
+	if b, picks, why := s.pickedCustomerOf(ctx, m, typed); picks {
+		return b.ID, strings.TrimSpace(b.Number + " " + b.Name), why
+	}
+	if !m.may(permReadSuppliers) {
+		// A customer named by a person who may not look partners up: said,
+		// rather than its items left unlisted without a word.
+		return uuid.Nil, "", i18n.EntryLookupRefused
+	}
+	customer, name, failed := s.supplierOf(ctx, typed)
+	if in, known := partnerErrors[failed]; known {
+		failed = in
+	}
+	return customer, name, failed
 }

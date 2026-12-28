@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ import (
 // TestComponentsRender runs every write's error path.
 func arInvoiceComponents() map[string]templ.Component {
 	r := refusal()
-	return map[string]templ.Component{
+	out := map[string]templ.Component{
 		"ArInvoices":            ArInvoices(signedIn(), arInvoiceList(true)),
 		"arinvoices plain":      arInvoicesPage(arInvoiceList(false)),
 		"arinvoices invalid":    arInvoicesPage(ArInvoiceList{Invalid: true}),
@@ -35,6 +36,8 @@ func arInvoiceComponents() map[string]templ.Component {
 		"arinvoice form barred": arInvoiceFormPage(ArInvoiceForm{Barred: true}),
 		"arinvoice no company":  arInvoiceFormPage(ArInvoiceForm{Refusal: &r}),
 	}
+	maps.Copy(out, arInvoicePickComponents()) // with their pick lists
+	return out
 }
 
 // arInvoiceList is the list: everything, or a page of one draft.

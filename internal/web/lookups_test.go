@@ -54,6 +54,13 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"tax_code":         {entry("A1", "Output tax"), entry("P1", "Input tax")},
 		"input_tax_code":   {entry("P1", "Input tax")},
 		"expense_type":     {entry("MEALS", "Meals"), entry("TRAVEL", "Travel")},
+		// The receivables' and the collections' forms (lane lf3).
+		"output_tax_code":    {entry("A1", "Output tax")},
+		"tax_jurisdiction":   {entry("AE-DU", "AE-DU"), entry("CA-ON", "CA-ON")},
+		"payment_term":       {entry("NT30", "30 days net"), entry("NT60", "60 days net")},
+		"payment_method":     {entry("C", "Cheque"), entry("T", "Bank transfer")},
+		"contact_outcome":    {entry("left_message", "Left a message"), entry("reached", "Reached")},
+		"credit_note_reason": {entry("DL8.61.1.A", "DL8.61.1.A"), entry("VD", "VD")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),
@@ -223,7 +230,7 @@ func TestLookupRefusals(t *testing.T) {
 	t.Parallel()
 	c := newLookupStub(t, permLookupCodes)
 	s, b, _ := stubStack(t, c.st)
-	status(t, "an unknown kind", b.get(c.asks("payment-term", "")), http.StatusNotFound)
+	status(t, "an unknown kind", b.get(c.asks("no-such-list", "")), http.StatusNotFound)
 	for name, kind := range map[string]string{"suppliers": ui.LookupSupplier, "customers": ui.LookupCustomer, "employees": ui.LookupEmployee} {
 		r := b.get(c.asks(kind, ""))
 		if r.status != http.StatusForbidden || r.body != "" {
@@ -319,7 +326,7 @@ func TestLookupLists(t *testing.T) {
 	if l := s.srv.lookupList(ctx, all, ui.LookupCurrency, uuid.Nil); l.Unread || len(l.Entries) != 3 || l.Entries[1] != (ds.Entry{Code: "CAD", Name: "Canadian Dollar"}) {
 		t.Errorf("the currencies: got %+v, want the API's three with their names", l)
 	}
-	if l := s.srv.lookupList(ctx, all, "payment-term", c.company); l.Listed || l.Unread || l.Kind != "payment-term" {
+	if l := s.srv.lookupList(ctx, all, "no-such-list", c.company); l.Listed || l.Unread || l.Kind != "no-such-list" {
 		t.Errorf("a kind not listed: got %+v, want it left typed", l)
 	}
 	if l := s.srv.lookupList(ctx, me{}, ui.LookupUnit, uuid.Nil); !l.Listed || !l.Unread || l.Entries != nil {

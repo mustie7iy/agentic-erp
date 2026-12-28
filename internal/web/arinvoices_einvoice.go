@@ -83,6 +83,9 @@ func (s *Server) arEInvoicePanel(w http.ResponseWriter, r *http.Request, p *pers
 	case m.may(permRenderEInvoices):
 		pn.Render = &ui.ArEInvoiceRenderForm{Action: ui.ArInvoiceActionPath(id, ui.ArInvoiceEInvoice), CSRF: p.CSRF, Key: uuid.NewString(),
 			CreditNote: inv.Kind == "credit_memo", Again: doc != nil, Code: t.code, Text: t.text, CodeError: t.codeErr, TextError: t.textErr}
+		// Searched, not read with the page: its six reads are taken
+		// (ADR-0052 §10), and the field asks the lookup when it is come to.
+		pn.Render.Reasons = s.lookupOf(m, ui.LookupCreditNoteReason)
 		if doc != nil && t.code == "" && t.text == "" {
 			if reason, ok := doc.CreditNoteReason.Get(); ok {
 				pn.Render.Code, pn.Render.Text = reason.Code, reason.Text

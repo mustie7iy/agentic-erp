@@ -91,8 +91,6 @@
 /planning/plans	material	material
 /purchasing/delivery-performance	material	material
 /purchasing/spend	fiscal_year	fiscal-period
-/receipts/new	customer	customer
-/receivables/statement	customer	customer
 /reports/ledger-reconciliation	fiscal_year	fiscal-period
 /reports/ledger-reconciliation	period	fiscal-period
 /reports/open-items	supplier	supplier
@@ -123,13 +121,6 @@ alloc-post-form	fiscal_year	fiscal-period
 alloc-post-form	period	fiscal-period
 alloc-run	fiscal_year	fiscal-period
 alloc-run	period	fiscal-period
-arinvoice-form	currency	currency
-arinvoice-form	customer	customer
-arinvoice-form	line_account	account
-arinvoice-form	line_tax_code	tax-code
-arinvoice-form	line_tax_jurisdiction	tax-jurisdiction
-arinvoice-form	payment_term_code	payment-term
-arinvoice-render	reason_code	reason-code
 assetpost-acq-form	asset_number	fixed-asset
 assetpost-acq-form	currency	currency
 assetpost-acq-form	offset_account	account
@@ -143,13 +134,6 @@ catalog-form	currency	currency
 catalog-form	item_key	item-key
 catalog-form	item_unit	unit
 catalog-form	supplier	supplier
-coll-choose	customer	customer
-coll-form	currency	currency
-coll-form	customer	customer
-coll-form	outcome	contact-outcome
-coll-form	payment_method	payment-method
-coll-form	tax_code	tax-code
-coll-form	tax_jurisdiction	tax-jurisdiction
 company-new	country_code	country
 company-new	local_currency	currency
 contract-form	currency	currency
@@ -296,7 +280,6 @@ quotation-form	item_tax_jurisdiction	tax-jurisdiction
 quotation-form	item_unit	unit
 rate-form	from_currency	currency
 rate-form	to_currency	currency
-recipient	customer	customer
 records-hold-form	fiscal_year	fiscal-period
 records-hold-form	partner_number	partner
 records-run-form	fiscal_year	fiscal-period
