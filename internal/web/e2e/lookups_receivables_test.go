@@ -27,18 +27,6 @@ func sameWhereListed(t *testing.T, ctx context.Context, s stack, f fixture.Env, 
 	}
 }
 
-// picksOnly fails for a field of the page that is no pick list: no code
-// of the form is typed from memory.
-func picksOnly(t *testing.T, ctx context.Context, ids ...string) {
-	t.Helper()
-	for _, id := range ids {
-		mode, err := chromedp.Run(ctx, chromedp.Evaluate[string](fmt.Sprintf(`document.getElementById(%q).dataset.erpPick || ""`, id)))
-		if err != nil || (mode != "search" && mode != "list") {
-			t.Errorf("%s: got the field's pick %q (%v), want a list or a search: no code is typed on this form", id, mode, err)
-		}
-	}
-}
-
 // TestArInvoicePickListsInTheBrowser: the accountant opens the customer
 // invoice's form for company 2000, whose currency the drop-down already
 // holds; picks the customer by the start of its name and the line's
