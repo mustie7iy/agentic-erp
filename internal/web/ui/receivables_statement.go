@@ -16,6 +16,7 @@ type ReceivableStatementFilters struct {
 	Companies     []Option // nil: the companies could not be listed
 	Customer      string
 	CustomerError i18n.Key
+	Customers     Lookup // the customers' pick list the filter searches (lookups.go)
 	From, To      string
 	FromError     i18n.Key
 	ToError       i18n.Key
@@ -118,8 +119,9 @@ func receivableStatementFilters(f ReceivableStatementFilters) ds.FilterBar {
 	if f.Companies != nil {
 		bar.Fields = append(bar.Fields, reportSelect("statement-company", FieldCompany, i18n.FilterCompany, f.Companies, ""))
 	}
-	bar.Fields = append(bar.Fields,
-		reportField("statement-customer", ReceivablesCustomer, i18n.ReceivableCustomer, i18n.ReceivableCustomerHint, f.Customer, f.CustomerError),
+	customer := reportField("statement-customer", ReceivablesCustomer, i18n.ReceivableCustomer, i18n.ReceivableCustomerHint, f.Customer, f.CustomerError)
+	customer.Pick = f.Customers.Search("")
+	bar.Fields = append(bar.Fields, customer,
 		reportDate("statement-from", FieldFrom, i18n.ReceivableFrom, "", f.From, f.FromError),
 		reportDate("statement-to", FieldTo, i18n.ReceivableTo, "", f.To, f.ToError))
 	return bar

@@ -52,7 +52,7 @@ var (
 	opArReceipt      = Operation{ID: "getIncomingPayment", HiddenBy: permReadReceivables}
 	opArReceipts     = []Operation{opMe, opCompanies, {ID: "listIncomingPayments", HiddenBy: permReadReceivables}}
 	opArUnapplied    = Operation{ID: "listUnappliedReceipts", HiddenBy: permReadReceivables}
-	opArReceiptForm  = []Operation{opMe, opArUnapplied, opSupplier, opListItems, opRcptProposals}
+	opArReceiptForm  = []Operation{opMe, opArUnapplied, opSupplier, opListItems, opRcptProposals, opPicked}
 	opArReceiptPage  = []Operation{opMe, opArReceipt}
 	opArReceiptApply = []Operation{opMe, opArReceipt, opListItems}
 )

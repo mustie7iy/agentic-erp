@@ -147,6 +147,7 @@ type ArReceiptForm struct {
 	Customer      string
 	CustomerName  string
 	CustomerError i18n.Key
+	Customers     Lookup // the customers' pick list the filter searches (lookups.go)
 	CSRF          string
 	Key           string
 	Page          string

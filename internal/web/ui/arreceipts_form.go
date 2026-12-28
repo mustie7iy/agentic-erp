@@ -105,7 +105,7 @@ func arReceiptCustomerFilter(f ArReceiptForm) ds.FilterBar {
 	return ds.FilterBar{Action: NewArReceiptPath,
 		Hidden: []ds.Hidden{{Name: FieldCompany, Value: f.Company}, {Name: FieldArReceipt, Value: f.ReceiptID}, {Name: FieldArReceiptDay, Value: f.ReceiptDay}},
 		Fields: []ds.Field{msgError(ds.Field{ID: "arreceipt-customer", Name: FieldArReceiptCustomer, Label: ds.M(i18n.ArReceiptCustomerField),
-			Help: ds.M(i18n.ArReceiptCustomerHint), Value: f.Customer, Code: true}, f.CustomerError)}}
+			Help: ds.M(i18n.ArReceiptCustomerHint), Value: f.Customer, Code: true, Pick: f.Customers.Search("")}, f.CustomerError)}}
 }
 
 // arReceiptForm is the application: a real form posting the CSRF token

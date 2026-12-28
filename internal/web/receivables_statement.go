@@ -93,7 +93,8 @@ func (s *Server) customerStatement(w http.ResponseWriter, r *http.Request, p *pe
 // company to show, the query's company is uuid.Nil.
 func (s *Server) receivableStatementQuery(ctx context.Context, m me, q url.Values, recent string, f *ui.ReceivableStatementFilters) (statementQuery, bool) {
 	*f = ui.ReceivableStatementFilters{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)),
-		Customer: strings.TrimSpace(q.Get(ui.ReceivablesCustomer)), From: q.Get(ui.FieldFrom), To: q.Get(ui.FieldTo)}
+		Customer: strings.TrimSpace(q.Get(ui.ReceivablesCustomer)), Customers: s.lookupOf(m, ui.LookupCustomer), From: q.Get(ui.FieldFrom),
+		To: q.Get(ui.FieldTo)}
 	var sq statementQuery
 	asked := defaultCompanyIn(q, recent, f.Companies)
 	if asked == "" {
@@ -116,14 +117,25 @@ func (s *Server) receivableStatementQuery(ctx context.Context, m me, q url.Value
 	case f.Customer == "":
 	case err == nil:
 		sq.customer = customer
-	case m.may(permReadSuppliers):
-		sq.customer, f.CustomerError = s.typedCustomer(ctx, f.Customer)
 	default:
-		// A number typed by a person who may not look customers up: said,
-		// rather than looked up with a permission they lack.
-		f.CustomerError = i18n.EntryLookupRefused
+		sq.customer, f.CustomerError = s.statementCustomer(ctx, m, f.Customer)
 	}
 	return sq, true
+}
+
+// statementCustomer is the customer the filter names by number, or why
+// there is none: the one picked from the customers' list by a person who
+// reads it, else the one typed, found by the partners' own read.
+func (s *Server) statementCustomer(ctx context.Context, m me, typed string) (uuid.UUID, i18n.Key) {
+	if id, picks, why := s.pickedCustomer(ctx, m, typed); picks {
+		return id, why
+	}
+	if !m.may(permReadSuppliers) {
+		// A number typed by a person who may not look customers up: said,
+		// rather than looked up with a permission they lack.
+		return uuid.Nil, i18n.EntryLookupRefused
+	}
+	return s.typedCustomer(ctx, typed)
 }
 
 // receivableStatementOf is the statement as the page shows it: the customer

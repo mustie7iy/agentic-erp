@@ -91,8 +91,6 @@
 /planning/plans	material	material
 /purchasing/delivery-performance	material	material
 /purchasing/spend	fiscal_year	fiscal-period
-/receipts/new	customer	customer
-/receivables/statement	customer	customer
 /reports/ledger-reconciliation	fiscal_year	fiscal-period
 /reports/ledger-reconciliation	period	fiscal-period
 /reports/open-items	supplier	supplier
@@ -282,7 +280,6 @@ quotation-form	item_tax_jurisdiction	tax-jurisdiction
 quotation-form	item_unit	unit
 rate-form	from_currency	currency
 rate-form	to_currency	currency
-recipient	customer	customer
 records-hold-form	fiscal_year	fiscal-period
 records-hold-form	partner_number	partner
 records-run-form	fiscal_year	fiscal-period

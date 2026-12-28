@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -16,7 +17,7 @@ import (
 // TestComponentsRender runs every branch.
 func receivableComponents() map[string]templ.Component {
 	r := refusal()
-	return map[string]templ.Component{
+	out := map[string]templ.Component{
 		"ReceivablesAging":               ReceivablesAging(signedIn(), receivableAgingPage(ReceivableGroupCustomer)),
 		"aging by profit center":         ReceivablesAging(signedIn(), receivableAgingPage(ReceivableGroupProfitCenter)),
 		"aging by segment":               ReceivablesAging(signedIn(), receivableAgingPage(ReceivableGroupSegment)),
@@ -32,6 +33,8 @@ func receivableComponents() map[string]templ.Component {
 		"statement filter error":         ReceivablesStatement(signedIn(), ReceivableStatementPage{Filters: ReceivableStatementFilters{CustomerError: i18n.CustomerTypedUnknown}}),
 		"statement without any balances": receivableBalances(ReceivableStatement{}),
 	}
+	maps.Copy(out, customerPickComponents()) // with their pick lists
+	return out
 }
 
 // receivableAgingPage is an aging of two rows grouped as asked, with a
