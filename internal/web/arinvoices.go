@@ -83,7 +83,7 @@ var arInvoiceScreens = func() map[string][]Operation {
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoicePost:         write("postCustomerInvoice", permPostArInvoices),
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceReverse:      write("reverseCustomerInvoice", permPostArInvoices),
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceCancel:       write("cancelCustomerInvoice", permWriteArInvoices),
-		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceEInvoice:     write("createOutgoingEInvoice", permRenderEInvoices),
+		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceEInvoice:     append(write("createOutgoingEInvoice", permRenderEInvoices), opPickList),
 		"POST " + ui.ArInvoicesPath + doc + ui.ArInvoiceEInvoiceSend: write("sendOutgoingEInvoice", permSendEInvoices),
 		"GET " + ui.ArInvoicesPath + doc + ui.ArInvoiceEInvoiceContent: {opMe, {ID: "listOutgoingEInvoices", HiddenBy: permReadEInvoices},
 			{ID: "getOutgoingEInvoiceContent", HiddenBy: permReadEInvoices, HumanOnly: true}},

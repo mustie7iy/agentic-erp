@@ -415,10 +415,41 @@ func (s *Server) resolve(ctx context.Context, m me, company uuid.UUID, ch chart,
 			}
 		}
 	}
+	s.listed(ctx, m, company, lk, lines)
 	for _, l := range lines {
 		ok = ok && len(l.errs) == 0
 	}
 	return ok
+}
+
+// listed holds the codes a line sends as they are (its tax code, tax
+// jurisdiction and unit, picked from the lists drawn for the columns)
+// to the picker's rule (pickedCode): a code that is no entry of its
+// list says so on its field and the entry is not sent. Each code is
+// read once, within the form's bound of lookups; past it, and for a
+// person who may not read a list, the API judges the code as before.
+func (s *Server) listed(ctx context.Context, m me, company uuid.UUID, lk *lookups, lines []entryLine) {
+	for _, c := range []struct {
+		field, kind string
+		of          uuid.UUID
+		code        func(entryLine) string
+	}{
+		{ui.FieldLineTaxCode, ui.LookupTaxCode, company, func(l entryLine) string { return l.taxCode }},
+		{ui.FieldLineTaxArea, ui.LookupTaxJurisdiction, company, func(l entryLine) string { return l.taxArea }},
+		{ui.FieldLineUnit, ui.LookupUnit, uuid.Nil, func(l entryLine) string { return l.unit }},
+	} {
+		why := map[string]i18n.Key{}
+		for i := range lines {
+			code := c.code(lines[i])
+			if _, read := why[code]; !read && code != "" && lines[i].errs[c.field] == "" && lk.left > 0 {
+				lk.left--
+				why[code] = s.pickedCode(ctx, m, c.kind, c.of, code, false)
+			}
+			if why[code] != "" {
+				lines[i].fail(c.field, why[code])
+			}
+		}
+	}
 }
 
 // chart is a company's chart of accounts as a page of listAccounts holds

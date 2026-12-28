@@ -348,7 +348,7 @@ var Screens = func() map[string][]Operation {
 		"GET /bank/statements/{id}/file":            {{ID: "getBankStatementFile", HiddenBy: permReadStatements, HumanOnly: true}},
 		"GET /bank/house-banks/{id}/reconciliation": {opMe, opHouseBanks, {ID: "getBankReconciliation", HiddenBy: permReadStatements}},
 		"GET /payments":                             opRuns,
-		"POST /payments/propose":                    append([]Operation{{ID: "proposePaymentRun", HiddenBy: permProposeRuns}}, opRuns...),
+		"POST /payments/propose":                    append(append([]Operation{{ID: "proposePaymentRun", HiddenBy: permProposeRuns}}, opRuns...), opPickList),
 		"GET /payments/{id}":                        opRun,
 		"GET /payments/{id}/progress":               opProgress,
 		"GET /payments/{id}/files":                  opFiles,

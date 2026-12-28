@@ -100,3 +100,31 @@ func TestChosenCustomerIsNamedFromTheList(t *testing.T) {
 	other := uuid.New()
 	holds(t, "a customer the list does not hold", form(other), other.String())
 }
+
+// TestEntryLinesAreNoFreeText: a journal line's tax code comes from the
+// list drawn for its column, and the column's field takes typing: a
+// code the list does not hold says so on the line and nothing is sent;
+// one it holds is sent as it is.
+func TestEntryLinesAreNoFreeText(t *testing.T) {
+	t.Parallel()
+	c := newLedgerPickStub(t, permReadEntries, permParkEntries, permReadCompanies, permLookupCodes, permLookupParties)
+	var got sentCall
+	c.st.routes["POST /v1/"] = receive(&got, 503, problemJSON(503, "platform.unavailable"))
+	_, b, _ := stubStack(t, c.st)
+	form := func(tax string) response {
+		t.Helper()
+		v := withLines(formValues(b.get(c.in(ui.NewEntryPath)).page(t).form(ui.NewEntryPath)),
+			typedLine{account: "100001", amount: "10.00", tax: tax}, typedLine{account: "100002", amount: "-10.00", tax: tax})
+		return b.do(http.MethodPost, ui.NewEntryPath, v)
+	}
+	r := form("ZZ")
+	status(t, "a tax code the list does not hold", r, http.StatusUnprocessableEntity)
+	holds(t, "a tax code the list does not hold", r.page(t).mainText(), notListed)
+	if got.body != "" {
+		t.Errorf("a tax code the list does not hold: got %s sent, want nothing sent", got.body)
+	}
+	form("A1")
+	if !strings.Contains(got.body, `"tax_code":"A1"`) {
+		t.Errorf("a tax code of the list: got %q sent, want the entry with the code", got.body)
+	}
+}
