@@ -10709,6 +10709,8 @@
   "cash.snapshot_flows.refused.title": "Les lignes de l'instantané n'ont pas pu être affichées",
   "cash.snapshot_flows.choose": "Les lignes d'un instantané sont listées une devise à la fois.",
   "cash.every_source": "Toutes les sources",
+  "cash.every_item": "Tous les postes de liquidité",
+  "cash.every_currency": "Toutes les devises",
   "cash.line": "Ligne",
   "cash.flows": "Flux",
   "cash.day_range": "du %s au %s",

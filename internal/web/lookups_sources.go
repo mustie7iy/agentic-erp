@@ -78,6 +78,8 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupTaxCode:         {kind: "tax_code", company: true},
 	ui.LookupInputTaxCode:    {kind: "input_tax_code", company: true},
 	ui.LookupExpenseType:     {kind: "expense_type", company: true},
+	ui.LookupLiquidityItem:   {kind: "liquidity_item"},
+	ui.LookupPaymentTerm:     {kind: "payment_term"},
 	ui.LookupCountry:         {shipped: countries},
 	ui.LookupLanguage:        {shipped: languages},
 }

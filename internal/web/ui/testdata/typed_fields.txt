@@ -33,12 +33,6 @@
 /asset-order-expenses	fiscal_year	fiscal-period
 /carry-forwards	fiscal_year	fiscal-period
 /carry-forwards/run	fiscal_year	fiscal-period
-/cash/actuals/lines	currency	currency
-/cash/actuals/lines	liquidity_item	liquidity-item
-/cash/forecast/flows	currency	currency
-/cash/forecast/flows	liquidity_item	liquidity-item
-/cash/variance/documents	currency	currency
-/cash/variance/documents	liquidity_item	liquidity-item
 /clearings/new	partner	partner
 /close	fiscal_year	fiscal-period
 /closing	fiscal_year	fiscal-period
@@ -98,8 +92,6 @@
 /reports/open-items	supplier	supplier
 /reports/trial-balance	fiscal_year	fiscal-period
 /reports/trial-balance	period	fiscal-period
-/s/flows	currency	currency
-/s/flows	liquidity_item	liquidity-item
 /sales-orders/capture	account	account
 /sales-orders/capture	tax_code	tax-code
 /sales-orders/capture	tax_jurisdiction	tax-jurisdiction
@@ -216,8 +208,6 @@ materialform	unit_code	unit
 materialform	unit_dimension_unit	unit
 materialform	unit_volume_unit	unit
 materialform	unit_weight_unit	unit
-memo-form	currency	currency
-memo-form	liquidity_item	liquidity-item
 metric-form	currency	currency
 metric-form	metric	analytics-metric
 metric-form	plan_category	plan-version

@@ -149,6 +149,7 @@ func memosPage(l MemoList) ds.ListPage {
 // read), what was typed, what is wrong with it and the API's refusal;
 // ETag is the record's version when changed.
 type MemoForm struct {
+	CashLists
 	Barred       bool
 	Edit         bool
 	Action, Back string
@@ -216,9 +217,10 @@ func memoWhatFields(f MemoForm) []ds.Field {
 	}
 	amount := ds.Field{ID: "memo-amount", Name: FieldMemoAmount, Label: ds.M(i18n.CashAmount), Help: ds.M(i18n.CashMemoAmountHelp), Required: true,
 		Attrs: templ.Attributes{"inputmode": "decimal"}}
-	currency := ds.Field{ID: "memo-currency", Name: FieldCurrency, Label: ds.M(i18n.CashCurrency), Help: ds.M(i18n.CashCurrencyHint), Required: true,
-		Code: true}
-	item := ds.Field{ID: "memo-item", Name: FieldItem, Label: ds.M(i18n.CashItem), Help: ds.M(i18n.CashMemoItemHelp), Required: true, Code: true}
+	currency := cashCurrency(ds.Field{ID: "memo-currency", Name: FieldCurrency, Label: ds.M(i18n.CashCurrency), Help: ds.M(i18n.CashCurrencyHint),
+		Required: true}, f.Currencies, f.Values[FieldCurrency], "")
+	item := ds.Field{ID: "memo-item", Name: FieldItem, Label: ds.M(i18n.CashItem), Help: ds.M(i18n.CashMemoItemHelp), Required: true, Code: true,
+		Pick: cashChoice(f.Items, f.Values[FieldItem], "")}
 	certainty := memoWords(ds.Field{ID: "memo-certainty", Name: FieldMemoCertainty, Label: ds.M(i18n.CashCertainty), Optional: true},
 		memoCertainties, CashCertainties, f.Values[FieldMemoCertainty], i18n.CashMemoCertaintyDefault)
 	return append(fields, bank, amount, currency, item, certainty,

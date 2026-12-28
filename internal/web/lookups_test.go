@@ -54,6 +54,8 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"tax_code":         {entry("A1", "Output tax"), entry("P1", "Input tax")},
 		"input_tax_code":   {entry("P1", "Input tax")},
 		"expense_type":     {entry("MEALS", "Meals"), entry("TRAVEL", "Travel")},
+		"liquidity_item":   {entry("OPS", "Operations"), entry("TAX", "Taxes")},
+		"payment_term":     {entry("N30", "30 days net"), entry("N60", "60 days net")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),
@@ -223,7 +225,7 @@ func TestLookupRefusals(t *testing.T) {
 	t.Parallel()
 	c := newLookupStub(t, permLookupCodes)
 	s, b, _ := stubStack(t, c.st)
-	status(t, "an unknown kind", b.get(c.asks("payment-term", "")), http.StatusNotFound)
+	status(t, "an unknown kind", b.get(c.asks("no-such-list", "")), http.StatusNotFound)
 	for name, kind := range map[string]string{"suppliers": ui.LookupSupplier, "customers": ui.LookupCustomer, "employees": ui.LookupEmployee} {
 		r := b.get(c.asks(kind, ""))
 		if r.status != http.StatusForbidden || r.body != "" {
@@ -319,7 +321,7 @@ func TestLookupLists(t *testing.T) {
 	if l := s.srv.lookupList(ctx, all, ui.LookupCurrency, uuid.Nil); l.Unread || len(l.Entries) != 3 || l.Entries[1] != (ds.Entry{Code: "CAD", Name: "Canadian Dollar"}) {
 		t.Errorf("the currencies: got %+v, want the API's three with their names", l)
 	}
-	if l := s.srv.lookupList(ctx, all, "payment-term", c.company); l.Listed || l.Unread || l.Kind != "payment-term" {
+	if l := s.srv.lookupList(ctx, all, "no-such-list", c.company); l.Listed || l.Unread || l.Kind != "no-such-list" {
 		t.Errorf("a kind not listed: got %+v, want it left typed", l)
 	}
 	if l := s.srv.lookupList(ctx, me{}, ui.LookupUnit, uuid.Nil); !l.Listed || !l.Unread || l.Entries != nil {

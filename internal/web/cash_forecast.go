@@ -164,7 +164,7 @@ func (s *Server) cashFlows(w http.ResponseWriter, r *http.Request, p *person) {
 	ctx, q := r.Context(), r.URL.Query()
 	options, company, st, local := s.cashCompany(ctx, m, q, recentCompany(r))
 	fq := forecastQuery{company: company, certainty: q.Get(ui.FieldCertainty), blocked: q.Get(ui.FieldBlocked) == "true"}
-	fp := ui.ForecastFlowsPage{CashState: st, Forecast: ui.CashForecastPath, Filters: ui.ForecastFlowFilters{Companies: options,
+	fp := ui.ForecastFlowsPage{CashState: st, Forecast: ui.CashForecastPath, Filters: ui.ForecastFlowFilters{CashLists: s.cashLists(ctx, m), Companies: options,
 		Currency: cmp.Or(strings.TrimSpace(q.Get(ui.FieldCurrency)), local), From: strings.TrimSpace(q.Get(ui.FieldFrom)), To: strings.TrimSpace(q.Get(ui.FieldTo)),
 		Item: strings.TrimSpace(q.Get(ui.FieldItem)), Unclassified: q.Get(ui.FieldUnclassified) == "true", Certainty: fq.certainty, Blocked: fq.blocked}}
 	if company != uuid.Nil {

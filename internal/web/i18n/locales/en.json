@@ -10709,6 +10709,8 @@
   "cash.snapshot_flows.refused.title": "The snapshot's lines could not be shown",
   "cash.snapshot_flows.choose": "A snapshot's lines are listed one currency at a time.",
   "cash.every_source": "Every source",
+  "cash.every_item": "Every liquidity item",
+  "cash.every_currency": "Every currency",
   "cash.line": "Line",
   "cash.flows": "Flows",
   "cash.day_range": "%s to %s",

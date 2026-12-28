@@ -309,7 +309,7 @@ func (s *Server) cashSnapshotFlows(w http.ResponseWriter, r *http.Request, p *pe
 		return
 	}
 	q := r.URL.Query()
-	f := ui.SnapshotFlowFilters{Currency: strings.TrimSpace(q.Get(ui.FieldCurrency)), Item: strings.TrimSpace(q.Get(ui.FieldItem)),
+	f := ui.SnapshotFlowFilters{CashLists: s.cashLists(r.Context(), m), Currency: strings.TrimSpace(q.Get(ui.FieldCurrency)), Item: strings.TrimSpace(q.Get(ui.FieldItem)),
 		Source: q.Get(ui.FieldSource), From: strings.TrimSpace(q.Get(ui.FieldFrom)), To: strings.TrimSpace(q.Get(ui.FieldTo)),
 		Unclassified: q.Get(ui.FieldUnclassified) == "true"}
 	params := gen.ListCashSnapshotFlowsParams{ID: id, Currency: f.Currency, LiquidityItem: optional(f.Item), Unclassified: flagged(f.Unclassified),
