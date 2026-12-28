@@ -20,7 +20,8 @@ import (
 // The forms that record a collector's records (lane scrcoll): an
 // assignment of a customer to a collector, a contact, a promise to pay and
 // a dunning block. The person names the customer by number or the start
-// of its name (typedCustomerOf), the collector among the tenant's people.
+// of its name (typedCustomerOf), or picks it from the customers' list
+// (pickedCustomerOf, ADR-0087), the collector among the tenant's people.
 // A promise and a block choose the company and the customer first (a GET
 // of the form's own address), which lists the customer's open items
 // (listOpenItems) beside the form; the form posts that customer's id. A
@@ -47,32 +48,38 @@ var contactOutcomes = []ui.Option{{Value: "reached", Text: "reached"}, {Value: "
 // collFormReads are the reads of a kind's form's page: the companies and,
 // by kind, the people a collector is chosen among, the company's date and
 // time zone a contact is dated in, or the customer and its open items a
-// promise or a block is for.
+// promise or a block is for; with them the pick lists a form's drop-downs
+// are read from (opPickList) and, where the customer is chosen first, the
+// lookup that finds the one picked (opPicked).
 func collFormReads(kind string) []Operation {
 	reads := []Operation{opMe, opCompanies}
 	switch kind {
 	case ui.CollCollectors:
 		return append(reads, Operation{ID: "listPrincipals", HiddenBy: permReadAccess}, opNames)
 	case ui.CollContacts:
-		return append(reads, opToday)
+		return append(reads, opToday, opPickList)
 	case ui.CollDisputes:
-		return append(reads, Operation{ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier, opListItems)
+		return append(reads, Operation{ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier, opListItems, opPicked)
 	case ui.CollDownPayments, ui.CollRequestRefund:
-		return reads
+		return append(reads, opPickList)
 	case ui.CollRefunds:
-		return append(reads, opSupplier, opListItems)
+		return append(reads, opSupplier, opListItems, opPickList, opPicked)
 	default:
-		return append(reads, opToday, opSupplier, opListItems)
+		return append(reads, opToday, opSupplier, opListItems, opPicked)
 	}
 }
 
 // collFormLookups are what sending a kind's form looks up besides its
-// page's reads: the customer typed, or the customer chosen by its id.
+// page's reads: the customer typed or picked (a form that chose its
+// customer first sends the id it found), or the request by its number.
 func collFormLookups(kind string) []Operation {
-	if kind == ui.CollRequestRefund {
+	switch {
+	case kind == ui.CollRequestRefund:
 		return []Operation{{ID: "listCreditMemoRequests", Lookup: true}}
+	case ui.CollChooses(kind):
+		return []Operation{{ID: "listBusinessPartners", Lookup: true}}
 	}
-	return []Operation{{ID: "listBusinessPartners", Lookup: true}}
+	return []Operation{{ID: "listBusinessPartners", Lookup: true}, opPicked}
 }
 
 // collTyped is what a form's address or the form sent, and what is wrong
@@ -136,11 +143,14 @@ func (s *Server) showCollForm(w http.ResponseWriter, r *http.Request, p *person,
 	t.values[ui.FieldCompany] = datedCompany(t.values[ui.FieldCompany], options)
 	f := ui.CollForm{Kind: kind, Action: ui.CollNewPath(kind, nil), CSRF: p.CSRF, Key: uuid.NewString(), Values: t.values, Errors: t.errs,
 		Companies: options, Refusal: refused}
+	f.Picks = s.collPicks(ctx, m, kind, uuidOr(t.values[ui.FieldCompany]))
 	switch kind {
 	case ui.CollCollectors:
 		f.People = s.peopleChoices(ctx, p, m)
 	case ui.CollContacts:
-		f.Outcomes = contactOutcomes
+		if f.Picks.Outcomes.Unread {
+			f.Outcomes = contactOutcomes
+		}
 		f.Zone = s.contactZone(ctx, m, t, fresh)
 	case ui.CollDownPayments:
 		if company, err := uuid.Parse(t.values[ui.FieldCompany]); err == nil && t.values[ui.FieldCurrency] == "" {
@@ -159,6 +169,25 @@ func (s *Server) showCollForm(w http.ResponseWriter, r *http.Request, p *person,
 		f.Errors, f.ChooseError = t.errs, t.errs[ui.FieldClearingItem].Key
 	}
 	s.render(w, r, status, ui.NewCollRecord(shell, f))
+}
+
+// collPicks are the pick lists of a kind's form: the customers searched
+// by every form that names one, a contact's outcomes, a down payment's
+// currencies with the company's output tax codes and their regions, and
+// a refund's payment methods of the company (uuid.Nil: none chosen).
+func (s *Server) collPicks(ctx context.Context, m me, kind string, company uuid.UUID) ui.CollPicks {
+	picks := ui.CollPicks{Customers: s.lookupOf(m, ui.LookupCustomer)}
+	switch kind {
+	case ui.CollContacts:
+		picks.Outcomes = s.lookupList(ctx, m, ui.LookupContactOutcome, uuid.Nil)
+	case ui.CollDownPayments:
+		picks.Currencies = s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)
+		picks.TaxCodes = s.lookupList(ctx, m, ui.LookupOutputTaxCode, company)
+		picks.Regions = s.lookupList(ctx, m, ui.LookupTaxJurisdiction, company)
+	case ui.CollRefunds, ui.CollRequestRefund:
+		picks.Methods = s.lookupList(ctx, m, ui.LookupPaymentMethod, company)
+	}
+	return picks
 }
 
 // peopleChoices are the people a customer or a dispute case may be
@@ -269,8 +298,8 @@ func (s *Server) collCustomerItems(w http.ResponseWriter, r *http.Request, p *pe
 }
 
 // collCustomer is the customer a form names: the one chosen by its id
-// (read again by it, for its number and name), else the one typed; or why
-// there is none.
+// (read again by it, for its number and name), else the one picked from
+// the customers' list, else the one typed; or why there is none.
 func (s *Server) collCustomer(ctx context.Context, m me, typed, chosen string) (gen.BusinessPartner, i18n.Key) {
 	if id, err := uuid.Parse(chosen); err == nil {
 		if b, ok := s.partnersByID(ctx, m, "the form's customer", []gen.OptUUID{gen.NewOptUUID(id)})[id]; ok {
@@ -280,6 +309,9 @@ func (s *Server) collCustomer(ctx context.Context, m me, typed, chosen string) (
 	}
 	if typed == "" {
 		return gen.BusinessPartner{}, i18n.CollRecCustomerNeeded
+	}
+	if picked, picks, why := s.pickedCustomerOf(ctx, m, typed); picks {
+		return picked, why
 	}
 	return s.typedCustomerOf(ctx, typed)
 }

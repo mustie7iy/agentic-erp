@@ -136,13 +136,6 @@ catalog-form	currency	currency
 catalog-form	item_key	item-key
 catalog-form	item_unit	unit
 catalog-form	supplier	supplier
-coll-choose	customer	customer
-coll-form	currency	currency
-coll-form	customer	customer
-coll-form	outcome	contact-outcome
-coll-form	payment_method	payment-method
-coll-form	tax_code	tax-code
-coll-form	tax_jurisdiction	tax-jurisdiction
 company-new	country_code	country
 company-new	local_currency	currency
 contract-form	currency	currency

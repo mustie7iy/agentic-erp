@@ -32,8 +32,9 @@ type CollForm struct {
 	Errors    map[string]FormSaid
 	Companies []Option
 	People    []Option // the collectors to choose from
-	Outcomes  []Option // the contact outcomes suggested
-	Zone      string   // the company's time zone a contact's time is in
+	Outcomes  []Option // the contact outcomes suggested to a person who may not read their list
+	Picks     CollPicks
+	Zone      string // the company's time zone a contact's time is in
 	// Customer is the customer a promise's or a block's form chose (its
 	// id in CustomerID); nil until one is.
 	Customer     *PartyName
@@ -43,6 +44,14 @@ type CollForm struct {
 	ItemsRefusal *Refusal
 	ChooseError  i18n.Key
 	Refusal      *Refusal
+}
+
+// CollPicks are the pick lists of the forms' fields (lookups.go): the
+// customers searched, and the contact outcomes, the currencies, the
+// company's output tax codes with the regions they name and its payment
+// methods listed. A kind's form takes those of its own fields.
+type CollPicks struct {
+	Customers, Outcomes, Currencies, TaxCodes, Regions, Methods Lookup
 }
 
 // CollChooses says whether the kind's form chooses the customer first.
@@ -110,7 +119,7 @@ func collChooseForm(f CollForm) ds.Form {
 	fields := []ds.Field{
 		{Kind: ds.SelectField, ID: "coll-choose-company", Name: FieldCompany, Label: ds.M(i18n.ProposeCompany), Options: options(f.Companies)},
 		{ID: "coll-choose-customer", Name: FieldCollCustomer, Label: ds.M(i18n.CollectionCustomer), Help: ds.M(i18n.CollRecCustomerHint),
-			Code: true, Required: true},
+			Code: true, Required: true, Attrs: typed(""), Pick: f.Picks.Customers.Search("")},
 	}
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	form := ds.Form{ID: "coll-choose", Action: collPaths[f.Kind] + "/new", Get: true, Sections: []ds.Section{{Title: ds.M(i18n.CollRecChooseTitle),
@@ -206,7 +215,8 @@ func collOptions(in []Option, chosen string) []ds.Option {
 func collFields(f CollForm) []ds.Field {
 	company := ds.Field{Kind: ds.SelectField, ID: "coll-company", Name: FieldCompany, Label: ds.M(i18n.ProposeCompany)}
 	customer := ds.Field{ID: "coll-customer", Name: FieldCollCustomer, Label: ds.M(i18n.CollectionCustomer), Help: ds.M(i18n.CollRecCustomerHint),
-		Code: true, Required: true}
+		Code: true, Required: true, Attrs: typed(""), Pick: f.Picks.Customers.Search("")}
+	v, picks := f.Values, f.Picks
 	switch f.Kind {
 	case CollCollectors:
 		return []ds.Field{company, customer, {Kind: ds.SelectField, ID: "coll-collector", Name: FieldCollCollector, Label: ds.M(i18n.CollRecCollector),
@@ -217,8 +227,7 @@ func collFields(f CollForm) []ds.Field {
 			{ID: "coll-contact-time", Name: FieldCollContactTime, Label: ds.M(i18n.CollRecContactTime, f.Zone), Help: ds.M(i18n.CollRecContactTimeHint),
 				Code: true, Required: true},
 			{ID: "coll-contact-name", Name: FieldCollContactName, Label: ds.M(i18n.CollRecContactName), Optional: true},
-			{ID: "coll-outcome", Name: FieldOutcome, Label: ds.M(i18n.CollRecOutcome), Help: ds.M(i18n.CollRecOutcomeHint), Code: true, Required: true,
-				Attrs: templ.Attributes{"list": "coll-outcomes"}},
+			collOutcome(f),
 			{Kind: ds.TextAreaField, ID: "coll-note", Name: FieldCollNote, Label: ds.M(i18n.CollectionNote), Optional: true, Wide: true},
 			{Kind: ds.DateField, ID: "coll-resubmission", Name: FieldCollResubmission, Label: ds.M(i18n.CollRecResubmission),
 				Help: ds.M(i18n.CollRecResubmissionHint), Optional: true}}
@@ -230,21 +239,22 @@ func collFields(f CollForm) []ds.Field {
 		return []ds.Field{company, customer,
 			{Kind: ds.AmountField, ID: "coll-amount", Name: FieldCollAmount, Label: ds.M(i18n.ArDocAmount), Help: ds.M(i18n.ArDocDownPaymentAmountHint),
 				Unit: f.Values[FieldCurrency], Required: true},
-			{ID: "coll-currency", Name: FieldCurrency, Label: ds.M(i18n.ArDocCurrency), Help: ds.M(i18n.ArDocCurrencyHint), Code: true, Required: true},
-			{ID: "coll-tax-code", Name: FieldCollTaxCode, Label: ds.M(i18n.ArDocTaxCode), Help: ds.M(i18n.ArDocTaxCodeHint), Code: true, Optional: true},
+			{ID: "coll-currency", Name: FieldCurrency, Label: ds.M(i18n.ArDocCurrency), Help: ds.M(i18n.ArDocCurrencyHint), Code: true, Required: true,
+				Pick: picks.Currencies.Choose(v[FieldCurrency], false, "")},
+			{ID: "coll-tax-code", Name: FieldCollTaxCode, Label: ds.M(i18n.ArDocTaxCode), Help: ds.M(i18n.ArDocTaxCodeHint), Code: true, Optional: true,
+				Pick: picks.TaxCodes.Choose(v[FieldCollTaxCode], true, collCompany)},
 			{ID: "coll-jurisdiction", Name: FieldCollJurisdiction, Label: ds.M(i18n.ArDocJurisdiction), Help: ds.M(i18n.ArDocJurisdictionHint), Code: true,
-				Optional: true},
+				Optional: true, Pick: picks.Regions.Choose(v[FieldCollJurisdiction], true, collCompany)},
 			{Kind: ds.DateField, ID: "coll-due-date", Name: FieldCollDueDate, Label: ds.M(i18n.ArDocDueDate), Required: true},
 			{ID: "coll-reference", Name: FieldCollReference, Label: ds.M(i18n.ArDocReference), Optional: true}}
 	case CollRefunds:
-		return []ds.Field{{ID: "coll-payment-method", Name: FieldCollPaymentMethod, Label: ds.M(i18n.ArDocPaymentMethod),
-			Help: ds.M(i18n.ArDocPaymentMethodHint), Code: true, Optional: true},
+		// The company was chosen with the customer and does not change.
+		return []ds.Field{collMethod(f, ""),
 			{ID: "coll-reference", Name: FieldCollReference, Label: ds.M(i18n.ArDocReference), Optional: true}}
 	case CollRequestRefund:
 		return []ds.Field{company, {ID: "coll-request", Name: FieldCollRequest, Label: ds.M(i18n.ArDocRequestNumber),
 			Help: ds.M(i18n.ArDocRequestNumberHint), Code: true, Required: true},
-			{ID: "coll-payment-method", Name: FieldCollPaymentMethod, Label: ds.M(i18n.ArDocPaymentMethod), Help: ds.M(i18n.ArDocPaymentMethodHint),
-				Code: true, Optional: true},
+			collMethod(f, collCompany),
 			{ID: "coll-reference", Name: FieldCollReference, Label: ds.M(i18n.ArDocReference), Optional: true}}
 	case CollDisputes:
 		return []ds.Field{{Kind: ds.TextAreaField, ID: "coll-reason", Name: FieldCollReason, Label: ds.M(i18n.CollectionReason), Required: true, Wide: true},
@@ -256,6 +266,29 @@ func collFields(f CollForm) []ds.Field {
 			{Kind: ds.DateField, ID: "coll-valid-to", Name: FieldValidTo, Label: ds.M(i18n.CollRecValidTo), Help: ds.M(i18n.CollRecValidToHint),
 				Required: true}}
 	}
+}
+
+// collCompany is the company's field of a form that shows it: the lists
+// of a company are asked for again when it changes.
+const collCompany = "#coll-company"
+
+// collOutcome is a contact's outcome: chosen among the outcomes the
+// tenant configured, or typed with the usual ones suggested by a person
+// who may not read that list.
+func collOutcome(f CollForm) ds.Field {
+	fd := ds.Field{ID: "coll-outcome", Name: FieldOutcome, Label: ds.M(i18n.CollRecOutcome), Help: ds.M(i18n.CollRecOutcomeHint), Code: true,
+		Required: true, Pick: f.Picks.Outcomes.Choose(f.Values[FieldOutcome], false, "")}
+	if fd.Pick == nil || fd.Pick.Unread {
+		fd.Attrs = templ.Attributes{"list": "coll-outcomes"}
+	}
+	return fd
+}
+
+// collMethod is the payment method a refund is paid by, chosen among the
+// company's (company: its field, "" where it is hidden).
+func collMethod(f CollForm, company string) ds.Field {
+	return ds.Field{ID: "coll-payment-method", Name: FieldCollPaymentMethod, Label: ds.M(i18n.ArDocPaymentMethod),
+		Help: ds.M(i18n.ArDocPaymentMethodHint), Code: true, Optional: true, Pick: f.Picks.Methods.Choose(f.Values[FieldCollPaymentMethod], true, company)}
 }
 
 // collItems are the customer's open items to choose from: a promise's
