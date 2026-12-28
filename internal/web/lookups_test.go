@@ -363,5 +363,15 @@ func TestShippedLists(t *testing.T) {
 		if tc.got != tc.want {
 			t.Errorf("%s: got %q, want %q", name, tc.got, tc.want)
 		}
+	} // A shipped list asked whole, as a drop-down asks: every entry, not
+	// a search's first matches.
+	var s *Server
+	src := lookupSources[ui.LookupLanguage]
+	whole, read := s.lookupEntries(context.Background(), src, lookupQuery{all: true})
+	if want := len(languages(context.Background())); !read || len(whole) != want || want <= lookupMatches {
+		t.Errorf("the languages asked whole: got %d read %t, want all %d, more than a search's %d", len(whole), read, want, lookupMatches)
+	}
+	if first, _ := s.lookupEntries(context.Background(), src, lookupQuery{}); len(first) != lookupMatches {
+		t.Errorf("the languages searched: got %d, want the first %d", len(first), lookupMatches)
 	}
 }
