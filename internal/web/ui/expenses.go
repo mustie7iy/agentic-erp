@@ -37,6 +37,7 @@ const (
 	expenseFormID      = "expense"
 	expensePostID      = "expense-post"
 	expenseEmployees   = "expense-employees"
+	expenseCurrencies  = "expense-currencies"
 )
 
 // ExpenseLineFields are a line's fields in the form, in its columns'
@@ -212,18 +213,24 @@ func expenseLines(d ExpenseDoc) *ds.LineItems {
 		{Label: ds.M(i18n.ExpGross), Value: money(d.Gross), Grand: true}}}
 }
 
-// ExpenseForm is the form that enters a report: the companies, the
-// employees it suggests, what was typed in its header and lines, what is
-// wrong with them, whether a line may be added, and the API's refusal.
-// Barred is the page of a person who may not enter reports. Own is the
-// employee's own report (expenses_own.go): no employee is asked, and the
-// form submits it.
+// ExpenseForm is the form that enters a report: the companies, the pick
+// lists of its fields (lookups.go: the employees and the cost centers
+// searched, the currencies, the company's expense types and its input
+// tax codes listed), what was typed in its
+// header and lines, what is wrong with them, whether a line may be
+// added, and the API's refusal. Barred is the page of a person who may
+// not enter reports. Own is the employee's own report (expenses_own.go):
+// no employee is asked, and the form submits it.
 type ExpenseForm struct {
 	Barred     bool
 	Own        bool
 	CSRF, Key  string
 	Companies  []Option
-	Employees  []Option
+	Employee   Lookup
+	Currency   Lookup
+	Centers    Lookup
+	Types      Lookup
+	TaxCodes   Lookup
 	Values     map[string]string
 	Errors     map[string]FormSaid
 	Lines      []ExpenseLine
@@ -268,8 +275,9 @@ func expenseForm(f ExpenseForm) ds.Form {
 		{Kind: ds.SelectField, ID: expenseFormID + "-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.ScrChooseCompany)}}, options(f.Companies)...)},
 		{ID: expenseFormID + "-employee", Name: FieldExpEmployee, Label: ds.M(i18n.ExpEmployee), Help: ds.M(i18n.ExpEmployeeHint), Required: true, Code: true,
-			Attrs: typed(expenseEmployees)},
-		{ID: expenseFormID + "-currency", Name: FieldExpCurrency, Label: ds.M(i18n.DPReqCurrency), Help: ds.M(i18n.ExpCurrencyHint), Required: true, Code: true},
+			Attrs: typed(""), Pick: f.Employee.Search("")},
+		{ID: expenseFormID + "-currency", Name: FieldExpCurrency, Label: ds.M(i18n.DPReqCurrency), Help: ds.M(i18n.ExpCurrencyHint), Required: true, Code: true,
+			Pick: f.Currency.Choose(f.Values[FieldExpCurrency], false, "")},
 		{ID: expenseFormID + "-text", Name: FieldExpText, Label: ds.M(i18n.ExpText), Help: ds.M(i18n.ExpTextHint), Optional: true},
 	}
 	send, back, list, action := i18n.ExpSubmit, i18n.ExpBack, ExpensesPath, NewExpensePath
@@ -286,7 +294,7 @@ func expenseForm(f ExpenseForm) ds.Form {
 	actions = append(actions, ds.Button{Label: ds.M(back), Href: list, Kind: ds.Subtle})
 	form := ds.Form{ID: expenseFormID, Action: action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ExpWhat), Fields: fields}},
-		Body:     ds.Group(ds.Suggestions{ID: expenseEmployees, Options: options(f.Employees)}, expenseFormLines(f)),
+		Body:     ds.Group(f.Currency.SharedList(expenseCurrencies), expenseFormLines(f)),
 		Actions:  ds.Group(actions...)}
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: expenseFormID + "-errors", Title: ds.M(i18n.ScrFormErrors), Items: wrong}
@@ -297,6 +305,25 @@ func expenseForm(f ExpenseForm) ds.Form {
 // expenseLineLabels are the labels of a line's columns in the form.
 var expenseLineLabels = map[string]i18n.Key{FieldExpLineDate: i18n.ExpLineDate, FieldExpLineType: i18n.ExpLineType, FieldExpLineAmount: i18n.ExpGross,
 	FieldExpLineCurrency: i18n.ExpLineCurrency, FieldExpLineTax: i18n.ExpLineTaxCode, FieldExpLineCenter: i18n.ExpLineCenter, FieldExpLineText: i18n.ExpText}
+
+// expenseLinePick is the pick list of a line's field that holds value:
+// the currency it was paid in from the list drawn once for the column,
+// the company's cost centers searched, its expense types and tax codes
+// listed; none for a field that is typed (a date, an amount, a text).
+func expenseLinePick(f ExpenseForm, name, value string) *ds.Pick {
+	company := "#" + expenseFormID + "-company"
+	switch name {
+	case FieldExpLineCurrency:
+		return f.Currency.Shared(expenseCurrencies)
+	case FieldExpLineCenter:
+		return f.Centers.Search(company)
+	case FieldExpLineType:
+		return f.Types.Choose(value, false, company)
+	case FieldExpLineTax:
+		return f.TaxCodes.Choose(value, true, company)
+	}
+	return nil
+}
 
 // expenseFormLines are the form's lines: a table of inputs, a line a row,
 // each field with its error, the API's words under it, and its box to
@@ -314,7 +341,7 @@ func expenseFormLines(f ExpenseForm) ds.EditLines {
 		for _, name := range ExpenseLineFields {
 			cell := ds.EditCell{ID: expenseFormID + "-line-" + no + "-" + name, Name: name, Value: l.Values[name], Numeric: name == FieldExpLineAmount,
 				Code:  name == FieldExpLineType || name == FieldExpLineTax || name == FieldExpLineCenter || name == FieldExpLineCurrency,
-				Error: expenseCellError(l, name), Attrs: typed("")}
+				Error: expenseCellError(l, name), Attrs: typed(""), Pick: expenseLinePick(f, name, l.Values[name])}
 			switch name {
 			case FieldExpLineDate:
 				cell.Attrs["type"] = "date"

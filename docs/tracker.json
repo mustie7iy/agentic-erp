@@ -10313,6 +10313,42 @@
     "ph": 1,
     "c": [
      {
+      "s": "P",
+      "t": "Pick lists instead of typed codes (product owner 2026-12-27: \"User is not expected to type fixed fields\"): a form field whose values are fixed or come from master data is chosen from a list, never typed from memory; the 328 typed fields of the inventory of 27 December, in four steps",
+      "r": "ADR-0087 · GET /v1/lookups/{kind} (listLookupEntries) · lookup.code.read, lookup.party.read",
+      "src": "po:2026-12-27 · adr:ADR-0087",
+      "c": [
+       {
+        "s": "D",
+        "t": "Pick lists: one lookup operation answering a kind's entries by code and name alone under two permissions of its own, with its registry of kinds, the code lists of the active configuration, the permission catalog, the credit note reason codes and the currencies",
+        "r": "Built (lane lka, batch 151): listLookupEntries (GET /v1/lookups/{kind}) with its registry (internal/lookups), lookup.code.read and lookup.party.read (migration 000691, granted to no role; a party kind needs both, a kind's own read permission neither needed nor enough), company access checked, 404 lookup.unknown_kind, 422 lookup.company_required; the kinds tax_code, input_tax_code, output_tax_code, tax_jurisdiction, expense_type, payment_method, internal_order_type, valuation_class, journal_document_type per company and payment_term, cost_center_category, liquidity_item, material_group, plant_status, price_group, condition_type, delivery_block, contact_outcome, movement_reason, shortfall_reason for the tenant (configuration.CodeLists, the active version), credit_note_reason (einvoicing.CreditNoteReasons), permission (identity.Catalog PermissionList), currency from ref.currency with its name (ledger.LookupCurrencies; product owner 2026-12-27); the try-out's job roles hold both permissions; walkthrough step_pick_lists; TestLookupEntries, TestLookupRefusals, TestPartyKinds, TestCodeLists, TestCodeListProviders, TestPermissionList, TestLookupKinds, TestEveryKindIsServed. Not built: a tax number scheme has no list anywhere to read",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Pick lists: the master data kinds, each read by a provider its own context publishes, searched by the start of code or name through indexes and paged in the byte order of the codes",
+        "r": "Built (lane lkb, batch 151): one page read for every table-backed kind (lookup.Rows: prefix, company access, cursor and order in the C collation) and lookup.Page for a list held whole; the kinds account, cost_center, fiscal_year, fiscal_period, internal_order, asset, house_bank, plant, purchasing_org, sales_org, storage_location per company; profit_center, legal_entity, serial_number, tax_authority narrowed by a company; material, unit_of_measure, batch, segment, plan_category, role for the tenant; the party kinds business_partner, customer, supplier, employee and user; migrations 000692-000703 (prefix and order indexes, the capitals of a material's and an asset's number and description stored by trigger); all registered in app.LookupKinds and named by the contract; TestLookupIndexes, TestSearchColumnsKept, the providers' tests on apitest.Lookup, TestNoRowsOfAnotherTenant, TestPagesInByteOrder, TestInactiveIsMarked",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       },
+       {
+        "s": "D",
+        "t": "Pick lists: the design system's drop-down (code and name) and search picker, the workspace's one lookup route on listLookupEntries, the guard test that refuses a typed field of a known kind, and the expense forms converted first",
+        "r": "Built (lane lk0, batch 151): ds.Pick (a drop-down, and a search on the browser's own suggestion list), GET /lookups/{kind} reading the API's lookup under the lookup's permissions (internal/web/lookups_sources.go, one row a kind; countries and languages ship with the workspace), a field typed with its hint for a person who may not read the list; /expense-reports/new and /my-expense-reports/new: employee, cost center, expense type, input tax code, currency and paid-in currency are lists, no code typed; TestFixedFieldsArePickLists with internal/web/ui/testdata/typed_fields.txt (343 fields still typed, the ceiling), TestExpenseFormPickLists, TestExpensePickListsInTheBrowser",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       },
+       {
+        "s": "T",
+        "t": "Pick lists: the forms and filter bars converted module by module (Finance, then Purchasing and Sales, Stock and supply and Controlling, then Administration, Assets, leases and revenue, Analytics), line editors included, each batch reporting the typed fields before and after; closed when the guard's list is empty but for the agreed exceptions (the 14 document reference fields), with the crawl and one walk through the portal with the product owner",
+        "r": "ADR-0087 §6 · 343 fields typed after batch 151 (internal/web/ui/testdata/typed_fields.txt)",
+        "src": "po:2026-12-27 · adr:ADR-0087",
+        "c": []
+       }
+      ]
+     },
+     {
       "s": "D",
       "t": "Command line for every Phase 1 function",
       "r": "cmd/erp · erp call OPERATION (thin API client)",

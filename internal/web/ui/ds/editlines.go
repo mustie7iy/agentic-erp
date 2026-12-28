@@ -22,7 +22,18 @@ type EditCell struct {
 	Code    bool // a code or a number: monospaced
 	Check   bool
 	Options []Option
+	Pick    *Pick            // a pick list of codes (pick.go): a drop-down, a search, or typed by a person who may not read the list
 	Attrs   templ.Attributes // more of the input's attributes: inputmode, list, hx-*
+}
+
+// choices are the options of a cell that is a select, which one with
+// options of its own or a pick list's drop-down is: listed is false for
+// an input.
+func (c EditCell) choices() (options []Option, listed bool) {
+	if c.Pick.mode() == PickList {
+		return c.Pick.Options, true
+	}
+	return c.Options, len(c.Options) > 0
 }
 
 // EditLine is one line of an editable table: its name ("Line 2", the
@@ -126,10 +137,26 @@ func (l EditLines) input(n, i int) templ.Attributes {
 	if !c.Error.Empty() {
 		by, a["aria-invalid"] = classes(by, c.ID+"-error"), "true"
 	}
+	if c.Pick.mode() == PickTyped {
+		by = classes(by, l.ID+"-unread")
+	}
 	if by != "" {
 		a["aria-describedby"] = by
 	}
-	return merge(a, c.Attrs)
+	return merge(a, c.Pick.attrs(c.ID, c.Name), c.Attrs)
+}
+
+// unread is the hint, said once for the lines, of the lists the person
+// may not read: a cell typed for that reason is described by it.
+func (l EditLines) unread() templ.Component {
+	for _, line := range l.Lines {
+		for _, c := range line.Cells {
+			if c.Pick.mode() == PickTyped {
+				return c.Pick.unread(l.ID + "-unread")
+			}
+		}
+	}
+	return templ.NopComponent
 }
 
 // choose are the attributes of a cell's select: the input's but its type

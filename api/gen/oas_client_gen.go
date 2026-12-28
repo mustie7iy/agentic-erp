@@ -9254,6 +9254,57 @@ type Invoker interface {
 	//
 	// GET /v1/liquidity-forecast-flows
 	ListLiquidityForecastFlows(ctx context.Context, params ListLiquidityForecastFlowsParams) (ListLiquidityForecastFlowsRes, error)
+	// ListLookupEntries invokes listLookupEntries operation.
+	//
+	// The entries of one pick list (ADR-0087; product owner 2026-12-27: a field whose values are fixed or
+	// come from master data is chosen from a list, never typed from memory): each entry its `code` and
+	// `name` and nothing else of the record behind it, by code, so that a person who may fill a form can
+	// be offered its lists without holding the full read permission of every kind. `kind` names the list.
+	// `q` keeps the entries whose code or name starts with it, whatever the case. `legal_entity_id` gives
+	// the company whose list is read: a kind kept per company needs it (422 `lookup.company_required`
+	// naming `legal_entity_id`), a tenant-wide kind takes it and answers the same list; a legal entity the
+	// tenant does not have, or one the caller may not act in, is answered as missing (422
+	// `request.reference_not_found`). The code lists are read from the tenant's active configuration
+	// version (409 `config.not_bootstrapped` without one): `tax_code` (every tax code of the company;
+	// `input_tax_code` and `output_tax_code` those of one direction), `tax_jurisdiction` (the
+	// jurisdictions and subdivisions the company's tax codes levy, as its country pack gave them or the
+	// tenant changed them; an entry's name is its code, as the configuration names none), `expense_type`,
+	// `payment_method`, `internal_order_type`, `valuation_class` and `journal_document_type` (the document
+	// types the company's number ranges number journal entries for; both named by their code) per company;
+	// `payment_term`, `cost_center_category`, `liquidity_item`, `material_group`, `plant_status`,
+	// `price_group`, `condition_type`, `delivery_block`, `contact_outcome`, `movement_reason` (the reasons
+	// of every movement type, each code once) and `shortfall_reason` for the tenant. `credit_note_reason`
+	// is the fixed list a UAE tax credit note's reason code is checked against (PINT AE, BTAE-03), named
+	// by its code, and `permission` the permission catalog with each permission's description. `currency`
+	// is the currencies the system posts in (ISO 4217 code and name, the same for every tenant), which a
+	// document's currency is checked against. The master data is read from its own records, an entry's
+	// `id` given where a form sends an id: per company `account` (the accounts of the company's chart;
+	// inactive when not active or blocked for posting in the company), `cost_center` (a rejected one left
+	// out, one awaiting approval inactive), `internal_order` (inactive unless released), `asset` (inactive
+	// when retired or cancelled), `house_bank`, `fiscal_year` (the year as the code, its first and last
+	// day as the name; inactive when no period of it is open) and `fiscal_period` (the code is the year
+	// and the period, as `2026-03`), `plant`, `purchasing_org`, `sales_org` and `storage_location` (the
+	// code is the plant's and the location's, as `P100/FG01`, since a location's code is unique in its
+	// plant only); for the tenant, narrowed by a company when one is given, `profit_center` (those
+	// assigned to the company), `legal_entity` (the companies the caller may act in), `serial_number` and
+	// `tax_authority` (both named by their code alone); for the tenant `material` (inactive when blocked),
+	// `unit_of_measure` (the standard units and the tenant's own; a retired one inactive), `batch` (the
+	// distinct batch numbers, named by their code alone), `segment`, `plan_category` and `role`. A list a
+	// company narrows shows only companies the caller may act in. The party kinds: `business_partner`
+	// (every partner), `customer` and `supplier` (the partners in that role), each by partner number and,
+	// with a company, those set up in it; `employee` (the partners an expense report can name: those in
+	// the supplier role, as `supplier`); a partner whose personal data is blocked is left out; `user` (the
+	// tenant's people by name: the entry's code is the person's id, and no e-mail address is shown or
+	// searched). An entry that may no longer be chosen anew but is still named by what exists (a retired
+	// contact outcome or shortfall reason) is flagged `inactive`. The permission is `lookup.code.read`; a
+	// party kind, whose entries name persons or trading partners (`customer`, `supplier`,
+	// `business_partner`, `employee`, `user`), needs `lookup.party.read` besides (403
+	// `identity.permission_missing`). Only these two permissions are asked: a kind's own read permission
+	// neither is needed nor stands in for them. A kind this server does not serve is 404
+	// `lookup.unknown_kind`. A read: nothing is audited, as no list is.
+	//
+	// GET /v1/lookups/{kind}
+	ListLookupEntries(ctx context.Context, params ListLookupEntriesParams) (ListLookupEntriesRes, error)
 	// ListMatchResults invokes listMatchResults operation.
 	//
 	// History of three-way match evaluations, newest first.
@@ -110269,6 +110320,254 @@ func (c *Client) sendListLiquidityForecastFlows(ctx context.Context, params List
 
 	stage = "DecodeResponse"
 	result, err := decodeListLiquidityForecastFlowsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListLookupEntries invokes listLookupEntries operation.
+//
+// The entries of one pick list (ADR-0087; product owner 2026-12-27: a field whose values are fixed or
+// come from master data is chosen from a list, never typed from memory): each entry its `code` and
+// `name` and nothing else of the record behind it, by code, so that a person who may fill a form can
+// be offered its lists without holding the full read permission of every kind. `kind` names the list.
+// `q` keeps the entries whose code or name starts with it, whatever the case. `legal_entity_id` gives
+// the company whose list is read: a kind kept per company needs it (422 `lookup.company_required`
+// naming `legal_entity_id`), a tenant-wide kind takes it and answers the same list; a legal entity the
+// tenant does not have, or one the caller may not act in, is answered as missing (422
+// `request.reference_not_found`). The code lists are read from the tenant's active configuration
+// version (409 `config.not_bootstrapped` without one): `tax_code` (every tax code of the company;
+// `input_tax_code` and `output_tax_code` those of one direction), `tax_jurisdiction` (the
+// jurisdictions and subdivisions the company's tax codes levy, as its country pack gave them or the
+// tenant changed them; an entry's name is its code, as the configuration names none), `expense_type`,
+// `payment_method`, `internal_order_type`, `valuation_class` and `journal_document_type` (the document
+// types the company's number ranges number journal entries for; both named by their code) per company;
+// `payment_term`, `cost_center_category`, `liquidity_item`, `material_group`, `plant_status`,
+// `price_group`, `condition_type`, `delivery_block`, `contact_outcome`, `movement_reason` (the reasons
+// of every movement type, each code once) and `shortfall_reason` for the tenant. `credit_note_reason`
+// is the fixed list a UAE tax credit note's reason code is checked against (PINT AE, BTAE-03), named
+// by its code, and `permission` the permission catalog with each permission's description. `currency`
+// is the currencies the system posts in (ISO 4217 code and name, the same for every tenant), which a
+// document's currency is checked against. The master data is read from its own records, an entry's
+// `id` given where a form sends an id: per company `account` (the accounts of the company's chart;
+// inactive when not active or blocked for posting in the company), `cost_center` (a rejected one left
+// out, one awaiting approval inactive), `internal_order` (inactive unless released), `asset` (inactive
+// when retired or cancelled), `house_bank`, `fiscal_year` (the year as the code, its first and last
+// day as the name; inactive when no period of it is open) and `fiscal_period` (the code is the year
+// and the period, as `2026-03`), `plant`, `purchasing_org`, `sales_org` and `storage_location` (the
+// code is the plant's and the location's, as `P100/FG01`, since a location's code is unique in its
+// plant only); for the tenant, narrowed by a company when one is given, `profit_center` (those
+// assigned to the company), `legal_entity` (the companies the caller may act in), `serial_number` and
+// `tax_authority` (both named by their code alone); for the tenant `material` (inactive when blocked),
+// `unit_of_measure` (the standard units and the tenant's own; a retired one inactive), `batch` (the
+// distinct batch numbers, named by their code alone), `segment`, `plan_category` and `role`. A list a
+// company narrows shows only companies the caller may act in. The party kinds: `business_partner`
+// (every partner), `customer` and `supplier` (the partners in that role), each by partner number and,
+// with a company, those set up in it; `employee` (the partners an expense report can name: those in
+// the supplier role, as `supplier`); a partner whose personal data is blocked is left out; `user` (the
+// tenant's people by name: the entry's code is the person's id, and no e-mail address is shown or
+// searched). An entry that may no longer be chosen anew but is still named by what exists (a retired
+// contact outcome or shortfall reason) is flagged `inactive`. The permission is `lookup.code.read`; a
+// party kind, whose entries name persons or trading partners (`customer`, `supplier`,
+// `business_partner`, `employee`, `user`), needs `lookup.party.read` besides (403
+// `identity.permission_missing`). Only these two permissions are asked: a kind's own read permission
+// neither is needed nor stands in for them. A kind this server does not serve is 404
+// `lookup.unknown_kind`. A read: nothing is audited, as no list is.
+//
+// GET /v1/lookups/{kind}
+func (c *Client) ListLookupEntries(ctx context.Context, params ListLookupEntriesParams) (ListLookupEntriesRes, error) {
+	res, err := c.sendListLookupEntries(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListLookupEntries(ctx context.Context, params ListLookupEntriesParams) (res ListLookupEntriesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listLookupEntries"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/lookups/{kind}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListLookupEntriesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/lookups/"
+	{
+		// Encode "kind" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "kind",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.StringToString(params.Kind))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "legal_entity_id" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "legal_entity_id",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.LegalEntityID.Get(); ok {
+				return e.EncodeValue(conv.UUIDToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "q" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "q",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Q.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListLookupEntriesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListLookupEntriesResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}

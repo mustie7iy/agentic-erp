@@ -493,5 +493,6 @@ var Screens = func() map[string][]Operation {
 	// And Purchasing's remaining operations and the employees' expense
 	// pages (lane scrpur, scrpur.go).
 	maps.Copy(screens, scrpurScreens)
+	maps.Copy(screens, lookupScreens)
 	return screens
 }()

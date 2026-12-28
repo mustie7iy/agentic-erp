@@ -38,7 +38,7 @@ An operation without a screen is in one of four categories:
 | partner | 18 | 14 | 0 | 0 | 4 | 0 |
 | payables | 31 | 30 | 1 | 0 | 0 | 0 |
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
-| platform | 3 | 3 | 0 | 0 | 0 | 0 |
+| platform | 4 | 4 | 0 | 0 | 0 | 0 |
 | processmining | 2 | 2 | 0 | 0 | 0 | 0 |
 | procurement | 66 | 66 | 0 | 0 | 0 | 0 |
 | receivables | 50 | 48 | 2 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 859 | 800 | 22 | 5 | 6 | 26 |
+| **All** | 860 | 801 | 22 | 5 | 6 | 26 |
 
 ## agents
 
@@ -487,7 +487,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 914 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 915 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/recent/remove`, and 1 more |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/recent/remove`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -779,7 +779,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 77 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 76 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /customers/{id}/personal-data`, `POST /customers/{id}/personal-data/block`, and 15 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -890,10 +890,11 @@ An operation without a screen is in one of four categories:
 
 ## platform
 
-### With a screen (3)
+### With a screen (4)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
+| `listLookupEntries` | List the entries of a pick list | `GET /expense-reports/new`, `POST /expense-reports/new`, `GET /lookups/{kind}`, and 2 more |
 | `listOperations` | List operations | `GET /operations` |
 | `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `GET /operations/{id}`, and 3 more |
 | `cancelOperation` | Cancel an operation | `POST /operations/{id}/cancel`, `POST /payments/{id}/cancel` |

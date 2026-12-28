@@ -859,8 +859,10 @@ latest_pack() {
 # What every person of the team reads whatever their job: the companies,
 # the business partners' names, the chart of accounts, the approval
 # requests (their own among them, which they may withdraw) and the
-# operations they started.
-JOB_BASE='tenancy.org.read partner.supplier.read ledger.account.read workflow.request.read workflow.request.cancel platform.operation.read'
+# operations they started; and the pick lists of the forms they fill, by
+# code and name (lookup.code.read and lookup.party.read; ADR-0087,
+# product owner 2026-12-27).
+JOB_BASE='tenancy.org.read partner.supplier.read ledger.account.read workflow.request.read workflow.request.cancel platform.operation.read lookup.code.read lookup.party.read'
 
 # grant ROLE_ID PERMISSION... grants a role the permissions.
 grant() {
@@ -31462,7 +31464,74 @@ step_receipt_agent() {
   passed
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_bill_to_payer step_expense_foreign_currency step_receipt_proposals step_receipt_agent step_close'
+step_pick_lists() {
+  heading "Step 223 — Pick lists: a claims app that may read nothing else reads a company's tax codes, expense types, tax jurisdictions and cost centers and the currencies by code and name, searches and pages them; a list of customers is refused without the permission for persons' and partners' names, which Ruth's role holds"
+  local role app next
+  as ada
+  say "A form's codes are chosen from lists, not typed from memory (product owner, 27 December 2026; ADR-0087). The"
+  say "lists are read through one operation under two permissions of its own, which the job roles of Maple's people"
+  say "all hold. Maple's staff will enter expenses in a phone app: to offer its lists, the app needs the first of the"
+  say "two alone, lookup.code.read. Ada makes it a role and a service principal of its own:"
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "claims_app", "name": "Expense claims app"}'
+  role=$(field .id)
+  grant "$role" lookup.code.read
+  api 201 '"principal \(.display_name): \(.kind)"' createPrincipal \
+    -body '{"kind": "service", "external_subject": "claims-app", "display_name": "Maple expense claims app", "all_companies": true}'
+  app=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$app\", \"role_id\": \"$role\"}"
+  token claims-app "Maple expense claims app"
+  printf '%s\tMaple expense claims app\n' "$app" >>"$WORK/names"
+  as claims-app
+  say "The app holds no read permission of the configuration or of any master data. It reads $CC's tax codes, each"
+  say "with its name and nothing else of it:"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=tax_code -p "legal_entity_id=$LE"
+  expect "an entry is its code and name alone" "$(field '[.items[] | keys | join(",")] | unique | join(" ")')" "code,name"
+  expect "V1 among the tax codes" "$(field '[.items[] | select(.code == "V1")] | length')" "1"
+  expect "the tax codes by code" "$(field '[.items[].code] | join(" ")')" "$(field '[.items[].code] | sort | join(" ")')"
+  say "The codes a purchase may name, searched by the start of the code, whatever the case:"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=input_tax_code -p "legal_entity_id=$LE" -p q=v1
+  expect "the search's result" "$(field '[.items[].code] | join(" ")')" "V1"
+  say "A page at a time, as a search picker reads a long list:"
+  api 200 '"  \(.items[0].code)  \(.items[0].name), then more: \(.next_page_token != null)"' listLookupEntries -p kind=tax_code -p "legal_entity_id=$LE" -p page_size=1
+  expect "a first page of one with a next page" "$(field '"\(.items | length) \(.next_page_token != null)"')" "1 true"
+  next=$(field .next_page_token)
+  api 200 '"  \(.items[0].code)  \(.items[0].name)"' listLookupEntries -p kind=tax_code -p "legal_entity_id=$LE" -p page_size=1 -p "page_token=$next"
+  expect "the second page" "$(field '.items | length')" "1"
+  say "The expense types an expense report's line may name:"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=expense_type -p "legal_entity_id=$LE"
+  expect "TRAVEL among the expense types" "$(field '[.items[] | select(.code == "TRAVEL")] | length')" "1"
+  say "The jurisdictions $CC's tax codes levy, as the Canadian country pack gave them: what a line's province is chosen from."
+  api 200 '"  \([.items[].code] | join(", "))"' listLookupEntries -p kind=tax_jurisdiction -p "legal_entity_id=$LE"
+  expect "Ontario among the jurisdictions" "$(field '[.items[] | select(.code == "CA-ON")] | length')" "1"
+  say "The tenant's payment terms need no company:"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=payment_term
+  [ "$(field '.items | length')" -gt 0 ] || fail "the payment terms: got none"
+  say "Master data is read the same way, under the same permission: $CC's cost centers, each with the id a form"
+  say "sends beside its code and name, and the currencies the system posts in, found by the start of a name:"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=cost_center -p "legal_entity_id=$LE"
+  [ "$(field '.items | length')" -gt 0 ] || fail "the cost centers: got none"
+  expect "a cost center is its id, code and name alone" "$(field '[.items[] | keys - ["inactive"] | join(",")] | unique | join(" ")')" "code,id,name"
+  expect "the cost centers by code" "$(field '[.items[].code] | join(" ")')" "$(field '[.items[].code] | sort | join(" ")')"
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=currency -p q=canad
+  expect "the Canadian dollar by its name" "$(field '[.items[].code] | join(" ")')" "CAD"
+  say "A list kept per company is refused without one:"
+  refused 422 lookup.company_required listLookupEntries -p kind=tax_code
+  refused 422 lookup.company_required listLookupEntries -p kind=cost_center
+  say "Customers' names are persons' and trading partners' names: that list asks lookup.party.read besides, which"
+  say "the app's role does not hold."
+  refused 403 identity.permission_missing listLookupEntries -p kind=customer -p "legal_entity_id=$LE"
+  say "Ruth's job role holds both permissions. Entering an expense report, she finds the employee by the start of the"
+  say "name; an employee is a business partner in the supplier role, the one the report pays:"
+  as ruth
+  api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=employee -p "legal_entity_id=$LE" -p "q=ben b"
+  expect "Ben among the employees" "$(field '[.items[] | select(.name == "Ben Buyer")] | length')" "1"
+  as claims-app
+  say "And the lists are all it reads: the configuration document itself stays an administrator's."
+  refused 403 identity.permission_missing listConfigVersions
+  passed
+}
+
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_bill_to_payer step_expense_foreign_currency step_receipt_proposals step_receipt_agent step_pick_lists step_close'
 
 main() {
   stop_unseen

@@ -129,7 +129,12 @@ All of `ds`; `/dev/design-system` shows each with sample data.
   select, checkbox, text area, search; `File(field, accept)` for an
   upload), `Fieldset` (a repeated group of fields), `EditLines` (lines
   as a table of inputs), `Choices` (radio buttons), `Check` (one box of
-  several under a name), `Suggestions` (a text input's list), and
+  several under a name), `Suggestions` (a text input's list), `Pick`
+  (a pick list on a `Field` or an `EditCell`, ADR-0087: a drop-down of
+  "CODE Name" for a short list, a search of `GET /lookups/{kind}` for a
+  long one, a typed field with a hint for a person who may not read the
+  list; `ui.Lookup` builds it, `TestFixedFieldsArePickLists` refuses a
+  new typed field of a known list), and
   `ActionForm`: one action on a document as a small form of its own,
   where a page offers several. A document's decisions are
   `ds.Decisions`, one row of `ActionForm`s first in the page's body: a

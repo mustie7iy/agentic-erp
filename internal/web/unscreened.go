@@ -87,6 +87,7 @@ var unscreened = map[string]noScreen{
 	// credit
 	"getCreditLimit": {catMachine, rOneByID, ""},
 	// einvoicing
+	// platform
 	// integration
 	"listMigrationRuns":     {catOperator, rMigration, ""},
 	"createMigrationRun":    {catOperator, rMigration, ""},

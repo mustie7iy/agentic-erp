@@ -42,7 +42,7 @@ const (
 // The pages' reads.
 var (
 	opMyExpenses     = []Operation{opMe, opCompanies, {ID: "listMyExpenseReports", HiddenBy: permSubmitExpenses}}
-	opMyExpenseNew   = []Operation{opMe, opCompanies}
+	opMyExpenseNew   = []Operation{opMe, opCompanies, opPickList}
 	opExpEmployees   = []Operation{opMe, opCompanies, {ID: "listExpenseEmployees", HiddenBy: permReadExpenses}}
 	opExpEmployeeNew = []Operation{opMe, opCompanies, {ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier}
 )
@@ -136,6 +136,7 @@ func (s *Server) showMyExpenseForm(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	f := ui.ExpenseForm{Own: true, CSRF: p.CSRF, Key: keptOrNew(t.key), Companies: companyOptions(s.companies(r.Context(), m), t.values[ui.FieldCompany]),
 		Values: t.values, Errors: t.errs, LinesError: t.linesErr, CanAdd: len(t.lines) < maxExpLines, Refusal: refused}
+	s.expLookups(r.Context(), m, &f)
 	if len(t.lines) == 0 {
 		t.lines = make([]expLine, 1)
 	}
@@ -170,7 +171,7 @@ func (s *Server) submitMyExpense(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	body := &gen.ExpenseReportSubmit{}
 	var valid bool
-	if body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(r.Context(), &t); !valid {
+	if body.LegalEntityID, body.Description, body.Lines, valid = s.expParts(r.Context(), m, &t); !valid {
 		s.showMyExpenseForm(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
 		return
 	}

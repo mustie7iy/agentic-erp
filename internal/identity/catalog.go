@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
@@ -32,6 +33,16 @@ func (Catalog) Permissions(ctx context.Context, codes []string) (map[string]stri
 		return nil, fmt.Errorf("identity: descriptions of %d permissions: %w", len(codes), err)
 	}
 	return out, nil
+}
+
+// PermissionList is the pick list of the permission catalog (ADR-0087
+// §4): every permission's code with its description, the same for every
+// tenant, so the query's company changes nothing. A permission has no id
+// a form sends and none is retired.
+func (Catalog) PermissionList(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	return lookup.Rows(ctx, q, lookup.Select{Kind: "permissions",
+		SQL: `SELECT '', code, description, false FROM ref.permission
+			WHERE (lower(code) LIKE lower($4) OR lower(description) LIKE lower($4))`})
 }
 
 // RuleValidity is a segregation-of-duties rule as another context shows

@@ -50,6 +50,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/inventory"
 	"github.com/mustie7iy/agentic-erp/internal/leases"
 	"github.com/mustie7iy/agentic-erp/internal/ledger"
+	"github.com/mustie7iy/agentic-erp/internal/lookups"
 	"github.com/mustie7iy/agentic-erp/internal/materials"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/mrp"
@@ -125,6 +126,7 @@ type (
 	einvoicingAPI  = einvoicing.Endpoints
 	controllingAPI = controlling.Endpoints
 	taxfilingAPI   = taxfiling.Endpoints
+	lookupsAPI     = lookups.Endpoints
 )
 
 // handler is the generated Handler: one embedded endpoint set per context.
@@ -166,6 +168,7 @@ type handler struct {
 	*einvoicingAPI
 	*controllingAPI
 	*taxfilingAPI
+	*lookupsAPI
 }
 
 // Config is what the API needs.
@@ -312,7 +315,7 @@ func New(cfg Config) (http.Handler, error) {
 	sessions := &identity.Sessions{Pool: cfg.Pool, AppRole: cfg.AppRole, Now: cfg.Now}
 	selling, crediting := salesAndCredit(cfg)
 	queries := analyticsEndpoints(cfg, loopback).Init()
-	asking, err := agentsEndpoints(cfg)
+	asking, picking, err := checkedEndpoints(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +349,7 @@ func New(cfg Config) (http.Handler, error) {
 		controllingAPI: Controlling(cfg),
 		taxfilingAPI:   taxFiling(cfg, library),
 	}
-	h.laterContexts(cfg)
+	h.laterContexts(cfg, picking)
 	return httpapi.New(h, httpapi.Pipeline{
 		Pool: cfg.Pool, Begin: cfg.Begin, AppRole: cfg.AppRole, Verifier: cfg.Verifier, Limits: cfg.Limits, RequestTimeout: cfg.RequestTimeout,
 		// The API-hosted upload is the one route outside the generated
@@ -504,7 +507,8 @@ func Payments(cfg Config) *payments.Endpoints {
 // from the configuration alone (receivables, revenue, collections, GRC,
 // records, process mining, leases, materials, inventory, shipping, mrp), so New lists only those it
 // builds from what it has set up.
-func (h *handler) laterContexts(cfg Config) {
+func (h *handler) laterContexts(cfg Config, picking *lookups.Endpoints) {
+	h.lookupsAPI = picking
 	h.receivablesAPI = Receivables(cfg)
 	h.revenueAPI = Revenue(cfg)
 	h.collectionsAPI = Collections(cfg)

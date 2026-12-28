@@ -120,6 +120,8 @@ func (s *Server) laterScreenRoutes(route func(string, http.HandlerFunc)) {
 		// Purchasing's remaining operations and the employees' expense
 		// pages (lane scrpur, scrpur.go).
 		s.scrpurRoutes,
+		// The forms' pick lists (lane lk0, lookups.go; ADR-0087).
+		s.lookupRoutes,
 	} {
 		routes(route)
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // scrpurComponents are the screens lane scrpur added, with the variants
@@ -81,6 +82,7 @@ func expOwnComponents() map[string]templ.Component {
 		"Expenses employees":  Expenses(signedIn(), ExpenseList{New: NewExpensePath, Employees: ExpEmployeesPath}),
 		"Expenses employees2": Expenses(signedIn(), ExpenseList{Employees: ExpEmployeesPath})}
 	f := ExpenseForm{Own: true, CSRF: "c", Key: "k", Companies: []Option{{Value: "1", Text: "2000 Acme"}}, Values: map[string]string{FieldExpText: "Trip"},
+		Centers: Lookup{Kind: LookupCostCenter, Listed: true, Unread: true}, Currency: Lookup{Kind: LookupCurrency, Listed: true, Entries: []ds.Entry{{Code: "EUR"}}},
 		Errors: map[string]FormSaid{FieldCompany: {Key: i18n.ScrCompanyNeeded}}, Lines: []ExpenseLine{{No: 1}}, CanAdd: true, Refusal: &r}
 	out["MyExpense form"] = NewExpense(signedIn(), f)
 	out["MyExpense barred"] = NewExpense(signedIn(), ExpenseForm{Own: true, Barred: true})

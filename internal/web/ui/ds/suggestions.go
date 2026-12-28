@@ -21,10 +21,6 @@ type Suggestions struct {
 // Render draws the list, which shows nothing by itself.
 func (s Suggestions) Render(ctx context.Context, w io.Writer) error { return draw(ctx, w, s.view()) }
 
-func (s Suggestions) option(i int) templ.Attributes {
-	return templ.Attributes{"value": s.Options[i].Value}
-}
-
 // suggestionsExhibit is the gallery's entry: an account's field with a
 // company's accounts suggested.
 func suggestionsExhibit() Exhibit {
