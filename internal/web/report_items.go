@@ -131,7 +131,7 @@ func filterErrors(f ui.ItemFilters) bool {
 // is wrong is its field's error.
 func (s *Server) itemQuery(ctx context.Context, m me, q url.Values, recent string, op *ui.OpenItemsPage) (itemQuery, bool) {
 	f := ui.ItemFilters{Companies: companyOptions(s.companies(ctx, m), q.Get(ui.FieldCompany)), Supplier: strings.TrimSpace(q.Get(ui.FieldSupplier)),
-		Suppliers: m.may(permReadSuppliers), PostingTo: q.Get(ui.FieldPostingDateTo), DueTo: q.Get(ui.FieldDueDateTo), KeyDate: q.Get(ui.FieldKeyDate),
+		Suppliers: m.may(permReadSuppliers), SupplierList: s.lookupOf(m, ui.LookupSupplier), PostingTo: q.Get(ui.FieldPostingDateTo), DueTo: q.Get(ui.FieldDueDateTo), KeyDate: q.Get(ui.FieldKeyDate),
 		AgingDays: strings.TrimSpace(q.Get(ui.FieldAgingDays))}
 	var iq itemQuery
 	id, err := uuid.Parse(defaultCompanyIn(q, recent, f.Companies))
@@ -157,15 +157,8 @@ func (s *Server) itemQuery(ctx context.Context, m me, q url.Values, recent strin
 	iq.postingTo, f.PostingError = dateParam(f.PostingTo)
 	iq.dueTo, f.DueError = dateParam(f.DueTo)
 	iq.days, f.AgingError = agingDaysParam(f.AgingDays)
-	switch {
-	case f.Supplier == "":
-	case f.Suppliers:
-		iq.supplier, op.Supplier, f.SupplierError = s.supplierOf(ctx, f.Supplier)
-	default:
-		// A supplier named by a person who may not look suppliers up (a
-		// link shared): said, rather than every supplier's items listed
-		// under a filter that was dropped.
-		f.SupplierError = i18n.EntryLookupRefused
+	if f.Supplier != "" {
+		iq.supplier, op.Supplier, f.SupplierError = s.partnerNamed(ctx, m, ui.LookupSupplier, f.Supplier)
 	}
 	op.Filters = f
 	return iq, valid

@@ -46,7 +46,7 @@ const permPostClearings = "ledger.clearing.post"
 var (
 	opClearings    = []Operation{opMe, opCompanies, {ID: "listClearings", HiddenBy: permReadEntries}, opNames}
 	opClearing     = []Operation{opMe, {ID: "getClearing", HiddenBy: permReadEntries}, opCompanies, opNames}
-	opClearingForm = []Operation{opMe, opCompanies, opToday, opAccounts, opSupplier, opListItems}
+	opClearingForm = []Operation{opMe, opCompanies, opToday, opAccounts, opSupplier, opListItems, opPickList}
 	opTemplates    = []Operation{opMe, opCompanies, {ID: "listEntryTemplates", HiddenBy: permReadEntries}, opNames}
 	opTemplate     = []Operation{opMe, {ID: "getEntryTemplate", HiddenBy: permReadEntries}, opCompanies, opAccounts, opSupplier, opNames}
 )

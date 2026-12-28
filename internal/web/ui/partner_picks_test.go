@@ -9,17 +9,17 @@ import (
 
 // dpRequestLists are the down payment request's pick lists as read.
 func dpRequestLists() DPRequestLists {
-	return DPRequestLists{Supplier: listed(LookupSupplier),
-		Currency: listed(LookupCurrency, ds.Entry{Code: "CAD", Name: "Canadian Dollar"}, ds.Entry{Code: "EUR", Name: "Euro"}),
-		TaxCodes: listed(LookupInputTaxCode, ds.Entry{Code: "P1", Name: "Input tax"})}
+	return DPRequestLists{Supplier: listedOf(LookupSupplier),
+		Currency: listedOf(LookupCurrency, ds.Entry{Code: "CAD", Name: "Canadian Dollar"}, ds.Entry{Code: "EUR", Name: "Euro"}),
+		TaxCodes: listedOf(LookupInputTaxCode, ds.Entry{Code: "P1", Name: "Input tax"})}
 }
 
 // partnerLists are a new partner's pick lists as read.
 func partnerLists() PartnerLists {
-	return PartnerLists{Accounts: listed(LookupAccount),
-		Country:  listed(LookupCountry, ds.Entry{Code: "AE", Name: "United Arab Emirates"}, ds.Entry{Code: "CA", Name: "Canada"}),
-		Language: listed(LookupLanguage, ds.Entry{Code: "en", Name: "English"}, ds.Entry{Code: "fr", Name: "French"}),
-		Terms:    listed(LookupPaymentTerm, ds.Entry{Code: "N30", Name: "30 days net"}, ds.Entry{Code: "N60", Name: "60 days net"})}
+	return PartnerLists{Accounts: listedOf(LookupAccount),
+		Country:  listedOf(LookupCountry, ds.Entry{Code: "AE", Name: "United Arab Emirates"}, ds.Entry{Code: "CA", Name: "Canada"}),
+		Language: listedOf(LookupLanguage, ds.Entry{Code: "en", Name: "English"}, ds.Entry{Code: "fr", Name: "French"}),
+		Terms:    listedOf(LookupPaymentTerm, ds.Entry{Code: "N30", Name: "30 days net"}, ds.Entry{Code: "N60", Name: "60 days net"})}
 }
 
 // TestDPRequestPicks: the form that requests a down payment searches its
@@ -62,7 +62,7 @@ func TestDPRequestPicks(t *testing.T) {
 func TestProposeCurrencyPick(t *testing.T) {
 	t.Parallel()
 	f := proposeForm(false)
-	f.Currencies, f.Currency = listed(LookupCurrency), "EUR"
+	f.Currencies, f.Currency = listedOf(LookupCurrency), "EUR"
 	wantControls(t, "the form", drawn(t, proposeFormView(f)), map[string][]string{
 		"propose-currency":      {`<input`, `data-erp-pick="search"`, `hx-get="/lookups/currency"`, `value="EUR"`, `list="propose-currency-list"`},
 		"propose-currency-list": {`<datalist`},
@@ -108,7 +108,7 @@ func TestNewPartnerPicks(t *testing.T) {
 	if got := field(t, pages["the supplier's"], "supplier-bank_country_code"); !strings.Contains(got, `<select`) || !strings.Contains(got, `data-erp-pick="list"`) {
 		t.Errorf("the bank's country: got %s, want a drop-down", got)
 	}
-	f.PartnerLists = PartnerLists{Country: listed(LookupCountry, ds.Entry{Code: "CA", Name: "Canada"}), Language: listed(LookupLanguage),
+	f.PartnerLists = PartnerLists{Country: listedOf(LookupCountry, ds.Entry{Code: "CA", Name: "Canada"}), Language: listedOf(LookupLanguage),
 		Terms: unreadLookup(LookupPaymentTerm), Accounts: unreadLookup(LookupAccount)}
 	typed := drawn(t, newSupplierPage(f))
 	for _, name := range []string{FieldSupplierTerm, FieldSupplierAccount} {
@@ -120,8 +120,8 @@ func TestNewPartnerPicks(t *testing.T) {
 	// A partner's change forms hold the lists the workspace ships: the
 	// language an optional drop-down with the partner's chosen, a new
 	// account's country a required one.
-	shipped := PartnerLists{Country: listed(LookupCountry, ds.Entry{Code: "AE", Name: "United Arab Emirates"}, ds.Entry{Code: "CA", Name: "Canada"}),
-		Language: listed(LookupLanguage, ds.Entry{Code: "en", Name: "English"}, ds.Entry{Code: "fr", Name: "French"})}
+	shipped := PartnerLists{Country: listedOf(LookupCountry, ds.Entry{Code: "AE", Name: "United Arab Emirates"}, ds.Entry{Code: "CA", Name: "Canada"}),
+		Language: listedOf(LookupLanguage, ds.Entry{Code: "en", Name: "English"}, ds.Entry{Code: "fr", Name: "French"})}
 	change := drawn(t, MasterDataChange(signedIn(), PartnerChangeForm{Number: "BP7", Partner: "p1", SupplierForm: SupplierForm{PartnerLists: shipped,
 		CSRF: "c", Key: "k", Values: map[string]string{FieldSupplierLanguage: "fr"}}}))
 	if got := field(t, change, "supplier-language"); !strings.Contains(got, `<select`) || !strings.Contains(got, `data-erp-pick="list"`) {

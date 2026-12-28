@@ -36,8 +36,9 @@ func periodsPage(l PeriodList) ds.ListPage {
 	return p
 }
 
-// periodFilters are the list's choice of company, ledger and year; a
-// choice that could not be listed is not offered.
+// periodFilters are the list's choice of company, ledger and year (one
+// of the company's fiscal years); a choice that could not be listed is
+// not offered.
 func periodFilters(f PeriodFilters) ds.FilterBar {
 	bar := ds.FilterBar{Action: ClosePath}
 	if f.Companies != nil {
@@ -53,7 +54,7 @@ func periodFilters(f PeriodFilters) ds.FilterBar {
 	if f.YearError != "" {
 		year.Error = ds.M(f.YearError)
 	}
-	bar.Fields = append(bar.Fields, year)
+	bar.Fields = append(bar.Fields, filtered(year, f.Years.Choose(f.Year, false, "#periods-company")))
 	return bar
 }
 

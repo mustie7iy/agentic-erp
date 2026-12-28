@@ -63,7 +63,7 @@ var (
 		{ID: "listDisputeCases", HiddenBy: permReadDisputes}}
 	opArInvoiceForm    = []Operation{opMe, opCompanies, opAccounts, opToday, opPickList}
 	opArInvoiceLookups = []Operation{{ID: "listBusinessPartners", Lookup: true}, {ID: "listAccounts", Lookup: true},
-		{ID: "listCustomerInvoices", Lookup: true}, opPicked}
+		{ID: "listCustomerInvoices", Lookup: true}}
 )
 
 // arInvoiceScreens are the operations each of the lane's routes calls, by its

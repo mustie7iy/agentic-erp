@@ -50,6 +50,7 @@ type PeriodFilters struct {
 	Ledgers   []Option // nil: the ledgers could not be listed
 	Year      string
 	YearError i18n.Key
+	Years     Lookup // the company's fiscal years
 }
 
 // PeriodRow is one posting period of the list.

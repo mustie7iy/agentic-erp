@@ -18,11 +18,6 @@ import (
 // permission trap). A person who does not read the list types the
 // number or the start of the name, found by the partners' read as before.
 
-// opPicked is the lookup that finds what was picked from a list by its
-// code, for the id a form sends or a filter reads by: one of a send's
-// lookups, not one of its page's reads (Operation.Lookup).
-var opPicked = Operation{ID: opPickList.ID, Lookup: true}
-
 // pickedCustomer is the id of the customer picked from the customers'
 // list by its number, or why there is none: a number that is no entry
 // of the list is refused at the field (pickedEntry), on a form an

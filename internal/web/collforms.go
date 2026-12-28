@@ -50,7 +50,7 @@ var contactOutcomes = []ui.Option{{Value: "reached", Text: "reached"}, {Value: "
 // time zone a contact is dated in, or the customer and its open items a
 // promise or a block is for; with them the pick lists a form's drop-downs
 // are read from (opPickList) and, where the customer is chosen first, the
-// lookup that finds the one picked (opPicked).
+// lookup that finds the one picked (opPickList).
 func collFormReads(kind string) []Operation {
 	reads := []Operation{opMe, opCompanies}
 	switch kind {
@@ -59,13 +59,13 @@ func collFormReads(kind string) []Operation {
 	case ui.CollContacts:
 		return append(reads, opToday, opPickList)
 	case ui.CollDisputes:
-		return append(reads, Operation{ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier, opListItems, opPicked)
+		return append(reads, Operation{ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier, opListItems, opPickList)
 	case ui.CollDownPayments, ui.CollRequestRefund:
 		return append(reads, opPickList)
 	case ui.CollRefunds:
-		return append(reads, opSupplier, opListItems, opPickList, opPicked)
+		return append(reads, opSupplier, opListItems, opPickList)
 	default:
-		return append(reads, opToday, opSupplier, opListItems, opPicked)
+		return append(reads, opToday, opSupplier, opListItems, opPickList)
 	}
 }
 
@@ -79,7 +79,7 @@ func collFormLookups(kind string) []Operation {
 	case ui.CollChooses(kind):
 		return []Operation{{ID: "listBusinessPartners", Lookup: true}}
 	}
-	return []Operation{{ID: "listBusinessPartners", Lookup: true}, opPicked}
+	return []Operation{{ID: "listBusinessPartners", Lookup: true}, opPickList}
 }
 
 // collTyped is what a form's address or the form sent, and what is wrong

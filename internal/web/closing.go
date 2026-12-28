@@ -58,7 +58,7 @@ func (s *Server) closingRoutes(route func(string, http.HandlerFunc)) {
 // and opAccrual those of an accrual proposal's.
 var (
 	opGetClose = Operation{ID: "getPeriodClose", HiddenBy: permReadCloses}
-	opCloses   = []Operation{opMe, opCompanies, opToday, {ID: "listPeriodCloses", HiddenBy: permReadCloses}}
+	opCloses   = []Operation{opMe, opCompanies, opToday, opPickList, {ID: "listPeriodCloses", HiddenBy: permReadCloses}}
 	opClose    = append([]Operation{opMe, opGetClose}, opPeople...)
 	opAccrual  = []Operation{opMe, {ID: "getAccrualProposal", HiddenBy: permReadCloses}}
 )
@@ -140,6 +140,7 @@ func (s *Server) showCloses(w http.ResponseWriter, r *http.Request, p *person, m
 	companies := s.companies(r.Context(), m)
 	l := ui.CloseList{Tabs: closeStatusTabs(q), StartRefusal: st.refusal, Filters: ui.CloseFilters{Status: q.Get(ui.FieldStatus),
 		Companies: companyOptions(companies, q.Get(ui.FieldCompany)), Year: strings.TrimSpace(q.Get(ui.FieldYear))}}
+	l.Filters.Years = s.fiscalYears(r.Context(), m, q.Get(ui.FieldCompany), l.Filters.Companies)
 	if m.may(permManageCloses) && len(companies) > 0 {
 		l.Start = s.startForm(r.Context(), p, m, companies, q.Get(ui.FieldCompany), st)
 	}
@@ -258,8 +259,11 @@ func (s *Server) startForm(ctx context.Context, p *person, m me, companies map[u
 			st.year = strconv.Itoa(day.Year())
 		}
 	}
-	return &ui.CloseStartForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(companies, st.company), Year: st.year, Period: st.period,
-		CompanyError: st.companyErr, YearError: st.yearErr, PeriodError: st.periodErr}
+	options := companyOptions(companies, st.company)
+	shown := formCompany(options)
+	return &ui.CloseStartForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: options, Year: st.year, Period: st.period,
+		CompanyError: st.companyErr, YearError: st.yearErr, PeriodError: st.periodErr,
+		Years: s.fiscalYears(ctx, m, shown, nil), Periods: s.fiscalPeriods(ctx, m, shown, "")}
 }
 
 // check is what is wrong with the start form, checked before the API is

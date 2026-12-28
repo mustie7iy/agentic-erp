@@ -287,7 +287,7 @@ func proposeForm(failed bool) ProposeForm {
 	f := ProposeForm{CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme", Selected: true}}, RunDate: "2026-04-15", DueBy: "2026-04-15"}
 	if failed {
 		f.Banks = []Option{{Value: "b1", Text: "MAIN", Selected: true}}
-		f.Currencies = listed(LookupCurrency)
+		f.Currencies = listedOf(LookupCurrency)
 		f.Currency, f.CompanyError, f.CurrencyError, f.RunDateError, f.DueByError = "euro", i18n.ProposeCompanyNeeded, i18n.ProposeCurrencyInvalid,
 			i18n.ActionDateInvalid, i18n.ActionDateInvalid
 	}

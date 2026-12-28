@@ -86,6 +86,7 @@ type CloseFilters struct {
 	Companies []Option // nil: the companies could not be listed
 	Year      string
 	YearError i18n.Key
+	Years     Lookup // the fiscal years of the company chosen, or of every company offered
 }
 
 // CloseRow is one period close of the list, with its tasks' counts as the
@@ -108,6 +109,7 @@ type CloseStartForm struct {
 	Companies                            []Option
 	Year, Period                         string
 	CompanyError, YearError, PeriodError i18n.Key
+	Years, Periods                       Lookup // the fiscal years of the company shown, and the numbers of its periods
 }
 
 // CloseList is the period closes: by status, filtered, a page at a time,

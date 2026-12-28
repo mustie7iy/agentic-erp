@@ -369,7 +369,7 @@ func (s *Server) uploadLines(w http.ResponseWriter, r *http.Request, p *person) 
 	ch := s.chartOf(ctx, m, pe.LegalEntityID)
 	read.chart = &ch
 	// The codes are looked up once every row's shapes are right.
-	if !shaped(lines) || !s.resolve(ctx, pe.LegalEntityID, ch, lines) {
+	if !shaped(lines) || !s.resolve(ctx, m, pe.LegalEntityID, ch, lines) {
 		up.Rows, up.More = rowErrors(lines)
 		s.showParked(w, r, p, m, id, http.StatusUnprocessableEntity, read, nil)
 		return

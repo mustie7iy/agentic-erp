@@ -7,24 +7,19 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
-// listed is a kind's list as read, with the entries.
-func listed(kind string, entries ...ds.Entry) Lookup {
-	return Lookup{Kind: kind, Listed: true, Entries: entries}
-}
-
 // newInvoiceLists are the new invoice's pick lists as read.
 func newInvoiceLists() NewInvoiceLists {
-	return NewInvoiceLists{Supplier: listed(LookupSupplier), Accounts: listed(LookupAccount), Centers: listed(LookupCostCenter),
-		Currency: listed(LookupCurrency, ds.Entry{Code: "CAD", Name: "Canadian Dollar"}, ds.Entry{Code: "EUR", Name: "Euro"}),
-		Units:    listed(LookupUnit, ds.Entry{Code: "EA", Name: "Each"}, ds.Entry{Code: "KG", Name: "Kilogram"}),
-		TaxCodes: listed(LookupInputTaxCode, ds.Entry{Code: "P1", Name: "Input tax"})}
+	return NewInvoiceLists{Supplier: listedOf(LookupSupplier), Accounts: listedOf(LookupAccount), Centers: listedOf(LookupCostCenter),
+		Currency: listedOf(LookupCurrency, ds.Entry{Code: "CAD", Name: "Canadian Dollar"}, ds.Entry{Code: "EUR", Name: "Euro"}),
+		Units:    listedOf(LookupUnit, ds.Entry{Code: "EA", Name: "Each"}, ds.Entry{Code: "KG", Name: "Kilogram"}),
+		TaxCodes: listedOf(LookupInputTaxCode, ds.Entry{Code: "P1", Name: "Input tax"})}
 }
 
 // invoiceLists are the pick lists of an invoice's change as read.
 func invoiceLists() InvoiceLists {
-	return InvoiceLists{Company: "c1", Accounts: listed(LookupAccount), Centers: listed(LookupCostCenter), Profit: listed(LookupProfitCenter),
-		Units:    listed(LookupUnit, ds.Entry{Code: "EA", Name: "Each"}, ds.Entry{Code: "KG", Name: "Kilogram"}),
-		TaxCodes: listed(LookupInputTaxCode, ds.Entry{Code: "P1", Name: "Input tax"})}
+	return InvoiceLists{Company: "c1", Accounts: listedOf(LookupAccount), Centers: listedOf(LookupCostCenter), Profit: listedOf(LookupProfitCenter),
+		Units:    listedOf(LookupUnit, ds.Entry{Code: "EA", Name: "Each"}, ds.Entry{Code: "KG", Name: "Kilogram"}),
+		TaxCodes: listedOf(LookupInputTaxCode, ds.Entry{Code: "P1", Name: "Input tax"})}
 }
 
 // unreadLists are the kinds' lists for a person who may not read them.

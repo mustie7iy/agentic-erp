@@ -130,6 +130,7 @@ type AccountPage struct {
 type RateFilters struct {
 	Type, From, To, ValidOn        string
 	FromError, ToError, ValidError i18n.Key
+	Currency                       Lookup // the currencies both filters list
 }
 
 // RateRow is one exchange rate: the rate is the API's decimal string.
@@ -160,7 +161,8 @@ type RateForm struct {
 	Type, From, To, ValidFrom, Rate, Source string
 	Errors                                  map[string]i18n.Key
 	Refusal                                 *Refusal
-	Barred                                  bool // the person may not record rates: no form
+	Barred                                  bool   // the person may not record rates: no form
+	Currency                                Lookup // the currencies both of the pair's fields list
 }
 
 // CompanyRow is one company of the list.

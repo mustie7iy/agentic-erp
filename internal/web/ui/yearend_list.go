@@ -59,8 +59,8 @@ func yearEndFilters(action, clear, id string, f YearEndFilters) ds.FilterBar {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: id + "-filter-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany),
 			Options: append(all, options(f.Companies)...)})
 	}
-	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: id + "-filter-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
-		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError))
+	bar.Fields = append(bar.Fields, filtered(msgError(ds.Field{ID: id + "-filter-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint),
+		Value: f.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Years.Filter(f.Year, i18n.InvoicesStatusAll)))
 	return bar
 }
 
@@ -71,8 +71,8 @@ func yearEndStartForm(f YearEndStart, action, id string, title, lead, submit i18
 	fields := []ds.Field{
 		msgError(ds.Field{Kind: ds.SelectField, ID: id + "-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany),
 			Options: options(f.Companies), Required: true}, f.CompanyError),
-		msgError(ds.Field{ID: id + "-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint), Value: f.Year,
-			Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError),
+		picked(msgError(ds.Field{ID: id + "-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint), Value: f.Year,
+			Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Years.Choose(f.Year, false, "#"+id+"-company")),
 	}
 	return ds.Form{Action: action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(title), Help: ds.M(lead), Fields: fields}},

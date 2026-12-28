@@ -38,8 +38,16 @@ const (
 // is shown to there and the log says so.
 const lookupPageSize = 500
 
-// opPickList is the read behind every pick list of the API's.
-var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes}
+// opPickList is the read behind every pick list of the API's
+// (listLookupEntries), the one name a screen's inventory has for it:
+// the lists a page's fields choose from, and the lookup that finds what
+// was picked by its code for the id a form sends or a filter reads by.
+// It is a lookup (Operation.Lookup), not one of the page's six reads
+// (ADR-0052 §10): a form reads a list for each of its drop-downs, so
+// the lists are counted as a send's lookups are, within the 40 calls
+// TestScreensAgainstTheContract allows (ADR-0087 As built, batch 152).
+// HiddenBy names the permission without which nothing of it is called.
+var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, Lookup: true}
 
 // lookupSource is a kind's source: the API's kind (kind), whether its
 // entries name persons or trading partners (party) and whether the list
@@ -90,6 +98,14 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupPaymentMethod:    {kind: "payment_method", company: true},
 	ui.LookupContactOutcome:   {kind: "contact_outcome"},
 	ui.LookupCreditNoteReason: {kind: "credit_note_reason"},
+	// The ledger and close screens' kinds (lookups_ledger.go). A partner
+	// is any business partner, by number, whatever its role.
+	ui.LookupFiscalYear:   {kind: "fiscal_year", company: true},
+	ui.LookupFiscalPeriod: {kind: "fiscal_period", company: true},
+	ui.LookupDocumentType: {kind: "journal_document_type", company: true},
+	ui.LookupSegment:      {kind: "segment"},
+	ui.LookupPartner:      {kind: "business_partner", party: true},
+	ui.LookupTaxAuthority: {kind: "tax_authority"},
 }
 
 // lookupKinds are the kinds the table holds.

@@ -66,7 +66,8 @@ func (s *Server) showClearingForm(w http.ResponseWriter, r *http.Request, p *per
 		s.render(w, r, http.StatusForbidden, ui.NewClearing(s.page(i18n.ClearingNewTitle, ui.ClearingsPath, p, m), ui.ClearingForm{Barred: true}))
 		return
 	}
-	f := ui.ClearingForm{Companies: companyOptions(s.companies(ctx, m), t.company), Partner: t.partner, CSRF: p.CSRF, Key: uuid.NewString(),
+	f := ui.ClearingForm{Companies: companyOptions(s.companies(ctx, m), t.company), Partner: t.partner, Partners: s.lookupOf(m, ui.LookupPartner),
+		CSRF: p.CSRF, Key: uuid.NewString(),
 		Page: t.page, Date: t.date, DateError: t.dateErr, ChooseError: t.chooseErr, Refusal: refused}
 	iq, partner, valid := s.clearingQuery(ctx, m, t, recentCompany(r), &f)
 	switch {
@@ -113,19 +114,13 @@ func (s *Server) clearingQuery(ctx context.Context, m me, t clearingSent, recent
 		f.Account = asked
 	}
 	partner := ""
-	switch {
-	case t.partner == "":
-	case m.may(permReadSuppliers):
+	if t.partner != "" {
 		var failed i18n.Key
-		iq.supplier, partner, failed = s.supplierOf(ctx, t.partner)
+		iq.supplier, partner, failed = s.partnerNamed(ctx, m, ui.LookupPartner, t.partner)
 		if in, ok := partnerErrors[failed]; ok {
 			failed = in
 		}
 		f.PartnerError = failed
-	default:
-		// A partner named by a person who may not look partners up: said,
-		// rather than every partner's items listed under a filter dropped.
-		f.PartnerError = i18n.EntryLookupRefused
 	}
 	return iq, partner, true
 }
