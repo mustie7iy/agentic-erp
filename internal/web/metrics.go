@@ -55,7 +55,7 @@ var (
 		ui.MetricRemove:   {ID: "removeMetricWatcher", HiddenBy: permMetricWrite, HumanOnly: true},
 	}
 	opMetricDocument = []Operation{opMe, opMetricWatcher, opMetricAlerts}
-	opMetricForm     = []Operation{opMe, opMetricModel, opCompanies}
+	opMetricForm     = []Operation{opMe, opMetricModel, opCompanies, opPickList}
 	opMetricAlertDoc = []Operation{opMe, opMetricAlert}
 )
 

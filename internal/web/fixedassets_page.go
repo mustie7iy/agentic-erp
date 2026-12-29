@@ -95,8 +95,10 @@ func (s *Server) showFixedAsset(w http.ResponseWriter, r *http.Request, p *perso
 		if fp.Year == "" {
 			fp.Year = s.year(r.Context(), m, a.LegalEntityID.String())
 		}
+		fp.Years = s.fiscalYears(r.Context(), m, a.LegalEntityID.String(), nil)
 		ok = s.fixedAssetScheduleOf(w, r, p, m, id, q, &fp)
 	case ui.FixedAssetViewMovements:
+		fp.Years = s.fiscalYears(r.Context(), m, a.LegalEntityID.String(), nil)
 		ok = s.fixedAssetMovesOf(w, r, p, m, id, q, &fp)
 	}
 	if ok {

@@ -43,8 +43,9 @@ func deprRunFormPage(f DeprRunForm) templ.Component {
 	return ds.DocumentPage{Header: header, Notice: notice, Body: ds.Group(cards...)}
 }
 
-// deprRunAskForm asks for the company, the ledger and the period: a GET
-// form, which previews the run.
+// deprRunAskForm asks for the company, the ledger and the period, the
+// fiscal year and the period chosen from the company's: a GET form,
+// which previews the run.
 func deprRunAskForm(f DeprRunForm) ds.Form {
 	company := msgError(ds.Field{Kind: ds.SelectField, ID: "deprrun-new-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 		Options: options(append([]Option{{Text: ""}}, f.Companies...))}, f.CompanyError)
@@ -58,7 +59,7 @@ func deprRunAskForm(f DeprRunForm) ds.Form {
 	year.Required = true
 	period := msgError(ds.Field{ID: "deprrun-new-period", Name: FieldPeriod, Label: ds.M(i18n.DeprRunPeriod), Help: ds.M(i18n.DeprRunPeriodHint),
 		Value: f.Period, Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.PeriodError)
-	fields = append(fields, year, period)
+	fields = append(fields, yearChosen(year, f.Picks.Years, "#deprrun-new-company"), periodChosen(period, f.Picks.Periods))
 	submit := ds.Button{Label: ds.M(i18n.DeprRunPreviewButton), Submit: true, Attrs: templ.Attributes{"id": "deprrun-preview"}}
 	if f.Preview == nil {
 		submit.Kind = ds.Primary

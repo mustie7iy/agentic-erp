@@ -86,6 +86,9 @@ func (s *Server) leaseRunBarred(w http.ResponseWriter, r *http.Request, p *perso
 // renderLeaseRunForm renders the new run's page with status.
 func (s *Server) renderLeaseRunForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.LeaseRunForm) {
 	f.CSRF = p.CSRF
+	if !f.Barred {
+		f.Picks = s.fiscalPicks(r.Context(), m, f.Company, f.Companies)
+	}
 	s.render(w, r, status, ui.LeaseRunFormPage(s.page(i18n.LeaseRunNew, ui.LeaseRunsPath, p, m), f))
 }
 

@@ -126,6 +126,11 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupPriceGroup:    {kind: "price_group"},
 	ui.LookupConditionType: {kind: "condition_type"},
 	ui.LookupDeliveryBlock: {kind: "delivery_block"},
+	// The assets' and the analytics' screens' kinds (lane las,
+	// ui/lookups_las.go): a company's fixed assets, the tenant's plan
+	// categories.
+	ui.LookupFixedAsset:  {kind: "asset", company: true},
+	ui.LookupPlanVersion: {kind: "plan_category"},
 }
 
 // lookupKinds are the kinds the table holds.

@@ -71,7 +71,8 @@ func assetRetTypedOf(r *http.Request, key string) assetRetTyped {
 }
 
 // assetRetBooks are the company's cost and profit centers a transfer's
-// form suggests and looks a typed code up in.
+// form finds a code in: the pick lists' for a person who reads them
+// (pickedCodes), else the centers' own lists, which the form suggests.
 type assetRetBooks struct {
 	centers, profits       book
 	findCenter, findProfit finder
@@ -79,13 +80,13 @@ type assetRetBooks struct {
 
 // assetRetBooksFor are the books of the asset's company for a transfer's
 // form, none for a retirement's.
-func (s *Server) assetRetBooksFor(ctx context.Context, k assetRetForm, a gen.Asset) assetRetBooks {
+func (s *Server) assetRetBooksFor(ctx context.Context, m me, k assetRetForm, a gen.Asset) assetRetBooks {
 	if !k.transfer {
 		return assetRetBooks{}
 	}
 	var b assetRetBooks
-	b.centers, b.findCenter = s.costCenters(ctx, a.LegalEntityID)
-	b.profits, b.findProfit = s.profitCenters(ctx, a.LegalEntityID)
+	b.centers, b.findCenter = s.pickedCodes(ctx, m, ui.LookupCostCenter, a.LegalEntityID, func() (book, finder) { return s.costCenters(ctx, a.LegalEntityID) })
+	b.profits, b.findProfit = s.pickedCodes(ctx, m, ui.LookupProfitCenter, a.LegalEntityID, func() (book, finder) { return s.profitCenters(ctx, a.LegalEntityID) })
 	return b
 }
 
@@ -131,16 +132,22 @@ func (s *Server) assetRetNew(w http.ResponseWriter, r *http.Request, p *person, 
 		return
 	}
 	t := assetRetTyped{key: uuid.NewString(), v: map[string]string{ui.FieldAssetRetKind: k.kind}}
-	s.showAssetRetForm(w, r, p, m, k, a, http.StatusOK, t, s.assetRetBooksFor(r.Context(), k, a), nil)
+	var b assetRetBooks // a fresh form's books are what it suggests: nothing is read for a person who searches the lists
+	if !searches(s.lookupOf(m, ui.LookupCostCenter)) {
+		b = s.assetRetBooksFor(r.Context(), m, k, a)
+	}
+	s.showAssetRetForm(w, r, p, m, k, a, http.StatusOK, t, b, nil)
 }
 
 // assetRetChoose asks which asset the form is for: its company and its
-// number. Both given and the asset found, it leads to the asset's form;
-// otherwise it says what is missing or that no asset has the number.
+// number, picked from the company's assets (pickedAsset). Both given
+// and the asset found, it leads to the asset's form; otherwise it says
+// what is missing, or that the number is no entry of the list.
 func (s *Server) assetRetChoose(w http.ResponseWriter, r *http.Request, p *person, m me, k assetRetForm) {
 	ctx, q := r.Context(), r.URL.Query()
 	company, number := q.Get(ui.FieldCompany), strings.TrimSpace(q.Get(ui.FieldAssetRetNumber))
-	c := ui.AssetRetChooser{Transfer: k.transfer, Number: number, Companies: companyOptions(s.companies(ctx, m), company)}
+	c := ui.AssetRetChooser{Transfer: k.transfer, Number: number, Companies: companyOptions(s.companies(ctx, m), company),
+		Assets: s.lookupOf(m, ui.LookupFixedAsset)}
 	status := http.StatusOK
 	if q.Has(ui.FieldAssetRetNumber) {
 		le, err := uuid.Parse(company)
@@ -150,7 +157,7 @@ func (s *Server) assetRetChoose(w http.ResponseWriter, r *http.Request, p *perso
 		case number == "":
 			c.NumberError = i18n.AssetRetNumberNeeded
 		default:
-			id, bad := s.assetByNumber(ctx, le, number, i18n.AssetRetAssetUnknown)
+			id, bad := s.pickedAsset(ctx, m, le, number, i18n.AssetRetAssetUnknown, false)
 			if bad == "" {
 				http.Redirect(w, r, k.newFor(id.String()), http.StatusSeeOther)
 				return
@@ -163,14 +170,19 @@ func (s *Server) assetRetChoose(w http.ResponseWriter, r *http.Request, p *perso
 }
 
 // showAssetRetForm renders the form with status for the asset: what was
-// typed, what is wrong with it, the centers a transfer's form suggests
-// and the API's refusal.
+// typed, what is wrong with it, a transfer's pick lists (its centers and
+// its receiver searched in the asset's company), the centers suggested
+// to a person who may not read those, and the API's refusal.
 func (s *Server) showAssetRetForm(w http.ResponseWriter, r *http.Request, p *person, m me, k assetRetForm, a gen.Asset, status int, t assetRetTyped,
 	b assetRetBooks, refusal *ui.Refusal) {
 	f := ui.AssetRetForm{Transfer: k.transfer, Asset: assetRetFormAssetOf(m, a), CSRF: p.CSRF, Key: keptOrNew(t.key), Values: t.v, Errors: t.errs,
 		Refusal: refusal}
 	if k.transfer {
-		f.CostCenters, f.ProfitCenters = allocCodeOptions(b.centers), allocCodeOptions(b.profits)
+		f.Picks = ui.AssetRetPicks{CostCenters: s.lookupOf(m, ui.LookupCostCenter), ProfitCenters: s.lookupOf(m, ui.LookupProfitCenter),
+			Assets: s.lookupOf(m, ui.LookupFixedAsset), Company: a.LegalEntityID.String()}
+		if !searches(f.Picks.CostCenters) { // one permission reads both lists: a person suggested the one is suggested the other
+			f.CostCenters, f.ProfitCenters = allocCodeOptions(b.centers), allocCodeOptions(b.profits)
+		}
 	}
 	s.render(w, r, status, ui.AssetRetFormPage(s.page(k.title, k.current, p, m), f))
 }
@@ -188,7 +200,7 @@ func (s *Server) assetRetMoveSend(w http.ResponseWriter, r *http.Request, p *per
 // assetRetPost checks what was typed and, when nothing is wrong, sends
 // it: the address of the document posted, or "" with what is wrong in t
 // or, when nothing is, the API's answer that is no document.
-type assetRetPost func(ctx context.Context, a gen.Asset, t *assetRetTyped, b assetRetBooks) (string, any, error)
+type assetRetPost func(ctx context.Context, m me, a gen.Asset, t *assetRetTyped, b assetRetBooks) (string, any, error)
 
 // assetRetSend sends the form for its asset: posted, the document's
 // page says so; what the screen refuses is said on its field with the
@@ -216,8 +228,8 @@ func (s *Server) assetRetSend(w http.ResponseWriter, r *http.Request, p *person,
 	}
 	ctx := r.Context()
 	t := assetRetTypedOf(r, key)
-	b := s.assetRetBooksFor(ctx, k, a)
-	done, res, err := post(ctx, a, &t, b)
+	b := s.assetRetBooksFor(ctx, m, k, a)
+	done, res, err := post(ctx, m, a, &t, b)
 	switch {
 	case done != "":
 		http.Redirect(w, r, done+"?done=posted", http.StatusSeeOther)

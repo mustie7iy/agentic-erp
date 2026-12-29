@@ -52,7 +52,8 @@ func metricChoice(field ds.Field, choices []Option, value string, first ds.Optio
 }
 
 // metricWhatFields are what the watcher watches: its name, the metric,
-// the company, the period and a plan's category.
+// the company, the period and a plan's category, chosen from the
+// tenant's plan categories.
 func metricWhatFields(f MetricWatcherForm) []ds.Field {
 	grain := f.Values[FieldMetricGrain]
 	return []ds.Field{
@@ -64,8 +65,8 @@ func metricWhatFields(f MetricWatcherForm) []ds.Field {
 		{Kind: ds.SelectField, ID: "metric-grain", Name: FieldMetricGrain, Label: ds.M(i18n.MetricGrain), Required: true,
 			Options: []ds.Option{{Value: "month", Label: ds.M(i18n.MetricGrainMonth), Selected: grain != "year"},
 				{Value: "year", Label: ds.M(i18n.MetricGrainYear), Selected: grain == "year"}}},
-		{ID: "metric-plan", Name: FieldMetricPlan, Label: ds.M(i18n.MetricPlan), Help: ds.M(i18n.MetricPlanHelp), Optional: true, Code: true,
-			Attrs: templ.Attributes{"autocomplete": "off"}},
+		listedField(rehinted(ds.Field{ID: "metric-plan", Name: FieldMetricPlan, Label: ds.M(i18n.MetricPlan), Help: ds.M(i18n.MetricPlanHelp), Optional: true,
+			Code: true, Attrs: templ.Attributes{"autocomplete": "off"}}, f.Plans, i18n.MetricPlanPick), f.Plans.Choose(f.Values[FieldMetricPlan], true, "")),
 	}
 }
 
@@ -95,8 +96,8 @@ func metricConditionFields(f MetricWatcherForm) []ds.Field {
 	return []ds.Field{
 		{Kind: ds.SelectField, ID: "metric-kind", Name: FieldMetricKind, Label: ds.M(i18n.MetricKind), Required: true, Options: kinds},
 		{ID: "metric-value", Name: FieldMetricValue, Label: ds.M(i18n.MetricValue), Help: ds.M(i18n.MetricValueHelp), Attrs: numeric},
-		{ID: "metric-currency", Name: FieldMetricCurrency, Label: ds.M(i18n.MetricCurrency), Help: ds.M(i18n.MetricCurrencyHelp), Code: true,
-			Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "3"}},
+		listedField(ds.Field{ID: "metric-currency", Name: FieldMetricCurrency, Label: ds.M(i18n.MetricCurrency), Help: ds.M(i18n.MetricCurrencyHelp),
+			Code: true, Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "3"}}, f.Currencies.Choose(f.Values[FieldMetricCurrency], true, "")),
 		{ID: "metric-percent", Name: FieldMetricPercent, Label: ds.M(i18n.MetricPercent), Help: ds.M(i18n.MetricPercentHelp), Attrs: numeric},
 		{ID: "metric-periods", Name: FieldMetricPeriods, Label: ds.M(i18n.MetricPeriods), Help: ds.M(i18n.MetricPeriodsHelp),
 			Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}},

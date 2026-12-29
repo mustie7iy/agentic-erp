@@ -49,7 +49,9 @@ func (s *Server) assetRetireRoutes(route func(string, http.HandlerFunc)) {
 // document and who posted it; a form reads the asset (its header, its
 // company and currency) and the companies, looks an asset up by its
 // number in the company chosen, and a transfer's form the company's cost
-// and profit centers it suggests, looking a typed code up when sent.
+// and profit centers it suggests, looking a typed code up when sent. A
+// form's pick lists (the company's assets, a transfer's centers) are
+// opPickList, by which what was picked is found.
 var (
 	opAssetRetAsset      = Operation{ID: "getAsset", HiddenBy: permReadAssets}
 	opAssetRetFind       = Operation{ID: "listAssets", Lookup: true}
@@ -57,9 +59,9 @@ var (
 	opAssetRetMoveList   = []Operation{opMe, {ID: "listAssetTransfers", HiddenBy: permReadAssets}, opCompanies}
 	opAssetRetRetireDoc  = []Operation{opMe, {ID: "getAssetRetirement", HiddenBy: permReadAssets}, opNames}
 	opAssetRetMoveDoc    = []Operation{opMe, {ID: "getAssetTransfer", HiddenBy: permReadAssets}, opNames}
-	opAssetRetRetireForm = []Operation{opMe, opAssetRetAsset, opCompanies, opAssetRetFind}
+	opAssetRetRetireForm = []Operation{opMe, opAssetRetAsset, opCompanies, opAssetRetFind, opPickList}
 	opAssetRetMoveForm   = []Operation{opMe, opAssetRetAsset, opCompanies, opAssetRetFind, {ID: "listCostCenters", Lookup: true},
-		{ID: "listProfitCenters", Lookup: true}}
+		{ID: "listProfitCenters", Lookup: true}, opPickList}
 )
 
 // assetRetWrite is one of the lane's writes: each posts to the ledger,

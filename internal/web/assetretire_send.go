@@ -91,7 +91,7 @@ func assetRetCurrency(a gen.Asset) string {
 
 // assetRetRetirePost checks the retirement typed and posts it: a sale
 // with its proceeds, zero or more, or a scrapping with none.
-func (s *Server) assetRetRetirePost(ctx context.Context, a gen.Asset, t *assetRetTyped, _ assetRetBooks) (string, any, error) {
+func (s *Server) assetRetRetirePost(ctx context.Context, _ me, a gen.Asset, t *assetRetTyped, _ assetRetBooks) (string, any, error) {
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	currency := assetRetCurrency(a)
 	body := &gen.AssetRetirementCreate{AssetID: a.ID, Kind: t.v[ui.FieldAssetRetKind]}
@@ -123,7 +123,7 @@ func (s *Server) assetRetRetirePost(ctx context.Context, a gen.Asset, t *assetRe
 // assetRetMovePost checks the transfer typed and posts it: to another
 // cost or profit center, by code, or a share to another asset of the
 // company, by its number.
-func (s *Server) assetRetMovePost(ctx context.Context, a gen.Asset, t *assetRetTyped, b assetRetBooks) (string, any, error) {
+func (s *Server) assetRetMovePost(ctx context.Context, m me, a gen.Asset, t *assetRetTyped, b assetRetBooks) (string, any, error) {
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	body := &gen.AssetTransferCreate{AssetID: a.ID, Kind: t.v[ui.FieldAssetRetKind]}
 	centers := t.v[ui.FieldAssetRetCostCenter] != "" || t.v[ui.FieldAssetRetProfitCenter] != ""
@@ -137,7 +137,7 @@ func (s *Server) assetRetMovePost(ctx context.Context, a gen.Asset, t *assetRetT
 		if centers {
 			t.fail(ui.FieldAssetRetCostCenter, i18n.AssetRetCenterAsset)
 		}
-		body.ToAssetID = s.assetRetReceiver(ctx, a, t)
+		body.ToAssetID = s.assetRetReceiver(ctx, m, a, t)
 		body.Share = assetRetShare(loc, assetRetCurrency(a), t)
 	default:
 		t.fail(ui.FieldAssetRetKind, i18n.AssetRetKindNeeded)
@@ -154,8 +154,9 @@ func (s *Server) assetRetMovePost(ctx context.Context, a gen.Asset, t *assetRetT
 }
 
 // assetRetCenters are a center transfer's new cost and profit center,
-// by the codes typed (one of them at least), each looked up in the
-// company's.
+// by the codes picked (one of them at least), each found in the
+// company's (b: the pick lists' books and finders for a person who
+// reads them).
 func assetRetCenters(t *assetRetTyped, b assetRetBooks) (cost, profit gen.OptUUID) {
 	lk := &lookups{left: maxCodeLookups}
 	code := func(field string, known book, find finder, unknown i18n.Key) gen.OptUUID {
@@ -183,15 +184,15 @@ func assetRetCenters(t *assetRetTyped, b assetRetBooks) (cost, profit gen.OptUUI
 	return cost, profit
 }
 
-// assetRetReceiver is an asset transfer's receiver, by the number typed
-// in the asset's company.
-func (s *Server) assetRetReceiver(ctx context.Context, a gen.Asset, t *assetRetTyped) gen.OptUUID {
+// assetRetReceiver is an asset transfer's receiver, by the number picked
+// from the assets of the asset's company (pickedAsset).
+func (s *Server) assetRetReceiver(ctx context.Context, m me, a gen.Asset, t *assetRetTyped) gen.OptUUID {
 	number := t.v[ui.FieldAssetRetReceiver]
 	if number == "" {
 		t.fail(ui.FieldAssetRetReceiver, i18n.AssetRetReceiverNeeded)
 		return gen.OptUUID{}
 	}
-	id, bad := s.assetByNumber(ctx, a.LegalEntityID, number, i18n.AssetRetAssetUnknown)
+	id, bad := s.pickedAsset(ctx, m, a.LegalEntityID, number, i18n.AssetRetAssetUnknown, false)
 	if bad != "" {
 		t.fail(ui.FieldAssetRetReceiver, bad)
 		return gen.OptUUID{}

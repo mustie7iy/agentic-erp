@@ -46,12 +46,13 @@ const permDeprRunStart = "assets.depreciation.run"
 // asked for a period, the preview (a POST used as a read); a run's page
 // reads the run and who started it; the sheet and the order expenses
 // list the companies (the sheet the ledgers too) and the company's year.
+// The fiscal years and periods a page chooses from are opPickList.
 var (
 	opDeprRunSheet    = Operation{ID: "getAssetHistorySheet", HiddenBy: permReadAssets}
-	opDeprRunList     = []Operation{opMe, {ID: "listDepreciationRuns", HiddenBy: permReadAssets}, opCompanies, opLedgers, opNames}
-	opDeprRunNew      = []Operation{opMe, opCompanies, opLedgers, opToday, {ID: "previewDepreciationRun", HiddenBy: permReadAssets}}
+	opDeprRunList     = []Operation{opMe, {ID: "listDepreciationRuns", HiddenBy: permReadAssets}, opCompanies, opLedgers, opNames, opPickList}
+	opDeprRunNew      = []Operation{opMe, opCompanies, opLedgers, opToday, {ID: "previewDepreciationRun", HiddenBy: permReadAssets}, opPickList}
 	opDeprRunPage     = []Operation{opMe, {ID: "getDepreciationRun", HiddenBy: permReadAssets}, opNames}
-	opDeprRunSheetFor = []Operation{opMe, opCompanies, opLedgers, opToday, opDeprRunSheet}
+	opDeprRunSheetFor = []Operation{opMe, opCompanies, opLedgers, opToday, opDeprRunSheet, opPickList}
 )
 
 // deprRunScreens are the operations each of the lane's routes calls, by its
@@ -64,7 +65,7 @@ var deprRunScreens = map[string][]Operation{
 	"GET /depreciation-runs/{id}":  opDeprRunPage,
 	"GET /asset-history-sheet":     opDeprRunSheetFor,
 	"GET /asset-history-sheet.csv": {opMe, opToday, paged(opDeprRunSheet)},
-	"GET /asset-order-expenses":    {opMe, opCompanies, opToday, {ID: "getAssetOrderExpenses", HiddenBy: permReadAssets}},
+	"GET /asset-order-expenses":    {opMe, opCompanies, opToday, {ID: "getAssetOrderExpenses", HiddenBy: permReadAssets}, opPickList},
 }
 
 // deprRunPageSize is how many runs, assets or sheet rows a page shows.

@@ -90,8 +90,10 @@ func (s *Server) showDeprRunForm(w http.ResponseWriter, r *http.Request, p *pers
 	s.renderDeprRunForm(w, r, p, m, status, f)
 }
 
-// renderDeprRunForm renders the new run's page.
+// renderDeprRunForm renders the new run's page, its fiscal year and
+// period chosen from the company's years and regular periods.
 func (s *Server) renderDeprRunForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.DeprRunForm) {
+	f.Picks = s.fiscalPicks(r.Context(), m, f.Company, f.Companies)
 	s.render(w, r, status, ui.DeprRunFormPage(s.page(i18n.DeprRunNew, ui.DepreciationRunsPath, p, m), f))
 }
 

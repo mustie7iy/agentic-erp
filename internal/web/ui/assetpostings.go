@@ -215,9 +215,11 @@ type AssetPostClearingRow struct {
 }
 
 // AssetPostClearingList is the worklist: the company and fiscal year
-// chosen, what is wrong with the year, the view (open lines or all), a
-// page of lines, and NoCompany when no company is chosen yet.
+// chosen, the company's years to choose from, what is wrong with the
+// year, the view (open lines or all), a page of lines, and NoCompany
+// when no company is chosen yet.
 type AssetPostClearingList struct {
+	Years     Lookup
 	Tabs      []StatusTab
 	Companies []Option
 	Year      string
@@ -229,14 +231,25 @@ type AssetPostClearingList struct {
 	Refusal   *Refusal
 }
 
+// AssetPostPicks are the pick lists of the acquisition's form
+// (lookups.go, ADR-0087): the assets of the company chosen and the
+// offset accounts of the asset's company (Company, its id), both
+// searched, and the currencies, a drop-down.
+type AssetPostPicks struct {
+	Assets, Accounts, Currencies Lookup
+	Company                      string
+}
+
 // AssetPostAcqForm is the form that posts an acquisition: from a
 // clearing line (Source set; SourcePath its entry's page where the
-// person may open it) onto an asset chosen on its page or typed
+// person may open it) onto an asset chosen on its page or picked
 // by its number in a company, or onto the asset against an offset
 // account. Values are what was typed by field name, Errors what is
-// wrong with each; Accounts the offset accounts suggested; Barred for a
-// person who may not post acquisitions (no form).
+// wrong with each; Picks the fields' lists; Accounts the offset
+// accounts suggested to a person who may not read their list; Barred
+// for a person who may not post acquisitions (no form).
 type AssetPostAcqForm struct {
+	Picks      AssetPostPicks
 	CSRF, Key  string
 	Source     string
 	SourcePath string
@@ -289,9 +302,11 @@ type AssetPostImpDoc struct {
 
 // AssetPostImpForm is the form that posts an impairment loss or its
 // reversal on an asset in a ledger: the asset's ETag, the form's key,
-// the ledgers to choose, what was typed and what is wrong with it, the
-// API's refusal, and Barred for a person who may not post (no form).
+// the ledgers to choose, the currencies' list, what was typed and what
+// is wrong with it, the API's refusal, and Barred for a person who may
+// not post (no form).
 type AssetPostImpForm struct {
+	Currencies      Lookup
 	CSRF, ETag, Key string
 	Asset           AssetPostAsset
 	Ledgers         []Option

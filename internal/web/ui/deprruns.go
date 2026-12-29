@@ -79,6 +79,7 @@ type DeprRunRow struct {
 // the status, with the companies and ledgers to choose (nil when they
 // could not be read).
 type DeprRunFilters struct {
+	Years                         Lookup // the fiscal years to choose from: the company's, or those of the companies offered
 	Companies, Ledgers            []Option
 	Company, Ledger, Year, Status string
 	YearError                     i18n.Key
@@ -164,6 +165,7 @@ type DeprRunPreview struct {
 // preview once asked for, the API's refusal of the preview or of the
 // start, and Barred for a person who may not start runs (no form).
 type DeprRunForm struct {
+	Picks                                             FiscalPicks // the years and the regular periods to choose from
 	Companies, Ledgers                                []Option
 	Company, Ledger, Year, Period                     string
 	CompanyError, LedgerError, YearError, PeriodError i18n.Key
@@ -200,6 +202,7 @@ type DeprRunSheetHead struct {
 // with what is wrong with them and the companies and ledgers to choose:
 // the sheet's, and the company and year of the order expenses.
 type DeprRunSheetFilters struct {
+	Years                                 Lookup // the company's fiscal years to choose from
 	Companies, Ledgers                    []Option
 	Company, Ledger, Year, GroupBy, Class string
 	CompanyError, YearError               i18n.Key

@@ -32,7 +32,8 @@ func (s *Server) exploreForecast(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	q := r.URL.Query()
-	f := ui.ExploreForecastForm{Choices: s.exploreChoices(r.Context(), m), Metric: strings.TrimSpace(q.Get(ui.FieldExploreMetric)),
+	choices, _ := s.exploreChoices(r.Context(), m)
+	f := ui.ExploreForecastForm{Choices: choices, Metric: strings.TrimSpace(q.Get(ui.FieldExploreMetric)),
 		Company: strings.TrimSpace(q.Get(ui.FieldExploreCompany)), Grain: cmp.Or(q.Get(ui.FieldExploreGrain), ui.ExploreGrains[0].Value),
 		Method: cmp.Or(q.Get(ui.FieldExploreMethod), ui.ExploreMethods[0].Value), Ahead: exploreTyped(q, ui.FieldExploreAhead),
 		Window: exploreTyped(q, ui.FieldExploreWindow)}

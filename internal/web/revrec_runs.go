@@ -211,8 +211,9 @@ func (s *Server) revRecRunNew(w http.ResponseWriter, r *http.Request, p *person)
 }
 
 // showRevRecRunForm renders the form with status: the companies (the one
-// chosen), the chosen company's year today until one is typed, and the
-// form's key kept when it has one.
+// chosen), the chosen company's year today until one is chosen, the
+// years and the regular periods to choose from, and the form's key kept
+// when it has one.
 func (s *Server) showRevRecRunForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.RevRecRunForm) {
 	ctx := r.Context()
 	companies := s.companies(ctx, m)
@@ -221,7 +222,7 @@ func (s *Server) showRevRecRunForm(w http.ResponseWriter, r *http.Request, p *pe
 	if f.Year == "" && f.Company != "" {
 		f.Year = s.year(ctx, m, f.Company)
 	}
-	f.CSRF, f.Key = p.CSRF, keptOrNew(f.Key)
+	f.CSRF, f.Key, f.Picks = p.CSRF, keptOrNew(f.Key), s.fiscalPicks(ctx, m, f.Company, f.Companies)
 	s.render(w, r, status, ui.RevRecRunFormPage(s.page(i18n.RevRecRunNew, ui.RevenueRunsPath, p, m), f))
 }
 

@@ -58,12 +58,14 @@ func leaseFormPage(f LeaseForm) templ.Component {
 
 // leaseFields are the form's fields: a new contract's company and terms,
 // a draft's terms and a reason, an active contract's lessor and cost
-// center and the reason it needs.
+// center and the reason it needs. The lessor and the cost center are
+// picked from the company's suppliers and cost centers: the company the
+// new contract's form chooses, or a correction's contract's own.
 func leaseFields(f LeaseForm) []ds.Field {
-	lessor := ds.Field{ID: "lease-lessor", Name: FieldLeaseLessor, Label: ds.M(i18n.LeaseLessor), Help: ds.M(i18n.LeaseLessorHint), Required: true,
-		Code: true, Attrs: templ.Attributes{"autocomplete": "off"}}
-	center := ds.Field{ID: "lease-center", Name: FieldLeaseCenter, Label: ds.M(i18n.LeaseCenter), Help: ds.M(i18n.LeaseCenterHint), Required: true,
-		Code: true, Attrs: templ.Attributes{"autocomplete": "off"}}
+	lessor := searchOf(rehinted(ds.Field{ID: "lease-lessor", Name: FieldLeaseLessor, Label: ds.M(i18n.LeaseLessor), Help: ds.M(i18n.LeaseLessorHint),
+		Required: true, Code: true, Attrs: templ.Attributes{"autocomplete": "off"}}, f.Lessors, i18n.LeaseLessorPick), f.Lessors, "#lease-company", f.Company)
+	center := searchOf(rehinted(ds.Field{ID: "lease-center", Name: FieldLeaseCenter, Label: ds.M(i18n.LeaseCenter), Help: ds.M(i18n.LeaseCenterHint),
+		Required: true, Code: true, Attrs: templ.Attributes{"autocomplete": "off"}}, f.Centers, i18n.LeaseCenterPick), f.Centers, "#lease-company", f.Company)
 	reason := ds.Field{Kind: ds.TextAreaField, ID: "lease-reason", Name: FieldLeaseReason, Label: ds.M(i18n.LeaseReason), Wide: true,
 		Help: ds.M(i18n.LeaseReasonHint), Optional: !f.Active, Required: f.Active, Attrs: templ.Attributes{"maxlength": "500"}}
 	if f.Active {
