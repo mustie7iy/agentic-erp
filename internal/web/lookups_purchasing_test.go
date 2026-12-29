@@ -313,8 +313,7 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		}
 		holds(t, "the contract sent", got.body, `"supplier_id":"`+p.supplier.String()+`"`, `"account_id":"`+p.account.String()+`"`, `"uom_code":"EA"`)
 		got = sentCall{}
-		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}}, "a supplier": {"supplier": {"BP9"}},
-			"a key": {"item_key": {"NO-SUCH-KEY"}}} {
+		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}}, "a supplier": {"supplier": {"BP9"}}} {
 			r := b.do(http.MethodPost, path, form(change))
 			status(t, name, r, http.StatusUnprocessableEntity)
 			holds(t, name+" the list does not hold", r.page(t).mainText(), notListed)
@@ -322,6 +321,11 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		if got.body != "" || own.Load() != 0 {
 			t.Errorf("a field that is wrong: got %s sent and %d of the records' own reads, want neither", got.body, own.Load())
 		}
+		// A contract may agree on what is no material, catalog item or priced key yet: its key is sent as typed.
+		if r := b.do(http.MethodPost, path, form(url.Values{"item_key": {"Cleaning-2027"}})); r.status != http.StatusSeeOther {
+			t.Fatalf("a key not in use yet: got %d (%s), want the contract created", r.status, r.page(t).mainText())
+		}
+		holds(t, "a key not in use yet", got.body, `"material_key":"Cleaning-2027"`)
 		edit := b.get(ui.ContractEditPath(c.draft.String()))
 		status(t, "the draft's form", edit, http.StatusOK)
 		holds(t, "the draft's form", edit.body, `hx-get="/lookups/account?legal_entity_id=`+c.company.String()+`"`, `list="contract-units"`, `value="6420"`,
@@ -371,8 +375,7 @@ func TestRfqAndChangePickLists(t *testing.T) {
 		}
 		holds(t, "the request sent", sent, `"account_id":"`+p.account.String()+`"`, `"quantity":{"value":"40","unit":"EA"}`)
 		sent = ""
-		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}},
-			"a key": {"item_key": {"NO-SUCH-KEY"}}} {
+		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}}} {
 			r := b.do(http.MethodPost, ui.NewRfqPath, form(change))
 			status(t, name, r, http.StatusUnprocessableEntity)
 			holds(t, name+" the list does not hold", r.page(t).mainText(), notListed)
@@ -380,6 +383,11 @@ func TestRfqAndChangePickLists(t *testing.T) {
 		if sent != "" || own.Load() != 0 {
 			t.Errorf("a field that is wrong: got %s sent and %d reads of the accounts, want neither", sent, own.Load())
 		}
+		// A request may ask for what is no material, catalog item or priced key yet: its key is sent as typed.
+		if r := b.do(http.MethodPost, ui.NewRfqPath, form(url.Values{"item_key": {"Cleaning-2027"}})); r.status != http.StatusSeeOther {
+			t.Fatalf("a key not in use yet: got %d (%s), want the request created", r.status, r.page(t).mainText())
+		}
+		holds(t, "a key not in use yet", sent, `"material_key":"Cleaning-2027"`)
 		quote := b.get(ui.NewRfqQuotationPath(x.id.String()))
 		status(t, "a quotation's form", quote, http.StatusOK)
 		wantPicks(t, "a quotation's form", quote.body, map[string][]string{"rfq-quote-currency": choice})

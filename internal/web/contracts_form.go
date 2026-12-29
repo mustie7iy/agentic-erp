@@ -310,9 +310,10 @@ func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, bod
 // person who reads it (pickedFinder, ADR-0087: what the form offered is
 // found under the lookup's permissions, whatever read of the accounts
 // the person lacks). Each item's unit, picked from the column's list, is
-// held to the picker's rule (pickedOnce), as is its material key, searched
-// among the item keys in use (keysPicked: one the draft changed holds
-// already is sent back as it is). It answers the items as they
+// held to the picker's rule (pickedOnce); its material key, searched
+// among the item keys in use, is sent as the list spells it or, a key
+// not in use yet or one the draft changed holds already, as it is
+// (keysSuggested). It answers the items as they
 // are sent and whether every one could be told; what could not is its
 // field's error.
 func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, company uuid.UUID, left int) ([]gen.ContractItem, bool) {
@@ -326,7 +327,7 @@ func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, c
 	lk := lookups{left: left}
 	found := lk.lookUp(numbers, known, i18n.EntryAccountUnknown, find)
 	unit := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
-	key := s.keysPicked(ctx, m, company, &lk.left, t.heldKeys...)
+	key := keysSuggested(s.keysPicked(ctx, m, company, &lk.left, t.heldKeys...))
 	well := true
 	items := make([]gen.ContractItem, 0, len(t.items))
 	for i := range t.items {
@@ -340,11 +341,7 @@ func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, c
 		if why := unit(it.sent.UomCode); why != "" {
 			it.fail(ui.FieldItemUnit, why)
 		}
-		spelled, why := key(it.sent.MaterialKey)
-		if why != "" {
-			it.fail(ui.FieldItemKey, why)
-		}
-		it.sent.MaterialKey = spelled
+		it.sent.MaterialKey = key(it.sent.MaterialKey)
 		it.sent.AccountID = found[numbers[i]].id
 		items = append(items, it.sent)
 		well = well && len(it.errs) == 0

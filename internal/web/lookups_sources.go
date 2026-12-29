@@ -242,9 +242,15 @@ func (s *Server) pickedEntry(ctx context.Context, m me, kind string, company uui
 		return gen.LookupEntry{}, true, i18n.DSPickNotListed
 	}
 	entries, why := s.pickedFrom(ctx, src, company, code)
-	for _, e := range entries {
-		if strings.EqualFold(e.Code, code) && (filter || !e.Inactive.Or(false)) {
-			return e, true, why
+	// The entry spelled exactly as the code first: a list whose codes
+	// keep their case (an item key, a role) can hold two that differ in
+	// case alone, and the one chosen is the one sent. Then the entry the
+	// code names whatever its case, as a code typed small always did.
+	for _, same := range []func(string, string) bool{func(a, b string) bool { return a == b }, strings.EqualFold} {
+		for _, e := range entries {
+			if same(e.Code, code) && (filter || !e.Inactive.Or(false)) {
+				return e, true, why
+			}
 		}
 	}
 	return gen.LookupEntry{}, true, cmp.Or(why, i18n.DSPickNotListed)

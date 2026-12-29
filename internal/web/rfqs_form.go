@@ -223,8 +223,9 @@ func (s *Server) showRfqForm(w http.ResponseWriter, r *http.Request, p *person, 
 // (through the accounts' pick list for a person who reads it,
 // pickedFinder), and sets the request's suppliers and items, or says on
 // the form what is not known; an item's unit, picked from the column's
-// list, is held to the picker's rule (pickedOnce), and its key, searched
-// among the item keys in use, too (keysPicked). It reports whether
+// list, is held to the picker's rule (pickedOnce); its key, searched
+// among the item keys in use, is sent as the list spells it or, a key
+// not in use yet, as typed (keysSuggested). It reports whether
 // the request can be sent.
 func (s *Server) resolveRfq(ctx context.Context, m me, t *rfqSent, body *gen.RfqCreate) bool {
 	lk := &lookups{left: maxCodeLookups}
@@ -251,18 +252,13 @@ func (s *Server) resolveRfq(ctx context.Context, m me, t *rfqSent, body *gen.Rfq
 	known, find := s.pickedAccounts(ctx, m, body.LegalEntityID, book{ids: ch.byNumber, more: ch.more})
 	accounts := lk.lookUp(codes, known, i18n.EntryAccountUnknown, find)
 	unit := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
-	key := s.keysPicked(ctx, m, body.LegalEntityID, &lk.left)
+	key := keysSuggested(s.keysPicked(ctx, m, body.LegalEntityID, &lk.left))
 	for i := range t.lines {
 		l := &t.lines[i]
 		if l.blank() {
 			continue
 		}
-		spelled, why := key(l.key)
-		if why != "" {
-			l.fail(ui.FieldRfqItemKey, why)
-			ok = false
-		}
-		l.sent.MaterialKey = gen.NewOptString(spelled)
+		l.sent.MaterialKey = gen.NewOptString(key(l.key))
 		if why := unit(l.unit); why != "" {
 			l.fail(ui.FieldItemUnit, why)
 			ok = false

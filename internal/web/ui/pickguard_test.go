@@ -46,9 +46,13 @@ const typedFieldsCeiling = 2
 // company's serial numbers and takes any number, which the API writes
 // when a receipt names it for the first time (ADR-0087 As built, batch
 // 155). The serial numbers of the three other postings stay held to the
-// list.
+// list. A request for quotation's and a purchasing contract's item key
+// names what is asked for or agreed on, which may be no material, no
+// catalog item and no priced key yet, and the API requires it: the
+// field suggests the keys in use and takes any (batch 155, review); a
+// quotation's and a sales order's key stay held to the list.
 var otherMeaning = map[string]bool{"grccontrol-sign-off-form\tperiod": true, "catalog-form\titem_key": true, "orderentry-price\titem_key": true,
-	"returns-receive\tserial_numbers": true}
+	"returns-receive\tserial_numbers": true, "rfq-form\titem_key": true, "contract-form\titem_key": true}
 
 // pickKinds is the kind of list behind a field, by the field's name (a
 // numbered line's without its number). A name that means a list on one

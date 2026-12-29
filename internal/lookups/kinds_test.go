@@ -134,6 +134,22 @@ func TestNoRowsOfAnotherTenant(t *testing.T) {
 			}
 		})
 	}
+	// The kinds read from the configuration carry no id: a tenant whose
+	// configuration has no asset classes and no group chart is answered
+	// none of the first tenant's (batch 155, review).
+	plain := fixture.NewWith(t, nil, func(*config.Config) {}, lookups.CodeRead)
+	for _, kind := range []string{"asset_class", "group_account"} {
+		t.Run(kind, func(t *testing.T) {
+			mine, _ := e.In(t).Must(http.StatusOK, "GET", "/v1/lookups/"+kind, "", "")
+			if len(items(t, mine)) == 0 {
+				t.Fatal("the tenant's own configuration: got no entry, want its list")
+			}
+			theirs, _ := plain.In(t).Must(http.StatusOK, "GET", "/v1/lookups/"+kind, "", "")
+			if got := items(t, theirs); len(got) != 0 {
+				t.Errorf("a tenant whose configuration has none: got %v, want nothing of another tenant's", got)
+			}
+		})
+	}
 	ids := map[string]string{}
 	for _, kind := range apitest.LookupKinds(t) {
 		page, _ := e.Must(http.StatusOK, "GET", "/v1/lookups/"+kind+"?page_size=500&legal_entity_id="+e.DE.String()+ofGroup, "", "")

@@ -107,6 +107,22 @@ func (s *Server) keysPicked(ctx context.Context, m me, company uuid.UUID, left *
 	}
 }
 
+// keysSuggested is keysPicked for a form whose document may name a key
+// that is not in use yet: a request for quotation and a purchasing
+// contract ask for or agree on something that may be no material, no
+// catalog item and no priced key so far, and the API requires their key
+// and takes any. The key is searched among the keys in use and sent as
+// the list spells it when it is one, else as typed, with nothing said
+// (ADR-0087 As built, batch 155, review).
+func keysSuggested(picked func(string) (string, i18n.Key)) func(string) string {
+	return func(key string) string {
+		if spelled, why := picked(key); why == "" {
+			return spelled
+		}
+		return key
+	}
+}
+
 // groupList is a kind's list of a consolidation group, read for a
 // drop-down; without a group it holds nothing.
 func (s *Server) groupList(ctx context.Context, m me, kind, group string) ui.Lookup {

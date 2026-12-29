@@ -13,10 +13,14 @@ import (
 
 // The repeating fields (lane lrep: product owner 2026-12-29; ADR-0087).
 // A posting's form names an item's serial numbers a field a number,
-// each searched in the serial numbers' pick list and held to the
-// picker's rule (pickedEntry, through pickedOnce) before anything is
-// sent: one that is no entry of the list read with the form's company
-// is said on its line. A person who may not read the list types the
+// each searched in the serial numbers' pick list. The three postings
+// out of stock (a purchase order's issue, a stock transport order's
+// goods issue and goods receipt) hold each number to the picker's rule
+// (pickedEntry, through pickedOnce) before anything is sent: one that
+// is no entry of the list read with the form's company is said on its
+// line. A returns receipt takes a number the list does not hold, a unit
+// the company never recorded (ADR-0087 As built, batch 155), and asks
+// nothing of the list. A person who may not read the list types the
 // numbers, a field a number, and the API judges them as before. The
 // API takes the list of numbers it took when one field held them all.
 

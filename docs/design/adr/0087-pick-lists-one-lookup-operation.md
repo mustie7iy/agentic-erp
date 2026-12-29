@@ -623,12 +623,13 @@ Product owner, 29 December 2026: "for the 30 remaining fix it and create
 list". Of the thirty exceptions of batch 154, twenty-five lacked a list
 to choose from and five held several codes in one field. After the
 batch the guard's list (`internal/web/ui/testdata/typed_fields.txt`)
-holds 2 fields, its ceiling 2: 26 fields are pick lists, and 2 leave the
-guard as typed by nature (`otherMeaning`), each under its reason below.
+holds 2 fields, its ceiling 2: 23 fields are pick lists, and 5 leave the
+guard (`otherMeaning`), each under its reason below: 2 typed by nature
+and 3 that suggest their list and take a value it does not hold.
 
 | The 30 fields | Now |
 |---|---|
-| Item key, 8 | 6 pick lists held to the keys in use (2 of them filters, not held); the catalog item's and the sales price's own key typed by nature, out of the guard |
+| Item key, 8 | 4 pick lists (the quotation's and the sales order's held to the keys in use, 2 filters not held); the request for quotation's and the contract's suggested, taking a key not in use yet, out of the guard; the catalog item's and the sales price's own key typed by nature, out of the guard |
 | Serial numbers, 4 | a line a number, searched; 3 held to the list, a returns receipt's takes a number the list does not hold and is out of the guard |
 | An allocation cycle's basis accounts, 1 | a line an account, searched and held to the list |
 | A consolidation's fiscal year and period, 5 | drop-downs of the group's years and periods |
@@ -759,6 +760,10 @@ reads these.
   keys, tax number schemes, language tags and model aliases, is refused
   a group's list without a group, and is listed no metric; Carla is
   listed the journal's.
+- **The backfill is one statement a table** (000711), not batches: the
+  two tables are master data, and a write to either waits until the
+  migration has committed, since disabling a trigger locks out writers;
+  reads go on.
 - **For the January backlog, not this batch's:** migrations 000696 and
   000697 (batch 151, on main) backfill inside the transaction that adds
   their column, which this batch's 000704 and 000711 avoid; they are
@@ -768,15 +773,28 @@ reads these.
 
 On the ten kinds, in the workspace alone.
 
-- **Item key (6 converted, strict; 2 typed by nature).** The contract's,
-  the request for quotation's, the quotation's and the sales order's
-  item key is a search of the keys in use (`item_key`, in the form's
-  company) and is held to the list (`keysPicked`, on `pickedEntry`): a
-  key that is no material's number, no active catalog item's key and no
+- **Item key (2 held to the list, 2 suggested, 2 filters, 2 typed by
+  nature).** The contract's, the request for quotation's, the
+  quotation's and the sales order's item key is a search of the keys in
+  use (`item_key`, in the form's company). The quotation's and the sales
+  order's are held to the list (`keysPicked`, on `pickedEntry`): a key
+  that is no material's number, no active catalog item's key and no
   price record's key is refused on its field with nothing sent, and a
   key is sent as the list spells it, since the API compares a key
-  exactly. A contract draft's change sends back the keys the draft
-  holds already, whatever the list holds today. The sales prices' and
+  exactly. Two keys that differ in case alone are two keys: the entry
+  spelled exactly as typed is taken first, then the one that differs in
+  case (`pickedEntry`; review of the batch, where the first match
+  whatever its case sent the other key). **A request for quotation's
+  and a purchasing contract's key is suggested, not held** (review of
+  the batch; lane lks had held them): they ask for or agree on what may
+  be no material, no catalog item and no priced key yet, the API
+  requires the key and takes any, and held to the list such a document
+  could not be written at all. The key is sent as the list spells it
+  when it is one, else as typed (`keysSuggested`), the items' hint says
+  so, and the two fields leave the guard (`otherMeaning`). For the
+  product owner to overrule: the quotation's and the sales order's key
+  stay held, so a line for something with no material and no price
+  record needs its price record or material first. The sales prices' and
   the segment margin's filters search the same list and are not held to
   it: a filter finds what was recorded under a key. The catalog item's
   form and the sales price's form stay typed and leave the guard
@@ -918,10 +936,12 @@ in one text field are a line a code, each a search picker.
 - **The guard's list (2):** the customer's and the supplier's tax number
   scheme. The list waits for a defined set of schemes per country, tax
   content the product owner and the tax adviser give; none is invented.
-- **Out of the guard as typed by nature (`otherMeaning`):** a new catalog
-  item's and a new sales price's item key (they bring the key into
-  being), a returns receipt's serial numbers (a unit never recorded),
-  and, since batch 154, a control's sign-off period.
+- **Out of the guard (`otherMeaning`), 5 of the 30:** typed by nature, a
+  new catalog item's and a new sales price's item key (they bring the
+  key into being); suggested from their list and taking a value it does
+  not hold, a returns receipt's serial numbers (a unit never recorded)
+  and a request for quotation's and a purchasing contract's item key (a
+  key not in use yet). Since batch 154, a control's sign-off period.
 - **The try-out's roles** need nothing new: the kinds are read under
   `lookup.code.read`, which the story's job roles hold since batch 151
   (`JOB_BASE` in `scripts/walkthrough.sh`).

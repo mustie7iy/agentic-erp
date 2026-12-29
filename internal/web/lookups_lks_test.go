@@ -156,6 +156,21 @@ func TestKeysPicked(t *testing.T) {
 			t.Errorf("%s: got %q, %q with %d lookups left, want %q, %q with %d", tc.name, got, why, left, tc.want, tc.why, tc.left)
 		}
 	}
+	// Two keys that differ in case alone are two keys: the one typed is the one answered.
+	left = 4
+	exact := s.srv.keysPicked(ctx, lksReader, uuid.Nil, &left)
+	for _, typed := range []string{"widget-x", "WIDGET-X"} {
+		if got, why := exact(typed); got != typed || why != "" {
+			t.Errorf("of two keys that differ in case, %s: got %q, %q, want the key as typed", typed, got, why)
+		}
+	}
+	// A purchasing document's key is suggested, not held: one of the list as the list spells it, another as typed.
+	suggested := keysSuggested(exact)
+	for typed, want := range map[string]string{"chair-01": "CHAIR-01", "Cleaning-2027": "Cleaning-2027"} {
+		if got := suggested(typed); got != want {
+			t.Errorf("a suggested key %s: got %q, want %q", typed, got, want)
+		}
+	}
 	left = 2
 	if got, why := s.srv.keysPicked(ctx, me{}, uuid.Nil, &left)("anything"); got != "anything" || why != "" {
 		t.Errorf("a person who may not read the list: got %q, %q, want the key as typed for the API to judge", got, why)
@@ -417,10 +432,8 @@ func TestContractDraftKeepsItsKeys(t *testing.T) {
 	}
 	holds(t, "the draft sent", got.body, `"material_key":"CHAIR-01"`, `"material_key":"DESK-01"`)
 	got = sentCall{}
-	r := b.do(http.MethodPost, path, form("CHAIR-01", "NO-SUCH-KEY"))
-	status(t, "a new key of no entry", r, http.StatusUnprocessableEntity)
-	holds(t, "a new key of no entry", r.page(t).mainText(), notListed)
-	if got.body != "" {
-		t.Errorf("a new key of no entry: got %s sent, want nothing", got.body)
+	if r := b.do(http.MethodPost, path, form("CHAIR-01", "Not-In-Use-Yet")); r.status != http.StatusSeeOther {
+		t.Fatalf("a key not in use yet: got %d, want the draft saved: %s", r.status, r.page(t).mainText())
 	}
+	holds(t, "a key not in use yet", got.body, `"material_key":"CHAIR-01"`, `"material_key":"Not-In-Use-Yet"`)
 }
