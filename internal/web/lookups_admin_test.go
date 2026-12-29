@@ -167,10 +167,10 @@ func TestCompanyAndUnitFormsPick(t *testing.T) {
 	}
 }
 
-// TestUserFormPicksTheBudgetCurrency: an agent's budget is in a currency
+// TestUserFormPicksItsCurrency: an agent's budget is in a currency
 // chosen from the API's, on a new principal's form and an agent's
 // change; a person's change, which shows no profile, reads no list.
-func TestUserFormPicksTheBudgetCurrency(t *testing.T) {
+func TestUserFormPicksItsCurrency(t *testing.T) {
 	t.Parallel()
 	us, b, token := newUserStub(t)
 	us.perms.Store(picking(userPerms...))
