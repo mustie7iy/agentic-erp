@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -290,4 +291,135 @@ func TestCostPlansUnderTheLookupAlone(t *testing.T) {
 	if n := own.Load(); n != 0 {
 		t.Errorf("got the accounts or the centers read %d times, want none: the lookup finds what was picked", n)
 	}
+}
+
+// TestIntOrdersUnderTheLookupAlone: a person who holds the lookup's
+// permissions and no read of the cost centers works on internal orders
+// from the lists. A new order's cost center is searched in its
+// company's list and found there with the id the order takes, its type
+// chosen from the company's; a rule's receiver likewise, and a
+// transfer's order in the company's orders, one the list flags as not
+// released too, since a budget moves to it all the same; a budget's
+// years are drop-downs. A code that is no entry of its list, and a cost
+// center no longer chosen, say "Choose an entry from the list." and
+// nothing is sent. Neither the cost centers nor the orders are listed
+// for a code.
+func TestIntOrdersUnderTheLookupAlone(t *testing.T) {
+	t.Parallel()
+	id, company, other, center, made := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	var sent string
+	reply := answer(201, `{"sending":`+intOrderChangeJSON(id, 3, "transfer_out", "")+`,"receiving":`+intOrderChangeJSON(other, 2, "transfer_in", "")+`}`)
+	st := intOrderFormStub(id, company, other, center, append(lacking(intOrderAll, permReadCenters), lookupPermissions...), &sent, &reply)
+	var own atomic.Int32
+	lcRefused(st.routes, &own, "GET /v1/cost-centers", "GET /v1/internal-orders")
+	lists := lcLists(t, map[string]uuid.UUID{"cost_center 2000": center, "cost_center 3000": uuid.New(), "internal_order IO-2": other})
+	lists.lists["internal_order"][1].Inactive = gen.NewOptBool(true) // created, not released yet
+	st.routes["GET /v1/lookups/"] = lists.serve()
+	st.routes["GET /v1/legal-entities"] = answer(200, `{"items":[`+companyJSON(company, "2000", "Acme GmbH", "DE", "EUR")+`]}`)
+	st.routes["POST /v1/internal-orders"] = func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body) // a test's own stub
+		sent = string(body)
+		answer(201, intOrderJSON(made, company, "IO-9", "created", ""))(w, r)
+	}
+	_, b, _ := stubStack(t, st)
+	path, of := intOrderPath(id), "?legal_entity_id="+company.String()
+	for what, tc := range map[string]struct {
+		path     string
+		controls map[string][]string
+	}{
+		"a new order": {ui.NewInternalOrderPath + of, map[string][]string{"intorder-new-center": {`data-erp-pick="search"`},
+			"intorder-new-type": {`<select`, `hx-include="#intorder-new-company"`}}},
+		"a new order without its company": {ui.NewInternalOrderPath + "?legal_entity_id=x", map[string][]string{"intorder-new-type": {`<select`}}},
+		"the budget":                      {path + "/" + ui.IntOrderBudget, map[string][]string{"intorder-year-1": {`<select`}}},
+		"a change":                        {path + "/" + ui.IntOrderBudgetChange, map[string][]string{"intorder-budget-year": {`<select`}}},
+		"a transfer": {path + "/" + ui.IntOrderTransfer, map[string][]string{
+			"intorder-target": {`data-erp-pick="search"`, `hx-get="/lookups/internal-order` + of + `"`}}},
+		"the rule": {path + "/" + ui.IntOrderRule, map[string][]string{"intorder-receiver": {`hx-get="/lookups/cost-center` + of + `"`}}},
+	} {
+		r := b.get(tc.path)
+		status(t, what, r, http.StatusOK)
+		lcControls(t, what, r.body, tc.controls)
+	}
+	holds(t, "a new order's types", b.get(ui.NewInternalOrderPath+of).body, `<option value="INV">INV Investment</option>`)
+	holds(t, "the budget's years", b.get(path+"/"+ui.IntOrderBudget).body, `<option selected value="2026">`)
+	moved := reply
+	transfer, rule, fresh := path+"/"+ui.IntOrderTransfer, path+"/"+ui.IntOrderRule, ui.NewInternalOrderPath
+	order := func(center, kind string) url.Values {
+		return url.Values{"legal_entity_id": {company.String()}, "name": {"Trade fair"}, "cost_center": {center}, "order_type": {kind}}
+	}
+	for _, tc := range []struct {
+		what, page, action string
+		typed              url.Values
+		sent               string
+	}{
+		{"a transfer to an order not released", transfer, transfer, url.Values{"receiving_order": {"io-2"}, "amount": {"500"}},
+			`"receiving_internal_order_id":"` + other.String() + `"`},
+		{"a rule's receiver", rule, rule, url.Values{"cost_center": {"2000"}}, `"receiver_cost_center_id":"` + center.String() + `"`},
+		{"a new order of a type", fresh + of, fresh, order("2000", "inv"), `"order_type":"INV"`},
+		{"a new order of no type", fresh + of, fresh, order("2000", ""), `"responsible_cost_center_id":"` + center.String() + `"`},
+		{"a transfer to an order the list does not hold", transfer, transfer, url.Values{"receiving_order": {"IO-9"}, "amount": {"500"}}, ""},
+		{"a rule's receiver no longer chosen", rule, rule, url.Values{"cost_center": {"3000"}}, ""},
+		{"a new order of a cost center the list does not hold", fresh + of, fresh, order("9999", ""), ""},
+		{"a new order of a type the list does not hold", fresh + of, fresh, order("2000", "FAIR"), ""},
+	} {
+		sent, reply = "", moved
+		if tc.action == rule {
+			reply = answer(200, intOrderRuleJSON(id, company, ""))
+		}
+		r := lcSend(t, b, tc.page, tc.action, tc.typed)
+		if tc.sent != "" {
+			status(t, tc.what, r, http.StatusSeeOther)
+			holds(t, tc.what, sent, tc.sent)
+			continue
+		}
+		status(t, tc.what, r, http.StatusUnprocessableEntity)
+		holds(t, tc.what, r.page(t).mainText(), "Choose an entry from the list.")
+		if sent != "" {
+			t.Errorf("%s: got %s sent, want nothing", tc.what, sent)
+		}
+	}
+	if n := own.Load(); n != 0 {
+		t.Errorf("got the cost centers or the orders listed %d times, want none: the lookup finds what was picked", n)
+	}
+}
+
+// TestIntOrderFiltersPickLists: the orders' list filters by a type
+// chosen from the company's types, or with no company from those its
+// companies hold, each once; a company's list the API refuses, and more
+// companies than the lists are read for, leave the type typed; an
+// order's page shows the costs of a year chosen from its company's.
+func TestIntOrderFiltersPickLists(t *testing.T) {
+	t.Parallel()
+	id, company, second := uuid.New(), uuid.New(), uuid.New()
+	st := intOrderPageStub(id, company, "released", append(slices.Clone(intOrderAll), lookupPermissions...), nil)
+	st.routes["GET /v1/lookups/"] = lcLists(t, nil).serve()
+	st.routes["GET /v1/internal-orders"] = answer(200, `{"items":[]}`)
+	st.routes["GET /v1/cost-centers"] = answer(200, `{"items":[]}`)
+	st.routes["GET /v1/legal-entities"] = answer(200, `{"items":[`+companyJSON(company, "2000", "Acme GmbH", "DE", "EUR")+`,`+
+		companyJSON(second, "3000", "Acme Ltd", "CA", "CAD")+`]}`)
+	_, b, _ := stubStack(t, st)
+	lcControls(t, "an order's year", b.get(intOrderPath(id)).body, map[string][]string{"intorder-year": {`<select`, `name="fiscal_year"`}})
+	for what, path := range map[string]string{"every company's types": ui.InternalOrdersPath,
+		"a company's types": ui.InternalOrdersPath + "?legal_entity_id=" + company.String() + "&order_type=inv"} {
+		body := b.get(path).body
+		if got := controlOf(t, body, "intorder-type"); !strings.Contains(got, "<select") || strings.Count(body, `value="INV"`) != 1 ||
+			!strings.Contains(body, `value="OVH"`) {
+			t.Errorf("%s: got %s, want the types to choose, each once", what, got)
+		}
+	}
+	typed := func(what string) {
+		t.Helper()
+		if got := controlOf(t, b.get(ui.InternalOrdersPath).body, "intorder-type"); !strings.Contains(got, "<input") {
+			t.Errorf("%s: got %s, want the type typed", what, got)
+		}
+	}
+	st.routes["GET /v1/lookups/internal_order_type"] = answer(403, problemJSON(403, "identity.permission_missing"))
+	typed("a company's types refused")
+	delete(st.routes, "GET /v1/lookups/internal_order_type")
+	many := make([]string, maxYearCompanies+1)
+	for i := range many {
+		many[i] = companyJSON(uuid.New(), fmt.Sprint(5000+i), fmt.Sprint("Company ", i), "CA", "CAD")
+	}
+	st.routes["GET /v1/legal-entities"] = answer(200, `{"items":[`+strings.Join(many, ",")+`]}`)
+	typed("more companies than the types are read for")
 }

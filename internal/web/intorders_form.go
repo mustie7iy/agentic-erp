@@ -47,6 +47,7 @@ type intOrderBase struct {
 // refused it (nothing was sent under it, so the form keeps it; "" after
 // the API's refusal, which the API keeps under the key it was sent).
 type intOrderSent struct {
+	by     me // who sent it: what was picked is found under their lookup permissions
 	values map[string]string
 	errs   map[string]i18n.Key
 	lines  []ui.IntOrderYearLine
@@ -139,7 +140,8 @@ func (k intOrderFormKind) read(s *Server, w http.ResponseWriter, r *http.Request
 func (k intOrderFormKind) show(s *Server, w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, b intOrderBase, status int,
 	t intOrderSent, refused *ui.Refusal) {
 	f := ui.IntOrderForm{Order: intOrderPath(id), Code: b.code, Name: b.name, Action: intOrderPath(id) + "/" + k.segment, CSRF: p.CSRF, ETag: b.etag,
-		Key: keptOrNew(t.key), Currency: b.currency, Values: t.values, Errors: t.errs, Lines: t.lines, Refusal: refused}
+		Key: keptOrNew(t.key), Currency: b.currency, Values: t.values, Errors: t.errs, Lines: t.lines, Refusal: refused,
+		Picks: s.intOrderPicks(r.Context(), m, b.company, k.rule)}
 	if t.etag != "" {
 		f.ETag = t.etag
 	}
@@ -190,7 +192,7 @@ func (s *Server) intOrderSendOf(k intOrderFormKind) func(http.ResponseWriter, *h
 		if !ok {
 			return
 		}
-		t := intOrderSent{values: map[string]string{}, errs: map[string]i18n.Key{}, etag: ifMatch}
+		t := intOrderSent{by: m, values: map[string]string{}, errs: map[string]i18n.Key{}, etag: ifMatch}
 		res, err, sent := k.send(s, r, b, &t, id, ifMatch, key)
 		if !sent {
 			t.key = key
@@ -269,7 +271,7 @@ func (s *Server) intOrderSendTransfer(r *http.Request, b intOrderBase, t *intOrd
 	if code == "" {
 		t.errs[ui.FieldIntOrderTarget] = i18n.IntOrderTargetNeeded
 	} else {
-		body.ReceivingInternalOrderID = s.intOrderByCode(ctx, b.company, code, t.errs)
+		body.ReceivingInternalOrderID = s.intOrderByCode(ctx, t.by, b.company, code, t.errs)
 	}
 	if len(t.errs) > 0 {
 		return nil, nil, false
@@ -279,12 +281,19 @@ func (s *Server) intOrderSendTransfer(r *http.Request, b intOrderBase, t *intOrd
 	return res, err, true
 }
 
-// intOrderByCode is the id of the company's order of the code; a code no
-// order has, or a lookup that failed, is said on the field (uuid.Nil).
-func (s *Server) intOrderByCode(ctx context.Context, company uuid.UUID, code string, errs map[string]i18n.Key) uuid.UUID {
-	find := finderOf(s, ctx, "internal order", func(code string) (any, error) {
-		return s.API.ListInternalOrders(ctx, gen.ListInternalOrdersParams{LegalEntityID: gen.NewOptUUID(company), Code: gen.NewOptString(code)})
-	}, func(p *gen.InternalOrderPage) ([]gen.InternalOrder, bool) { return p.Items, false }, func(o gen.InternalOrder) uuid.UUID { return o.ID })
+// intOrderByCode is the id of the company's order of the code: for a
+// person who reads the orders' pick list the entry of it, whatever its
+// status (pickedBy as a filter's: the list flags an order not released,
+// and a budget moves to one all the same, as the API judges), else the
+// order found by the orders' own read; a code no order has, or a lookup
+// that failed, is said on the field (uuid.Nil).
+func (s *Server) intOrderByCode(ctx context.Context, m me, company uuid.UUID, code string, errs map[string]i18n.Key) uuid.UUID {
+	find, picks := s.pickedBy(ctx, m, ui.LookupInternalOrder, company, true)
+	if !picks {
+		find = finderOf(s, ctx, "internal order", func(code string) (any, error) {
+			return s.API.ListInternalOrders(ctx, gen.ListInternalOrdersParams{LegalEntityID: gen.NewOptUUID(company), Code: gen.NewOptString(code)})
+		}, func(p *gen.InternalOrderPage) ([]gen.InternalOrder, bool) { return p.Items, false }, func(o gen.InternalOrder) uuid.UUID { return o.ID })
+	}
 	id, known, why := find(code)
 	switch {
 	case why != "":
@@ -305,7 +314,7 @@ func (s *Server) intOrderSendRule(r *http.Request, b intOrderBase, t *intOrderSe
 		t.errs[ui.FieldIntOrderCenter] = i18n.IntOrderReceiverNeeded
 		return nil, nil, false
 	}
-	center := s.intOrderCenterOf(ctx, b.company, code, t.errs)
+	center := s.intOrderPickedCenter(ctx, t.by, b.company, code, t.errs)
 	if len(t.errs) > 0 {
 		return nil, nil, false
 	}

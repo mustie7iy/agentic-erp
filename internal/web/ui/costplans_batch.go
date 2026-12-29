@@ -83,7 +83,7 @@ func costPlanBatchForm(f CostPlanBatchForm) ds.Form {
 		Sections: []ds.Section{{Help: ds.M(i18n.CostPlanBatchHelp, f.Currency), Fields: fields}},
 		Body: ds.Group(allocSuggestions(costPlanAccounts, f.Accounts, f.Picks.Accounts), allocSuggestions(costPlanCenters, f.Centers, f.Picks.Centers),
 			costPlanBatchLines(f)),
-		Actions:  ds.Group(actions...)}
+		Actions: ds.Group(actions...)}
 	form.Errors = costPlanErrors("costplan-batch-errors", fields, f.Errors)
 	return form
 }

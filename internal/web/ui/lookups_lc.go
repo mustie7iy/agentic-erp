@@ -75,3 +75,25 @@ type CostPlanPicks struct {
 func searchedIn(f ds.Field, l Lookup, selector, id string) ds.Field {
 	return offered(f, companySearch(l, selector, id))
 }
+
+// IntOrderPicks are the pick lists of an internal order's forms
+// (ADR-0087): the cost centers, the internal orders and the fiscal
+// years of the order's company (Company, its id: an order's forms have
+// no field that chooses it), and the order types of the company a new
+// order is created in.
+type IntOrderPicks struct {
+	Company                       string
+	Centers, Orders, Types, Years Lookup
+}
+
+// soughtIn is searchedIn for a field that names what exists whatever
+// its state (the order a budget moves to, which need not be released):
+// its search offers the entries the list flags as no longer chosen anew
+// too, as a filter's does.
+func soughtIn(f ds.Field, l Lookup, id string) ds.Field {
+	pick := searchIn(l, id)
+	if pick != nil && !pick.Unread {
+		pick.Filter = true
+	}
+	return offered(f, pick)
+}

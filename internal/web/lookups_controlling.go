@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -87,5 +89,61 @@ func (s *Server) costPlanPicks(ctx context.Context, m me, company string, period
 	if periods {
 		p.Period.Periods = s.fiscalPeriods(ctx, m, company, "")
 	}
+	return p
+}
+
+// listAmong is a company's short list for a filter that may name no
+// company: the company's, or the entries the companies offered hold,
+// each code once, read a call a company as the years are (fiscalYears);
+// typed past maxYearCompanies of them and for a list that holds nothing.
+func (s *Server) listAmong(ctx context.Context, m me, kind, company string, companies []ui.Option) ui.Lookup {
+	if id := uuidOr(company); id != uuid.Nil {
+		return listedOrTyped(s.lookupList(ctx, m, kind, id))
+	}
+	l := s.lookupOf(m, kind)
+	if l.Unread {
+		return l
+	}
+	if len(companies) > maxYearCompanies {
+		return ui.Lookup{Kind: l.Kind}
+	}
+	seen := map[string]bool{}
+	for _, c := range companies {
+		one := s.lookupList(ctx, m, kind, uuidOr(c.Value))
+		if one.Unread {
+			return one
+		}
+		for _, e := range one.Entries {
+			if !seen[e.Code] {
+				seen[e.Code] = true
+				l.Entries = append(l.Entries, e)
+			}
+		}
+	}
+	slices.SortFunc(l.Entries, func(a, b ds.Entry) int { return strings.Compare(a.Code, b.Code) })
+	return listedOrTyped(l)
+}
+
+// intOrderNewPicks are the pick lists of a new internal order in the
+// company ("" while none is chosen: the types are asked for when one
+// is): its cost centers, searched, and its order types.
+func (s *Server) intOrderNewPicks(ctx context.Context, m me, company string) ui.IntOrderPicks {
+	p := ui.IntOrderPicks{Centers: s.lookupOf(m, ui.LookupCostCenter), Types: s.lookupOf(m, ui.LookupInternalOrderType)}
+	if id := uuidOr(company); id != uuid.Nil {
+		p.Types = s.lookupList(ctx, m, ui.LookupInternalOrderType, id)
+	}
+	return p
+}
+
+// intOrderPicks are the pick lists of an order's form in the order's
+// company: its cost centers for the settlement rule's receiver, and for
+// a budget's forms its fiscal years and its internal orders.
+func (s *Server) intOrderPicks(ctx context.Context, m me, company uuid.UUID, rule bool) ui.IntOrderPicks {
+	p := ui.IntOrderPicks{Company: company.String()}
+	if rule {
+		p.Centers = s.lookupOf(m, ui.LookupCostCenter)
+		return p
+	}
+	p.Orders, p.Years = s.lookupOf(m, ui.LookupInternalOrder), s.fiscalYears(ctx, m, p.Company, nil)
 	return p
 }

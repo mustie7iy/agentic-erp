@@ -126,6 +126,10 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupPriceGroup:    {kind: "price_group"},
 	ui.LookupConditionType: {kind: "condition_type"},
 	ui.LookupDeliveryBlock: {kind: "delivery_block"},
+	// The Controlling screens' kinds (lane lc, lookups_controlling.go).
+	ui.LookupInternalOrder:      {kind: "internal_order", company: true},
+	ui.LookupInternalOrderType:  {kind: "internal_order_type", company: true},
+	ui.LookupCostCenterCategory: {kind: "cost_center_category"},
 }
 
 // lookupKinds are the kinds the table holds.

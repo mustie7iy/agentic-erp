@@ -49,7 +49,8 @@ func (s *Server) intOrderNew(w http.ResponseWriter, r *http.Request, p *person) 
 			company = id.String()
 		}
 	}
-	f := ui.IntOrderNew{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(companies, company), Values: map[string]string{ui.FieldCompany: company}}
+	f := ui.IntOrderNew{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(companies, company), Values: map[string]string{ui.FieldCompany: company},
+		Picks: s.intOrderNewPicks(r.Context(), m, company)}
 	s.render(w, r, http.StatusOK, ui.NewIntOrder(s.page(i18n.IntOrderNew, ui.InternalOrdersPath, p, m), f))
 }
 
@@ -74,7 +75,8 @@ func (s *Server) intOrderCreate(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	f.Companies = companyOptions(s.companies(ctx, m), f.Values[ui.FieldCompany])
 	shell := s.page(i18n.IntOrderNew, ui.InternalOrdersPath, p, m)
-	body := s.intOrderNewBody(ctx, &f)
+	f.Picks = s.intOrderNewPicks(ctx, m, f.Values[ui.FieldCompany])
+	body := s.intOrderNewBody(ctx, m, &f)
 	if body == nil {
 		s.render(w, r, http.StatusUnprocessableEntity, ui.NewIntOrder(shell, f))
 		return
@@ -95,7 +97,7 @@ func (s *Server) intOrderCreate(w http.ResponseWriter, r *http.Request, p *perso
 // intOrderNewBody checks what was sent and looks the responsible cost
 // center up in the company: the order to create, or nil with what is
 // wrong said on the form.
-func (s *Server) intOrderNewBody(ctx context.Context, f *ui.IntOrderNew) *gen.InternalOrderCreate {
+func (s *Server) intOrderNewBody(ctx context.Context, m me, f *ui.IntOrderNew) *gen.InternalOrderCreate {
 	v := f.Values
 	body := gen.InternalOrderCreate{Name: v[ui.FieldIntOrderName], OrderType: optional(v[ui.FieldIntOrderType]), Code: optional(v[ui.FieldIntOrderCode])}
 	company, err := uuid.Parse(v[ui.FieldCompany])
@@ -113,12 +115,33 @@ func (s *Server) intOrderNewBody(ctx context.Context, f *ui.IntOrderNew) *gen.In
 	if v[ui.FieldIntOrderCenter] == "" {
 		f.Errors[ui.FieldIntOrderCenter] = i18n.IntOrderCenterNeeded
 	} else if err == nil {
-		body.ResponsibleCostCenterID = s.intOrderCenterOf(ctx, company, v[ui.FieldIntOrderCenter], f.Errors)
+		body.ResponsibleCostCenterID = s.intOrderPickedCenter(ctx, m, company, v[ui.FieldIntOrderCenter], f.Errors)
+	}
+	if err == nil && v[ui.FieldIntOrderType] != "" { // chosen from the company's types: the picker's rule
+		if why := s.pickedCode(ctx, m, ui.LookupInternalOrderType, company, v[ui.FieldIntOrderType], false); why != "" {
+			f.Errors[ui.FieldIntOrderType] = why
+		}
 	}
 	if len(f.Errors) > 0 {
 		return nil
 	}
 	return &body
+}
+
+// intOrderPickedCenter is the id of the company's cost center an
+// order's form names: the one picked from the cost centers' list for a
+// person who reads it (pickedFinder: the picker's rule, said on the
+// field), else intOrderCenterOf's, found by the cost centers' own read.
+func (s *Server) intOrderPickedCenter(ctx context.Context, m me, company uuid.UUID, code string, errs map[string]i18n.Key) uuid.UUID {
+	find, picks := s.pickedFinder(ctx, m, ui.LookupCostCenter, company)
+	if !picks {
+		return s.intOrderCenterOf(ctx, company, code, errs)
+	}
+	id, _, why := find(code)
+	if why != "" {
+		errs[ui.FieldIntOrderCenter] = why
+	}
+	return id
 }
 
 // intOrderCenterOf is the id of the company's cost center of the code;

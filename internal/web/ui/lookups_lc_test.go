@@ -73,10 +73,38 @@ func lcPlanComponents() map[string]templ.Component {
 	}
 }
 
+// lcOrderPicks are an internal order's lists in company e1: read, or
+// those of a person who may not read them.
+func lcOrderPicks(read bool) IntOrderPicks {
+	if !read {
+		return IntOrderPicks{Company: "e1", Centers: unreadOf(LookupCostCenter), Orders: unreadOf(LookupInternalOrder),
+			Types: unreadOf(LookupInternalOrderType), Years: unreadOf(LookupFiscalYear)}
+	}
+	return IntOrderPicks{Company: "e1", Centers: listedOf(LookupCostCenter), Orders: listedOf(LookupInternalOrder), Years: pickYears,
+		Types: listedOf(LookupInternalOrderType, ds.Entry{Code: "INV", Name: "Investment"}, ds.Entry{Code: "OVH", Name: "Overhead"})}
+}
+
+// lcOrderComponents are the internal orders' forms and filters with
+// their lists.
+func lcOrderComponents() map[string]templ.Component {
+	out := map[string]templ.Component{}
+	for name, read := range map[string]bool{"picked": true, "unread": false} {
+		picks := lcOrderPicks(read)
+		fresh, form, sent, list, doc := intOrderNewOf(false), intOrderFormOf(false), intOrderFormOf(true), intOrderListOf(true), intOrderPageOf(true)
+		fresh.Picks, form.Picks, sent.Picks, list.Types, doc.Years = picks, picks, picks, picks.Types, picks.Years
+		fresh.Values[FieldIntOrderType], list.Filters.Type = "OVH", "INV"
+		form.Values[FieldIntOrderYear], form.Values[FieldIntOrderTarget], form.Values[FieldIntOrderCenter] = "2026", "IO-2", "2000"
+		out[name+" new order"], out[name+" order budget"] = newIntOrderPage(fresh), IntOrderSetBudget(signedIn(), sent)
+		out[name+" order change"], out[name+" order transfer"] = IntOrderChangeBudget(signedIn(), form), IntOrderTransferBudget(signedIn(), form)
+		out[name+" order rule"], out[name+" orders"], out[name+" order"] = IntOrderSetRule(signedIn(), form), intOrdersPage(list), intOrderDocument(doc)
+	}
+	return out
+}
+
 // lcPickComponents are the lane's forms and filters with their lists.
 func lcPickComponents() map[string]templ.Component {
 	out := map[string]templ.Component{}
-	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents()} {
+	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents(), lcOrderComponents()} {
 		for name, c := range family {
 			out[name] = c
 		}
@@ -204,5 +232,51 @@ func TestCostPlanPickLists(t *testing.T) {
 		"picked plan batch": {`id="costplan-centers"`, `id="costplan-accounts"`, `list="costplan-centers"`},
 		"picked plan lines": {"Its code, such as 1000.", "Its number, such as 610000."},
 		"unread plan lines": {"You may not see this list", `data-erp-pick`},
+	})
+}
+
+// TestInternalOrderPickLists: on the internal orders' screens a person
+// who reads the lists types no code of one. A new order's cost center
+// is a search of the cost centers of the company the form chooses, its
+// type a drop-down of that company's types, both asked again when the
+// company changes; an order's forms, which choose no company, ask with
+// the order's: the rule's receiver searches its cost centers, a
+// transfer's order its internal orders, one not released among them,
+// and a budget's year, on its field and on each line, is a drop-down of
+// its fiscal years, empty for none. The list filters by a type chosen,
+// the order's page shows a year chosen. The hints that say what a field
+// means stay. A person who may not read a list types the field: a form
+// says so, the list's bar keeps the field as it was.
+func TestInternalOrderPickLists(t *testing.T) {
+	t.Parallel()
+	lcCheck(t, []lcControl{
+		{"picked new order", "intorder-new-center", []string{`data-erp-pick="search"`, `hx-get="/lookups/cost-center"`, `hx-include="#intorder-new-company"`,
+			`value="1000"`, `aria-required="true"`}},
+		{"picked new order", "intorder-new-type", []string{`<select`, `data-erp-pick="list"`, `hx-get="/lookups/internal-order-type"`,
+			`hx-include="#intorder-new-company"`}},
+		{"picked order rule", "intorder-receiver", []string{`data-erp-pick="search"`, `hx-get="/lookups/cost-center?legal_entity_id=e1"`, `value="2000"`,
+			`&#34;form&#34;:&#34;1&#34;`}},
+		{"picked order transfer", "intorder-target", []string{`data-erp-pick="search"`, `hx-get="/lookups/internal-order?legal_entity_id=e1"`,
+			`value="IO-2"`}},
+		{"picked order transfer", "intorder-budget-year", []string{`<select`, `data-erp-pick="list"`}},
+		{"picked order change", "intorder-budget-year", []string{`<select`}},
+		{"picked order budget", "intorder-year-1", []string{`<select`, `data-erp-pick="list"`, `name="year_1"`}},
+		{"picked order budget", "intorder-year-2", []string{`<select`, `aria-invalid="true"`}},
+		{"picked orders", "intorder-type", []string{`<select`, `name="order_type"`}},
+		{"picked order", "intorder-year", []string{`<select`, `name="fiscal_year"`}},
+		{"unread new order", "intorder-new-center", []string{`<input`, `data-erp-pick="typed"`}},
+		{"unread new order", "intorder-new-type", []string{`<input`, `data-erp-pick="typed"`, `value="OVH"`}},
+		{"unread order transfer", "intorder-target", []string{`<input`, `data-erp-pick="typed"`}},
+		{"unread order budget", "intorder-year-1", []string{`<input`, `inputmode="numeric"`, `value="2026"`}},
+		{"unread orders", "intorder-type", []string{`<input`, `value="INV"`}},
+		{"unread order", "intorder-year", []string{`<input`, `data-erp-pick="typed"`}},
+	}, map[string][]string{
+		"picked new order":      {`<option selected value="OVH">OVH Overhead</option>`, "numbers the order from its range."},
+		"picked order transfer": {`<option selected value="2026">`, "Only when both orders have budgets by fiscal year.", "Its code; it needs a budget of its own."},
+		"picked orders":         {`<option selected value="INV">INV Investment</option>`},
+		"unread new order":      {"You may not see this list: type the code."},
+	}, map[string][]string{
+		"picked order transfer": {`&#34;form&#34;`}, // its search is one among what exists: an order not released too
+		"unread orders":         {"You may not see this list", `data-erp-pick`},
 	})
 }
