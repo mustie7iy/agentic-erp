@@ -99,8 +99,11 @@ func stockOrderTone(l Label) string {
 }
 
 // StockOrderBatch is what a posting's form names for an item: its batch
-// and its serial numbers, as typed.
-type StockOrderBatch struct{ Batch, Serials string }
+// and its serial numbers, as typed, and what is wrong with the batch.
+type StockOrderBatch struct {
+	Batch, Serials string
+	BatchError     i18n.Key
+}
 
 // StockOrderItem is an item of an order: its quantities are the API's
 // (ordered, in the material's base unit, and still in transit). Typed is
@@ -128,6 +131,7 @@ type StockOrderPage struct {
 	IssueDate, ReceiptDate                 *time.Time
 	Items                                  []StockOrderItem
 	Actions                                []StockOrderAction
+	Batches                                Lookup // the batch numbers' pick list of a posting's form (ADR-0087)
 	Done                                   i18n.Key
 	Refusal                                *Refusal
 }
@@ -160,7 +164,7 @@ func stockOrderDocument(op StockOrderPage) ds.DocumentPage {
 	}
 	var body []templ.Component
 	for _, a := range op.Actions {
-		body = append(body, stockOrderAction(a, op.Items))
+		body = append(body, stockOrderAction(a, op.Items, op.Batches))
 	}
 	body = append(body, ds.Card{Title: ds.M(i18n.StockOrderItemsTitle), Body: items})
 	return ds.DocumentPage{Header: header, Notice: journalNotice("stockorder-done", op.Done, op.Refusal), Body: ds.Group(body...)}
@@ -176,10 +180,10 @@ var stockOrderSpecs = map[string]struct{ Title, Help, Button i18n.Key }{
 
 // stockOrderAction is a decision's form: a real form posting the CSRF
 // token, the order's ETag as If-Match and its own idempotency key. A
-// posting asks, for each item, for the batch and the serial numbers a
-// batch-managed or serial-managed material needs; left empty for any
-// other.
-func stockOrderAction(a StockOrderAction, items []StockOrderItem) templ.Component {
+// posting asks, for each item, for the batch, searched among the batch
+// numbers, and the serial numbers a batch-managed or serial-managed
+// material needs; left empty for any other.
+func stockOrderAction(a StockOrderAction, items []StockOrderItem, batches Lookup) templ.Component {
 	spec := stockOrderSpecs[a.Verb]
 	form := ds.ActionForm{ID: "stockorder-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Title: ds.M(spec.Title),
 		Help: ds.M(spec.Help), Submit: ds.Button{Label: ds.M(spec.Button), Kind: ds.Primary, Attrs: templ.Attributes{"id": "stockorder-" + a.Verb + "-button"}}}
@@ -191,8 +195,8 @@ func stockOrderAction(a StockOrderAction, items []StockOrderItem) templ.Componen
 		no := strconv.FormatInt(int64(it.No), 10)
 		form.Hidden = append(form.Hidden, ds.Hidden{Name: FieldStockItemNo, Value: no})
 		form.Fields = append(form.Fields,
-			ds.Field{ID: "stockorder-" + a.Verb + "-batch-" + no, Name: FieldStockOrderBatch, Label: ds.M(i18n.StockOrderBatch, it.No, it.Material), Value: it.Typed.Batch,
-				Optional: true, Code: true, Attrs: typed("")},
+			msgError(ds.Field{ID: "stockorder-" + a.Verb + "-batch-" + no, Name: FieldStockOrderBatch, Label: ds.M(i18n.StockOrderBatch, it.No, it.Material),
+				Value: it.Typed.Batch, Optional: true, Code: true, Attrs: typed(""), Pick: batches.Search("")}, it.Typed.BatchError),
 			ds.Field{ID: "stockorder-" + a.Verb + "-serials-" + no, Name: FieldStockOrderSerials, Label: ds.M(i18n.StockOrderSerials, it.No, it.Material),
 				Help: ds.M(i18n.StockOrderSerialsHint), Value: it.Typed.Serials, Optional: true, Code: true, Attrs: typed("")})
 	}
@@ -209,26 +213,30 @@ type StockOrderLine struct {
 
 // StockOrderForm is the form of a new order
 // (createStockTransportOrder): the plants as typed, the lines, what is
-// wrong with them, the plants, storage locations and materials it
-// suggests, and the API's refusal. Barred: the person may not write
-// stock transport orders and gets no form.
+// wrong with them, its pick lists, and the API's refusal. Barred: the
+// person may not write stock transport orders and gets no form.
 type StockOrderForm struct {
-	Barred                       bool
-	From, To                     string
-	FromError, ToError           i18n.Key
-	LinesError                   i18n.Key
-	Lines                        []StockOrderLine
-	Plants, Locations, Materials []Option
-	CSRF, Key                    string
-	Refusal                      *Refusal
+	Barred             bool
+	From, To           string
+	FromError, ToError i18n.Key
+	LinesError         i18n.Key
+	Lines              []StockOrderLine
+	Picks              StockOrderPicks
+	CSRF, Key          string
+	Refusal            *Refusal
 }
 
-// The ids of the form's suggestions.
-const (
-	stockOrderPlants    = "stockorder-plants"
-	stockOrderLocations = "stockorder-locations"
-	stockOrderMaterials = "stockorder-materials"
-)
+// StockOrderPicks are the form's pick lists (lookups.go, ADR-0087): the
+// plants of the companies the person may act in and the units listed,
+// those companies' storage locations (each by its plant's code and its
+// own, P100/FG01) a list the lines share, the materials searched.
+type StockOrderPicks struct {
+	Plants, Locations, Materials, Units Lookup
+}
+
+// stockOrderLocations is the id of the storage locations the lines
+// offer.
+const stockOrderLocations = "stockorder-locations"
 
 // NewStockOrder is the form, on the form template.
 func NewStockOrder(s Shell, f StockOrderForm) templ.Component {
@@ -244,38 +252,43 @@ func stockOrderFormPage(f StockOrderForm) templ.Component {
 		return barredPage(header, i18n.StockOrderBarredTitle, i18n.StockOrderBarred)
 	}
 	sections := []ds.Section{{Title: ds.M(i18n.StockOrderPlantsTitle), Fields: []ds.Field{
-		msgError(ds.Field{ID: "stockorder-from", Name: FieldStockFrom, Label: ds.M(i18n.StockOrderFrom), Help: ds.M(i18n.StockOrderPlantHint), Value: f.From,
-			Code: true, Required: true, Attrs: typed(stockOrderPlants)}, f.FromError),
-		msgError(ds.Field{ID: "stockorder-to", Name: FieldStockTo, Label: ds.M(i18n.StockOrderTo), Value: f.To, Code: true, Required: true,
-			Attrs: typed(stockOrderPlants)}, f.ToError)}}}
+		picked(msgError(ds.Field{ID: "stockorder-from", Name: FieldStockFrom, Label: ds.M(i18n.StockOrderFrom), Help: ds.M(i18n.StockOrderPlantHint), Value: f.From,
+			Code: true, Required: true, Attrs: typed("")}, f.FromError), f.Picks.Plants.Choose(f.From, false, "")),
+		picked(msgError(ds.Field{ID: "stockorder-to", Name: FieldStockTo, Label: ds.M(i18n.StockOrderTo), Value: f.To, Code: true, Required: true,
+			Attrs: typed("")}, f.ToError), f.Picks.Plants.Choose(f.To, false, ""))}}}
 	for _, l := range f.Lines {
-		sections = append(sections, stockOrderLineSection(l))
+		sections = append(sections, stockOrderLineSection(f.Picks, l))
+	}
+	var lists templ.Component
+	if f.Picks.Locations.searched() {
+		lists = f.Picks.Locations.SharedList(stockOrderLocations)
 	}
 	notice := journalNotice("", "", f.Refusal)
 	if f.LinesError != "" {
 		notice = ds.Message{ID: "stockorder-lines-error", Tone: ds.Danger, Title: ds.M(f.LinesError)}
 	}
 	form := ds.Form{ID: "stockorder-form", Action: NewStockOrderPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}, Sections: sections,
-		Body: ds.Group(ds.Suggestions{ID: stockOrderPlants, Options: options(f.Plants)}, ds.Suggestions{ID: stockOrderLocations, Options: options(f.Locations)},
-			ds.Suggestions{ID: stockOrderMaterials, Options: options(f.Materials)}),
+		Body: lists,
 		Actions: ds.Group(ds.Button{Label: ds.M(i18n.StockOrderCreateButton), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "stockorder-send-button"}},
 			ds.Button{Label: ds.M(i18n.StockOrderBack), Href: StockOrdersPath})}
 	return ds.FormPage{Header: header, Notice: notice, Form: form}
 }
 
-// stockOrderLineSection is an item's fields; only the first item is
-// marked required, since a line left empty is left out.
-func stockOrderLineSection(l StockOrderLine) ds.Section {
+// stockOrderLineSection is an item's fields, each code picked from its
+// list; only the first item is marked required, since a line left empty
+// is left out.
+func stockOrderLineSection(p StockOrderPicks, l StockOrderLine) ds.Section {
 	no := strconv.Itoa(l.No)
-	field := func(fd ds.Field, list string) ds.Field {
-		fd.ID, fd.Value, fd.Attrs = "stockorder-"+fd.Name+"-"+no, l.Values[fd.Name], typed(list)
+	field := func(fd ds.Field, pick *ds.Pick) ds.Field {
+		fd.ID, fd.Value, fd.Attrs = "stockorder-"+fd.Name+"-"+no, l.Values[fd.Name], typed("")
 		fd.Required, fd.Optional = l.No == 1 && fd.Name != FieldItemUnit, l.No != 1 || fd.Name == FieldItemUnit
-		return msgError(fd, l.Errors[fd.Name])
+		return msgError(picked(fd, pick), l.Errors[fd.Name])
 	}
 	return ds.Section{Title: ds.M(i18n.StockOrderLineTitle, l.No), Fields: []ds.Field{
-		field(ds.Field{Name: FieldStockMaterial, Label: ds.M(i18n.StockOrderMaterial), Code: true}, stockOrderMaterials),
-		field(ds.Field{Name: FieldStockQuantity, Label: ds.M(i18n.MovementQuantity)}, ""),
-		field(ds.Field{Name: FieldItemUnit, Label: ds.M(i18n.MovementUnit), Help: ds.M(i18n.StockOrderUnitHint), Code: true}, ""),
-		field(ds.Field{Name: FieldStockFromLocation, Label: ds.M(i18n.StockOrderFromLocation), Code: true}, stockOrderLocations),
-		field(ds.Field{Name: FieldStockToLocation, Label: ds.M(i18n.StockOrderToLocation), Code: true}, stockOrderLocations)}}
+		field(ds.Field{Name: FieldStockMaterial, Label: ds.M(i18n.StockOrderMaterial), Code: true}, p.Materials.Search("")),
+		field(ds.Field{Name: FieldStockQuantity, Label: ds.M(i18n.MovementQuantity)}, nil),
+		field(ds.Field{Name: FieldItemUnit, Label: ds.M(i18n.MovementUnit), Help: ds.M(i18n.StockOrderUnitHint), Code: true},
+			p.Units.Choose(l.Values[FieldItemUnit], true, "")),
+		field(ds.Field{Name: FieldStockFromLocation, Label: ds.M(i18n.StockOrderFromLocation), Code: true}, p.Locations.Shared(stockOrderLocations)),
+		field(ds.Field{Name: FieldStockToLocation, Label: ds.M(i18n.StockOrderToLocation), Code: true}, p.Locations.Shared(stockOrderLocations))}}
 }

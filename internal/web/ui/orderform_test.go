@@ -21,7 +21,6 @@ func orderFormComponents() map[string]templ.Component {
 		"order form too long":  poFormPage(POForm{TooLong: true, Edit: true, Number: "4500000001", Back: PurchaseOrderPath("7")}),
 		"order form nowhere":   poFormPage(POForm{}),
 		"POFormView":           POFormView(poFormOf2(false)),
-		"POFormSuggestions":    POFormSuggestions(POFormLists{Suppliers: []Option{{Value: "100001", Text: "100001 Acme"}}, Plants: []Option{{Value: "P1", Text: "P1 Hamburg"}}}),
 		"order form lines max": poFormButtons(POForm{Lines: make([]POFormLine, MaxFormLines)}),
 	}
 }
@@ -30,9 +29,8 @@ func orderFormComponents() map[string]templ.Component {
 // requisition, or refused, with everything that can be wrong said.
 func poFormOf2(refused bool) POForm {
 	f := POForm{Action: NewPurchaseOrderPath, Back: PurchaseOrdersPath, CSRF: "t", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}},
-		FilledFor: "c1", FilledOn: "2026-03-10", Requisition: "0192-r", Suggest: POFormSuggestionsFor("c1"),
-		Values:   map[string]string{FieldSupplier: "100001", FieldCurrency: "EUR", FieldPOOrderDate: "2026-03-10", FieldPODefault + FieldPOPlant: "P1"},
-		Accounts: []Option{{Value: "520000", Text: "520000 Office supplies"}},
+		FilledFor: "c1", FilledOn: "2026-03-10", Requisition: "0192-r", Picks: poFormPicksOf(),
+		Values: map[string]string{FieldSupplier: "100001", FieldCurrency: "EUR", FieldPOOrderDate: "2026-03-10", FieldPODefault + FieldPOPlant: "P1"},
 		Lines: []POFormLine{{No: 1, Values: map[string]string{FieldPODescription: "Paper", FieldPOQuantity: "10", FieldPOUnit: "EA"}, Kept: "5|"},
 			{No: 2, Values: map[string]string{}, Focus: true}}}
 	if refused {
@@ -71,7 +69,7 @@ func TestPOForm(t *testing.T) {
 	}
 	fresh := html(poFormPage(poFormOf2(false)))
 	for _, want := range []string{`name="idempotency_key" type="hidden" value="k"`, `name="filled_for" type="hidden" value="c1"`, `name="requisition" type="hidden" value="0192-r"`,
-		`name="item_kept" type="hidden" value="5|"`, `hx-get="/purchasing/orders/new/suggestions?legal_entity_id=c1"`, `list="poform-materials"`,
+		`name="item_kept" type="hidden" value="5|"`, `hx-get="/lookups/material"`, `list="poform-units"`, `id="poform-tax-codes"`,
 		`href="/purchasing/requisitions/0192-r"`, `type="date"`, `name="default_item_plant"`} {
 		if !strings.Contains(fresh, want) {
 			t.Errorf("a new order's form: no %s", want)

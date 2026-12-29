@@ -112,6 +112,9 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupValuationClass:  {kind: "valuation_class", company: true},
 	ui.LookupMovementReason:  {kind: "movement_reason"},
 	ui.LookupShortfallReason: {kind: "shortfall_reason"},
+	// The purchasing screens' kinds (lane lp, ui/lookups_lp.go).
+	ui.LookupPurchasingOrg: {kind: "purchasing_org", company: true},
+	ui.LookupBatch:         {kind: "batch"},
 }
 
 // lookupKinds are the kinds the table holds.

@@ -345,9 +345,9 @@ func (t orderTyped) after(id uuid.UUID) string {
 }
 
 // view is the form as the page shows it.
-func (t orderTyped) view(action string, p *person, ch chart) ui.POForm {
+func (t orderTyped) view(action string, p *person) ui.POForm {
 	f := ui.POForm{Action: action, CSRF: p.CSRF, Key: uuid.NewString(), ETag: t.ifMatch, Values: t.v, Errors: t.errs, LinesError: t.linesErr,
-		Accounts: ch.options(), Refusal: t.refusal, FilledFor: t.filledFor, FilledOn: t.filledOn, Requisition: t.requisition, Changed: t.changed}
+		Refusal: t.refusal, FilledFor: t.filledFor, FilledOn: t.filledOn, Requisition: t.requisition, Changed: t.changed}
 	for _, l := range t.lines {
 		f.Lines = append(f.Lines, ui.POFormLine{No: l.no, Values: l.v, Kept: l.kept, Errors: l.errs, Refused: l.refused, Focus: l.focus})
 	}

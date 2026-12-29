@@ -376,8 +376,8 @@ func TestNewRfqStubbed(t *testing.T) {
 	if n := strings.Count(r.body, `name="item_key"`); n != rfqStartLines || field(f, "idempotency_key") == "" {
 		t.Errorf("a fresh form: got %d lines, want %d and a key", n, rfqStartLines)
 	}
-	if !strings.Contains(r.body, "520000 Account") {
-		t.Error("a fresh form: want the company's accounts suggested")
+	if strings.Contains(r.body, `list="rfq-accounts"`) {
+		t.Error("a fresh form of a person who reads no list: got the accounts suggested, want the typed field alone (ADR-0087)")
 	}
 
 	from := b.get(ui.NewRfqFor(requisition, company.String()))

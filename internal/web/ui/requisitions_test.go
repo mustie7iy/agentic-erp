@@ -70,7 +70,7 @@ func requisitionDoc(full bool) RequisitionDoc {
 // with one empty line.
 func requisitionFormOf(full bool) RequisitionForm {
 	f := RequisitionForm{Action: NewRequisitionPath, Back: RequisitionsPath, CSRF: "c", Key: "k", Currency: "EUR",
-		Companies: []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}}, Accounts: []Option{{Value: "520000", Text: "520000 Office"}},
+		Companies: []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}}, Picks: requisitionPicksOf(),
 		Lines: []RequisitionLine{{No: 1, Focus: true}}}
 	if full {
 		r := refusal()

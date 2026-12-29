@@ -54,15 +54,15 @@ func (s *Server) orderChangeRoutes(route func(string, http.HandlerFunc)) {
 var orderChangeScreens = func() map[string][]Operation {
 	change := Operation{ID: "getPurchaseOrderChange", HiddenBy: permReadOrders}
 	write := func(id string) Operation { return Operation{ID: id, HiddenBy: permCreateOrders} }
-	lookups := []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listCostCenters", Lookup: true}}
+	lookups := []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listCostCenters", Lookup: true}, opPickList}
 	page := []Operation{opMe, change, opReadOrder, opNames, opAccounts}
 	changes, one := "/purchasing/orders/{id}/changes", "/purchasing/orders/{id}/changes/{change}"
 	return map[string][]Operation{
 		"GET " + changes:           {opMe, opReadOrder, {ID: "listPurchaseOrderChanges", HiddenBy: permReadOrders}, opNames},
-		"GET " + changes + "/new":  {opMe, opReadOrder},
+		"GET " + changes + "/new":  {opMe, opReadOrder, opPickList},
 		"POST " + changes + "/new": append([]Operation{write("createPurchaseOrderChange"), opMe, opReadOrder}, lookups...),
 		"GET " + one:               page,
-		"GET " + one + "/edit":     {opMe, change, opReadOrder},
+		"GET " + one + "/edit":     {opMe, change, opReadOrder, opPickList},
 		"POST " + one + "/edit":    append([]Operation{write("updatePurchaseOrderChange"), opMe, change, opReadOrder}, lookups...),
 		"POST " + one + "/submit":  append([]Operation{write("submitPurchaseOrderChange")}, page...),
 		"POST " + one + "/cancel":  append([]Operation{write("cancelPurchaseOrderChange")}, page...),

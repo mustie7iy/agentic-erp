@@ -11,12 +11,13 @@ import (
 // operations.go already call both and need no further change.
 //
 // The form is the journal entry's (entry_form.go) for an order: a person
-// types the supplier, the accounts, the cost centers, the materials, the
-// plants and their storage locations as the codes and numbers they know,
-// and the workspace turns each into its id before the write
+// picks the supplier, the accounts, the cost centers, the materials, the
+// plants and their storage locations from their lists (ADR-0087; typed
+// as the codes and numbers they know by a person who may not read a
+// list), and the workspace turns each into its id before the write
 // (orderform_lookup.go); the tax code, the payment terms, the currency
-// and the units go to the API as typed, which refuses those it does not
-// know. The form adds and multiplies nothing: an order's total is the one
+// and the units, picked from their lists too, go to the API as codes,
+// which refuses those it does not know. The form adds and multiplies nothing: an order's total is the one
 // the API computed when the draft was last saved. A refusal keeps what
 // was typed and says the API's reason beside the field it names.
 
@@ -30,7 +31,6 @@ func (s *Server) orderFormRoutes(route func(string, http.HandlerFunc)) {
 	edit := ui.PurchaseOrdersPath + "/{id}/" + ui.PurchaseOrderEdit
 	route("GET "+ui.NewPurchaseOrderPath, s.signedIn(s.orderFormNew))
 	route("POST "+ui.NewPurchaseOrderPath, s.signedIn(s.csrf(s.orderFormCreate)))
-	route("GET "+ui.POFormSuggestionsPath, s.signedIn(s.orderFormSuggestions))
 	route("GET "+edit, s.signedIn(s.orderFormEdit))
 	route("POST "+edit, s.signedIn(s.csrf(s.orderFormSave)))
 }
@@ -40,9 +40,10 @@ func (s *Server) orderFormRoutes(route func(string, http.HandlerFunc)) {
 // TestScreensAgainstTheContract holds them to the contract. A new order's
 // form names a requisition's accounts and cost centers by their codes; a
 // draft's names its accounts, cost centers, materials and purchasing
-// organization so. The suggestions are a page of their own, asked once
-// the form has loaded, so each page keeps to six reads. Sending a form
-// looks its codes up besides.
+// organization so. The form's fields choose from the API's pick lists
+// (opPickList), which also find what was picked when the form is sent;
+// a person who may not read them has their codes looked up in the
+// records' own lists.
 var orderFormScreens = func() map[string][]Operation {
 	orgs := Operation{ID: "listOrgUnits", HiddenBy: permReadCompanies}
 	centers := Operation{ID: "listCostCenters", HiddenBy: permReadCenters}
@@ -51,11 +52,10 @@ var orderFormScreens = func() map[string][]Operation {
 		{ID: "listCostCenters", Lookup: true}, {ID: "listMaterials", Lookup: true}, {ID: "listContracts", Lookup: true}}
 	edit := ui.PurchaseOrdersPath + "/{id}/" + ui.PurchaseOrderEdit
 	return map[string][]Operation{
-		"GET " + ui.NewPurchaseOrderPath: {opMe, opCompanies, opToday, opAccounts, {ID: "getRequisition", HiddenBy: permReadRequisitions}, centers},
+		"GET " + ui.NewPurchaseOrderPath: {opMe, opCompanies, opToday, opAccounts, {ID: "getRequisition", HiddenBy: permReadRequisitions}, centers, opPickList},
 		"POST " + ui.NewPurchaseOrderPath: append([]Operation{{ID: "createPurchaseOrder", HiddenBy: permCreateOrders}, opMe, opCompanies, opToday,
-			opAccounts}, lookups...),
-		"GET " + ui.POFormSuggestionsPath: {opMe, opSupplier, materials, centers, {ID: "listUnitsOfMeasure", HiddenBy: permReadMaterials}, orgs},
-		"GET " + edit:                     {opMe, opReadOrder, opAccounts, orgs, centers, materials},
-		"POST " + edit:                    append([]Operation{{ID: "updatePurchaseOrder", HiddenBy: permCreateOrders}, opMe, opReadOrder, opAccounts}, lookups...),
+			opAccounts, opPickList}, lookups...),
+		"GET " + edit:  {opMe, opReadOrder, opAccounts, orgs, centers, materials, opPickList},
+		"POST " + edit: append([]Operation{{ID: "updatePurchaseOrder", HiddenBy: permCreateOrders}, opMe, opReadOrder, opAccounts, opPickList}, lookups...),
 	}
 }()

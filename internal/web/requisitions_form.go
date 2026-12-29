@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strconv"
@@ -247,7 +248,7 @@ func (s *Server) checkRequisition(ctx context.Context, m me, t *requisitionTyped
 	if len(t.errs) > 0 || t.linesErr != "" || !shaped {
 		return sent, false
 	}
-	sent.supplier = s.requisitionSupplier(ctx, m, t)
+	sent.supplier = s.requisitionSupplier(ctx, m, company, t)
 	ok := s.resolveRequisition(ctx, m, company, ch, t.lines) && len(t.errs) == 0
 	for _, l := range t.lines {
 		sent.items = append(sent.items, l.sent)
@@ -255,11 +256,13 @@ func (s *Server) checkRequisition(ctx context.Context, m me, t *requisitionTyped
 	return sent, ok
 }
 
-// requisitionSupplier is the supplier the form names: by its number or
-// the beginning of its name (typedSupplier), or by its id as a change's form shows it to a
-// person who may not read suppliers; unset for none. A number that is
-// not known, or that cannot be looked up, is said on its field.
-func (s *Server) requisitionSupplier(ctx context.Context, m me, t *requisitionTyped) gen.OptUUID {
+// requisitionSupplier is the supplier the form names: the one picked
+// from the list of the company's suppliers, or typed by its number or
+// the beginning of its name by a person who may not read that list
+// (supplierIn), or by its id as a change's form shows it to a person who
+// reads neither; unset for none. A number that is not known, or that
+// cannot be looked up, is said on its field.
+func (s *Server) requisitionSupplier(ctx context.Context, m me, company uuid.UUID, t *requisitionTyped) gen.OptUUID {
 	t.supplier = strings.TrimSpace(t.supplier)
 	if t.supplier == "" {
 		return gen.OptUUID{}
@@ -267,11 +270,11 @@ func (s *Server) requisitionSupplier(ctx context.Context, m me, t *requisitionTy
 	if id, err := uuid.Parse(t.supplier); err == nil {
 		return gen.NewOptUUID(id)
 	}
-	if !m.may(permReadSuppliers) {
+	if !mayNameSupplier(m) {
 		t.fail(ui.FieldRequisitionSupplier, i18n.EntryLookupRefused)
 		return gen.OptUUID{}
 	}
-	id, failed := s.typedSupplier(ctx, t.supplier)
+	id, failed := s.supplierIn(ctx, m, company, t.supplier)
 	if failed == "" {
 		return gen.NewOptUUID(id)
 	}
@@ -285,17 +288,24 @@ func (s *Server) requisitionSupplier(ctx context.Context, m me, t *requisitionTy
 // read only when a line names one) and sets each line's ids, or says on
 // it what is not known. A person who may not list accounts has no chart:
 // each account is then looked up, and the API's refusal said on its
-// line. It reports whether every line can be sent.
+// line. A person who reads the pick lists the form offers is found what
+// they picked through those lists (accountsAndCenters), and each line's
+// unit, picked from the column's list, is held to the picker's rule
+// (pickedOnce). It reports whether every line can be sent.
 func (s *Server) resolveRequisition(ctx context.Context, m me, company uuid.UUID, ch chart, lines []requisitionLine) bool {
 	lk := &lookups{left: maxCodeLookups}
 	var accounts, centers []string
 	for _, l := range lines {
 		accounts, centers = append(accounts, l.get(ui.FieldRequisitionAccount)), append(centers, l.get(ui.FieldRequisitionCostCenter))
 	}
-	gotAccounts, gotCenters := s.accountsAndCenters(ctx, lk, company, book{ids: ch.byNumber, more: ch.more || !m.may(permReadAccounts)}, accounts, centers)
+	gotAccounts, gotCenters := s.accountsAndCenters(ctx, m, lk, company, book{ids: ch.byNumber, more: ch.more || !m.may(permReadAccounts)}, accounts, centers)
+	unit := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
 	ok := true
 	for i := range lines {
 		l := &lines[i]
+		if why := unit(l.sent.Quantity.Unit); why != "" {
+			l.fail(ui.FieldRequisitionUnit, why)
+		}
 		if f := gotAccounts[l.get(ui.FieldRequisitionAccount)]; f.err != "" {
 			l.fail(ui.FieldRequisitionAccount, f.err)
 		} else {
@@ -315,9 +325,9 @@ func (s *Server) resolveRequisition(ctx context.Context, m me, company uuid.UUID
 
 // view is the form as the page shows it, the lines' errors and the API's
 // refusals on their lines.
-func (t requisitionTyped) view(action, back string, p *person, ch chart) ui.RequisitionForm {
+func (t requisitionTyped) view(action, back string, p *person) ui.RequisitionForm {
 	f := ui.RequisitionForm{Action: action, Back: back, CSRF: p.CSRF, Key: uuid.NewString(), ETag: t.ifMatch, Currency: t.currency, NeededBy: t.neededBy,
-		Supplier: t.supplier, Errors: t.errs, LinesError: t.linesErr, Accounts: ch.options(), Refusal: t.refusal}
+		Supplier: t.supplier, Errors: t.errs, LinesError: t.linesErr, Refusal: t.refusal}
 	for _, l := range t.lines {
 		in := ui.RequisitionLine{No: l.no, Values: l.values, Kept: l.kept, Errors: l.errs, Focus: l.focus}
 		for _, rf := range l.refused {
@@ -326,6 +336,21 @@ func (t requisitionTyped) view(action, back string, p *person, ch chart) ui.Requ
 		f.Lines = append(f.Lines, in)
 	}
 	return f
+}
+
+// requisitionPicks are the form's pick lists (ADR-0087): the suppliers,
+// the accounts and the cost centers asked for as the person types, in
+// the company the form names (a draft's change: the requisition's,
+// draft), the currencies read for their drop-down and the units for the
+// lines' column.
+func (s *Server) requisitionPicks(ctx context.Context, m me, draft uuid.UUID) ui.RequisitionPicks {
+	p := ui.RequisitionPicks{Supplier: s.lookupOf(m, ui.LookupSupplier), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Centers: s.lookupOf(m, ui.LookupCostCenter), Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil),
+		Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil)}
+	if draft != uuid.Nil {
+		p.Company = draft.String()
+	}
+	return p
 }
 
 // barred answers a person who may not request with no form, and says so;
@@ -350,8 +375,8 @@ func (s *Server) newRequisition(w http.ResponseWriter, r *http.Request, p *perso
 	s.showNewRequisition(w, r, p, m, http.StatusOK, t, true)
 }
 
-// showNewRequisition renders the new requisition's form with status, the
-// accounts suggested those of its company; fresh, its currency is the
+// showNewRequisition renders the new requisition's form with status and
+// its pick lists (requisitionPicks); fresh, its currency is the
 // company's.
 func (s *Server) showNewRequisition(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t requisitionTyped, fresh bool) {
 	ctx := r.Context()
@@ -365,12 +390,12 @@ func (s *Server) showNewRequisition(w http.ResponseWriter, r *http.Request, p *p
 	}
 	options := companyOptions(names, t.company)
 	t.company = defaultCompany(t.company, recentCompany(r), options)
-	company, _ := uuid.Parse(t.company) // uuid.Nil when none: its chart is then empty
+	company, _ := uuid.Parse(t.company) // uuid.Nil when none: it has no currency
 	if fresh {
 		t.currency = entities[company].LocalCurrency
 	}
-	f := t.view(ui.NewRequisitionPath, ui.RequisitionsPath, p, s.chartOf(ctx, m, company))
-	f.Companies = options
+	f := t.view(ui.NewRequisitionPath, ui.RequisitionsPath, p)
+	f.Companies, f.Picks = options, s.requisitionPicks(ctx, m, uuid.Nil)
 	s.render(w, r, status, ui.RequisitionFormPage(s.page(i18n.RequisitionNewTitle, ui.RequisitionsPath, p, m), f))
 }
 
@@ -428,10 +453,10 @@ func (t *requisitionTyped) refused(prob gen.Problem, m me) {
 // requisitionTypedOf is the change's form as the requisition is at the
 // version tag: its supplier by number (by id for a person who may not
 // read suppliers), its quantities and prices as a person of the locale
-// types them, its accounts by number and its cost centers by code (by id
-// where the pages read do not hold them: sent so, they are taken as they
-// are).
-func requisitionTypedOf(req gen.Requisition, tag string, loc i18n.Locale, ch chart, centers book) requisitionTyped {
+// types them, its accounts by number and its cost centers by code, as
+// the pages read or the pick lists hold them (by id where neither does:
+// sent so, they are taken as they are).
+func requisitionTypedOf(req gen.Requisition, tag string, loc i18n.Locale, number func(uuid.UUID) string, centers book) requisitionTyped {
 	t := requisitionTyped{currency: req.Currency, ifMatch: tag, supplier: idText(req.SupplierID)}
 	if sup, ok := req.Expanded.Value.Supplier.Get(); ok && req.Expanded.Set {
 		t.supplier = sup.Number
@@ -440,10 +465,7 @@ func requisitionTypedOf(req gen.Requisition, tag string, loc i18n.Locale, ch cha
 		t.neededBy = d.Format(time.DateOnly)
 	}
 	for i, it := range req.Items {
-		account := it.AccountID.String()
-		if a, ok := ch.byID[it.AccountID]; ok {
-			account = a.Number
-		}
+		account := cmp.Or(number(it.AccountID), it.AccountID.String())
 		l := requisitionLine{no: i + 1, kept: idText(it.CatalogItemID) + "|" + idText(it.MaterialID), values: map[string]string{
 			ui.FieldRequisitionText: it.Description, ui.FieldRequisitionQuantity: loc.AmountInput(it.Quantity.Value), ui.FieldRequisitionUnit: it.Quantity.Unit,
 			ui.FieldRequisitionPrice: loc.AmountInput(it.UnitPrice.Amount), ui.FieldRequisitionAccount: account,
@@ -481,21 +503,19 @@ func (s *Server) editRequisition(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	ctx := r.Context()
-	ch := s.chartOf(ctx, m, req.LegalEntityID)
-	var centers book
-	if m.may(permReadCenters) {
-		centers, _ = s.costCenters(ctx, req.LegalEntityID)
-	}
+	centers := s.formCenters(ctx, m, req.LegalEntityID)
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
-	s.showEditRequisition(w, r, p, m, req, http.StatusOK, requisitionTypedOf(req, tag, loc, ch, centers), ch)
+	number := s.accountNumbers(ctx, m, req.LegalEntityID, s.chartOf(ctx, m, req.LegalEntityID))
+	s.showEditRequisition(w, r, p, m, req, http.StatusOK, requisitionTypedOf(req, tag, loc, number, centers))
 }
 
 // showEditRequisition renders a draft's change with status; a draft with
 // more items than the form takes is not changed here, since sending the
 // form would drop the rest.
-func (s *Server) showEditRequisition(w http.ResponseWriter, r *http.Request, p *person, m me, req gen.Requisition, status int, t requisitionTyped, ch chart) {
-	f := t.view(ui.RequisitionEditPath(req.ID.String()), requisitionPath(req.ID), p, ch)
+func (s *Server) showEditRequisition(w http.ResponseWriter, r *http.Request, p *person, m me, req gen.Requisition, status int, t requisitionTyped) {
+	f := t.view(ui.RequisitionEditPath(req.ID.String()), requisitionPath(req.ID), p)
 	f.Edit, f.Number, f.Company = true, req.DocumentNumber, s.companies(r.Context(), m)[req.LegalEntityID]
+	f.Picks = s.requisitionPicks(r.Context(), m, req.LegalEntityID)
 	f.TooLong = len(req.Items) > ui.MaxFormLines
 	s.render(w, r, status, ui.RequisitionFormPage(s.page(i18n.RequisitionEditTitle, ui.RequisitionsPath, p, m), f))
 }
@@ -525,17 +545,16 @@ func (s *Server) saveRequisition(w http.ResponseWriter, r *http.Request, p *pers
 		return
 	}
 	ctx := r.Context()
-	ch := s.chartOf(ctx, m, req.LegalEntityID)
 	t := readRequisitionForm(r)
 	if t.op == ui.OpAdd || len(req.Items) > ui.MaxFormLines {
 		t.edited()
-		s.showEditRequisition(w, r, p, m, req, http.StatusOK, t, ch)
+		s.showEditRequisition(w, r, p, m, req, http.StatusOK, t)
 		return
 	}
-	sent, valid := s.checkRequisition(ctx, m, &t, req.LegalEntityID, ch)
+	sent, valid := s.checkRequisition(ctx, m, &t, req.LegalEntityID, s.chartOf(ctx, m, req.LegalEntityID))
 	if !valid {
 		t.pad()
-		s.showEditRequisition(w, r, p, m, req, http.StatusUnprocessableEntity, t, ch)
+		s.showEditRequisition(w, r, p, m, req, http.StatusUnprocessableEntity, t)
 		return
 	}
 	res, err := s.API.UpdateRequisition(ctx, requisitionChange(t, sent), gen.UpdateRequisitionParams{ID: id, IfMatch: t.ifMatch, IdempotencyKey: key})
@@ -545,7 +564,7 @@ func (s *Server) saveRequisition(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	if prob, show := s.refusal(w, r, p, "updateRequisition", res, err); show {
 		t.refused(prob, m)
-		s.showEditRequisition(w, r, p, m, req, int(prob.Status), t, ch)
+		s.showEditRequisition(w, r, p, m, req, int(prob.Status), t)
 	}
 }
 

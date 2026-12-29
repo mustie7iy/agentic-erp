@@ -59,14 +59,12 @@ func (it *contractItem) fail(field string, k i18n.Key) {
 }
 
 // contractTyped is the form as the person sent it: its header by its
-// fields' names, its items, what is wrong with them, and the company's
-// chart once it was read for the items' accounts.
+// fields' names, its items and what is wrong with them.
 type contractTyped struct {
 	values   map[string]string
 	errs     map[string]i18n.Key
 	items    []contractItem
 	itemsErr i18n.Key
-	chart    *chart
 	// ifMatch is the version a change's form was read at, as posted; ""
 	// for a new contract and for a change's form opened fresh.
 	ifMatch string
@@ -85,8 +83,8 @@ func (s *Server) newContract(w http.ResponseWriter, r *http.Request, p *person) 
 }
 
 // showContractForm renders the form with status: what was typed, what is
-// wrong with it, a fresh idempotency key, the suppliers and the company's
-// accounts it suggests, and the API's refusal. A person who may not
+// wrong with it, a fresh idempotency key, the pick lists of its fields
+// (contractPicks), and the API's refusal. A person who may not
 // manage contracts gets no form and nothing is read, and the page says
 // so.
 func (s *Server) showContractForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t contractTyped, refused *ui.Refusal) {
@@ -97,17 +95,9 @@ func (s *Server) showContractForm(w http.ResponseWriter, r *http.Request, p *per
 	ctx := r.Context()
 	f := ui.ContractForm{Kinds: choices(contractKinds, t.values[ui.FieldContractKind]),
 		Companies: companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany]), Values: t.values, Errors: t.errs,
-		Suppliers: s.supplierSuggestions(ctx, m), LinesError: t.itemsErr, CanAdd: len(t.items) < maxContractItems, CSRF: p.CSRF, Key: uuid.NewString(),
+		Picks: s.contractPicks(ctx, m, uuid.Nil), LinesError: t.itemsErr, CanAdd: len(t.items) < maxContractItems, CSRF: p.CSRF, Key: uuid.NewString(),
 		Refusal: refused}
-	if t.chart == nil {
-		if company, err := uuid.Parse(defaultCompany(t.values[ui.FieldCompany], recentCompany(r), f.Companies)); err == nil {
-			ch := s.chartOf(ctx, m, company)
-			t.chart = &ch
-		}
-	}
-	if t.chart != nil {
-		f.Accounts = t.chart.options()
-	}
+	defaultCompany(t.values[ui.FieldCompany], recentCompany(r), f.Companies)
 	if len(t.items) == 0 {
 		t.items = make([]contractItem, 1)
 	}
@@ -115,6 +105,19 @@ func (s *Server) showContractForm(w http.ResponseWriter, r *http.Request, p *per
 		f.Lines = append(f.Lines, ui.ContractLine{No: i + 1, Values: it.values, Errors: it.errs})
 	}
 	s.render(w, r, status, ui.NewContract(s.page(i18n.ContractNewTitle, ui.ContractsPath, p, m), f))
+}
+
+// contractPicks are the form's pick lists (ADR-0087): the suppliers and
+// the accounts asked for as the person types, in the company the form
+// names (a draft's change: the draft's, draft), the currencies read for
+// their drop-down and the units for the items' column.
+func (s *Server) contractPicks(ctx context.Context, m me, draft uuid.UUID) ui.ContractPicks {
+	p := ui.ContractPicks{Supplier: s.lookupOf(m, ui.LookupSupplier), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil)}
+	if draft != uuid.Nil {
+		p.Company = draft.String()
+	}
+	return p
 }
 
 // supplierSuggestions are the first suppliers by number, which the
@@ -279,14 +282,16 @@ func (it *contractItem) check(loc i18n.Locale, currency string) {
 }
 
 // contractLookUp turns the supplier's number and the items' account
-// numbers into their ids in the body: the supplier by its number, the
-// accounts from the company's chart, those its page does not hold looked
-// up one by one (at most maxCodeLookups codes a send). What cannot be
-// told is its field's error; it reports whether all could.
+// numbers into their ids in the body: the supplier picked from the
+// company's list (supplierIn; a person who reads neither that list nor
+// the suppliers names none), the accounts from the company's chart,
+// those its page does not hold looked up one by one (at most
+// maxCodeLookups codes a send). What cannot be told is its field's
+// error; it reports whether all could.
 func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, body *gen.ContractCreate) bool {
 	failed := i18n.EntryLookupRefused
-	if m.may(permReadSuppliers) {
-		body.SupplierID, failed = s.typedSupplier(ctx, t.values[ui.FieldSupplier])
+	if mayNameSupplier(m) {
+		body.SupplierID, failed = s.supplierIn(ctx, m, body.LegalEntityID, t.values[ui.FieldSupplier])
 	}
 	if failed != "" {
 		t.fail(ui.FieldSupplier, failed)
@@ -298,27 +303,40 @@ func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, bod
 
 // contractAccounts turns the items' account numbers into their ids: from
 // the company's chart, those its page does not hold looked up one by one
-// (at most left codes a send). It answers the items as they are sent and
-// whether every account could be told; what could not is its field's
-// error.
+// (at most left codes a send), through the accounts' pick list for a
+// person who reads it (pickedFinder, ADR-0087: what the form offered is
+// found under the lookup's permissions, whatever read of the accounts
+// the person lacks). Each item's unit, picked from the column's list, is
+// held to the picker's rule (pickedOnce). It answers the items as they
+// are sent and whether every one could be told; what could not is its
+// field's error.
 func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, company uuid.UUID, left int) ([]gen.ContractItem, bool) {
 	ch := s.chartOf(ctx, m, company)
-	t.chart = &ch
+	known, find, refused := book{ids: ch.byNumber, more: ch.more}, s.accountFinder(ctx, company), !m.may(permReadAccounts)
+	if picked, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company); picks {
+		// The chart of a person who may not list the accounts is empty,
+		// not the whole chart: a number is then found through the list.
+		known.more, find, refused = known.more || refused, picked, false
+	}
 	numbers := make([]string, len(t.items))
 	for i, it := range t.items {
 		numbers[i] = it.values[ui.FieldItemAccount]
 	}
 	lk := lookups{left: left}
-	found := lk.lookUp(numbers, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
+	found := lk.lookUp(numbers, known, i18n.EntryAccountUnknown, find)
+	unit := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
 	well := true
 	items := make([]gen.ContractItem, 0, len(t.items))
 	for i := range t.items {
 		it := &t.items[i]
 		switch f := found[numbers[i]]; {
-		case !m.may(permReadAccounts):
+		case refused:
 			it.fail(ui.FieldItemAccount, i18n.EntryLookupRefused)
 		case f.err != "":
 			it.fail(ui.FieldItemAccount, f.err)
+		}
+		if why := unit(it.sent.UomCode); why != "" {
+			it.fail(ui.FieldItemUnit, why)
 		}
 		it.sent.AccountID = found[numbers[i]].id
 		items = append(items, it.sent)

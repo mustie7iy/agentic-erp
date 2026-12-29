@@ -44,10 +44,11 @@ var SpendSources = map[string]i18n.Key{"store": i18n.SpendSourceStore, "database
 
 // SpendFilters are the dashboard's filters as chosen: the company (every
 // one the person may read when none is) and the fiscal year (every year
-// when none is).
+// when none is), chosen from the fiscal years' list (Years, ADR-0087).
 type SpendFilters struct {
 	Companies []Option // nil: the companies could not be listed, so no choice is offered
 	Year      string
+	Years     Lookup
 	YearError i18n.Key
 }
 
@@ -142,8 +143,8 @@ func spendNotice(sp SpendPage) templ.Component {
 	if sp.Filters.Companies != nil {
 		bar.Fields = append(bar.Fields, companyChoice("spend-company", sp.Filters.Companies))
 	}
-	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: "spend-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.SpendYearHint),
-		Value: sp.Filters.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, sp.Filters.YearError))
+	bar.Fields = append(bar.Fields, filtered(msgError(ds.Field{ID: "spend-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.SpendYearHint),
+		Value: sp.Filters.Year, Attrs: templ.Attributes{"inputmode": "numeric"}}, sp.Filters.YearError), sp.Filters.Years.Filter(sp.Filters.Year, i18n.InvoicesStatusAll)))
 	switch {
 	case sp.Invalid:
 		return ds.Group(bar, reportInvalid())

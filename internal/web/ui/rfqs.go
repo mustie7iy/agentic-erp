@@ -197,10 +197,17 @@ type RfqForm struct {
 	Suppliers   string
 	Wrong       string
 	Lines       []RfqLine
-	Accounts    []Option
+	Picks       RfqPicks
 	CanAdd      bool
 	Errors      map[string]i18n.Key
 	Refusal     *Refusal
+}
+
+// RfqPicks are a new request's pick lists (lookups.go, ADR-0087): the
+// currencies listed, the units a list the items' column shares, the
+// company's accounts searched.
+type RfqPicks struct {
+	Currency, Units, Accounts Lookup
 }
 
 // RfqPriceLine is an item of the request in a quotation's form: the price
@@ -226,6 +233,7 @@ type RfqQuoteForm struct {
 	Reference      string
 	Until          string
 	Currency       string
+	Currencies     Lookup // the currencies' pick list (ADR-0087)
 	Items          []RfqItem
 	Lines          []RfqPriceLine
 	Errors         map[string]i18n.Key

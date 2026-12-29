@@ -77,6 +77,9 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"valuation_class":  {entry("3000", "Raw materials"), entry("7920", "Finished goods")},
 		"movement_reason":  {entry("0010", "Damaged"), entry("0020", "Wrong count")},
 		"shortfall_reason": {entry("DMG", "Damaged"), entry("OOS", "Out of stock")},
+		// The purchasing screens' kinds (lane lp).
+		"purchasing_org": {entry("PO01", "Central purchasing")},
+		"batch":          {entry("B-2611", "B-2611")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),

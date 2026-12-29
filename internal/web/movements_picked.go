@@ -70,10 +70,12 @@ func movementCompany(r *http.Request, t *movementTyped, options []ui.Option) {
 	}
 }
 
-// pickedOnce is the finder of a kind's pick list that reads each
+// pickedFound is the finder of a kind's pick list that reads each
 // distinct code once, within the send's bound of lookups; past it the
-// code is said to be one too many, as a typed form's are.
-func (s *Server) pickedOnce(ctx context.Context, m me, kind string, company uuid.UUID, lk *lookups) func(code string) found {
+// code is said to be one too many, as a typed form's are. It answers
+// the entry's id; the purchasing forms' pickedOnce answers only why a
+// code is refused.
+func (s *Server) pickedFound(ctx context.Context, m me, kind string, company uuid.UUID, lk *lookups) func(code string) found {
 	find, _ := s.pickedFinder(ctx, m, kind, company) // a form that picks reads its lists (movementPicking)
 	got := map[string]found{}
 	return func(code string) found {
@@ -119,8 +121,8 @@ func (s *Server) resolveMovementPicked(ctx context.Context, m me, t *movementTyp
 	// read once, and the base units have each their own bound, so a form
 	// that picks takes as many materials as one that is typed.
 	lk, places, units := &lookups{left: maxCodeLookups}, &lookups{left: maxCodeLookups}, &lookups{left: maxCodeLookups}
-	material := s.pickedOnce(ctx, m, ui.LookupMaterial, uuid.Nil, lk)
-	plant, location := s.pickedOnce(ctx, m, ui.LookupPlant, company, places), s.pickedOnce(ctx, m, ui.LookupStorageLocation, company, places)
+	material := s.pickedFound(ctx, m, ui.LookupMaterial, uuid.Nil, lk)
+	plant, location := s.pickedFound(ctx, m, ui.LookupPlant, company, places), s.pickedFound(ctx, m, ui.LookupStorageLocation, company, places)
 	for i := range t.lines {
 		l := &t.lines[i]
 		if f := material(l.v[ui.FieldMovementMaterial]); f.err != "" {
@@ -132,7 +134,7 @@ func (s *Server) resolveMovementPicked(ctx context.Context, m me, t *movementTyp
 	}
 	s.movementBaseUnits(ctx, m, t, units)
 	if code := t.v[ui.FieldMovementCenter]; code != "" {
-		if f := s.pickedOnce(ctx, m, ui.LookupCostCenter, company, lk)(code); f.err != "" {
+		if f := s.pickedFound(ctx, m, ui.LookupCostCenter, company, lk)(code); f.err != "" {
 			t.fail(ui.FieldMovementCenter, f.err)
 		} else {
 			t.each(func(it *gen.MaterialDocumentItemInput) { it.CostCenterID = gen.NewOptUUID(f.id) })

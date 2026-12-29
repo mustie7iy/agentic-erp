@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -60,7 +61,7 @@ var stockOrderVerbs = map[string]stockOrderVerb{
 var (
 	opStockOrderList = []Operation{opMe, opCompanies, {ID: "listStockTransportOrders", HiddenBy: permReadStockOrders}}
 	opStockOrder     = []Operation{opMe, {ID: "getStockTransportOrder", HiddenBy: permReadStockOrders}}
-	opStockOrderForm = []Operation{opMe, opMovementOrgs, {ID: "listMaterials", HiddenBy: permReadMaterials}}
+	opStockOrderForm = []Operation{opMe, opMovementOrgs, opPickList}
 )
 
 // stockOrderScreens are the operations each of the lane's routes calls.
@@ -74,6 +75,9 @@ var stockOrderScreens = func() map[string][]Operation {
 	}
 	for verb, v := range stockOrderVerbs {
 		out["POST /purchasing/stock-transport-orders/{id}/"+verb] = append([]Operation{{ID: v.operation, HiddenBy: v.permission, HumanOnly: true}}, opStockOrder...)
+		if verb != ui.StockOrderCancel { // a posting's batch is held to its pick list
+			out["POST /purchasing/stock-transport-orders/{id}/"+verb] = append(out["POST /purchasing/stock-transport-orders/{id}/"+verb], opPickList)
+		}
 	}
 	return out
 }()
@@ -143,7 +147,7 @@ func (s *Server) stockOrder(w http.ResponseWriter, r *http.Request, p *person) {
 	if !ok {
 		return
 	}
-	s.showStockOrder(w, r, p, m, id, http.StatusOK, nil, nil)
+	s.showStockOrder(w, r, p, m, id, http.StatusOK, nil, nil, nil)
 }
 
 // showStockOrder reads the order and renders its page with status: its
@@ -152,7 +156,7 @@ func (s *Server) stockOrder(w http.ResponseWriter, r *http.Request, p *person) {
 // offer, each at the version read. typed is what a posting's form held,
 // by item, when it is shown again.
 func (s *Server) showStockOrder(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, typed map[int32]ui.StockOrderBatch,
-	refused *ui.Refusal) {
+	wrong map[int32]i18n.Key, refused *ui.Refusal) {
 	res, err := s.API.GetStockTransportOrder(r.Context(), gen.GetStockTransportOrderParams{ID: id})
 	got, ok := res.(*gen.GetStockTransportOrderOKHeaders)
 	if !ok {
@@ -179,8 +183,10 @@ func (s *Server) showStockOrder(w http.ResponseWriter, r *http.Request, p *perso
 			From: joined(it.SupplyingStorageLocationCode, it.SupplyingStorageLocationName),
 			To:   joined(it.ReceivingStorageLocationCode, it.ReceivingStorageLocationName)}
 		row.Typed = typed[it.ItemNo]
+		row.Typed.BatchError = wrong[it.ItemNo]
 		op.Items = append(op.Items, row)
 	}
+	op.Batches = s.lookupOf(m, ui.LookupBatch) // a posting's batch, asked for as the person types (ADR-0087)
 	for _, verb := range []string{ui.StockOrderIssue, ui.StockOrderReceipt, ui.StockOrderCancel} {
 		if v := stockOrderVerbs[verb]; o.Status == v.status && m.may(v.permission) {
 			op.Actions = append(op.Actions, ui.StockOrderAction{Verb: verb, Action: stockOrderPath(id) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()})
@@ -230,6 +236,20 @@ func serialNumbers(typed string) []string {
 	return nil
 }
 
+// batchesPicked holds the batch each item names, picked from the batch
+// numbers' list, to the picker's rule (pickedOnce): what is wrong with
+// each by its item, nothing for a person who may not read the list.
+func (s *Server) batchesPicked(ctx context.Context, m me, items []gen.StockTransportGoodsMovementItemsItem) map[int32]i18n.Key {
+	left, wrong := maxCodeLookups, map[int32]i18n.Key{}
+	batch := s.pickedOnce(ctx, m, ui.LookupBatch, uuid.Nil, &left)
+	for _, it := range items {
+		if why := batch(it.BatchNumber.Or("")); why != "" {
+			wrong[it.ItemNo] = why
+		}
+	}
+	return wrong
+}
+
 // stockOrderDecide cancels the order or posts its goods issue or receipt
 // at the version the page was read at: done, the order's page says so;
 // refused, it says why and keeps the batch and serial numbers typed.
@@ -250,6 +270,10 @@ func (s *Server) stockOrderDecide(verb string) func(http.ResponseWriter, *http.R
 			return
 		}
 		items, typed := stockOrderBatches(r)
+		if wrong := s.batchesPicked(r.Context(), m, items); len(wrong) > 0 {
+			s.showStockOrder(w, r, p, m, id, http.StatusUnprocessableEntity, typed, wrong, nil)
+			return
+		}
 		body := gen.OptStockTransportGoodsMovement{}
 		if len(items) > 0 {
 			body = gen.NewOptStockTransportGoodsMovement(gen.StockTransportGoodsMovement{Items: items})
@@ -269,7 +293,7 @@ func (s *Server) stockOrderDecide(verb string) func(http.ResponseWriter, *http.R
 			return
 		}
 		if prob, show := s.refusal(w, r, p, v.operation, res, err); show {
-			s.showStockOrder(w, r, p, m, id, int(prob.Status), typed, explainIn(i18n.StockOrderProblems, v.refused, prob, m))
+			s.showStockOrder(w, r, p, m, id, int(prob.Status), typed, nil, explainIn(i18n.StockOrderProblems, v.refused, prob, m))
 		}
 	}
 }

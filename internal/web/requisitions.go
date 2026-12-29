@@ -59,8 +59,8 @@ var (
 	opCenters            = Operation{ID: "listCostCenters", HiddenBy: permReadCenters}
 	opRequisitionList    = []Operation{opMe, opCompanies, {ID: "listRequisitions", HiddenBy: permReadRequisitions}, opNames}
 	opRequisitionDoc     = []Operation{opMe, opGetRequisition, opCompanies, opNames, opAccounts, opCenters}
-	opRequisitionNew     = []Operation{opMe, opCompanies, opAccounts}
-	opRequisitionEdit    = []Operation{opMe, opGetRequisition, opCompanies, opAccounts, opCenters}
+	opRequisitionNew     = []Operation{opMe, opCompanies, opPickList}
+	opRequisitionEdit    = []Operation{opMe, opGetRequisition, opCompanies, opAccounts, opCenters, opPickList}
 	opRequisitionLookups = []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listCostCenters", Lookup: true}, {ID: "listBusinessPartners", Lookup: true}}
 	// requisitionOps are the requester's decisions on a requisition, by
 	// the verb in their routes.

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strconv"
@@ -43,14 +44,11 @@ func (s *Server) orderFormNew(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	q := r.URL.Query()
 	t := orderTyped{v: map[string]string{ui.FieldCompany: q.Get(ui.FieldCompany)}, requisition: q.Get(ui.FieldPORequisition)}
-	var ch *chart
-	if t.requisition != "" {
-		if ch, ok = s.fromRequisition(w, r, p, m, &t); !ok {
-			return
-		}
+	if t.requisition != "" && !s.fromRequisition(w, r, p, m, &t) {
+		return
 	}
 	t.pad(blankOrderLines)
-	s.showOrderForm(w, r, p, m, http.StatusOK, t, ch)
+	s.showOrderForm(w, r, p, m, http.StatusOK, t)
 }
 
 // fromRequisition fills the new order's form from the requisition its
@@ -58,8 +56,8 @@ func (s *Server) orderFormNew(w http.ResponseWriter, r *http.Request, p *person)
 // a line for each of its items, the accounts and cost centers by their
 // codes. A requisition the person may not read, or that is none, is said
 // above the form, which then orders none. ok is false when the answer is
-// written; the chart is the requisition's company's.
-func (s *Server) fromRequisition(w http.ResponseWriter, r *http.Request, p *person, m me, t *orderTyped) (*chart, bool) {
+// written.
+func (s *Server) fromRequisition(w http.ResponseWriter, r *http.Request, p *person, m me, t *orderTyped) bool {
 	ctx := r.Context()
 	id, _ := uuid.Parse(t.requisition) // an id that is none is uuid.Nil, which the API answers with its 404
 	res, err := s.API.GetRequisition(ctx, gen.GetRequisitionParams{ID: id, Expand: []string{"supplier"}})
@@ -69,21 +67,21 @@ func (s *Server) fromRequisition(w http.ResponseWriter, r *http.Request, p *pers
 		if show {
 			t.requisition, t.refusal = "", explainIn(i18n.POFormProblems, i18n.POFormRequisitionRefused, prob, m)
 		}
-		return nil, show
+		return show
 	}
 	req := got.Response
 	t.v[ui.FieldCompany], t.v[ui.FieldCurrency] = req.LegalEntityID.String(), req.Currency
 	if supplier, ok := req.SupplierID.Get(); ok {
 		t.v[ui.FieldSupplier] = partnerNumber(supplier, req.Expanded)
 	}
-	ch := s.chartOf(ctx, m, req.LegalEntityID)
-	names := orderNames{ch: ch, centers: s.centerCodes(ctx, m, req.LegalEntityID)}
+	names := orderNames{account: s.accountNumbers(ctx, m, req.LegalEntityID, s.chartOf(ctx, m, req.LegalEntityID)),
+		centers: s.centerCodes(ctx, m, req.LegalEntityID)}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	for i, it := range req.Items {
 		t.lines = append(t.lines, names.line(loc, i+1, gen.PurchaseOrderItem{MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity,
 			UnitPrice: it.UnitPrice, PriceUnit: it.PriceUnit, AccountID: it.AccountID, CostCenterID: it.CostCenterID}))
 	}
-	return &ch, true
+	return true
 }
 
 // partnerNumber is a supplier as the form names it: by its number, from
@@ -96,12 +94,15 @@ func partnerNumber(id uuid.UUID, expanded gen.OptExpanded) string {
 }
 
 // orderNames name what an item holds by id as the form types it: an
-// account by its number in the chart, a cost center by its code, a
-// material by its number; one a page of its list does not hold is named
-// by its id, which is sent as it is.
+// account by its number (accountNumbers), a cost center by its code, a
+// material by its number; one neither a page of its list nor its pick
+// list holds is named by its id, which is sent as it is. located is the
+// person who picks a storage location from the company's list, whose
+// entries name a location with its plant (ui.LocationCode).
 type orderNames struct {
-	ch                 chart
+	account            func(uuid.UUID) string
 	centers, materials map[uuid.UUID]string
+	located            bool
 }
 
 // codeOf is the code of what the id names, the id itself for one the
@@ -121,14 +122,14 @@ func codeOf(id gen.OptUUID, codes map[uuid.UUID]string) string {
 // its quantity and price in the person's locale, a price unit above one,
 // and its tolerances kept.
 func (n orderNames) line(loc i18n.Locale, no int, it gen.PurchaseOrderItem) orderLine {
-	account := it.AccountID.String()
-	if a, ok := n.ch.byID[it.AccountID]; ok {
-		account = a.Number
+	account, location := cmp.Or(n.account(it.AccountID), it.AccountID.String()), it.StorageLocationCode.Or(idText(it.StorageLocationID))
+	if n.located && it.PlantCode.Set && it.StorageLocationCode.Set {
+		location = ui.LocationCode(it.PlantCode.Value, it.StorageLocationCode.Value)
 	}
 	v := map[string]string{ui.FieldPOMaterial: codeOf(it.MaterialID, n.materials), ui.FieldPODescription: it.Description,
 		ui.FieldPOQuantity: loc.AmountInput(it.Quantity.Value), ui.FieldPOUnit: it.Quantity.Unit, ui.FieldPOPrice: loc.AmountInput(it.UnitPrice.Amount),
 		ui.FieldPOAccount: account, ui.FieldPOCostCenter: codeOf(it.CostCenterID, n.centers), ui.FieldPOTaxCode: it.TaxCode.Or(""),
-		ui.FieldPOPlant: it.PlantCode.Or(idText(it.PlantID)), ui.FieldPOLocation: it.StorageLocationCode.Or(idText(it.StorageLocationID))}
+		ui.FieldPOPlant: it.PlantCode.Or(idText(it.PlantID)), ui.FieldPOLocation: location}
 	if per, ok := it.PriceUnit.Get(); ok && per > 1 {
 		v[ui.FieldPOPriceUnit] = strconv.Itoa(int(per))
 	}
@@ -142,9 +143,9 @@ func (n orderNames) line(loc i18n.Locale, no int, it gen.PurchaseOrderItem) orde
 }
 
 // showOrderForm renders the new order's form with status, its currency
-// and date filled in for its company; with htmx, after its company was
-// chosen, the form alone.
-func (s *Server) showOrderForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t orderTyped, ch *chart) {
+// and date filled in for its company and its pick lists the company's
+// (orderPicks); with htmx, after its company was chosen, the form alone.
+func (s *Server) showOrderForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t orderTyped) {
 	ctx := r.Context()
 	entities := s.entities(ctx, m)
 	var names map[uuid.UUID]string
@@ -157,16 +158,10 @@ func (s *Server) showOrderForm(w http.ResponseWriter, r *http.Request, p *person
 	options := companyOptions(names, t.v[ui.FieldCompany])
 	t.v[ui.FieldCompany] = defaultCompany(t.v[ui.FieldCompany], recentCompany(r), options)
 	s.fillOrder(ctx, m, &t, entities)
-	company, _ := uuid.Parse(t.v[ui.FieldCompany]) // uuid.Nil when none: its chart is then empty
-	if ch == nil {
-		read := s.chartOf(ctx, m, company)
-		ch = &read
-	}
-	f := t.view(ui.NewPurchaseOrderPath, p, *ch)
+	company, _ := uuid.Parse(t.v[ui.FieldCompany]) // uuid.Nil when none: its lists are then empty
+	f := t.view(ui.NewPurchaseOrderPath, p)
 	f.Companies, f.Back, f.Local = options, ui.PurchaseOrdersPath, entities[company].LocalCurrency
-	if _, known := entities[company]; known {
-		f.Suggest = ui.POFormSuggestionsFor(company.String())
-	}
+	f.Picks = s.orderPicks(ctx, m, company, false)
 	w.Header().Add("Vary", "HX-Request")
 	if r.Header.Get("HX-Request") == "true" && t.op == ui.OpCompany {
 		s.render(w, r, status, ui.POFormView(f))
@@ -245,12 +240,12 @@ func (s *Server) orderFormCreate(w http.ResponseWriter, r *http.Request, p *pers
 			t.added()
 		}
 		t.pad(1)
-		s.showOrderForm(w, r, p, m, http.StatusOK, t, nil)
+		s.showOrderForm(w, r, p, m, http.StatusOK, t)
 		return
 	case t.switched():
 		t.changed = true
 		t.pad(1)
-		s.showOrderForm(w, r, p, m, http.StatusUnprocessableEntity, t, nil)
+		s.showOrderForm(w, r, p, m, http.StatusUnprocessableEntity, t)
 		return
 	}
 	ctx := r.Context()
@@ -263,7 +258,7 @@ func (s *Server) orderFormCreate(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	if !s.checkOrder(ctx, m, &t, company, ch, err == nil) {
 		t.pad(1)
-		s.showOrderForm(w, r, p, m, http.StatusUnprocessableEntity, t, &ch)
+		s.showOrderForm(w, r, p, m, http.StatusUnprocessableEntity, t)
 		return
 	}
 	res, err := s.API.CreatePurchaseOrder(ctx, t.create(company), gen.CreatePurchaseOrderParams{IdempotencyKey: key})
@@ -273,7 +268,7 @@ func (s *Server) orderFormCreate(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	if prob, show := s.refusal(w, r, p, "createPurchaseOrder", res, err); show {
 		t.refuse(prob, m)
-		s.showOrderForm(w, r, p, m, int(prob.Status), t, &ch)
+		s.showOrderForm(w, r, p, m, int(prob.Status), t)
 	}
 }
 
@@ -332,26 +327,26 @@ func (s *Server) orderFormEdit(w http.ResponseWriter, r *http.Request, p *person
 		ui.FieldPOOrderDate: po.OrderDate.Format(time.DateOnly), ui.FieldCurrency: po.Currency, ui.FieldPOPaymentTerm: po.PaymentTermCode,
 		ui.FieldPOContract: idText(po.ContractID)}}
 	if org, ok := po.PurchasingOrgID.Get(); ok {
-		t.v[ui.FieldPOPurchasingOrg] = s.orgUnits(ctx, m, po.LegalEntityID).code(org)
+		t.v[ui.FieldPOPurchasingOrg] = s.purchasingOrgCode(ctx, m, po.LegalEntityID, org)
 	}
-	names := orderNames{ch: ch, centers: s.centerCodes(ctx, m, po.LegalEntityID), materials: s.materialNumbers(ctx, m)}
+	names := orderNames{account: s.accountNumbers(ctx, m, po.LegalEntityID, ch), centers: s.centerCodes(ctx, m, po.LegalEntityID),
+		materials: s.materialNumbers(ctx, m), located: lookupSources[ui.LookupStorageLocation].readable(m)}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	for i, it := range po.Items {
 		t.lines = append(t.lines, names.line(loc, i+1, it))
 	}
-	s.showOrderEdit(w, r, p, m, po, http.StatusOK, t, ch, r.URL.Query().Get("done") == "saved")
+	s.showOrderEdit(w, r, p, m, po, http.StatusOK, t, r.URL.Query().Get("done") == "saved")
 }
 
 // showOrderEdit renders a draft's change with status: under its order's
 // number, with the order's total as the API computed it when it was last
 // saved.
-func (s *Server) showOrderEdit(w http.ResponseWriter, r *http.Request, p *person, m me, po gen.PurchaseOrder, status int, t orderTyped, ch chart,
-	done bool) {
+func (s *Server) showOrderEdit(w http.ResponseWriter, r *http.Request, p *person, m me, po gen.PurchaseOrder, status int, t orderTyped, done bool) {
 	id := po.ID.String()
-	f := t.view(ui.PurchaseOrderEditPath(id), p, ch)
+	f := t.view(ui.PurchaseOrderEditPath(id), p)
 	total := moneyOf(po.TotalAmount)
 	f.Edit, f.Done, f.Number, f.Back, f.Total = true, done, po.DocumentNumber, ui.PurchaseOrderPath(id), &total
-	f.Suggest = ui.POFormSuggestionsFor(po.LegalEntityID.String())
+	f.Picks = s.orderPicks(r.Context(), m, po.LegalEntityID, true)
 	s.render(w, r, status, ui.POFormPage(s.page(i18n.POFormEdit, ui.PurchaseOrdersPath, p, m), f))
 }
 
@@ -373,15 +368,14 @@ func (s *Server) orderFormSave(w http.ResponseWriter, r *http.Request, p *person
 	}
 	ctx := r.Context()
 	t := readOrderForm(r)
-	ch := s.chartOf(ctx, m, po.LegalEntityID)
 	if t.op == ui.OpAdd {
 		t.added()
-		s.showOrderEdit(w, r, p, m, po, http.StatusOK, t, ch, false)
+		s.showOrderEdit(w, r, p, m, po, http.StatusOK, t, false)
 		return
 	}
-	if !s.checkOrder(ctx, m, &t, po.LegalEntityID, ch, true) {
+	if !s.checkOrder(ctx, m, &t, po.LegalEntityID, s.chartOf(ctx, m, po.LegalEntityID), true) {
 		t.pad(1)
-		s.showOrderEdit(w, r, p, m, po, http.StatusUnprocessableEntity, t, ch, false)
+		s.showOrderEdit(w, r, p, m, po, http.StatusUnprocessableEntity, t, false)
 		return
 	}
 	res, err := s.API.UpdatePurchaseOrder(ctx, t.change(), gen.UpdatePurchaseOrderParams{ID: po.ID, IfMatch: t.ifMatch, IdempotencyKey: key})
@@ -391,6 +385,6 @@ func (s *Server) orderFormSave(w http.ResponseWriter, r *http.Request, p *person
 	}
 	if prob, show := s.refusal(w, r, p, "updatePurchaseOrder", res, err); show {
 		t.refuse(prob, m)
-		s.showOrderEdit(w, r, p, m, po, int(prob.Status), t, ch, false)
+		s.showOrderEdit(w, r, p, m, po, int(prob.Status), t, false)
 	}
 }

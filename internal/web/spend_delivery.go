@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -110,7 +111,7 @@ func (s *Server) deliveryPerformance(w http.ResponseWriter, r *http.Request, p *
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	dp := ui.DeliveryPage{Filters: ui.DeliveryFilters{Material: strings.TrimSpace(q.Get(ui.FieldMaterial)), From: strings.TrimSpace(q.Get(ui.FieldFrom)),
-		To: strings.TrimSpace(q.Get(ui.FieldTo))}}
+		To: strings.TrimSpace(q.Get(ui.FieldTo)), MaterialList: s.lookupOf(m, ui.LookupMaterial)}}
 	f := &dp.Filters
 	params := gen.GetSupplierDeliveryPerformanceParams{}
 	params.From, f.FromError = dateParam(f.From)
@@ -145,6 +146,11 @@ func (s *Server) deliveryRead(w http.ResponseWriter, r *http.Request, p *person,
 	material, hint, unknown := s.deliveryMaterial(r.Context(), m, params.PlantID, f)
 	if unknown {
 		f.MaterialError = i18n.SpendDeliveryMaterialUnknown
+	}
+	if f.Material != "" {
+		// The picker's rule (pickedEntry) for a filter: a number that is
+		// no material of the list says so, before the plant's own answer.
+		f.MaterialError = cmp.Or(s.pickedCode(r.Context(), m, ui.LookupMaterial, uuid.Nil, f.Material, true), f.MaterialError)
 	}
 	switch {
 	case f.MaterialError != "" || f.FromError != "" || f.ToError != "":

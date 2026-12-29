@@ -88,8 +88,7 @@ func contractFormOf(full bool) ContractForm {
 		Lines: []ContractLine{{No: 1}}}
 	if full {
 		r := refusal()
-		f.Companies, f.Suppliers, f.Accounts = []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}}, []Option{{Value: "BP1", Text: "BP1 Acme Supplies"}},
-			[]Option{{Value: "520000", Text: "520000 Office supplies"}}
+		f.Companies, f.Picks = []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}}, contractPicksOf()
 		f.Values = map[string]string{FieldSupplier: "BP9", FieldCurrency: "EUR", FieldValidFrom: "2026-01-01", FieldValidTo: "2026-13-01", FieldTargetValue: "50000.00"}
 		f.Errors = map[string]i18n.Key{FieldCompany: i18n.ContractCompanyNeeded, FieldSupplier: i18n.POFormSupplierUnknown, FieldValidTo: i18n.ActionDateInvalid}
 		f.Lines = []ContractLine{{No: 1, Values: map[string]string{FieldItemKey: "CHAIR-01", FieldItemDescription: "Office chairs", FieldItemPrice: "412,50",

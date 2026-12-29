@@ -44,7 +44,7 @@ const (
 var (
 	opCatalogList = []Operation{opMe, opCompanies, {ID: "listCatalogItems", HiddenBy: permReadCatalog}}
 	opCatalogItem = []Operation{opMe, opCompanies, {ID: "getCatalogItem", HiddenBy: permReadCatalog}}
-	opCatalogForm = []Operation{opMe, opCompanies, {ID: "listBusinessPartners", HiddenBy: permReadSuppliers}}
+	opCatalogForm = []Operation{opMe, opCompanies, opPickList} // the units and the currencies listed, the supplier picked
 )
 
 // catalogScreens are the operations each of the catalog's routes calls.

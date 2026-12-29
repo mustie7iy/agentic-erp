@@ -62,9 +62,9 @@ func (s *Server) spendRoutes(route func(string, http.HandlerFunc)) {
 // listed once to suggest them, and once more by the number typed when
 // that first page does not hold it.
 var spendScreens = map[string][]Operation{
-	"GET " + ui.SpendPath: {opMe, opCompanies, opSpendQuery, opSpendQuery, opSpendQuery},
+	"GET " + ui.SpendPath: {opMe, opCompanies, opSpendQuery, opSpendQuery, opSpendQuery, opPickList},
 	"GET " + ui.DeliveryPerformancePath: {opMe, {ID: "listOrgUnits", HiddenBy: permReadCompanies}, {ID: "listMaterials", HiddenBy: permReadMaterials},
-		{ID: "listMaterials", HiddenBy: permReadMaterials}, {ID: "getSupplierDeliveryPerformance", HiddenBy: permReadOrders}},
+		{ID: "listMaterials", HiddenBy: permReadMaterials}, {ID: "getSupplierDeliveryPerformance", HiddenBy: permReadOrders}, opPickList},
 }
 
 // spendScope is the dashboard's company filter: its choices, and the
@@ -148,6 +148,7 @@ func (s *Server) spend(w http.ResponseWriter, r *http.Request, p *person) {
 	if sp.Filters.Year != "" {
 		_, _, sp.Filters.YearError = yearOf(sp.Filters.Year)
 	}
+	sp.Filters.Years = s.fiscalYears(ctx, m, q.Get(ui.FieldCompany), sp.Filters.Companies)
 	var status int
 	switch {
 	case !valid:
