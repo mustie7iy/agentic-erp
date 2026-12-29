@@ -122,10 +122,22 @@ func lcReportComponents() map[string]templ.Component {
 		"unread report": coReportFilterBar(unread), "picked report of none": coReportFilterBar(plain)}
 }
 
+// lcCenterComponents are a cost center's forms with the categories:
+// read, and those of a person who may not read them.
+func lcCenterComponents() map[string]templ.Component {
+	read := listedOf(LookupCostCenterCategory, ds.Entry{Code: "ADMIN", Name: "Administration"}, ds.Entry{Code: "SALES", Name: "Sales"})
+	fresh, move, typed, moved := centerFormOf(false), centerRequestOf(CenterMove, false), centerFormOf(false), centerRequestOf(CenterMove, false)
+	fresh.Categories, move.Categories = read, read
+	typed.Categories, moved.Categories = unreadOf(LookupCostCenterCategory), unreadOf(LookupCostCenterCategory)
+	fresh.Values[FieldCenterCategory], move.Values[FieldCenterCategory], typed.Values[FieldCenterCategory] = "SALES", "ADMIN", "SALES"
+	return map[string]templ.Component{"picked center": centerFormPage(fresh), "picked center move": centerRequestPage(move),
+		"unread center": centerFormPage(typed), "unread center move": centerRequestPage(moved)}
+}
+
 // lcPickComponents are the lane's forms and filters with their lists.
 func lcPickComponents() map[string]templ.Component {
 	out := map[string]templ.Component{}
-	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents(), lcOrderComponents(), lcSettleComponents(), lcReportComponents()} {
+	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents(), lcOrderComponents(), lcSettleComponents(), lcReportComponents(), lcCenterComponents()} {
 		for name, c := range family {
 			out[name] = c
 		}
@@ -350,5 +362,25 @@ func TestCoReportPickLists(t *testing.T) {
 	}, map[string][]string{
 		"picked report": {"1 to 16; empty for every period", "An account&#39;s number", "A customer&#39;s number", `&#34;form&#34;`},
 		"unread report": {"You may not see this list", `data-erp-pick`},
+	})
+}
+
+// TestCostCenterCategoryPickList: a new cost center's category, and the
+// one a move asks for, are chosen from the tenant's categories; a move's
+// empty choice still means the category stays, and says so. A person
+// who may not read the list types the category, and is told so.
+func TestCostCenterCategoryPickList(t *testing.T) {
+	t.Parallel()
+	lcCheck(t, []lcControl{
+		{"picked center", "center-category", []string{`<select`, `data-erp-pick="list"`, `aria-required="true"`}},
+		{"picked center move", "center-category", []string{`<select`, `data-erp-pick="list"`}},
+		{"unread center", "center-category", []string{`<input`, `data-erp-pick="typed"`, `value="SALES"`}},
+		{"unread center move", "center-category", []string{`<input`, `data-erp-pick="typed"`}},
+	}, map[string][]string{
+		"picked center":      {`<option selected value="SALES">SALES Sales</option>`},
+		"picked center move": {`<option selected value="ADMIN">ADMIN Administration</option>`, "Empty: the category stays as it is."},
+		"unread center":      {"such as ADMIN or SALES", "You may not see this list: type the code."},
+	}, map[string][]string{
+		"picked center": {"such as ADMIN or SALES"},
 	})
 }

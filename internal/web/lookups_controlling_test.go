@@ -480,3 +480,33 @@ func TestCoReportsUnderTheLookupAlone(t *testing.T) {
 		t.Errorf("got the partners listed %d times, want none: the lookup finds the customer", n)
 	}
 }
+
+// TestCostCenterCategoriesPicked: a person who reads the lists chooses a
+// cost center's category from the tenant's, on a new center's form and
+// on a move's; one sent that the list does not hold says "Choose an
+// entry from the list." and nothing is requested.
+func TestCostCenterCategoriesPicked(t *testing.T) {
+	t.Parallel()
+	cs, b, token := newCenterStub(t)
+	cs.perms.Store(append(slices.Clone(centerPerms), lookupPermissions...))
+	cs.st.routes["GET /v1/lookups/"] = lcLists(t, nil).serve()
+	fresh := func(category string) url.Values {
+		return url.Values{"legal_entity_id": {cs.company.String()}, "code": {"cc-9"}, "name": {"Admin"}, "responsible": {"Jane"}, "category": {category},
+			"valid_from": {"2026-11-03"}, "reason": {"New office"}}
+	}
+	move := func(category string) url.Values {
+		return url.Values{"valid_from": {"2026-12-01"}, "profit_center_id": {"none"}, "category": {category}, "reason": {"r"}}
+	}
+	lcControls(t, "a new center", b.get("/cost-centers/new").body, map[string][]string{"center-category": {`<select`}})
+	lcControls(t, "a move", b.get("/cost-centers/"+cs.active.String()+"/move").body, map[string][]string{"center-category": {`<select`}})
+	status(t, "a new center of a category", centerPost(b, token, fresh("admin")), http.StatusSeeOther)
+	holds(t, "a new center of a category", cs.body("createCostCenter"), `"category":"ADMIN"`)
+	status(t, "a move to a category", centerSend(b, token, cs.active, "move", move("prod")), http.StatusSeeOther)
+	holds(t, "a move to a category", cs.body("move"), `"category":"PROD"`)
+	status(t, "a move that keeps the category", centerSend(b, token, cs.active, "move", move("")), http.StatusSeeOther)
+	for what, r := range map[string]response{"a new center of a category the list does not hold": centerPost(b, token, fresh("SALES")),
+		"a move to a category the list does not hold": centerSend(b, token, cs.active, "move", move("SALES"))} {
+		status(t, what, r, http.StatusUnprocessableEntity)
+		holds(t, what, r.page(t).mainText(), "Choose an entry from the list.")
+	}
+}

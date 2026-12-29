@@ -82,6 +82,7 @@ func (s *Server) showCenterForm(w http.ResponseWriter, r *http.Request, p *perso
 		}
 		f.Profits = s.centerProfitOptions(ctx, id, d.values[ui.FieldProfitCenter])
 		f.Nodes = s.centerNodes(ctx, d.values[ui.FieldCenterNode])
+		f.Categories = s.lookupList(ctx, m, ui.LookupCostCenterCategory, uuid.Nil)
 	}
 	s.render(w, r, status, ui.NewCostCenter(s.page(i18n.CenterNewTitle, ui.CostCentersPath, p, m), f))
 }
@@ -136,6 +137,7 @@ func (s *Server) centerCreate(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	d := readPartnerDraft(r.PostForm, centerCreateFields)
 	d.check()
+	s.centerCategoryListed(r.Context(), m, &d)
 	if !d.valid() {
 		s.showCenterForm(w, r, p, m, http.StatusUnprocessableEntity, d, key, false)
 		return

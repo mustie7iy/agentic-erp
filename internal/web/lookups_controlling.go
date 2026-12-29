@@ -147,3 +147,18 @@ func (s *Server) intOrderPicks(ctx context.Context, m me, company uuid.UUID, rul
 	p.Orders, p.Years = s.lookupOf(m, ui.LookupInternalOrder), s.fiscalYears(ctx, m, p.Company, nil)
 	return p
 }
+
+// centerCategoryListed holds the category a cost center's form sends,
+// chosen from the tenant's categories, to the picker's rule
+// (pickedCode): one that is no entry of the list is said on its field
+// and nothing is sent. A person who may not read the list typed it, and
+// the API judges it as before.
+func (s *Server) centerCategoryListed(ctx context.Context, m me, d *supplierDraft) {
+	code := d.values[ui.FieldCenterCategory]
+	if code == "" || d.errs[ui.FieldCenterCategory] != "" {
+		return
+	}
+	if why := s.pickedCode(ctx, m, ui.LookupCostCenterCategory, uuid.Nil, code, false); why != "" {
+		d.errs[ui.FieldCenterCategory] = why
+	}
+}
