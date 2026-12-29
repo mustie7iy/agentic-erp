@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/app/apitest"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
+	"github.com/mustie7iy/agentic-erp/internal/platform/modelalias"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 )
 
@@ -35,4 +37,39 @@ func TestLookupUsers(t *testing.T) {
 		{ID: id[1], Code: id[1], Name: "ada Old 100%", Inactive: true}}
 	slices.SortFunc(want, func(a, b lookup.Entry) int { return strings.Compare(a.Code, b.Code) })
 	apitest.Lookup(t, ten.Tenant, identity.LookupUsers, apitest.LookupFixture{Want: want})
+}
+
+// TestLookupModelAliases (ADR-0087 As built, lane lkk): the pick list of
+// an agent's model is the list a profile's model is checked against,
+// each alias named by itself, searched and paged as any pick list.
+func TestLookupModelAliases(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		q    lookup.Query
+		want []string
+	}{
+		{"every alias by code", lookup.Query{Limit: 10}, []string{"erp-analytics", "erp-close", "erp-default", "erp-extraction"}},
+		{"searched, whatever the case", lookup.Query{Prefix: "ERP-D", Limit: 10}, []string{"erp-default"}},
+		{"a page after a code", lookup.Query{After: "erp-close", Limit: 1}, []string{"erp-default"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := identity.LookupModelAliases(context.Background(), c.q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var codes []string
+			for _, e := range got {
+				codes = append(codes, e.Code)
+				if e.Name != e.Code {
+					t.Errorf("%s: name got %q, want the code", e.Code, e.Name)
+				}
+				if !modelalias.Known(e.Code) {
+					t.Errorf("%s: listed, but no alias a profile may name", e.Code)
+				}
+			}
+			if !slices.Equal(codes, c.want) {
+				t.Errorf("codes: got %v, want %v", codes, c.want)
+			}
+		})
+	}
 }

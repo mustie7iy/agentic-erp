@@ -42,8 +42,11 @@ func codeListDocument() *config.Config {
 			{Company: "3000", DocumentType: "journal_" + strings.Repeat("a", 101), FiscalYear: 2026},
 		},
 		PaymentTerms: []config.PaymentTerm{{Key: "NT30", Description: "Net 30 days", NetDays: 30}},
-		Controlling:  config.Controlling{CostCenterCategories: []config.CostCenterCategory{{Code: "PROD", Name: "Production"}}},
-		Cash:         config.Cash{LiquidityItems: []config.LiquidityItem{{Code: "OPS_IN", Name: "Operating receipts", Direction: "inflow"}}},
+		AssetClasses: []config.AssetClass{{Code: "MACHINERY", Name: "Machinery"}, {Code: "VEHICLES", Name: "Vehicles"}},
+		Consolidation: config.Consolidation{Accounts: []config.GroupAccount{{Number: "G1000", Name: "Cash and banks", Type: "asset"},
+			{Number: "G3900", Name: "Currency translation", Type: "equity", Role: "cta"}}},
+		Controlling: config.Controlling{CostCenterCategories: []config.CostCenterCategory{{Code: "PROD", Name: "Production"}}},
+		Cash:        config.Cash{LiquidityItems: []config.LiquidityItem{{Code: "OPS_IN", Name: "Operating receipts", Direction: "inflow"}}},
 		Materials: config.Materials{MaterialGroups: []config.MaterialGroup{{Code: "TOOLS", Name: "Tools"}},
 			PlantStatuses: []config.PlantStatus{{Code: "01", Description: "Blocked for purchasing"}}},
 		Pricing: config.Pricing{ConditionTypes: []config.ConditionType{{Code: "PR00", Name: "Price", Kind: "price"}},
@@ -101,6 +104,8 @@ func TestCodeLists(t *testing.T) {
 		"contact_outcome":       "reached=Reached; fax=Fax sent (inactive)",
 		"movement_reason":       "DAMAGE=Damaged; THEFT=Stolen; MISCOUNT=Counted wrongly before",
 		"shortfall_reason":      "STOCK=Out of stock; OLD=No longer used (inactive)",
+		"asset_class":           "MACHINERY=Machinery; VEHICLES=Vehicles",
+		"group_account":         "G1000=Cash and banks; G3900=Currency translation",
 	}
 	got := map[string]string{}
 	for kind, list := range companyLists {

@@ -31,3 +31,21 @@ func LookupPartners(role string) lookup.Provider {
 					AND (p.number ^@ upper($5) OR p.name_norm ^@ upper(regexp_replace($5, '\s+', ' ', 'g')))`})
 	}
 }
+
+// LookupTaxNumberSchemes is the schemes a partner's tax number is given
+// under, each once: those the tenant's partners hold, and the one scheme
+// the system itself reads (UAETaxRegistration, which a reverse-charge
+// supply and a UAE tax invoice look for). Nothing else defines the set:
+// a scheme is any text of the form CC_NAME, and neither the
+// configuration nor a country pack lists a country's schemes, so none is
+// invented here and a scheme no partner holds yet is not offered
+// (ADR-0087 As built, lane lkk). A scheme names no person and is kept
+// when a partner's personal data is deleted, so every partner's count.
+// It has no name of its own, so its code is shown; one past an entry's
+// 100 characters, which the table does not forbid, is left out.
+func LookupTaxNumberSchemes(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	return lookup.Rows(ctx, q, lookup.Select{Kind: "tax number schemes", Args: []any{UAETaxRegistration},
+		SQL: `SELECT '', s.scheme, s.scheme, false FROM (SELECT t.scheme FROM partner.tax_identifier t WHERE char_length(t.scheme) <= 100
+				UNION SELECT $8::text) s
+			WHERE s.scheme ^@ upper($5)`})
+}

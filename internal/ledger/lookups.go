@@ -73,6 +73,30 @@ func LookupFiscalPeriods(ctx context.Context, q lookup.Query) ([]lookup.Entry, e
 			WHERE (p.code LIKE $4 OR p.name LIKE $4)`})
 }
 
+// LookupLeadingFiscalYears is the fiscal years a company has regular
+// periods of in the leading ledger: what a consolidation run of a group
+// whose parent the company is may name (ADR-0059 §4a; ADR-0087 As built,
+// lane lkk), coded and named as LookupFiscalYears names a year. A run
+// consolidates a closed period as well as an open one, so no year is
+// marked inactive.
+func LookupLeadingFiscalYears(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	return lookup.Rows(ctx, q, lookup.Select{Kind: "fiscal years of the leading ledger", Company: lookup.CompanyRequired,
+		SQL: `SELECT '', y.code, y.name, false FROM (SELECT s.fiscal_year::text AS code, min(f.start_date) || '/' || max(f.end_date) AS name ` +
+			leadingPeriodsOfCompany + ` GROUP BY s.fiscal_year) y
+			WHERE (y.code LIKE $4 OR y.name LIKE $4)`})
+}
+
+// LookupLeadingFiscalPeriods is a company's regular periods in the
+// leading ledger, the special periods left out as a consolidation run
+// refuses them: coded and named as LookupFiscalPeriods names a period,
+// none marked inactive.
+func LookupLeadingFiscalPeriods(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	return lookup.Rows(ctx, q, lookup.Select{Kind: "fiscal periods of the leading ledger", Company: lookup.CompanyRequired,
+		SQL: `SELECT '', p.code, p.name, false FROM (SELECT s.fiscal_year || '-' || lpad(s.period::text, 2, '0') AS code,
+				f.start_date || '/' || f.end_date AS name ` + leadingPeriodsOfCompany + `) p
+			WHERE (p.code LIKE $4 OR p.name LIKE $4)`})
+}
+
 // LookupCurrencies is the currencies the system posts in, as ref.currency
 // holds them for every tenant (ISO 4217 code and name): what a document's
 // currency is checked against, so a form offers no currency the API then
@@ -89,3 +113,11 @@ func LookupCurrencies(ctx context.Context, q lookup.Query) ([]lookup.Entry, erro
 const periodsOfCompany = `FROM ledger.period_status s JOIN ledger.fiscal_period f ON f.tenant_id = s.tenant_id AND f.calendar_id = s.calendar_id
 		AND f.fiscal_year = s.fiscal_year AND f.period = s.period
 	WHERE s.legal_entity_id = $3 AND ($1 OR $3 = ANY($2))`
+
+// leadingPeriodsOfCompany is the regular periods (1 to 12, as a
+// consolidation run takes them) of the company asked for in the leading
+// ledger, each once, with its dates.
+const leadingPeriodsOfCompany = `FROM ledger.period_status s JOIN ledger.fiscal_period f ON f.tenant_id = s.tenant_id AND f.calendar_id = s.calendar_id
+		AND f.fiscal_year = s.fiscal_year AND f.period = s.period
+	JOIN ledger.ledger l ON l.tenant_id = s.tenant_id AND l.id = s.ledger_id AND l.is_leading
+	WHERE s.legal_entity_id = $3 AND ($1 OR $3 = ANY($2)) AND s.period <= 12`
