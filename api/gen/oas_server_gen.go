@@ -9252,32 +9252,55 @@ type Handler interface {
 	// types the company's number ranges number journal entries for; both named by their code) per company;
 	// `payment_term`, `cost_center_category`, `liquidity_item`, `material_group`, `plant_status`,
 	// `price_group`, `condition_type`, `delivery_block`, `contact_outcome`, `movement_reason` (the reasons
-	// of every movement type, each code once) and `shortfall_reason` for the tenant. `credit_note_reason`
-	// is the fixed list a UAE tax credit note's reason code is checked against (PINT AE, BTAE-03), named
-	// by its code, and `permission` the permission catalog with each permission's description. `currency`
-	// is the currencies the system posts in (ISO 4217 code and name, the same for every tenant), which a
-	// document's currency is checked against. The master data is read from its own records, an entry's
-	// `id` given where a form sends an id: per company `account` (the accounts of the company's chart;
-	// inactive when not active or blocked for posting in the company), `cost_center` (a rejected one left
-	// out, one awaiting approval inactive), `internal_order` (inactive unless released), `asset` (inactive
-	// when retired or cancelled), `house_bank`, `fiscal_year` (the year as the code, its first and last
-	// day as the name; inactive when no period of it is open) and `fiscal_period` (the code is the year
-	// and the period, as `2026-03`), `plant`, `purchasing_org`, `sales_org` and `storage_location` (the
-	// code is the plant's and the location's, as `P100/FG01`, since a location's code is unique in its
-	// plant only); for the tenant, narrowed by a company when one is given, `profit_center` (those
-	// assigned to the company), `legal_entity` (the companies the caller may act in), `serial_number` and
-	// `tax_authority` (both named by their code alone); for the tenant `material` (inactive when blocked),
-	// `unit_of_measure` (the standard units and the tenant's own; a retired one inactive), `batch` (the
-	// distinct batch numbers, named by their code alone), `segment`, `plan_category` and `role`. A list a
-	// company narrows shows only companies the caller may act in. The party kinds: `business_partner`
-	// (every partner), `customer` and `supplier` (the partners in that role), each by partner number and,
-	// with a company, those set up in it; `employee` (the partners an expense report can name: those in
-	// the supplier role, as `supplier`); a partner whose personal data is blocked is left out; `user` (the
-	// tenant's people by name: the entry's code is the person's id, and no e-mail address is shown or
-	// searched). An entry that may no longer be chosen anew but is still named by what exists (a retired
-	// contact outcome or shortfall reason) is flagged `inactive`. The permission is `lookup.code.read`; a
-	// party kind, whose entries name persons or trading partners (`customer`, `supplier`,
-	// `business_partner`, `employee`, `user`), needs `lookup.party.read` besides (403
+	// of every movement type, each code once) and `shortfall_reason` for the tenant. `asset_class` (the
+	// asset classes) and `group_account` (the accounts of the group chart, which the tenant's
+	// consolidation groups share) are the tenant's too. `analytics_metric` is the metrics of the governed
+	// analytics model of the active configuration (an entry's code the metric's name, its name the
+	// metric's label), only those whose data the caller may read: a metric is left out when the caller
+	// lacks, or a segregation-of-duties rule bars, a permission a query of it reads its data with.
+	// `credit_note_reason` is the fixed list a UAE tax credit note's reason code is checked against (PINT
+	// AE, BTAE-03), named by its code, and `permission` the permission catalog with each permission's
+	// description. `currency` is the currencies the system posts in (ISO 4217 code and name, the same for
+	// every tenant), which a document's currency is checked against. The master data is read from its own
+	// records, an entry's `id` given where a form sends an id: per company `account` (the accounts of the
+	// company's chart; inactive when not active or blocked for posting in the company), `cost_center` (a
+	// rejected one left out, one awaiting approval inactive), `internal_order` (inactive unless released),
+	// `asset` (inactive when retired or cancelled), `house_bank`, `fiscal_year` (the year as the code, its
+	// first and last day as the name; inactive when no period of it is open) and `fiscal_period` (the code
+	// is the year and the period, as `2026-03`), `plant`, `purchasing_org`, `sales_org` and
+	// `storage_location` (the code is the plant's and the location's, as `P100/FG01`, since a location's
+	// code is unique in its plant only); for the tenant, narrowed by a company when one is given,
+	// `profit_center` (those assigned to the company), `legal_entity` (the companies the caller may act
+	// in), `serial_number` and `tax_authority` (both named by their code alone); for the tenant `material`
+	// (inactive when blocked), `unit_of_measure` (the standard units and the tenant's own; a retired one
+	// inactive), `batch` (the distinct batch numbers, named by their code alone), `segment`,
+	// `plan_category` and `role`. `item_key` is the item keys in use, each once, narrowed by a company
+	// when one is given: the keys of the sales price records, those of the active catalog items and the
+	// numbers of the tenant's materials, which every item key field accepts; a material's number is named
+	// by its description, another key by itself. `number_range_document_type` is the document types number
+	// ranges exist for, of the companies the caller may act in or of the one given, as `listNumberRanges`
+	// filters by them, named by their code. `tax_number_scheme` is the schemes of the tax numbers the
+	// tenant's business partners hold, each once, and the one scheme the API itself checks for (`AE_TRN`);
+	// the API keeps no list of a country's schemes, so a scheme no partner holds yet is not listed, and an
+	// entry's name is its code. `language_tag` is the language tags a material's descriptions are chosen
+	// from: the languages the product ships in (`en`, `fr-CA`) and the tags the tenant's materials carry,
+	// named by their code (a material takes any well-formed tag). `model_alias` is the model aliases an
+	// agent's profile may name, the same for every tenant, named by their code. Two kinds are a
+	// consolidation group's and need `group_code` (422 `lookup.group_required` naming `group_code`; a
+	// group the active configuration does not have, or one whose parent and members the caller may not all
+	// act in, is answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
+	// `group_fiscal_period`, the fiscal years and the regular periods (no special period) the group's
+	// parent has in the leading ledger, which a consolidation run is checked against, coded and named as
+	// `fiscal_year` and `fiscal_period` are and never flagged inactive, since a run consolidates a closed
+	// period too. A list a company narrows shows only companies the caller may act in. The party kinds:
+	// `business_partner` (every partner), `customer` and `supplier` (the partners in that role), each by
+	// partner number and, with a company, those set up in it; `employee` (the partners an expense report
+	// can name: those in the supplier role, as `supplier`); a partner whose personal data is blocked is
+	// left out; `user` (the tenant's people by name: the entry's code is the person's id, and no e-mail
+	// address is shown or searched). An entry that may no longer be chosen anew but is still named by what
+	// exists (a retired contact outcome or shortfall reason) is flagged `inactive`. The permission is
+	// `lookup.code.read`; a party kind, whose entries name persons or trading partners (`customer`,
+	// `supplier`, `business_partner`, `employee`, `user`), needs `lookup.party.read` besides (403
 	// `identity.permission_missing`). Only these two permissions are asked: a kind's own read permission
 	// neither is needed nor stands in for them. A kind this server does not serve is 404
 	// `lookup.unknown_kind`. A read: nothing is audited, as no list is.
