@@ -40,6 +40,7 @@ func (s *Server) allocRunList(w http.ResponseWriter, r *http.Request, p *person)
 	l := ui.AllocRunList{Year: q.Get(ui.FieldYear), Period: q.Get(ui.FieldPeriod), Cycle: q.Get(ui.FieldAllocCycle),
 		Reversed: q.Get(ui.FieldAllocReversed)}
 	_, l.Companies = s.allocCompanies(r, m, q.Get(ui.FieldCompany))
+	l.Picks = s.periodPicks(r.Context(), m, q.Get(ui.FieldCompany), l.Year, l.Companies)
 	for _, v := range allocRunViews {
 		l.Tabs = append(l.Tabs, ui.StatusTab{Label: v.label, Path: ui.AllocationRunsFor(with(without(q, ui.FieldPage), ui.FieldAllocReversed, v.value)),
 			Current: q.Get(ui.FieldAllocReversed) == v.value})

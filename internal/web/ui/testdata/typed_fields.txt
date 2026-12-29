@@ -3,8 +3,6 @@
 -	fiscal_year	fiscal-period
 -	period_from	fiscal-period
 -	period_to	fiscal-period
-/allocation-runs	fiscal_year	fiscal-period
-/allocation-runs	period	fiscal-period
 /analytics	fiscal_year	fiscal-period
 /analytics	metric	analytics-metric
 /analytics/forecast	metric	analytics-metric
@@ -23,10 +21,6 @@
 /depreciation-runs	fiscal_year	fiscal-period
 /fixed-assets	asset_number	fixed-asset
 /internal-orders	order_type	internal-order-type
-/key-figures/	fiscal_year	fiscal-period
-/key-figures/	period	fiscal-period
-/key-figures/1	fiscal_year	fiscal-period
-/key-figures/1	period	fiscal-period
 /leases	lessor	supplier
 /legal-holds	fiscal_year	fiscal-period
 /metric-watchers	metric	analytics-metric
@@ -46,16 +40,7 @@
 /plan-lines	profit_center	profit-center
 /sales-prices	item_key	item-key
 accessrole-grant-form	permission_code	permission
-alloc-cycle-form	assessment_account	account
 alloc-cycle-form	basis_accounts	account
-alloc-cycle-form	receiver	cost-center
-alloc-cycle-form	sender	cost-center
-alloc-key-form	unit	unit
-alloc-post-form	cost_center	cost-center
-alloc-post-form	fiscal_year	fiscal-period
-alloc-post-form	period	fiscal-period
-alloc-run	fiscal_year	fiscal-period
-alloc-run	period	fiscal-period
 assetpost-acq-form	asset_number	fixed-asset
 assetpost-acq-form	currency	currency
 assetpost-acq-form	offset_account	account

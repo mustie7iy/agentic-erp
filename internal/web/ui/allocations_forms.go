@@ -81,8 +81,8 @@ func allocCycleFormOf(f AllocCycleForm) ds.Form {
 	form := ds.Form{ID: "alloc-cycle-form", Action: NewAllocationCyclePath, CSRF: f.CSRF,
 		Hidden:   []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}, {Name: FieldCompany, Value: f.Company}},
 		Sections: []ds.Section{{Title: ds.M(i18n.AllocCycleSection), Help: ds.M(i18n.AllocCycleHelp), Fields: fields}},
-		Body: ds.Group(formSuggestions(allocCentersList, f.Centers), formSuggestions(allocAccountsList, f.Accounts),
-			allocLines("alloc-receivers", i18n.AllocReceivers, ds.M(i18n.AllocReceiversHint, f.Currency), f.LinesError, allocReceiverFields, f.Lines)),
+		Body: ds.Group(allocSuggestions(allocCentersList, f.Centers, f.Picks.Centers), allocSuggestions(allocAccountsList, f.Accounts, f.Picks.Accounts),
+			allocLines("alloc-receivers", i18n.AllocReceivers, ds.M(i18n.AllocReceiversHint, f.Currency), f.LinesError, allocReceiverFields, f.Lines, f.Picks)),
 		Actions: ds.Region{Row: true, Body: ds.Group(buttons...)}}
 	if len(wrong) > 0 || f.LinesError != "" {
 		form.Errors = &ds.Message{ID: "alloc-cycle-errors", Title: ds.M(i18n.AllocFormErrors), Items: wrong}
@@ -106,16 +106,16 @@ func allocCycleFields(f AllocCycleForm) []ds.Field {
 		{ID: "alloc-cycle-name", Name: FieldAllocName, Label: ds.M(i18n.AllocName), Required: true},
 		{Kind: ds.SelectField, ID: "alloc-cycle-kind", Name: FieldAllocKind, Label: ds.M(i18n.AllocKind), Help: ds.M(i18n.AllocKindHint), Required: true,
 			Options: allocKindOptions(f.Values[FieldAllocKind], false)},
-		{ID: "alloc-cycle-account", Name: FieldAllocAccount, Label: ds.M(i18n.AllocAccount), Help: ds.M(i18n.AllocAccountHint), Code: true,
-			Optional: true, Attrs: codeAttrs(allocAccountsList)},
+		searchedIn(ds.Field{ID: "alloc-cycle-account", Name: FieldAllocAccount, Label: ds.M(i18n.AllocAccount), Help: ds.M(i18n.AllocAccountHint), Code: true,
+			Optional: true, Attrs: codeAttrs(allocAccountsList)}, f.Picks.Accounts, "", f.Picks.Company),
 		{Kind: ds.SelectField, ID: "alloc-cycle-basis", Name: FieldAllocBasis, Label: ds.M(i18n.AllocBasis), Help: ds.M(i18n.AllocBasisHint),
 			Options: choices("", allocBasisValues, f.Values[FieldAllocBasis])},
 		{Kind: ds.SelectField, ID: "alloc-cycle-key", Name: FieldAllocKeyFigure, Label: ds.M(i18n.AllocKeyFigure), Help: ds.M(i18n.AllocKeyFigureHint),
 			Optional: true, Options: keyFigures},
 		{ID: "alloc-cycle-basis-accounts", Name: FieldAllocBasisAccounts, Label: ds.M(i18n.AllocBasisAccounts), Help: ds.M(i18n.AllocBasisAccountsHint),
 			Code: true, Optional: true, Attrs: codeAttrs("")},
-		{ID: "alloc-cycle-sender", Name: FieldAllocSender, Label: ds.M(i18n.AllocSender), Help: ds.M(i18n.AllocSenderHint), Code: true, Required: true,
-			Attrs: codeAttrs(allocCentersList)},
+		searchedIn(ds.Field{ID: "alloc-cycle-sender", Name: FieldAllocSender, Label: ds.M(i18n.AllocSender), Help: ds.M(i18n.AllocSenderHint), Code: true, Required: true,
+			Attrs: codeAttrs(allocCentersList)}, f.Picks.Centers, "", f.Picks.Company),
 	}
 }
 
@@ -136,7 +136,7 @@ var allocReceiverFields = []allocLineField{{FieldAllocReceiver, i18n.AllocReceiv
 
 // allocLines are a form's lines: a table of inputs, a line a row, each with
 // its errors and its box to leave it out when the form is next sent.
-func allocLines(id string, title i18n.Key, help ds.Msg, err i18n.Key, fields []allocLineField, lines []AllocFormLine) ds.EditLines {
+func allocLines(id string, title i18n.Key, help ds.Msg, err i18n.Key, fields []allocLineField, lines []AllocFormLine, picks AllocPicks) ds.EditLines {
 	labels, numeric := []i18n.Key{i18n.LineNo}, []i18n.Key{}
 	for _, fd := range fields {
 		labels = append(labels, fd.label)
@@ -146,26 +146,43 @@ func allocLines(id string, title i18n.Key, help ds.Msg, err i18n.Key, fields []a
 	}
 	rows := make([]ds.EditLine, 0, len(lines))
 	for _, l := range lines {
-		rows = append(rows, allocLine(l, fields))
+		rows = append(rows, allocLine(l, fields, picks))
 	}
 	return ds.EditLines{ID: id, Title: ds.M(title), Help: help, Error: keyMsg(err), Columns: columns(append(labels, i18n.EntryLineRemove), numeric...),
 		Lines: rows}
 }
 
-// allocLine is one line of a form.
-func allocLine(l AllocFormLine, fields []allocLineField) ds.EditLine {
+// allocSuggestions are the codes a typed field suggests, drawn once for
+// the form: none for a person who reads the kind's pick list, whose
+// field searches it.
+func allocSuggestions(id string, list []Option, l Lookup) templ.Component {
+	if l.searched() {
+		return templ.NopComponent
+	}
+	return formSuggestions(id, list)
+}
+
+// allocLine is one line of a form: its cost center searched in the
+// company's pick list by a person who reads it, else typed with the
+// form's suggestions as before.
+func allocLine(l AllocFormLine, fields []allocLineField, picks AllocPicks) ds.EditLine {
 	line := ds.EditLine{Head: ds.M(i18n.EntryLineHeading, l.No)}
 	for i, fd := range fields {
 		attrs := templ.Attributes{"translate": "no", "autocomplete": "off"}
-		if fd.list != "" {
-			attrs["list"] = fd.list
-		} else {
+		var pick *ds.Pick
+		switch {
+		case fd.list == "":
 			attrs["inputmode"] = "decimal"
+		case picks.Centers.searched():
+			pick = searchIn(picks.Centers, picks.Company)
+		default:
+			attrs["list"], pick = fd.list, picks.Centers.Search("")
 		}
 		if l.Focus && i == 0 {
 			attrs["autofocus"] = true
 		}
-		cell := ds.EditCell{ID: lineID(l.No, fd.name), Name: fd.name, Value: l.Values[fd.name], Numeric: fd.numeric, Code: !fd.numeric, Attrs: attrs}
+		cell := ds.EditCell{ID: lineID(l.No, fd.name), Name: fd.name, Value: l.Values[fd.name], Numeric: fd.numeric, Code: !fd.numeric, Attrs: attrs,
+			Pick: pick}
 		if said, bad := l.Errors[fd.name]; bad {
 			cell.Error = formSaid(said)
 		}
@@ -191,11 +208,7 @@ func allocRunFormPage(f AllocRunForm) ds.DocumentPage {
 		return barredPage(header, i18n.AllocRunBarredTitle, i18n.AllocRunBarred)
 	}
 	header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.AllocKind), Value: labelMsg(f.Kind)}, {Label: ds.M(i18n.AllocSender), Value: code(f.Sender)}}}
-	fields := []ds.Field{
-		{ID: "alloc-run-year", Name: FieldYear, Label: ds.M(i18n.AllocYear), Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}},
-		{ID: "alloc-run-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Help: ds.M(i18n.AllocPeriodHint), Required: true,
-			Attrs: templ.Attributes{"inputmode": "numeric"}},
-	}
+	fields := allocPeriodFields("alloc-run", f.Values, f.Period)
 	for i := range fields {
 		fields[i] = saidField(f.Values, f.Errors, fields[i])
 	}
@@ -203,4 +216,15 @@ func allocRunFormPage(f AllocRunForm) ds.DocumentPage {
 		Submit: ds.Button{Label: ds.M(i18n.AllocRunButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "alloc-run-button"}}}
 	return ds.DocumentPage{Header: header, Notice: orderEntryNotice(false, f.Refusal),
 		Body: ds.Decisions{Label: ds.M(i18n.AllocRunTitle), Forms: []ds.ActionForm{run}}}
+}
+
+// allocPeriodFields are a form's fiscal year and period, each chosen from
+// the company's (PeriodPicks), with the ids prefix names them by.
+func allocPeriodFields(prefix string, values map[string]string, picks PeriodPicks) []ds.Field {
+	return []ds.Field{
+		picks.year(ds.Field{ID: prefix + "-year", Name: FieldYear, Label: ds.M(i18n.AllocYear), Required: true,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, values[FieldYear], ""),
+		picks.period(ds.Field{ID: prefix + "-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Help: ds.M(i18n.AllocPeriodHint), Required: true,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, values[FieldPeriod]),
+	}
 }

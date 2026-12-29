@@ -39,8 +39,10 @@ func allocRunFilters(l AllocRunList) ds.FilterBar {
 		bar.Fields = append(bar.Fields, companyChoice("alloc-runs-company", l.Companies))
 	}
 	return ds.FilterBar{Action: bar.Action, Clear: bar.Clear, Hidden: bar.Hidden, Fields: append(bar.Fields,
-		ds.Field{ID: "alloc-runs-year", Name: FieldYear, Label: ds.M(i18n.AllocYear), Value: l.Year, Attrs: templ.Attributes{"inputmode": "numeric"}},
-		ds.Field{ID: "alloc-runs-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Value: l.Period, Attrs: templ.Attributes{"inputmode": "numeric"}})}
+		l.Picks.yearFilter(ds.Field{ID: "alloc-runs-year", Name: FieldYear, Label: ds.M(i18n.AllocYear), Value: l.Year,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, l.Year),
+		l.Picks.periodFilter(ds.Field{ID: "alloc-runs-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Value: l.Period,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, l.Period))}
 }
 
 // AllocRunDocument is a run's page (ADR-0064 §5, As built T60k): its cycle,

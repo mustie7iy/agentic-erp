@@ -17,10 +17,12 @@ import (
 // The form of a new allocation cycle (createAllocationCycle; ADR-0064 §5,
 // As built T60j, T60k, T60s). The company is chosen first, so that the cost
 // centers, accounts and key figures the form suggests and a fixed amount's
-// currency are its own. The person types the sender and each receiver by
-// their codes, the assessment account and the basis accounts by number;
-// the workspace turns each into its id before the write (entry_lookup.go's
-// books and finders). Which share a receiver takes (a percentage, an
+// currency are its own. The person picks the sender, each receiver and the
+// assessment account from the company's pick lists (ADR-0087: searched as
+// the person types, found again through the lookup, pickedCodes) and types
+// the basis accounts by number, several in one field; a person who may not
+// read a list types its codes as before. The workspace turns each into its
+// id before the write (entry_lookup.go's books and finders). Which share a receiver takes (a percentage, an
 // amount, none) follows the basis, and the API says which is missing or
 // not taken there, beside the line. The cycle's first segment alone is
 // built here; a cycle of several segments or senders is the API's (T60t)
@@ -122,7 +124,7 @@ func (s *Server) allocCycleBookOf(ctx context.Context, m me, entities map[uuid.U
 		return nil
 	}
 	b := &allocCycleBook{company: e}
-	b.centers, b.findCtr = s.costCenters(ctx, id)
+	b.centers, b.findCtr = s.allocCenters(ctx, m, id)
 	b.chart = s.chartOf(ctx, m, id)
 	if page, ok := listed[*gen.StatisticalKeyFigurePage](ctx, s, m, permAllocKeyRead, "listStatisticalKeyFigures", func() (any, error) {
 		return s.API.ListStatisticalKeyFigures(ctx, gen.ListStatisticalKeyFiguresParams{LegalEntityID: gen.NewOptUUID(id),
@@ -152,6 +154,7 @@ func (s *Server) showAllocCycleForm(w http.ResponseWriter, r *http.Request, p *p
 	if b != nil {
 		f.Company, f.CompanyName, f.Currency = b.company.ID.String(), b.company.Name, b.company.LocalCurrency
 		f.Centers, f.Accounts, f.KeyFigures = allocCodeOptions(b.centers), b.chart.options(), b.keyFigure
+		f.Picks = s.allocPicks(m, b.company.ID)
 	}
 	s.render(w, r, status, ui.AllocCycleFormPage(s.page(i18n.AllocCycleNew, ui.AllocationCyclesPath, p, m), f))
 }
@@ -250,7 +253,7 @@ func (s *Server) allocCycleCreate(w http.ResponseWriter, r *http.Request, p *per
 		s.showAllocCycleForm(w, r, p, m, http.StatusOK, t, b, nil)
 		return
 	}
-	body := s.allocCycleBody(ctx, &t, b)
+	body := s.allocCycleBody(ctx, m, &t, b)
 	if t.wrong() {
 		t.lines = allocPad(t.lines, 1)
 		s.showAllocCycleForm(w, r, p, m, http.StatusUnprocessableEntity, t, b, nil)
@@ -281,7 +284,7 @@ func allocFieldNames(prob gen.Problem) []string {
 
 // allocCycleBody checks what was typed, looks its codes up and answers the
 // cycle as the API takes it; t says what is wrong.
-func (s *Server) allocCycleBody(ctx context.Context, t *allocCycleTyped, b *allocCycleBook) *gen.AllocationCycleCreate {
+func (s *Server) allocCycleBody(ctx context.Context, m me, t *allocCycleTyped, b *allocCycleBook) *gen.AllocationCycleCreate {
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	t.check(loc)
 	if t.wrong() {
@@ -299,14 +302,14 @@ func (s *Server) allocCycleBody(ctx context.Context, t *allocCycleTyped, b *allo
 		}
 		body.StatisticalKeyFigureID = gen.NewOptUUID(id)
 	}
-	s.allocCycleCenters(ctx, t, b, body, loc)
-	s.allocCycleAccounts(ctx, t, b, body)
+	allocCycleCenters(t, b, body, loc)
+	s.allocCycleAccounts(ctx, m, t, b, body)
 	return body
 }
 
 // allocCycleCenters looks the sender and the receivers up by code and
 // gives the receivers their shares.
-func (s *Server) allocCycleCenters(ctx context.Context, t *allocCycleTyped, b *allocCycleBook, body *gen.AllocationCycleCreate, loc i18n.Locale) {
+func allocCycleCenters(t *allocCycleTyped, b *allocCycleBook, body *gen.AllocationCycleCreate, loc i18n.Locale) {
 	codes := []string{t.v[ui.FieldAllocSender]}
 	for _, l := range t.lines {
 		codes = append(codes, l.v[ui.FieldAllocReceiver])
@@ -338,16 +341,17 @@ func (s *Server) allocCycleCenters(ctx context.Context, t *allocCycleTyped, b *a
 }
 
 // allocCycleAccounts looks the assessment account and the basis accounts
-// up by number.
-func (s *Server) allocCycleAccounts(ctx context.Context, t *allocCycleTyped, b *allocCycleBook, body *gen.AllocationCycleCreate) {
+// up by number: in the accounts' pick list for a person who reads it
+// (pickedOf), else in the chart as before.
+func (s *Server) allocCycleAccounts(ctx context.Context, m me, t *allocCycleTyped, b *allocCycleBook, body *gen.AllocationCycleCreate) {
 	account := t.v[ui.FieldAllocAccount]
 	basis := strings.FieldsFunc(t.v[ui.FieldAllocBasisAccounts], func(r rune) bool { return r == ',' || r == ';' || r == ' ' })
 	if account == "" && len(basis) == 0 {
 		return
 	}
 	lk := lookups{left: maxCodeLookups}
-	got := lk.lookUp(append([]string{account}, basis...), book{ids: b.chart.byNumber, more: b.chart.more}, i18n.AllocAccountUnknown,
-		s.accountFinder(ctx, b.company.ID))
+	known, find := s.pickedOf(ctx, m, ui.LookupAccount, b.company.ID, book{ids: b.chart.byNumber, more: b.chart.more}, s.accountFinder(ctx, b.company.ID))
+	got := lk.lookUp(append([]string{account}, basis...), known, i18n.AllocAccountUnknown, find)
 	if account != "" {
 		if f := got[account]; f.err != "" {
 			t.fail(ui.FieldAllocAccount, f.err)
