@@ -122,6 +122,9 @@ var lookupSources = map[string]lookupSource{
 	// The purchasing screens' kinds (lane lp, ui/lookups_lp.go).
 	ui.LookupPurchasingOrg: {kind: "purchasing_org", company: true},
 	ui.LookupBatch:         {kind: "batch"},
+	// The serial numbers a posting names, a field a number (lane lrep,
+	// ui/lookups_lrep.go): the tenant's, narrowed by a company.
+	ui.LookupSerialNumber: {kind: "serial_number"},
 	// The sales screens' kinds (lane ls), each the tenant's.
 	ui.LookupPriceGroup:    {kind: "price_group"},
 	ui.LookupConditionType: {kind: "condition_type"},

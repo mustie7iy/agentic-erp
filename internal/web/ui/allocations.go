@@ -229,8 +229,9 @@ type AllocFormLine struct {
 // AllocCycleForm is the form of a new cycle. Without a company it asks for
 // one first (Companies, a GET form), so that the cost centers, accounts
 // and key figures it suggests and an amount's currency are the company's.
-// It holds what was typed by field and by line, what is wrong with each,
-// the suggestions and the API's refusal. Barred: the person may not create
+// It holds what was typed by field and by line, the basis accounts a
+// line an account (Basis), what is wrong with each, the suggestions and
+// the API's refusal. Barred: the person may not create
 // cycles; NoCompany: there is no company to choose.
 type AllocCycleForm struct {
 	Barred, NoCompany              bool
@@ -241,6 +242,7 @@ type AllocCycleForm struct {
 	Errors                         map[string]FormSaid
 	Lines                          []AllocFormLine
 	LinesError                     i18n.Key
+	Basis                          []Picked
 	Centers, Accounts, KeyFigures  []Option
 	Picks                          AllocPicks
 	Refusal                        *Refusal

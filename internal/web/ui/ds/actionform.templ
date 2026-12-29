@@ -13,6 +13,7 @@ templ (f ActionForm) view() {
 		@slot(f.Body)
 		<div class="erp-row">
 			@f.submit()
+			@slot(f.Also)
 		</div>
 	</form>
 }

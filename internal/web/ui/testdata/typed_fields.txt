@@ -13,15 +13,6 @@ orderentry-price	item_key	item-key
 quotation-form	item_key	item-key
 rfq-form	item_key	item-key
 
-# Several serial numbers in one field: the kind serial_number exists, the field would have to repeat, one number a field.
-po-issue	serial_numbers	batch-serial
-returns-receive	serial_numbers	batch-serial
-stockorder-goods-issue	serial_numbers	batch-serial
-stockorder-goods-receipt	serial_numbers	batch-serial
-
-# Several accounts in one field (an allocation cycle's basis accounts): the kind account exists, the field would have to repeat.
-alloc-cycle-form	basis_accounts	account
-
 # A consolidation group's fiscal year and period: the fiscal kinds are a company's, a group has none.
 /consolidation	fiscal_year	fiscal-period
 /consolidation	period	fiscal-period

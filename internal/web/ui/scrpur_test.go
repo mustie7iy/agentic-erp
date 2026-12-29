@@ -62,9 +62,10 @@ func scrpurComponents() map[string]templ.Component {
 	}
 	issueRefused := refusal()
 	ip := POIssuePage{Order: "/purchasing/orders/7", Number: "4500000001", Plant: "P300 Boston", Status: Label{Key: i18n.POStatusReleased}, Intercompany: true,
-		Lines: []POIssueLine{{No: 1, Description: "Paper", Quantity: "10", Unit: "EA", Location: "S9", Batch: "B-7", Serials: "S1",
+		Lines: []POIssueLine{{No: 1, Description: "Paper", Quantity: "10", Unit: "EA", Location: "S9", Batch: "B-7", Serials: []Picked{{Value: "S1"}},
 			LocationError: i18n.MovementLocationUnknown}},
-		Form: &POIssueForm{Action: PurchaseOrderIssuePath("7"), CSRF: "c", ETag: `"3"`, Key: "k", Locations: listedOf(LookupStorageLocation, ds.Entry{Code: "S300", Name: "Main"}), Batches: listedOf(LookupBatch)}, Refusal: &issueRefused}
+		Form: &POIssueForm{Action: PurchaseOrderIssuePath("7"), CSRF: "c", ETag: `"3"`, Key: "k", Locations: listedOf(LookupStorageLocation, ds.Entry{Code: "S300", Name: "Main"}), Batches: listedOf(LookupBatch),
+			Serials: SerialPicks{List: listedOf(LookupSerialNumber)}}, Refusal: &issueRefused}
 	out["POIssue form"] = POIssue(signedIn(), ip)
 	ip.Form, ip.Refusal, ip.Done, ip.Document, ip.DocumentPath, ip.Date = nil, nil, true, "4900000009", "/stock-movements/1", &day
 	out["POIssue posted"] = POIssue(signedIn(), ip)
@@ -125,8 +126,9 @@ func stockOrderComponents() map[string]templ.Component {
 	}
 	op := StockOrderPage{Number: "ST100001", Company: "2000", From: "P100 Hamburg", To: "P200 Berlin", Status: Label{Key: i18n.StockOrderStatusOpen}, Date: day,
 		Items: []StockOrderItem{{No: 1, Material: "MA1", Description: "Bracket", From: "P100S Main", To: "P200S Other", Quantity: "2", Unit: "BOX", Base: "20",
-			BaseUnit: "EA", InTransit: "0", InTransitUnit: "EA", Typed: StockOrderBatch{Batch: "B-7", Serials: "S1, S2"}}},
-		Actions: []StockOrderAction{action(StockOrderIssue), action(StockOrderCancel)}, Batches: listedOf(LookupBatch), Done: i18n.StockOrderDoneCreated, Refusal: &r}
+			BaseUnit: "EA", InTransit: "0", InTransitUnit: "EA", Typed: StockOrderBatch{Batch: "B-7", Serials: []Picked{{Value: "S1"}, {Value: "S2"}}}}},
+		Actions: []StockOrderAction{action(StockOrderIssue), action(StockOrderCancel)}, Batches: listedOf(LookupBatch),
+		Serials: SerialPicks{List: listedOf(LookupSerialNumber), Company: "c1", More: true}, Done: i18n.StockOrderDoneCreated, Refusal: &r}
 	out["StockOrder open"] = StockOrder(signedIn(), op)
 	op.Actions, op.Issue, op.IssuePath, op.IssueDate, op.Done, op.Refusal = []StockOrderAction{action(StockOrderReceipt)}, "4900000001", "/stock-movements/1", &day, "", nil
 	op.Receipt, op.ReceiptDate = "5000000001", &day
@@ -267,7 +269,7 @@ func TestScrpurViews(t *testing.T) {
 			`href="/purchasing/stock-transport-orders/new"`}, nil},
 		"stock orders refused": {c["StockOrders refused"], []string{"Stock transport orders"}, []string{"No stock transport orders"}},
 		"stock order open": {c["StockOrder open"], []string{`action="/purchasing/stock-transport-orders/7/goods-issue"`,
-			`action="/purchasing/stock-transport-orders/7/cancel"`, `name="if_match"`, `name="item_no"`, `value="B-7"`, "S1, S2", "Item 1 (MA1): batch",
+			`action="/purchasing/stock-transport-orders/7/cancel"`, `name="if_match"`, `name="item_no"`, `value="B-7"`, `value="S1"`, `value="S2"`, "Item 1 (MA1): batch",
 			"The order is created."}, []string{"goods-receipt"}},
 		"stock order in transit": {c["StockOrder in transit"], []string{`action="/purchasing/stock-transport-orders/7/goods-receipt"`, `href="/stock-movements/1"`,
 			"5000000001"}, []string{"stockorder-cancel"}},

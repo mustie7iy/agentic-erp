@@ -552,7 +552,7 @@ func TestReturnsReceiptBatchPicked(t *testing.T) {
 		"created_at":"2026-11-21T00:00:00Z","created_by":"`+rs.receipt.String()+`"}`)
 	form := func(batch string) url.Values {
 		return url.Values{"csrf_token": {token}, ui.FieldIdempotency: {uuid.NewString()}, ui.FieldDate: {"2026-11-21"}, ui.FieldRetItem: {"1"},
-			ui.FieldRetUnit: {"KG"}, ui.FieldRetQuantity: {"0.5"}, ui.FieldRetLocation: {rs.location.String()}, ui.FieldRetBatch: {batch}, ui.FieldRetSerials: {""},
+			ui.FieldRetUnit: {"KG"}, ui.FieldRetQuantity: {"0.5"}, ui.FieldRetLocation: {rs.location.String()}, ui.FieldRetBatch: {batch}, ui.SerialField(1): {""},
 			ui.FieldRetDelivery: {rs.delivery.String()}}
 	}
 	r := b.do(http.MethodPost, rs.confirmedPath+"/"+ui.ReturnsReceipts, form("B-2026-09"))

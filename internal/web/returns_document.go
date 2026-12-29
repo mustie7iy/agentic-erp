@@ -31,12 +31,28 @@ var returnsDone = map[string]i18n.Key{"created": i18n.ReturnsDoneCreated, "confi
 	"received": i18n.ReturnsDoneReceived, "reversed": i18n.ReturnsDoneReversed}
 
 // receiveTyped is what the person typed in the receipt's form, by the
-// item's number, and what is wrong with it.
+// item's number, with the serial numbers each item names, a field a
+// number, and what is wrong with it.
 type receiveTyped struct {
-	date, key                                string
-	dateErr, linesErr                        i18n.Key
-	quantity, location, batch, serials, sent map[int32]string
-	errs                                     map[int32]i18n.Key
+	date, key                       string
+	dateErr, linesErr               i18n.Key
+	quantity, location, batch, sent map[int32]string
+	serials                         map[int32][]ui.Picked
+	errs                            map[int32]i18n.Key
+	unlisted                        bool // a serial number is no entry of its list: said on its line
+}
+
+// wrong reports whether anything of the form is wrong, so that nothing
+// is sent.
+func (t *receiveTyped) wrong() bool {
+	return t.dateErr != "" || t.linesErr != "" || len(t.errs) > 0 || t.unlisted
+}
+
+// asSent is the form as it was sent with nothing said of it yet, under
+// its key: drawn again for more serial numbers, nothing was sent.
+func (t *receiveTyped) asSent(key string) *receiveTyped {
+	t.key, t.dateErr, t.linesErr, t.errs = key, "", "", map[int32]i18n.Key{}
+	return t
 }
 
 // returnsOrder is a returns order's page.
@@ -83,7 +99,7 @@ func (s *Server) showReturnsOrder(w http.ResponseWriter, r *http.Request, p *per
 					Key: uuid.NewString(), Receipt: rc.ReceiptNo})
 			}
 		}
-		rp.Receive = s.returnsReceiveForm(ctx, o, m, p, t)
+		rp.Receive = s.returnsReceiveForm(r, o, m, p, t)
 	}
 	s.render(w, r, status, ui.ReturnsOrder(s.page(i18n.ReturnsDocTitle, ui.ReturnsPath, p, m), rp))
 }
@@ -163,12 +179,13 @@ func materialDocPath(id gen.OptUUID) string {
 // storage locations to choose from and the sales order's deliveries of
 // the line's order item by an outbound delivery's goods issue, not
 // reversed, that it may name.
-func (s *Server) returnsReceiveForm(ctx context.Context, o gen.ReturnsOrder, m me, p *person, t *receiveTyped) *ui.ReturnsReceiveForm {
+func (s *Server) returnsReceiveForm(r *http.Request, o gen.ReturnsOrder, m me, p *person, t *receiveTyped) *ui.ReturnsReceiveForm {
+	ctx := r.Context()
 	if t == nil {
 		t = &receiveTyped{}
 	}
 	f := &ui.ReturnsReceiveForm{Action: returnsOrderPath(o.ID) + "/" + ui.ReturnsReceipts, CSRF: p.CSRF, Key: keptOrNew(t.key), Date: t.date,
-		DateError: t.dateErr, LinesError: t.linesErr, Batches: s.lookupOf(m, ui.LookupBatch)}
+		DateError: t.dateErr, LinesError: t.linesErr, Batches: s.lookupOf(m, ui.LookupBatch), Serials: s.serialPicks(r, m, o.LegalEntityID)}
 	if t.date == "" {
 		f.Date = s.today(ctx, m, o.LegalEntityID.String())
 	}
@@ -285,7 +302,9 @@ func (s *Server) returnsReverse(w http.ResponseWriter, r *http.Request, p *perso
 
 // returnsReceive confirms what came back (confirmReturnReceipt): done,
 // the order's page says so; refused, it is rendered again with the
-// refusal, the lines it names marked, and what was typed.
+// refusal, the lines it names marked, and what was typed. Sent by the
+// button for more serial numbers, the page is drawn again as sent and
+// nothing is confirmed.
 func (s *Server) returnsReceive(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -301,8 +320,12 @@ func (s *Server) returnsReceive(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	t, body, sent := receiptOf(r)
-	s.returnsBatchesListed(r.Context(), m, t, body)
-	if t.dateErr != "" || t.linesErr != "" || len(t.errs) > 0 {
+	if askedMore(r) {
+		s.showReturnsOrder(w, r, p, m, id, http.StatusOK, t.asSent(key), nil)
+		return
+	}
+	s.returnsPicksListed(r.Context(), m, uuidOr(r.PostForm.Get(ui.FieldCompany)), t, body)
+	if t.wrong() {
 		t.key = key // nothing was sent under it
 		s.showReturnsOrder(w, r, p, m, id, http.StatusUnprocessableEntity, t, nil)
 		return
@@ -325,14 +348,18 @@ func (s *Server) returnsReceive(w http.ResponseWriter, r *http.Request, p *perso
 	s.showReturnsOrder(w, r, p, m, id, int(prob.Status), t, explainIn(i18n.ReturnsProblems, i18n.ReturnsReceiveRefused, prob, m))
 }
 
-// returnsBatchesListed holds each batch the receipt's lines name to the
-// picker's rule (pickedCode, ADR-0087), each number read once: one that
-// is no entry of the batch numbers' list is said on its line, and
-// nothing is sent. A person who may not read the list sends the batch as
-// typed, which the API judges.
-func (s *Server) returnsBatchesListed(ctx context.Context, m me, t *receiveTyped, body *gen.ReturnReceiptCreate) {
-	why := map[string]i18n.Key{}
+// returnsPicksListed holds each batch and each serial number the
+// receipt's lines name to the picker's rule (pickedCode, ADR-0087), each
+// number read once: a batch that is no entry of the batch numbers' list
+// is said on its line, a serial number that is none of the serial
+// numbers' of the company the form was drawn for on its own, and
+// nothing is sent. A person who may not read a list sends its numbers
+// as typed, which the API judges.
+func (s *Server) returnsPicksListed(ctx context.Context, m me, company uuid.UUID, t *receiveTyped, body *gen.ReturnReceiptCreate) {
+	left, why := maxCodeLookups, map[string]i18n.Key{}
+	serial := s.pickedOnce(ctx, m, ui.LookupSerialNumber, company, &left)
 	for _, it := range body.Items {
+		t.unlisted = !serialsListed(t.serials[it.ItemNo], serial) || t.unlisted
 		batch, named := it.BatchNumber.Get()
 		if !named {
 			continue
@@ -351,7 +378,7 @@ func (s *Server) returnsBatchesListed(ctx context.Context, m me, t *receiveTyped
 // called; sent are the item numbers of the body's items, in its order.
 func receiptOf(r *http.Request) (*receiveTyped, *gen.ReturnReceiptCreate, []int32) {
 	t := &receiveTyped{date: strings.TrimSpace(r.PostForm.Get(ui.FieldDate)), quantity: map[int32]string{}, location: map[int32]string{},
-		batch: map[int32]string{}, serials: map[int32]string{}, sent: map[int32]string{}, errs: map[int32]i18n.Key{}}
+		batch: map[int32]string{}, serials: map[int32][]ui.Picked{}, sent: map[int32]string{}, errs: map[int32]i18n.Key{}}
 	body := &gen.ReturnReceiptCreate{}
 	body.ReceiptDate, t.dateErr = requiredDate(t.date)
 	f := r.PostForm
@@ -361,7 +388,7 @@ func receiptOf(r *http.Request) (*receiveTyped, *gen.ReturnReceiptCreate, []int3
 	for i, v := range items {
 		no, err := strconv.ParseInt(v, 10, 32)
 		if err != nil || i >= len(units) || i >= len(f[ui.FieldRetQuantity]) || i >= len(f[ui.FieldRetLocation]) || i >= len(f[ui.FieldRetBatch]) ||
-			i >= len(f[ui.FieldRetSerials]) || i >= len(f[ui.FieldRetDelivery]) {
+			i >= len(f[ui.FieldRetDelivery]) {
 			// Not the page's form: its lines are rendered from the order.
 			t.linesErr = i18n.ReturnsLinesNone
 			return t, body, nil
@@ -383,11 +410,9 @@ func receiptOf(r *http.Request) (*receiveTyped, *gen.ReturnReceiptCreate, []int3
 func (t *receiveTyped) line(no int32, unit string, f url.Values, i int, parse func(string) (string, bool)) (gen.ReturnReceiptItemCreate, bool) {
 	q := strings.TrimSpace(f[ui.FieldRetQuantity][i])
 	t.quantity[no], t.location[no], t.batch[no] = q, f[ui.FieldRetLocation][i], strings.TrimSpace(f[ui.FieldRetBatch][i])
-	t.serials[no], t.sent[no] = strings.TrimSpace(f[ui.FieldRetSerials][i]), f[ui.FieldRetDelivery][i]
-	item := gen.ReturnReceiptItemCreate{ItemNo: no, Quantity: gen.Quantity{Value: q, Unit: unit}}
-	if serials := strings.Fields(strings.ReplaceAll(t.serials[no], ",", " ")); len(serials) > 0 {
-		item.SerialNumbers = serials // absent for a material without serial numbers
-	}
+	t.serials[no], t.sent[no] = serialsSent(f, no), f[ui.FieldRetDelivery][i]
+	// The serial numbers are absent for a material without them.
+	item := gen.ReturnReceiptItemCreate{ItemNo: no, Quantity: gen.Quantity{Value: q, Unit: unit}, SerialNumbers: serialNumbers(t.serials[no])}
 	location, locOK := idParam(t.location[no])
 	delivery, delOK := idParam(t.sent[no])
 	v, valid := positive(q, parse)

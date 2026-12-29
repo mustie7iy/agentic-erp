@@ -100,7 +100,8 @@ func salesPickComponents() map[string]templ.Component {
 		"sales capture picked": salesCapturePage(SalesCaptureForm{CSRF: "c", Key: "k", Companies: []Option{{Value: "a", Text: "1000"}}, Account: "400000",
 			TaxCode: "S5", Location: "AE-DU", Accounts: listedOf(LookupAccount), TaxCodes: salesTaxCodes, Locations: salesRegions}),
 		"returns receive picked": returnsReceiveForm(ReturnsReceiveForm{Action: "/r", CSRF: "c", Key: "k", Batches: listedOf(LookupBatch),
-			Lines: []ReturnsReceiveLine{{No: 1, Description: "Bracket", Unit: "KG", Open: "1", Batch: "B1"}}}),
+			Serials: SerialPicks{List: listedOf(LookupSerialNumber), Company: "c1"},
+			Lines:   []ReturnsReceiveLine{{No: 1, Description: "Bracket", Unit: "KG", Open: "1", Batch: "B1"}}}),
 	}
 }
 
@@ -293,8 +294,5 @@ func TestSalesSmallFormPicks(t *testing.T) {
 	holdsControls(t, "a capture", capture, map[string][]string{"sales-capture-account": {`hx-include="#sales-capture-company"`},
 		"sales-capture-tax": {`hx-get="/lookups/output-tax-code"`, `hx-trigger="change from:#sales-capture-company"`}})
 	receipt := markup(t, c["returns receive picked"])
-	searches(t, "a receipt", receipt, map[string]string{"returns-receive-batch-0": "batch"})
-	if got := field(t, receipt, "returns-receive-serials-0"); strings.Contains(got, ds.PickAttr) {
-		t.Errorf("a receipt's serial numbers: got %s, want them typed: several to a field", got)
-	}
+	searches(t, "a receipt", receipt, map[string]string{"returns-receive-batch-0": "batch", "returns-receive-serials-1-1": "serial-number?legal_entity_id=c1"})
 }

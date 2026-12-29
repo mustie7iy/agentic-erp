@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -147,16 +149,16 @@ func (s *Server) stockOrder(w http.ResponseWriter, r *http.Request, p *person) {
 	if !ok {
 		return
 	}
-	s.showStockOrder(w, r, p, m, id, http.StatusOK, nil, nil, nil)
+	s.showStockOrder(w, r, p, m, id, http.StatusOK, nil, nil)
 }
 
 // showStockOrder reads the order and renders its page with status: its
 // items as the API holds them, the material documents of its goods issue
 // and receipt, and the decisions its status and the person's permissions
 // offer, each at the version read. typed is what a posting's form held,
-// by item, when it is shown again.
+// by item, with what is wrong with it, when it is shown again.
 func (s *Server) showStockOrder(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, typed map[int32]ui.StockOrderBatch,
-	wrong map[int32]i18n.Key, refused *ui.Refusal) {
+	refused *ui.Refusal) {
 	res, err := s.API.GetStockTransportOrder(r.Context(), gen.GetStockTransportOrderParams{ID: id})
 	got, ok := res.(*gen.GetStockTransportOrderOKHeaders)
 	if !ok {
@@ -183,10 +185,11 @@ func (s *Server) showStockOrder(w http.ResponseWriter, r *http.Request, p *perso
 			From: joined(it.SupplyingStorageLocationCode, it.SupplyingStorageLocationName),
 			To:   joined(it.ReceivingStorageLocationCode, it.ReceivingStorageLocationName)}
 		row.Typed = typed[it.ItemNo]
-		row.Typed.BatchError = wrong[it.ItemNo]
 		op.Items = append(op.Items, row)
 	}
-	op.Batches = s.lookupOf(m, ui.LookupBatch) // a posting's batch, asked for as the person types (ADR-0087)
+	// A posting's batch and serial numbers, asked for as the person types
+	// (ADR-0087): the serial numbers in the order's company.
+	op.Batches, op.Serials = s.lookupOf(m, ui.LookupBatch), s.serialPicks(r, m, o.LegalEntityID)
 	for _, verb := range []string{ui.StockOrderIssue, ui.StockOrderReceipt, ui.StockOrderCancel} {
 		if v := stockOrderVerbs[verb]; o.Status == v.status && m.may(v.permission) {
 			op.Actions = append(op.Actions, ui.StockOrderAction{Verb: verb, Action: stockOrderPath(id) + "/" + verb, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()})
@@ -205,18 +208,18 @@ func optionalPath(id gen.OptUUID) string {
 
 // stockOrderBatches are the batch and serial numbers a posting's form
 // names by item: the items that name either, as the API takes them, and
-// what was typed by item for the form shown again. Serial numbers are
-// separated by commas, spaces or lines.
+// what was sent by item for the form shown again. An item's serial
+// numbers are its own fields', a field a number (serialsSent).
 func stockOrderBatches(r *http.Request) ([]gen.StockTransportGoodsMovementItemsItem, map[int32]ui.StockOrderBatch) {
 	var items []gen.StockTransportGoodsMovementItemsItem
 	typed := map[int32]ui.StockOrderBatch{}
-	batches, serials := r.PostForm[ui.FieldStockOrderBatch], r.PostForm[ui.FieldStockOrderSerials]
+	batches := r.PostForm[ui.FieldStockOrderBatch]
 	for i, raw := range r.PostForm[ui.FieldStockItemNo] {
 		no, err := strconv.ParseInt(raw, 10, 32)
-		if err != nil || i >= len(batches) || i >= len(serials) {
+		if err != nil || i >= len(batches) {
 			continue
 		}
-		t := ui.StockOrderBatch{Batch: strings.TrimSpace(batches[i]), Serials: strings.TrimSpace(serials[i])}
+		t := ui.StockOrderBatch{Batch: strings.TrimSpace(batches[i]), Serials: serialsSent(r.PostForm, int32(no))}
 		typed[int32(no)] = t
 		numbers := serialNumbers(t.Serials)
 		if t.Batch == "" && len(numbers) == 0 {
@@ -227,32 +230,30 @@ func stockOrderBatches(r *http.Request) ([]gen.StockTransportGoodsMovementItemsI
 	return items, typed
 }
 
-// serialNumbers are the serial numbers typed, separated by commas,
-// spaces or lines; nil when there are none, so that none are sent.
-func serialNumbers(typed string) []string {
-	if out := strings.FieldsFunc(typed, func(c rune) bool { return c == ',' || c == ' ' || c == '\n' || c == '\r' }); len(out) > 0 {
-		return out
-	}
-	return nil
-}
-
-// batchesPicked holds the batch each item names, picked from the batch
-// numbers' list, to the picker's rule (pickedOnce): what is wrong with
-// each by its item, nothing for a person who may not read the list.
-func (s *Server) batchesPicked(ctx context.Context, m me, items []gen.StockTransportGoodsMovementItemsItem) map[int32]i18n.Key {
-	left, wrong := maxCodeLookups, map[int32]i18n.Key{}
+// stockOrderListed holds the batch and the serial numbers each item
+// names, picked from the batch numbers' list and from the serial
+// numbers' of the company the form was drawn for, to the picker's rule
+// (pickedOnce), in the items' order: what is wrong is said on each, and
+// it reports whether all are entries of their lists. Nothing is wrong
+// for a person who may not read a list.
+func (s *Server) stockOrderListed(ctx context.Context, m me, company uuid.UUID, typed map[int32]ui.StockOrderBatch) bool {
+	left, all := maxCodeLookups, true
 	batch := s.pickedOnce(ctx, m, ui.LookupBatch, uuid.Nil, &left)
-	for _, it := range items {
-		if why := batch(it.BatchNumber.Or("")); why != "" {
-			wrong[it.ItemNo] = why
-		}
+	serial := s.pickedOnce(ctx, m, ui.LookupSerialNumber, company, &left)
+	for _, no := range slices.Sorted(maps.Keys(typed)) {
+		t := typed[no]
+		t.BatchError = batch(t.Batch)
+		all = serialsListed(t.Serials, serial) && t.BatchError == "" && all
+		typed[no] = t
 	}
-	return wrong
+	return all
 }
 
 // stockOrderDecide cancels the order or posts its goods issue or receipt
 // at the version the page was read at: done, the order's page says so;
-// refused, it says why and keeps the batch and serial numbers typed.
+// refused, it says why and keeps the batch and serial numbers sent. Sent
+// by the button for more serial numbers, the page is drawn again as
+// sent and nothing is posted.
 func (s *Server) stockOrderDecide(verb string) func(http.ResponseWriter, *http.Request, *person) {
 	v := stockOrderVerbs[verb]
 	return func(w http.ResponseWriter, r *http.Request, p *person) {
@@ -270,8 +271,12 @@ func (s *Server) stockOrderDecide(verb string) func(http.ResponseWriter, *http.R
 			return
 		}
 		items, typed := stockOrderBatches(r)
-		if wrong := s.batchesPicked(r.Context(), m, items); len(wrong) > 0 {
-			s.showStockOrder(w, r, p, m, id, http.StatusUnprocessableEntity, typed, wrong, nil)
+		if askedMore(r) {
+			s.showStockOrder(w, r, p, m, id, http.StatusOK, typed, nil)
+			return
+		}
+		if !s.stockOrderListed(r.Context(), m, uuidOr(r.PostForm.Get(ui.FieldCompany)), typed) {
+			s.showStockOrder(w, r, p, m, id, http.StatusUnprocessableEntity, typed, nil)
 			return
 		}
 		body := gen.OptStockTransportGoodsMovement{}
@@ -293,7 +298,7 @@ func (s *Server) stockOrderDecide(verb string) func(http.ResponseWriter, *http.R
 			return
 		}
 		if prob, show := s.refusal(w, r, p, v.operation, res, err); show {
-			s.showStockOrder(w, r, p, m, id, int(prob.Status), typed, nil, explainIn(i18n.StockOrderProblems, v.refused, prob, m))
+			s.showStockOrder(w, r, p, m, id, int(prob.Status), typed, explainIn(i18n.StockOrderProblems, v.refused, prob, m))
 		}
 	}
 }
