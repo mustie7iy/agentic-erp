@@ -206,6 +206,7 @@ type MetricAlertPage struct {
 // dimensions and the companies as choices (nil: typed instead, when they
 // could not be read), and the API's refusal.
 type MetricWatcherForm struct {
+	Plans, Currencies              Lookup // the tenant's plan categories and the currencies, each a drop-down
 	Barred                         bool
 	CSRF, Key                      string
 	Values                         map[string]string

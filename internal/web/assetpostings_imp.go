@@ -118,6 +118,7 @@ func (s *Server) renderAssetPostImp(w http.ResponseWriter, r *http.Request, p *p
 		return
 	}
 	a := got.Response
+	f.Currencies = s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)
 	f.CSRF, f.Asset = p.CSRF, assetPostAssetOf(a.ID, a.AssetNumber, a.Description, a.CompanyCode)
 	if f.ETag == "" {
 		f.ETag = got.ETag.Or("")

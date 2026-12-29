@@ -15,12 +15,13 @@ import (
 // The kinds of list, each one of the API's kinds and a row of the
 // workspace's sources, all the tenant's. A permission is one of the
 // API's catalog, named by its description; a company one the person may
-// act in, by its code; a role and a plan category the tenant's, by code.
+// act in, by its code; a role the tenant's, by code. The plan categories
+// an agent run's planning version is chosen from are lookups_las.go's
+// LookupPlanVersion: one constant a kind.
 const (
-	LookupPermission      = "permission"
-	LookupCompanyCode     = "company-code"
-	LookupAccessRole      = "access-role"
-	LookupPlanningVersion = "planning-version"
+	LookupPermission  = "permission"
+	LookupCompanyCode = "company-code"
+	LookupAccessRole  = "access-role"
 )
 
 // searchField is a form's field with the search picker of a tenant's
@@ -57,10 +58,4 @@ func suggestionsUnless(l Lookup, s ds.Suggestions) templ.Component {
 // them and for a company that has none.
 func yearChoice(f ds.Field, years Lookup, value, company string) ds.Field {
 	return picked(f, years.Choose(value, false, company))
-}
-
-// yearFilter is a filter bar's fiscal year with the drop-down of the
-// years after the choice of every year.
-func yearFilter(f ds.Field, years Lookup, value string) ds.Field {
-	return filtered(f, years.Filter(value, i18n.InvoicesStatusAll))
 }

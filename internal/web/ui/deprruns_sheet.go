@@ -40,7 +40,7 @@ func deprRunSheetBar(f DeprRunSheetFilters) ds.FilterBar {
 	for _, g := range deprRunGroups {
 		groups = append(groups, ds.Option{Value: g.value, Label: ds.M(g.label), Selected: g.value == f.GroupBy})
 	}
-	bar.Fields = append(bar.Fields, deprRunYearField("deprrun-sheet-year", f.Year, f.YearError),
+	bar.Fields = append(bar.Fields, yearFilter(deprRunYearField("deprrun-sheet-year", f.Year, f.YearError), f.Years, "", "#deprrun-sheet-company"),
 		ds.Field{Kind: ds.SelectField, ID: "deprrun-sheet-group", Name: FieldDeprRunGroup, Label: ds.M(i18n.DeprRunSheetGroup), Options: groups},
 		ds.Field{ID: "deprrun-sheet-class", Name: FieldDeprRunClass, Label: ds.M(i18n.DeprRunClass), Help: ds.M(i18n.DeprRunClassHint), Value: f.Class,
 			Code: true})
@@ -148,7 +148,7 @@ func deprRunExpensesPage(v DeprRunExpenses) ds.DocumentPage {
 	title := ds.M(i18n.DeprRunExpensesTitle)
 	f := v.Filters
 	bar := ds.FilterBar{Action: AssetOrderExpensesPath, Fields: []ds.Field{deprRunCompanyField("deprrun-exp-company", f.Company, f.Companies, f.CompanyError),
-		deprRunYearField("deprrun-exp-year", f.Year, f.YearError)}}
+		yearFilter(deprRunYearField("deprrun-exp-year", f.Year, f.YearError), f.Years, "", "#deprrun-exp-company")}}
 	p := ds.DocumentPage{Header: ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.DeprRunNavSheet), Href: v.Sheet}, {Label: title}}, Title: title,
 		Sub: ds.M(i18n.DeprRunExpensesLead)}}
 	body := []templ.Component{bar}

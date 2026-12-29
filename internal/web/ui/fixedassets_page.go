@@ -124,12 +124,17 @@ func fixedAssetEstimates(changes []FixedAssetEstimate) ds.Table {
 }
 
 // fixedAssetViewForm is a view's plain GET form: the ledger, the fiscal
-// year and the view's own fields, keeping the view.
+// year, chosen from the company's (the movements' may be every year),
+// and the view's own fields, keeping the view.
 func fixedAssetViewForm(fp FixedAssetPage, more ...ds.Field) ds.Form {
+	years := fp.Years.Choose(fp.Year, false, "")
+	if fp.View == FixedAssetViewMovements {
+		years = fp.Years.Filter(fp.Year, i18n.InvoicesStatusAll)
+	}
 	fields := []ds.Field{{Kind: ds.SelectField, ID: "fixedasset-ledger", Name: FieldLedger, Label: ds.M(i18n.FixedAssetLedger),
 		Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.FixedAssetLedgerDefault)}}, options(fp.Ledgers)...)},
-		msgError(ds.Field{ID: "fixedasset-year", Name: FieldYear, Label: ds.M(i18n.FixedAssetYear), Value: fp.Year, Code: true,
-			Attrs: templ.Attributes{"inputmode": "numeric"}}, fp.YearError)}
+		picked(msgError(ds.Field{ID: "fixedasset-year", Name: FieldYear, Label: ds.M(i18n.FixedAssetYear), Value: fp.Year, Code: true,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, fp.YearError), years)}
 	return ds.Form{ID: "fixedasset-view-form", Action: fp.Path, Get: true, Hidden: []ds.Hidden{{Name: FieldFixedAssetView, Value: fp.View}},
 		Sections: []ds.Section{{Fields: append(fields, more...)}}, Actions: ds.Button{Label: ds.M(i18n.FixedAssetShow), Submit: true}}
 }

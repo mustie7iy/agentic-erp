@@ -209,12 +209,21 @@ type AssetRetFormAsset struct {
 	Cost, NetBook                            *Money
 }
 
+// AssetRetPicks are the pick lists of a transfer's form (lookups.go,
+// ADR-0087), each searched in the asset's company (Company, its id):
+// its cost centers, its profit centers and its assets.
+type AssetRetPicks struct {
+	CostCenters, ProfitCenters, Assets Lookup
+	Company                            string
+}
+
 // AssetRetForm is the form that retires or (Transfer) transfers the
 // asset: the CSRF token and the form's own key, what was typed and what
-// is wrong with it, the company's cost and profit centers a transfer
-// suggests, and the API's refusal; Barred for a person who may not post
-// (no form).
+// is wrong with it, a transfer's pick lists, the company's cost and
+// profit centers suggested to a person who may not read those, and the
+// API's refusal; Barred for a person who may not post (no form).
 type AssetRetForm struct {
+	Picks                      AssetRetPicks
 	Transfer                   bool
 	Asset                      AssetRetFormAsset
 	CSRF, Key                  string
@@ -226,8 +235,9 @@ type AssetRetForm struct {
 }
 
 // AssetRetChooser asks which asset a form is for: its company and its
-// number, and what is wrong with each.
+// number, picked from the company's assets, and what is wrong with each.
 type AssetRetChooser struct {
+	Assets                    Lookup
 	Transfer                  bool
 	Companies                 []Option
 	Number                    string

@@ -120,6 +120,7 @@ type FixedAssetFilters struct {
 // form for a person who may create one, and a filter that is not valid
 // or the API's refusal.
 type FixedAssetList struct {
+	Assets                      Lookup // the chosen company's assets, which the number's filter searches
 	Tabs                        []StatusTab
 	Companies, Classes, Centers []Option
 	Filters                     FixedAssetFilters
@@ -216,6 +217,7 @@ type FixedAssetMovement struct {
 // the cancellation and the postings' forms the person may use in its
 // status ("" or nil otherwise), and what was just done or refused.
 type FixedAssetPage struct {
+	Years                               Lookup // the company's fiscal years a view's year is chosen from
 	Number, Description, Company, Class string
 	Status                              Label
 	State                               string
@@ -263,6 +265,7 @@ type FixedAssetChoice struct {
 // wrong with each, the form's idempotency key and the API's refusal.
 // Barred: the person may not create assets, and gets no form.
 type FixedAssetNew struct {
+	Centers, Profits   Lookup // the chosen company's cost and profit centers, each searched
 	CSRF, Key          string
 	Companies, Classes []Option
 	Values             map[string]string
@@ -285,6 +288,7 @@ type FixedAssetLedger struct {
 // the person typed by field and what is wrong with each, and the API's
 // refusal. Barred: the person may not change assets, and gets no form.
 type FixedAssetChange struct {
+	Fiscal                  FiscalPicks // the company's fiscal years and regular periods a change in estimate applies from
 	Asset, Number           string
 	Action, CSRF, ETag, Key string
 	Ledgers                 []FixedAssetLedger

@@ -27,7 +27,7 @@ var agentRunLists = map[string]struct {
 }{
 	"company":  {ui.LookupCompanyCode, false},
 	"role":     {ui.LookupAccessRole, false},
-	"category": {ui.LookupPlanningVersion, false},
+	"category": {ui.LookupPlanVersion, false},
 	"customer": {ui.LookupCustomer, true},
 	"material": {ui.LookupMaterial, true},
 }

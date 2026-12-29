@@ -86,9 +86,11 @@ func (s *Server) assetPostAcqNew(w http.ResponseWriter, r *http.Request, p *pers
 }
 
 // renderAssetPostAcq renders the form with status: the line and the
-// asset it is about, the companies to type an asset's number in, and,
-// against an offset account, the asset's company's accounts suggested
-// and its local currency where none is typed.
+// asset it is about, the companies to pick an asset in, the fields' pick
+// lists (the company's assets and the asset's company's accounts
+// searched, the currencies read), and, against an offset account, the
+// asset's local currency where none is chosen and the company's accounts
+// suggested to a person who may not read their list.
 func (s *Server) renderAssetPostAcq(w http.ResponseWriter, r *http.Request, p *person, m me, status int, about assetPostAcqAbout,
 	f ui.AssetPostAcqForm) {
 	ctx := r.Context()
@@ -97,13 +99,15 @@ func (s *Server) renderAssetPostAcq(w http.ResponseWriter, r *http.Request, p *p
 		f.SourceLine = about.ref.LineNo
 		f.SourcePath = assetPostDoc(m, about.ref.EntryID, "").Path
 	}
+	f.Picks = ui.AssetPostPicks{Assets: s.lookupOf(m, ui.LookupFixedAsset), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)}
 	if a := about.asset; a != nil {
 		asset := assetPostAssetOf(a.ID, a.AssetNumber, a.Description, a.CompanyCode)
-		f.Asset = &asset
+		f.Asset, f.Picks.Company = &asset, a.LegalEntityID.String()
 		if f.Values[ui.FieldCurrency] == "" && len(a.Values) > 0 {
 			f.Values[ui.FieldCurrency] = a.Values[0].Cost.Currency
 		}
-		if about.source == "" {
+		if about.source == "" && !searches(f.Picks.Accounts) {
 			f.Accounts = s.chartOf(ctx, m, a.LegalEntityID).options()
 		}
 	} else {
@@ -132,7 +136,7 @@ func (s *Server) assetPostAcqCreate(w http.ResponseWriter, r *http.Request, p *p
 	ctx := r.Context()
 	f := ui.AssetPostAcqForm{Key: key, Errors: map[string]ui.FormSaid{}, Values: assetPostTyped(r, ui.FieldCompany, ui.FieldAssetPostNumber,
 		ui.FieldAssetPostOffset, ui.FieldAssetPostAmount, ui.FieldCurrency, ui.FieldAssetPostValueDate, ui.FieldPostingDate, ui.FieldAssetPostText)}
-	body := s.assetPostAcqBody(ctx, about, f)
+	body := s.assetPostAcqBody(ctx, m, about, f)
 	if len(f.Errors) > 0 {
 		s.renderAssetPostAcq(w, r, p, m, http.StatusUnprocessableEntity, about, f)
 		return
@@ -152,9 +156,10 @@ func (s *Server) assetPostAcqCreate(w http.ResponseWriter, r *http.Request, p *p
 
 // assetPostAcqBody is the acquisition the form typed, with what is wrong
 // with each field in f.Errors: from the line, or against the offset
-// account; the asset typed by its number and the account by its own
-// looked up in the company.
-func (s *Server) assetPostAcqBody(ctx context.Context, about assetPostAcqAbout, f ui.AssetPostAcqForm) *gen.AssetAcquisitionCreate {
+// account; the asset picked by its number and the account by its own
+// found in the company's pick lists (pickedEntry's rule), or looked up
+// as typed for a person who may not read them.
+func (s *Server) assetPostAcqBody(ctx context.Context, m me, about assetPostAcqAbout, f ui.AssetPostAcqForm) *gen.AssetAcquisitionCreate {
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	v, fail := f.Values, func(field string, k i18n.Key) { f.Errors[field] = ui.FormSaid{Key: k} }
 	body := &gen.AssetAcquisitionCreate{}
@@ -162,11 +167,11 @@ func (s *Server) assetPostAcqBody(ctx context.Context, about assetPostAcqAbout, 
 	if about.asset != nil {
 		body.AssetID, company = about.asset.ID, about.asset.LegalEntityID
 	} else {
-		body.AssetID, company = s.assetPostAssetTyped(ctx, v[ui.FieldCompany], v[ui.FieldAssetPostNumber], fail)
+		body.AssetID, company = s.assetPostAssetTyped(ctx, m, v[ui.FieldCompany], v[ui.FieldAssetPostNumber], fail)
 	}
 	if about.source != "" {
 		body.Source = gen.NewOptAssetAcquisitionSourceRef(about.ref)
-	} else if id, ok := s.assetPostOffsetTyped(ctx, company, v[ui.FieldAssetPostOffset], fail); ok {
+	} else if id, ok := s.assetPostOffsetTyped(ctx, m, company, v[ui.FieldAssetPostOffset], fail); ok {
 		body.OffsetAccountID = gen.NewOptUUID(id)
 	}
 	if v[ui.FieldAssetPostAmount] != "" || about.source == "" {
@@ -207,10 +212,10 @@ func assetPostText(text string, fail func(string, i18n.Key)) gen.OptString {
 	return out
 }
 
-// assetPostAssetTyped is the asset typed by its number in the company
-// chosen (listAssets, a lookup), with its company; what is wrong is said
-// on the field.
-func (s *Server) assetPostAssetTyped(ctx context.Context, company, number string, fail func(string, i18n.Key)) (uuid.UUID, uuid.UUID) {
+// assetPostAssetTyped is the asset picked by its number in the company
+// chosen (pickedAsset: the company's pick list, else listAssets, a
+// lookup), with its company; what is wrong is said on the field.
+func (s *Server) assetPostAssetTyped(ctx context.Context, m me, company, number string, fail func(string, i18n.Key)) (uuid.UUID, uuid.UUID) {
 	le, err := uuid.Parse(company)
 	switch {
 	case err != nil:
@@ -220,22 +225,23 @@ func (s *Server) assetPostAssetTyped(ctx context.Context, company, number string
 		fail(ui.FieldAssetPostNumber, i18n.AssetPostAssetNeeded)
 		return uuid.Nil, le
 	}
-	id, wrong := s.assetByNumber(ctx, le, number, i18n.AssetPostAssetUnknown)
+	id, wrong := s.pickedAsset(ctx, m, le, number, i18n.AssetPostAssetUnknown, false)
 	if wrong != "" {
 		fail(ui.FieldAssetPostNumber, wrong)
 	}
 	return id, le
 }
 
-// assetPostOffsetTyped is the offset account typed by its number in the
-// asset's company (listAccounts, a lookup); ok is false, what is wrong
-// said on the field, when it names none.
-func (s *Server) assetPostOffsetTyped(ctx context.Context, company uuid.UUID, number string, fail func(string, i18n.Key)) (uuid.UUID, bool) {
+// assetPostOffsetTyped is the offset account picked by its number in the
+// asset's company (pickedOr: the company's pick list, else listAccounts,
+// a lookup); ok is false, what is wrong said on the field, when it names
+// none.
+func (s *Server) assetPostOffsetTyped(ctx context.Context, m me, company uuid.UUID, number string, fail func(string, i18n.Key)) (uuid.UUID, bool) {
 	if number == "" {
 		fail(ui.FieldAssetPostOffset, i18n.AssetPostOffsetNeeded)
 		return uuid.Nil, false
 	}
-	id, known, err := s.accountFinder(ctx, company)(number)
+	id, known, err := s.pickedOr(ctx, m, ui.LookupAccount, company, s.accountFinder(ctx, company))(number)
 	switch {
 	case err != "":
 		fail(ui.FieldAssetPostOffset, err)

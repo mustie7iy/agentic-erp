@@ -302,6 +302,7 @@ type RevRecReversal struct {
 // period typed and what is wrong with each, the API's refusal, and Barred
 // for a person who may not run it.
 type RevRecRunForm struct {
+	Picks                                FiscalPicks // the years and the regular periods to choose from
 	Companies                            []Option
 	Company, Year, Period                string
 	CompanyError, YearError, PeriodError i18n.Key

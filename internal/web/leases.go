@@ -64,7 +64,9 @@ const (
 // TestScreensAgainstTheContract holds them to the contract. A contract's
 // page reads the contract and its schedule (what an activation posts);
 // a form's write looks the lessor up by number and the cost center by
-// code. Every write is a person's alone (x-agent: false).
+// code, each in its pick list for a person who reads it (opPickList),
+// which the list's filter and a run's form read too (the fiscal years
+// and periods). Every write is a person's alone (x-agent: false).
 var leaseScreens = func() map[string][]Operation {
 	write := func(id, perm string) Operation { return Operation{ID: id, HiddenBy: perm, HumanOnly: true} }
 	contract := Operation{ID: "getLeaseContract", HiddenBy: permLeaseRead}
@@ -73,16 +75,16 @@ var leaseScreens = func() map[string][]Operation {
 	centers := Operation{ID: "listCostCenters", Lookup: true}
 	lease := ui.LeasesPath + "/{id}/"
 	return map[string][]Operation{
-		"GET " + ui.LeasesPath:              {opMe, {ID: "listLeaseContracts", HiddenBy: permLeaseRead}, opCompanies, partners},
+		"GET " + ui.LeasesPath:              {opMe, {ID: "listLeaseContracts", HiddenBy: permLeaseRead}, opCompanies, partners, opPickList},
 		"GET " + ui.NewLeasePath:            {opMe, opCompanies, opToday},
-		"POST " + ui.NewLeasePath:           {write("createLeaseContract", permLeaseWrite), opMe, opCompanies, partners, centers},
+		"POST " + ui.NewLeasePath:           {write("createLeaseContract", permLeaseWrite), opMe, opCompanies, partners, centers, opPickList},
 		"GET " + ui.LeasesPath + "/{id}":    page,
 		"POST " + lease + ui.LeaseActivate:  append([]Operation{write("activateLeaseContract", permLeaseActivate)}, page...),
 		"GET " + lease + ui.LeaseEdit:       {opMe, contract},
-		"POST " + lease + ui.LeaseEdit:      {write("updateLeaseContract", permLeaseWrite), opMe, contract, partners, centers},
+		"POST " + lease + ui.LeaseEdit:      {write("updateLeaseContract", permLeaseWrite), opMe, contract, partners, centers, opPickList},
 		"GET " + ui.LeaseRunsPath:           {opMe, {ID: "listLeaseRuns", HiddenBy: permLeaseRead}, opCompanies, opNames},
-		"GET " + ui.NewLeaseRunPath:         {opMe, opCompanies, opToday},
-		"POST " + ui.NewLeaseRunPath:        {write("createLeaseRun", permLeaseRunPost), opMe, opCompanies},
+		"GET " + ui.NewLeaseRunPath:         {opMe, opCompanies, opToday, opPickList},
+		"POST " + ui.NewLeaseRunPath:        {write("createLeaseRun", permLeaseRunPost), opMe, opCompanies, opPickList},
 		"GET " + ui.LeaseRunsPath + "/{id}": {opMe, {ID: "getLeaseRun", HiddenBy: permLeaseRead}, opNames},
 		"GET " + ui.LeaseSplitPath:          {opMe, opCompanies, opToday, opLedgers, {ID: "getLeaseLiabilitySplit", HiddenBy: permLeaseRead}},
 	}

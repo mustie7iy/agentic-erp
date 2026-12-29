@@ -52,12 +52,14 @@ func (s *Server) assetPostingRoutes(route func(string, http.HandlerFunc)) {
 // company's accounts to suggest as offset, and, sent, looks the asset up
 // by its number and the offset account by its own (lookups, part of the
 // write); the impairment's form reads the asset, with its ETag, and the
-// ledgers.
+// ledgers. The forms and the worklist read their fields' pick lists
+// besides (opPickList), by which a form finds what was picked.
 var (
 	opAssetPostAsset   = Operation{ID: "getAsset", HiddenBy: permReadAssets}
 	opAssetPostAcq     = []Operation{opMe, {ID: "getAssetAcquisition", HiddenBy: permReadAssets}, opNames}
-	opAssetPostAcqForm = []Operation{opMe, opCompanies, opAssetPostAsset, opAccounts, {ID: "listAssets", HiddenBy: permReadAssets, Lookup: true}}
-	opAssetPostImpForm = []Operation{opMe, opAssetPostAsset, opLedgers}
+	opAssetPostAcqForm = []Operation{opMe, opCompanies, opAssetPostAsset, opAccounts, {ID: "listAssets", HiddenBy: permReadAssets, Lookup: true},
+		opPickList}
+	opAssetPostImpForm = []Operation{opMe, opAssetPostAsset, opLedgers, opPickList}
 )
 
 // assetPostWrite is one of the lane's writes: each posts, x-agent false.
@@ -69,7 +71,7 @@ func assetPostWrite(id string) Operation {
 // pattern; operations.go's Screens takes them in, and
 // TestScreensAgainstTheContract holds them to the contract.
 var assetPostScreens = map[string][]Operation{
-	"GET /asset-clearing-items":             {opMe, {ID: "listAssetClearingItems", HiddenBy: permReadAssets}, opCompanies, opToday},
+	"GET /asset-clearing-items":             {opMe, {ID: "listAssetClearingItems", HiddenBy: permReadAssets}, opCompanies, opToday, opPickList},
 	"GET /asset-acquisitions":               {opMe, {ID: "listAssetAcquisitions", HiddenBy: permReadAssets}, opCompanies},
 	"GET /asset-acquisitions/new":           opAssetPostAcqForm,
 	"POST /asset-acquisitions/new":          append([]Operation{assetPostWrite("createAssetAcquisition")}, opAssetPostAcqForm...),

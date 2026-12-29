@@ -78,7 +78,7 @@ func (s *Server) metricNew(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	f := ui.MetricWatcherForm{CSRF: p.CSRF, Key: uuid.NewString(), Values: map[string]string{ui.FieldMetricGrain: "month", ui.FieldMetricKind: "above"}}
-	s.metricChoices(r.Context(), m, &f)
+	s.metricPicks(r.Context(), m, &f)
 	s.render(w, r, http.StatusOK, ui.MetricWatcherFormPage(s.page(i18n.MetricNewTitle, ui.MetricWatchersPath, p, m), f))
 }
 
@@ -99,7 +99,7 @@ func (s *Server) metricCreate(w http.ResponseWriter, r *http.Request, p *person)
 	body, errs := metricBody(f.Values, localeOf(ctx))
 	shell := s.page(i18n.MetricNewTitle, ui.MetricWatchersPath, p, m)
 	if f.Errors = errs; len(errs) > 0 {
-		s.metricChoices(ctx, m, &f)
+		s.metricPicks(ctx, m, &f)
 		s.render(w, r, http.StatusUnprocessableEntity, ui.MetricWatcherFormPage(shell, f))
 		return
 	}
@@ -120,7 +120,7 @@ func (s *Server) metricCreate(w http.ResponseWriter, r *http.Request, p *person)
 				f.Errors[ui.FieldMetricDimension] = why
 			}
 		}
-		s.metricChoices(ctx, m, &f)
+		s.metricPicks(ctx, m, &f)
 		s.render(w, r, int(prob.Status), ui.MetricWatcherFormPage(shell, f))
 	}
 }
@@ -221,23 +221,35 @@ func metricConditionOf(v map[string]string, loc i18n.Locale, fail func(string, i
 	return c
 }
 
+// metricPicks are the form's choices (metricChoices) and its pick lists
+// (ADR-0087): the tenant's plan categories and the currencies, each a
+// drop-down; a tenant without a plan category leaves its field typed.
+func (s *Server) metricPicks(ctx context.Context, m me, f *ui.MetricWatcherForm) {
+	s.metricChoices(ctx, m, f)
+	f.Plans = listedOrTyped(s.lookupList(ctx, m, ui.LookupPlanVersion, uuid.Nil))
+	f.Currencies = s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)
+}
+
 // metricChoices are the form's choices: the model's metrics and
 // dimensions, and the companies by code; each nil when it could not be
-// read (logged), so the form asks for it typed.
-func (s *Server) metricChoices(ctx context.Context, m me, f *ui.MetricWatcherForm) {
+// read (logged), so the form asks for it typed. It answers the
+// companies read, by id (nil when they could not be).
+func (s *Server) metricChoices(ctx context.Context, m me, f *ui.MetricWatcherForm) map[uuid.UUID]gen.LegalEntity {
 	model, ok := listed[*gen.AnalyticsModel](ctx, s, m, permSpendAnalytics, "getAnalyticsModel", func() (any, error) {
 		return s.API.GetAnalyticsModel(ctx, gen.GetAnalyticsModelParams{})
 	})
 	if ok {
 		f.Metrics, f.Dimensions = metricEntries(model.Model["metrics"]), metricEntries(model.Model["dimensions"])
 	}
-	if entities := s.entities(ctx, m); entities != nil {
+	entities := s.entities(ctx, m)
+	if entities != nil {
 		f.Companies = []ui.Option{}
 		for _, e := range entities {
 			f.Companies = append(f.Companies, ui.Option{Value: e.Code, Text: codeName(e.Code, e.Name)})
 		}
 		slices.SortFunc(f.Companies, func(a, b ui.Option) int { return strings.Compare(a.Value, b.Value) })
 	}
+	return entities
 }
 
 // modelNamed is a metric or a dimension of the governed model by its

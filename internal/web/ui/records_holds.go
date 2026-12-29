@@ -90,7 +90,7 @@ func legalHoldFilters(l LegalHoldList) ds.FilterBar {
 	}
 	year := recordsYearField("holds-year")
 	year.Value = l.Filters.Year
-	bar.Fields = append(bar.Fields, yearFilter(year, l.Years, l.Filters.Year))
+	bar.Fields = append(bar.Fields, yearFilter(year, l.Years, i18n.InvoicesStatusAll, ""))
 	return bar
 }
 

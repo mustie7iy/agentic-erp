@@ -51,24 +51,29 @@ const permFixedAssetChange = "assets.asset.change"
 // page reads the asset, and in its views its schedule or its movements;
 // its cancellation draws it again when refused. The new asset's form
 // lists the classes and looks the cost and profit centers typed up by
-// their codes; the change form reads the asset it changes. Every write is
-// a person's alone (x-agent: false).
+// their codes; the change form reads the asset it changes. The pick
+// lists (opPickList) are the company's fiscal years and periods an
+// asset's views and its change form choose from, and the lookup that
+// finds the centers a new asset picked; the list's and the new asset's
+// form's pickers ask the workspace's lookup as the person types. Every
+// write is a person's alone (x-agent: false).
 var fixedAssetScreens = func() map[string][]Operation {
 	write := func(id string) Operation { return Operation{ID: id, HiddenBy: permFixedAssetChange, HumanOnly: true} }
 	get := Operation{ID: "getAsset", HiddenBy: permReadAssets}
 	classes := Operation{ID: "listAssetClasses", HiddenBy: permReadAssets}
-	page := []Operation{opMe, get, {ID: "getAssetSchedule", HiddenBy: permReadAssets}, {ID: "listAssetMovements", HiddenBy: permReadAssets}, opToday}
+	page := []Operation{opMe, get, {ID: "getAssetSchedule", HiddenBy: permReadAssets}, {ID: "listAssetMovements", HiddenBy: permReadAssets}, opToday,
+		opPickList}
 	asset := ui.FixedAssetsPath + "/{id}"
 	return map[string][]Operation{
 		"GET " + ui.FixedAssetsPath: {opMe, {ID: "listAssets", HiddenBy: permReadAssets}, opCompanies, classes,
 			{ID: "listCostCenters", HiddenBy: permReadCenters}},
 		"GET " + ui.NewFixedAssetPath: {opMe, opCompanies, classes},
 		"POST " + ui.NewFixedAssetPath: {write("createAsset"), opMe, opCompanies, classes, {ID: "listCostCenters", Lookup: true},
-			{ID: "listProfitCenters", Lookup: true}},
+			{ID: "listProfitCenters", Lookup: true}, opPickList},
 		"GET " + asset: page,
 		"POST " + asset + "/" + ui.FixedAssetCancel: append([]Operation{write("cancelAsset")}, page...),
-		"GET " + asset + "/" + ui.FixedAssetEdit:    {opMe, get},
-		"POST " + asset + "/" + ui.FixedAssetEdit:   {write("updateAsset"), opMe, get},
+		"GET " + asset + "/" + ui.FixedAssetEdit:    {opMe, get, opPickList},
+		"POST " + asset + "/" + ui.FixedAssetEdit:   {write("updateAsset"), opMe, get, opPickList},
 	}
 }()
 
@@ -128,7 +133,7 @@ func (s *Server) fixedAssetList(w http.ResponseWriter, r *http.Request, p *perso
 		Class: strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldFixedAssetClass))), Number: strings.TrimSpace(q.Get(ui.FieldFixedAssetNumber))}
 	companies := s.companies(ctx, m)
 	l := ui.FixedAssetList{Filters: f, Companies: companyOptions(companies, f.Company), Tabs: fixedAssetTabsOf(q, f.Status),
-		Classes: s.fixedAssetClasses(ctx, gen.OptUUID{}, f.Class)}
+		Classes: s.fixedAssetClasses(ctx, gen.OptUUID{}, f.Class), Assets: s.lookupOf(m, ui.LookupFixedAsset)}
 	if m.may(permFixedAssetChange) {
 		l.New = ui.NewFixedAssetPath
 	}

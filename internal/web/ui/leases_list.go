@@ -59,7 +59,8 @@ func leaseTerms(rows []LeaseRow) ds.Gantt {
 
 // leaseFilters are the list's filters, a plain GET form keeping the
 // status: the company (not offered when the companies could not be
-// listed) and the lessor's number.
+// listed) and the lessor, searched among the suppliers (the chosen
+// company's).
 func leaseFilters(l LeaseList) ds.FilterBar {
 	bar := ds.FilterBar{Action: LeasesPath, Hidden: []ds.Hidden{{Name: FieldStatus, Value: l.Status}}}
 	if l.Company != "" || l.Lessor != "" {
@@ -68,8 +69,9 @@ func leaseFilters(l LeaseList) ds.FilterBar {
 	if l.Companies != nil {
 		bar.Fields = append(bar.Fields, companyChoice("lease-company", l.Companies))
 	}
-	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: "lease-lessor", Name: FieldLeaseLessor, Label: ds.M(i18n.LeaseLessor),
-		Help: ds.M(i18n.LeaseLessorFilterHint), Value: l.Lessor, Code: true, Attrs: templ.Attributes{"translate": "no"}}, l.LessorError))
+	bar.Fields = append(bar.Fields, filtered(rehinted(msgError(ds.Field{ID: "lease-lessor", Name: FieldLeaseLessor, Label: ds.M(i18n.LeaseLessor),
+		Help: ds.M(i18n.LeaseLessorFilterHint), Value: l.Lessor, Code: true, Attrs: templ.Attributes{"translate": "no"}}, l.LessorError), l.Lessors, ""),
+		l.Lessors.Search("#lease-company")))
 	return bar
 }
 

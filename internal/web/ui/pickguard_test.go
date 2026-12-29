@@ -26,7 +26,7 @@ const typedFieldsFile = "testdata/typed_fields.txt"
 
 // typedFieldsCeiling is how many fields the list held when it was last
 // shortened. Lower it with the list; it is never raised.
-const typedFieldsCeiling = 110
+const typedFieldsCeiling = 80
 
 // pickKinds is the kind of list behind a field, by the field's name (a
 // numbered line's without its number). A name that means a list on one

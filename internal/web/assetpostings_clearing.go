@@ -32,7 +32,8 @@ func assetPostShowTabs(q url.Values) []ui.StatusTab {
 
 // assetPostClearing is the worklist of a company, the one the address
 // names or the only one the person may act in, and a fiscal year, the
-// company's year today unless one is named.
+// company's year today unless one is named, chosen from the company's
+// years.
 func (s *Server) assetPostClearing(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
 	if !ok {
@@ -42,6 +43,7 @@ func (s *Server) assetPostClearing(w http.ResponseWriter, r *http.Request, p *pe
 	names := s.companies(ctx, m)
 	company := datedCompany(q.Get(ui.FieldCompany), companyOptions(names, ""))
 	l := ui.AssetPostClearingList{Tabs: assetPostShowTabs(q), Companies: companyOptions(names, company), Show: q.Get(ui.FieldAssetPostShow)}
+	l.Years = s.fiscalYears(ctx, m, company, l.Companies)
 	page := s.page(i18n.AssetPostNavClearing, ui.ClearingItemsPath, p, m)
 	if company == "" {
 		l.NoCompany = true

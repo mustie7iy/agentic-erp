@@ -76,7 +76,7 @@ func archivingRunFilters(l ArchivingRunList) ds.FilterBar {
 	}
 	year := recordsYearField("runs-year")
 	year.Value = l.Filters.Year
-	bar.Fields = append(bar.Fields, yearFilter(year, l.Years, l.Filters.Year))
+	bar.Fields = append(bar.Fields, yearFilter(year, l.Years, i18n.InvoicesStatusAll, ""))
 	return bar
 }
 

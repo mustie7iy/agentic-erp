@@ -31,7 +31,8 @@ func deprRunLedgerChoice(id, value string, first i18n.Key, ledgers []Option) ds.
 	return ds.Field{Kind: ds.SelectField, ID: id, Name: FieldLedger, Label: ds.M(i18n.DeprRunLedger), Value: value, Options: append(all, options(ledgers)...)}
 }
 
-// deprRunYearField is a fiscal year typed, with what is wrong with it.
+// deprRunYearField is a fiscal year's field, with what is wrong with it:
+// each page gives it its list of years (yearFilter, yearChosen).
 func deprRunYearField(id, value string, err i18n.Key) ds.Field {
 	return msgError(ds.Field{ID: id, Name: FieldYear, Label: ds.M(i18n.DeprRunYear), Help: ds.M(i18n.DeprRunYearHint), Value: value,
 		Attrs: templ.Attributes{"inputmode": "numeric"}}, err)
@@ -59,7 +60,7 @@ func deprRunsPage(l DeprRunList) ds.ListPage {
 	if f.Ledgers != nil {
 		bar.Fields = append(bar.Fields, deprRunLedgerChoice("deprrun-ledger", f.Ledger, i18n.DeprRunLedgerAll, f.Ledgers))
 	}
-	bar.Fields = append(bar.Fields, deprRunYearField("deprrun-year", f.Year, f.YearError))
+	bar.Fields = append(bar.Fields, yearFilter(deprRunYearField("deprrun-year", f.Year, f.YearError), f.Years, i18n.InvoicesStatusAll, ""))
 	p := ds.ListPage{Header: header, Filters: bar}
 	switch {
 	case f.YearError != "":

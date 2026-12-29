@@ -156,20 +156,25 @@ func assetRetRetireSections(f AssetRetForm) []ds.Section {
 
 // assetRetMoveSections are the transfer's: its kind, a center
 // transfer's new centers, an asset transfer's receiver and share, its
-// dates and text.
+// dates and text. The centers and the receiver are picked from the
+// lists of the asset's company; a picker says nothing of how a code is
+// typed.
 func assetRetMoveSections(f AssetRetForm) []ds.Section {
-	center := func(id, name string, label, help i18n.Key, list string) ds.Field {
-		return ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(help), Code: true, Optional: true,
-			Attrs: templ.Attributes{"list": list, "autocomplete": "off", "maxlength": "10"}}
+	p := f.Picks
+	center := func(id, name string, label, help, pick i18n.Key, list string, l Lookup) ds.Field {
+		return searchOf(rehinted(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(help), Code: true, Optional: true,
+			Attrs: templ.Attributes{"list": list, "autocomplete": "off", "maxlength": "10"}}, l, pick), l, "", p.Company)
 	}
-	receiver := ds.Field{ID: "assetret-receiver", Name: FieldAssetRetReceiver, Label: ds.M(i18n.AssetRetReceiverNumber),
-		Help: ds.M(i18n.AssetRetReceiverHint), Code: true, Optional: true, Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "40"}}
+	receiver := searchOf(ds.Field{ID: "assetret-receiver", Name: FieldAssetRetReceiver, Label: ds.M(i18n.AssetRetReceiverNumber),
+		Help: ds.M(i18n.AssetRetReceiverHint), Code: true, Optional: true, Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "40"}},
+		p.Assets, "", p.Company)
 	return []ds.Section{
 		{Title: ds.M(i18n.AssetRetMoveSection), Help: ds.M(i18n.AssetRetMoveHelp), Fields: []ds.Field{assetRetKindField()}},
 		{Title: ds.M(i18n.AssetRetCentersSection), Help: ds.M(i18n.AssetRetCentersHelp), Fields: []ds.Field{
-			center("assetret-cost-center", FieldAssetRetCostCenter, i18n.AssetRetNewCostCenter, i18n.AssetRetNewCostCenterHint, "assetret-centers"),
+			center("assetret-cost-center", FieldAssetRetCostCenter, i18n.AssetRetNewCostCenter, i18n.AssetRetNewCostCenterHint, "", "assetret-centers",
+				p.CostCenters),
 			center("assetret-profit-center", FieldAssetRetProfitCenter, i18n.AssetRetNewProfitCenter, i18n.AssetRetNewProfitCenterHint,
-				"assetret-profits")}},
+				i18n.AssetRetNewProfitCenterPick, "assetret-profits", p.ProfitCenters)}},
 		{Title: ds.M(i18n.AssetRetReceiverSection), Help: ds.M(i18n.AssetRetReceiverHelp),
 			Fields: append([]ds.Field{receiver}, assetRetShareFields(f.Asset.Currency)...)},
 		{Title: ds.M(i18n.AssetRetWhenSection), Fields: assetRetWhenFields(i18n.AssetRetMoveValueDateHint)},
@@ -186,8 +191,8 @@ func assetRetErrors(id string, wrong []ds.Link) *ds.Message {
 }
 
 // AssetRetChooserPage asks which asset a form is for, on the form
-// template: a GET form, the company and the asset's number, which leads
-// to the asset's form.
+// template: a GET form, the company and the asset's number, picked from
+// the company's assets, which leads to the asset's form.
 func AssetRetChooserPage(s Shell, c AssetRetChooser) templ.Component {
 	return Screen(s, assetRetChooserPage(c))
 }
@@ -201,8 +206,9 @@ func assetRetChooserPage(c AssetRetChooser) templ.Component {
 	fields := []ds.Field{
 		msgError(ds.Field{Kind: ds.SelectField, ID: "assetret-choose-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.AssetRetChooseCompany)}}, options(c.Companies)...)}, c.CompanyError),
-		msgError(ds.Field{ID: "assetret-choose-number", Name: FieldAssetRetNumber, Label: ds.M(i18n.AssetRetAssetNumber), Value: c.Number,
+		picked(msgError(ds.Field{ID: "assetret-choose-number", Name: FieldAssetRetNumber, Label: ds.M(i18n.AssetRetAssetNumber), Value: c.Number,
 			Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "40"}}, c.NumberError),
+			c.Assets.Search("#assetret-choose-company")),
 	}
 	form := ds.Form{ID: "assetret-choose", Action: assetRetFormAction(c.Transfer), Get: true, Errors: settleErrors("assetret-choose-errors", fields),
 		Sections: []ds.Section{{Help: ds.M(i18n.AssetRetChooseHelp), Fields: fields}},
