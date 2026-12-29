@@ -399,6 +399,7 @@ func TestLookupListsCarryInactive(t *testing.T) {
 		"the retired held": {"GRO", `<option value="">None</option>` + opt("EA", "EA Each") + `<option selected value="GRO">GRO Gross</option>` + opt("KG", "KG Kilogram")},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := b.get(c.asks(ui.LookupUnit, tc.held, ds.PickChoose, ds.PickOptional))
 			status(t, name, r, http.StatusOK)
 			if r.body != tc.want {
