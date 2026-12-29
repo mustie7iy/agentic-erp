@@ -171,6 +171,7 @@ type UserForm struct {
 	Values          map[string]string
 	Errors          map[string]FormSaid
 	Currencies      Lookup // the currencies an agent's budget is chosen in
+	Models          Lookup // the model aliases an agent may run on
 	Refusal         *Refusal
 }
 

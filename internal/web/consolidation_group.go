@@ -81,7 +81,8 @@ func (s *Server) consolAssetSheet(w http.ResponseWriter, r *http.Request, p *per
 	if group == "" && len(groups) == 1 {
 		group, groups[0].Selected = groups[0].Value, true
 	}
-	v := ui.ConsolSheetPage{Filters: ui.ConsolSheetFilters{Groups: groups, Year: strings.TrimSpace(q.Get(ui.FieldYear))}}
+	v := ui.ConsolSheetPage{Filters: ui.ConsolSheetFilters{Groups: groups, Year: strings.TrimSpace(q.Get(ui.FieldYear)),
+		Years: s.groupYears(r.Context(), m, group, groups)}}
 	if v.Filters.Year == "" {
 		v.Filters.Year = strconv.Itoa(s.now().Year())
 	}
@@ -152,7 +153,7 @@ func (s *Server) groupRoutes(route func(string, http.HandlerFunc)) {
 func groupScreens(screens map[string][]Operation) {
 	screens["GET "+ui.GroupAccountsPath] = []Operation{opMe, {ID: "listGroupAccounts", HiddenBy: permReadConsolidation}}
 	screens["GET "+ui.ConsolAssetSheetPath] = []Operation{opMe, {ID: "listConsolidationGroups", HiddenBy: permReadConsolidation},
-		{ID: "getConsolidatedAssetHistorySheet", HiddenBy: permReadConsolidation}}
+		{ID: "getConsolidatedAssetHistorySheet", HiddenBy: permReadConsolidation}, opPickList}
 }
 
 // enumValue is whether a filter's value is none or one as the contract

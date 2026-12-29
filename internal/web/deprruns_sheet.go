@@ -97,6 +97,7 @@ func (s *Server) deprRunSheet(w http.ResponseWriter, r *http.Request, p *person)
 	var v ui.DeprRunSheet
 	v.Filters.Ledgers = ledgerOptions(s.ledgers(ctx, m), q.Get(ui.FieldLedger))
 	sq, asked := s.deprRunSheetFilters(ctx, m, q, recentCompany(r), &v.Filters)
+	v.Filters.Classes = listedOrTyped(s.lookupList(ctx, m, ui.LookupAssetClass, uuid.Nil))
 	v.Expenses = ui.AssetOrderExpensesPath
 	status := http.StatusOK
 	if v.Filters.CompanyError != "" || v.Filters.YearError != "" {

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -16,7 +17,8 @@ import (
 func consolidationComponents() map[string]templ.Component {
 	r := refusal()
 	h := consolHeaderView(true)
-	return map[string]templ.Component{
+	out := lksPickComponents() // the fields that waited for a kind, with their pick lists (lookups_lks_test.go)
+	maps.Copy(out, map[string]templ.Component{
 		"ConsolidationRuns":           ConsolidationRuns(signedIn(), consolList(true)),
 		"consolidation runs plain":    consolListPage(consolList(false)),
 		"consolidation runs invalid":  consolListPage(ConsolList{Invalid: true, Filters: ConsolFilters{Year: "x", YearError: i18n.ConsolYearInvalid}}),
@@ -37,7 +39,8 @@ func consolidationComponents() map[string]templ.Component {
 		"consolidation statement no":  consolStatementDocument(ConsolStatementPage{Header: h, Refusal: &r}),
 		"consolidation loss alone": consolStatementDocument(ConsolStatementPage{Header: consolHeaderView(false), Statement: ProfitAndLoss, Currency: "EUR",
 			Totals: ConsolTotals{Profit: consolFigures("1.00")}}),
-	}
+	})
+	return out
 }
 
 // consolHeaderView is a run's header: final, out of date and superseding

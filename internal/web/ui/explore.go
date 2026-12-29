@@ -69,6 +69,7 @@ func ExploreFor(base string, q url.Values) string { return listPath(base, q) }
 // typed.
 type ExploreChoices struct {
 	Metrics, Dimensions, Companies []Option
+	MetricList                     Lookup // the metrics' pick list, read when the model could not be (Metrics nil)
 }
 
 // exploreFacts are an answer's lineage as a page header's facts.

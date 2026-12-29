@@ -148,6 +148,8 @@ func contractLine(p ContractPicks, l ContractLine) ds.EditLine {
 		switch name {
 		case FieldItemAccount:
 			cell.Pick = companySearch(p.Accounts, contractCompany, p.Company)
+		case FieldItemKey:
+			cell.Pick = companySearch(p.Keys, contractCompany, p.Company)
 		case FieldItemUnit:
 			cell.Pick = p.Units.Shared(contractUnits)
 		case FieldItemPrice:

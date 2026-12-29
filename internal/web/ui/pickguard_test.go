@@ -29,14 +29,18 @@ const typedFieldsFile = "testdata/typed_fields.txt"
 
 // typedFieldsCeiling is how many exceptions the list holds, exactly.
 // Lower it with the list; it is never raised.
-const typedFieldsCeiling = 30
+const typedFieldsCeiling = 7
 
 // otherMeaning are the fields whose name is a known kind's on other
 // forms and means something else on theirs, so they are no typed field
 // of that kind: a control's sign-off is for a control period, written
 // as the control's frequency has it (2026-12, 2026-Q4, 2026), which is
-// no fiscal period of a company and has no list.
-var otherMeaning = map[string]bool{"grccontrol-sign-off-form\tperiod": true}
+// no fiscal period of a company and has no list. A new catalog item's
+// and a new price record's item key is the key they bring into being,
+// typed by nature as a new material's number is: the list of the keys
+// in use (the kind item_key) is filled from these two forms, and a key
+// chosen from it would name none that is new (ADR-0087, lane lks).
+var otherMeaning = map[string]bool{"grccontrol-sign-off-form\tperiod": true, "catalog-form\titem_key": true, "orderentry-price\titem_key": true}
 
 // pickKinds is the kind of list behind a field, by the field's name (a
 // numbered line's without its number). A name that means a list on one

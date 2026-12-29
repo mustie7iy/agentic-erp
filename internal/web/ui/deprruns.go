@@ -203,6 +203,7 @@ type DeprRunSheetHead struct {
 // the sheet's, and the company and year of the order expenses.
 type DeprRunSheetFilters struct {
 	Years                                 Lookup // the company's fiscal years to choose from
+	Classes                               Lookup // the tenant's asset classes the sheet's filter chooses from
 	Companies, Ledgers                    []Option
 	Company, Ledger, Year, GroupBy, Class string
 	CompanyError, YearError               i18n.Key

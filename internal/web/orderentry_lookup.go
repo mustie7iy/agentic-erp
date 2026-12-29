@@ -187,10 +187,18 @@ func (s *Server) resolveOrderEntry(ctx context.Context, m me, company uuid.UUID,
 	accounts := lk.lookUp(codes(ui.FieldOrderEntryAccount), known, i18n.EntryAccountUnknown, find)
 	units := s.codesListed(ctx, m, ui.LookupUnit, uuid.Nil, lk, codes(ui.FieldOrderEntryUnit))
 	taxCodes := s.codesListed(ctx, m, ui.LookupOutputTaxCode, company, lk, codes(ui.FieldOrderEntryTaxCode))
+	key := s.keysPicked(ctx, m, company, &lk.left)
 	for i := range t.lines {
 		l := &t.lines[i]
 		if l.itemNo != "" {
 			continue
+		}
+		// A new item's key is one of the keys in use, sent as the list
+		// spells it (the API prices an item by its key, compared exactly).
+		if spelled, why := key(l.v[ui.FieldOrderEntryKey]); why != "" {
+			l.fail(ui.FieldOrderEntryKey, why)
+		} else if spelled != "" {
+			l.item.ItemKey = gen.NewOptString(spelled)
 		}
 		l.take(ui.FieldOrderEntryMaterial, materials)
 		l.take(ui.FieldOrderEntryAccount, accounts)

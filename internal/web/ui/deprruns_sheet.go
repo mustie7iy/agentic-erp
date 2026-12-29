@@ -42,8 +42,8 @@ func deprRunSheetBar(f DeprRunSheetFilters) ds.FilterBar {
 	}
 	bar.Fields = append(bar.Fields, yearFilter(deprRunYearField("deprrun-sheet-year", f.Year, f.YearError), f.Years, "", "#deprrun-sheet-company"),
 		ds.Field{Kind: ds.SelectField, ID: "deprrun-sheet-group", Name: FieldDeprRunGroup, Label: ds.M(i18n.DeprRunSheetGroup), Options: groups},
-		ds.Field{ID: "deprrun-sheet-class", Name: FieldDeprRunClass, Label: ds.M(i18n.DeprRunClass), Help: ds.M(i18n.DeprRunClassHint), Value: f.Class,
-			Code: true})
+		listFilter(ds.Field{ID: "deprrun-sheet-class", Name: FieldDeprRunClass, Label: ds.M(i18n.DeprRunClass), Help: ds.M(i18n.DeprRunClassHint), Value: f.Class,
+			Code: true}, f.Classes, i18n.InvoicesStatusAll))
 	return bar
 }
 

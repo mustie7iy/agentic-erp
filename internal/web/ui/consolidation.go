@@ -92,6 +92,7 @@ type ConsolFilters struct {
 	Period      string
 	YearError   i18n.Key
 	PeriodError i18n.Key
+	Picks       GroupPicks // the years and periods of the group chosen, or of every group offered
 }
 
 // ConsolStartForm starts a run (createConsolidationRun): a group, a
@@ -106,6 +107,7 @@ type ConsolStartForm struct {
 	GroupError  i18n.Key
 	YearError   i18n.Key
 	PeriodError i18n.Key
+	Picks       GroupPicks // the years and periods of the group the form shows
 }
 
 // ConsolList is the runs' list: the status tabs, the filters, a page of
@@ -201,6 +203,7 @@ type ConsolBalanceList struct {
 	Kind         string
 	Companies    []Option
 	GroupAccount string
+	Accounts     Lookup // the group chart's accounts, searched
 	Invalid      bool
 	Error        *Refusal
 }

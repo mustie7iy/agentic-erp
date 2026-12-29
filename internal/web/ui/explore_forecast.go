@@ -86,7 +86,8 @@ func exploreForecastPage(f ExploreForecastForm) ds.DashboardPage {
 func exploreForecastBar(f ExploreForecastForm) ds.FilterBar {
 	c := f.Choices
 	return ds.FilterBar{Action: ExploreForecastPath, Clear: ExploreForecastPath, Fields: []ds.Field{
-		exploreChoice("forecast-metric", FieldExploreMetric, i18n.ExploreMetric, c.Metrics, f.Metric, i18n.ExploreChooseMetric),
+		metricListed(exploreChoice("forecast-metric", FieldExploreMetric, i18n.ExploreMetric, c.Metrics, f.Metric, i18n.ExploreChooseMetric), c.Metrics,
+			c.MetricList, f.Metric, true),
 		exploreChoice("forecast-company", FieldExploreCompany, i18n.ExploreCompany, c.Companies, f.Company, i18n.ExploreEveryCompany),
 		exploreEnum("forecast-grain", FieldExploreGrain, i18n.ExploreGrain, ExploreGrains, f.Grain),
 		reportField("forecast-ahead", FieldExploreAhead, i18n.ExploreAhead, i18n.ExploreAheadHint, f.Ahead, f.AheadError),

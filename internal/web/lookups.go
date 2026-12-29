@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -40,23 +41,38 @@ func (s *Server) lookupRoutes(route func(string, http.HandlerFunc)) {
 var lookupScreens = map[string][]Operation{"GET " + ui.LookupsPath + "/{kind}": {opMe, opPickList}}
 
 // lookupQuery is what a lookup is asked: the company whose list it is
-// (none: uuid.Nil), the start of a code or a name, and whether every
+// (none: uuid.Nil), the consolidation group a group's list is of (its
+// code; "" for none), the start of a code or a name, and whether every
 // entry is wanted (a drop-down's options) and not a search's matches;
 // form is a form's search (ds.PickForm), whose matches leave out the
 // entries no longer chosen anew, which a filter's keep.
 type lookupQuery struct {
 	company uuid.UUID
+	group   string
 	prefix  string
 	all     bool
 	form    bool
 }
 
-// lookupAsked reads the question: the company under ui.FieldCompany, as
-// a form's own field sends it; what was typed under the name
+// groupCode is a consolidation group's code as the API takes one.
+var groupCode = regexp.MustCompile(`^[A-Z0-9_]{1,30}$`)
+
+// limit is how many entries of a list of n the question is answered: a
+// search's lookupMatches, a drop-down's every one.
+func (q lookupQuery) limit(n int) int {
+	if q.all {
+		return n
+	}
+	return lookupMatches
+}
+
+// lookupAsked reads the question: the company under ui.FieldCompany and
+// the consolidation group under ui.FieldGroup, as a form's own field
+// sends them; what was typed under the name
 // ds.PickQuery gives (the field's own, as htmx sends it), cut at
 // lookupLongest; and a drop-down's empty choice under ds.PickChoose,
 // with which what the field holds is its value, not a search. valid is
-// false for a company that is no id.
+// false for a company that is no id and for a group that is no code.
 func lookupAsked(q url.Values) (asked lookupQuery, value string, empty string, valid bool) {
 	if c := q.Get(ui.FieldCompany); c != "" {
 		id, err := uuid.Parse(c)
@@ -64,6 +80,9 @@ func lookupAsked(q url.Values) (asked lookupQuery, value string, empty string, v
 			return lookupQuery{}, "", "", false
 		}
 		asked.company = id
+	}
+	if asked.group = q.Get(ui.FieldGroup); asked.group != "" && !groupCode.MatchString(asked.group) {
+		return lookupQuery{}, "", "", false
 	}
 	value = strings.TrimSpace(q.Get(q.Get(ds.PickQuery)))
 	if empty = q.Get(ds.PickChoose); empty != "" {
@@ -126,22 +145,23 @@ func held(entries []ds.Entry, value string) string {
 
 // lookupEntries are the source's entries for what is asked, by code: a
 // search's first lookupMatches, or every entry a drop-down shows. A
-// company's list asked without a company is empty. The API searches its
+// company's list asked without a company is empty, as is a group's
+// without a group. The API searches its
 // own lists; one the workspace ships is searched here. read is false
 // when the list could not be read (logged by lookupRead).
 func (s *Server) lookupEntries(ctx context.Context, src lookupSource, asked lookupQuery) (entries []ds.Entry, read bool) {
-	if src.company && asked.company == uuid.Nil {
+	if src.company && asked.company == uuid.Nil || src.group && asked.group == "" {
 		return nil, true
 	}
 	if src.shipped == nil {
-		return s.lookupRead(ctx, src, asked)
+		entries, read = s.lookupRead(ctx, src, asked)
+		if read && src.also != nil {
+			entries = withShipped(entries, src.also(ctx), asked)
+		}
+		return entries, read
 	}
 	entries = src.shipped(ctx)
-	limit := lookupMatches
-	if asked.all {
-		limit = len(entries)
-	}
-	return matching(entries, asked.prefix, limit), true
+	return matching(entries, asked.prefix, asked.limit(len(entries))), true
 }
 
 // matching are the entries whose code or name begins with prefix,

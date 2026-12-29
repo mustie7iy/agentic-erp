@@ -208,6 +208,7 @@ type RfqForm struct {
 // company's accounts searched.
 type RfqPicks struct {
 	Currency, Units, Accounts Lookup
+	Keys                      Lookup // the item keys in use, searched in the request's company
 }
 
 // RfqPriceLine is an item of the request in a quotation's form: the price

@@ -51,6 +51,16 @@ func salesPriceNotice(l SalesPriceList) templ.Component {
 	return nil
 }
 
+// salesPriceCompany is the selector of the filters' company, whose item
+// keys the key's search offers: none where the companies could not be
+// listed, and the search is the tenant's.
+func salesPriceCompany(l SalesPriceList) string {
+	if l.Companies == nil {
+		return ""
+	}
+	return "#prices-company"
+}
+
 // salesPriceFilters are the list's company, item key and day; a company
 // choice that could not be listed is not offered.
 func salesPriceFilters(l SalesPriceList) ds.FilterBar {
@@ -60,8 +70,8 @@ func salesPriceFilters(l SalesPriceList) ds.FilterBar {
 			Options: append([]ds.Option{{Label: ds.M(i18n.FilterCompanyAll)}}, options(l.Companies)...)})
 	}
 	bar.Fields = append(bar.Fields,
-		ds.Field{ID: "prices-key", Name: FieldOrderEntryKey, Label: ds.M(i18n.OrderEntryItemKey), Value: l.ItemKey, Code: true,
-			Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}},
+		barSearch(ds.Field{ID: "prices-key", Name: FieldOrderEntryKey, Label: ds.M(i18n.OrderEntryItemKey), Value: l.ItemKey, Code: true,
+			Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}, l.Keys, salesPriceCompany(l), ""),
 		ds.Field{Kind: ds.DateField, ID: "prices-valid-on", Name: FieldOrderEntryValidOn, Label: ds.M(i18n.OrderEntryValidOn), Value: l.ValidOn})
 	return bar
 }

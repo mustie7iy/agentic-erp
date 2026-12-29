@@ -40,7 +40,8 @@ func (s *Server) metricWatcherList(w http.ResponseWriter, r *http.Request, p *pe
 		return
 	}
 	q := r.URL.Query()
-	l := ui.MetricWatcherList{Metric: strings.TrimSpace(q.Get(ui.FieldMetricMetric)), Snoozed: q.Get(ui.FieldMetricSnoozed)}
+	l := ui.MetricWatcherList{Metric: strings.TrimSpace(q.Get(ui.FieldMetricMetric)), Snoozed: q.Get(ui.FieldMetricSnoozed),
+		Metrics: listedOrTyped(s.lookupList(r.Context(), m, ui.LookupMetric, uuid.Nil))}
 	tabs, asked := metricTabs(ui.MetricWatchersFor, q, metricWatcherLabels, metricWatcherViews)
 	l.Tabs, l.Status = tabs, cmp.Or(asked, ui.MetricAll)
 	if m.may(permMetricWrite) {
