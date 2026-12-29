@@ -2429,8 +2429,8 @@ the item (T84e), so they stay equal. `search_text` is the key and the descriptio
 lower case, generated, which the search matches a text in;
 `catalog_item_by_key` is the order the search's pages are read in.
 `item_key_norm` is the key in capitals, kept by the database
-(`catalog_item_key_norm`, a trigger; migration 000704, whose backfill
-moved no version or `updated_at`),
+(`catalog_item_key_norm`, a trigger; migration 000704; 000711's
+backfill moved no version or `updated_at`),
 which the pick list of item keys (ADR-0087 As built, lane lkk) compares
 a typed prefix with on `catalog_item_key_prefix` (tenant, the capitals
 with `text_pattern_ops`, active items; 000707); `catalog_item_key_order`
@@ -7137,7 +7137,7 @@ erDiagram
   company's records of a key (`price_by_item_key`) and a customer's
   (`price_by_customer`).
   `item_key_norm` is the key in capitals, written when a record is
-  entered (`price_item_key_norm`, a trigger; migration 000704, whose
+  entered (`price_item_key_norm`, a trigger; migration 000704; 000711's
   backfill held `price_immutable` off for its one statement and wrote
   nothing that was recorded), which the pick list of item keys (ADR-0087 As built, lane
   lkk) compares a typed prefix with on `price_item_key_prefix` (tenant,

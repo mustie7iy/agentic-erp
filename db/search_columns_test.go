@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -158,11 +159,43 @@ func TestItemKeyCapitalsKept(t *testing.T) {
 			if key != "Widget-x 10%" || capitals != "WIDGET-X 10%" {
 				t.Errorf("entered: got the key %q and its capitals %q, want Widget-x 10%% and WIDGET-X 10%%", key, capitals)
 			}
+			if version != 1 || !untouched {
+				t.Errorf("entered: got version %d and updated_at as entered %t, want 1 and true", version, untouched)
+			}
 		})
 	}
 }
 
-// TestItemKeyCapitalsBackfilled (000704): a price record, which nothing
+// TestCatalogItemKeyCapitalsFollowTheKey (000704): a catalog item's
+// capitals are the database's on every write, whatever the statement
+// sets them to. The application changes no item's key (column
+// privileges), so the owner writes here.
+func TestCatalogItemKeyCapitalsFollowTheKey(t *testing.T) {
+	need(t)
+	ctx := context.Background()
+	c := itemKeyTables["a catalog item"]
+	tenant, row := id(), id()
+	mustApp(t, tenant, func(tx pgx.Tx) error { return exec(tx, c.insert, tenant, row) })
+	for name, update := range map[string]string{
+		"the capitals set to another text": `UPDATE procurement.catalog_item SET item_key_norm = 'OTHER', version = version + 1 WHERE id = $1`,
+		"the key changed":                  `UPDATE procurement.catalog_item SET item_key = 'Hinge-b', version = version + 1 WHERE id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := testDB.Exec(ctx, update, row); err != nil {
+				t.Fatal(err)
+			}
+			var key, capitals string
+			if err := testDB.QueryRow(ctx, `SELECT item_key, item_key_norm FROM procurement.catalog_item WHERE id = $1`, row).Scan(&key, &capitals); err != nil {
+				t.Fatal(err)
+			}
+			if capitals != strings.ToUpper(key) {
+				t.Errorf("got the capitals %q of the key %q, want %q", capitals, key, strings.ToUpper(key))
+			}
+		})
+	}
+}
+
+// TestItemKeyCapitalsBackfilled (000704, 000711): a price record, which nothing
 // changes any more (price_immutable), and a catalog item stored before
 // the migration have their key's capitals after it; the key is as it was
 // entered, the price record is still fixed, and the backfill moves
@@ -199,8 +232,9 @@ func TestItemKeyCapitalsBackfilled(t *testing.T) {
 		})
 	}
 	t.Run("a price record is still fixed", func(t *testing.T) {
-		if _, err := conn.Exec(context.Background(), `UPDATE sales.price SET item_key = 'OTHER' WHERE id = $1`, rows["a price record"]); err == nil {
-			t.Error("got a price record's key changed after the migration, want it refused (price_immutable)")
+		_, err := conn.Exec(context.Background(), `UPDATE sales.price SET item_key = 'OTHER' WHERE id = $1`, rows["a price record"])
+		if err == nil || !strings.Contains(err.Error(), "sales.price is insert-only") {
+			t.Errorf("a price record's key changed after the migration: got %v, want it refused as insert-only (price_immutable)", err)
 		}
 	})
 }

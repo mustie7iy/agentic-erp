@@ -714,10 +714,11 @@ ceiling's 896), and the screens are converted by the screens' lanes.
   agent above level 0 not certified on the routed model
   (`identity.autonomy_uncertified`), which depends on the agent and is
   not a list's rule.
-- **Migrations 000704 to 000710**, since the lists were measured at
+- **Migrations 000704 to 000711**, since the lists were measured at
   100,000 rows before and after: `item_key_norm`, the capitals of a
   price record's and a catalog item's key, nullable columns a trigger
-  writes on entry (no table is rewritten, 06 §6.4; the backfill holds
+  writes on entry (no table is rewritten, 06 §6.4; the backfill, a
+  migration of its own (000711) so that reads go on while it runs, holds
   `price_immutable` off for its one statement and writes nothing that
   was recorded, and moves no catalog item's version), their prefix
   indexes and the keys' order indexes with the
