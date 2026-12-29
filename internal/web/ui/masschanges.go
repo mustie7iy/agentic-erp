@@ -59,6 +59,7 @@ type MassChangeForm struct {
 	MaterialsArg                           string // the numbers MaterialsError names
 	StatusError, FromError                 i18n.Key
 	Refusal                                *Refusal
+	Groups, Statuses                       Lookup // the tenant's material groups and plant statuses, chosen from
 }
 
 // MassChangePlant is the status a mass change sets at a plant: removed
@@ -160,11 +161,11 @@ func newMassChangePage(f MassChangeForm) templ.Component {
 	plants := append([]ds.Option{{Value: "", Label: ds.M(i18n.MassChangePlantNone)}}, options(f.Plants)...)
 	what := []ds.Field{
 		msgError(ds.Field{ID: "mass-group", Name: FieldMaterialGroup, Label: ds.M(i18n.MassChangeGroup), Help: ds.M(i18n.MassChangeGroupHint), Value: f.Group,
-			Code: true, Optional: true}, f.GroupError),
+			Code: true, Optional: true, Pick: f.Groups.Choose(f.Group, true, "")}, f.GroupError),
 		msgError(ds.Field{Kind: ds.SelectField, ID: "mass-plant", Name: FieldPlant, Label: ds.M(i18n.MassChangePlant), Options: plants, Optional: true},
 			f.PlantError),
 		msgError(ds.Field{ID: "mass-status", Name: FieldMassStatus, Label: ds.M(i18n.MassChangeStatusCode), Help: ds.M(i18n.MassChangeStatusCodeHint),
-			Value: f.Status, Code: true, Optional: true}, f.StatusError),
+			Value: f.Status, Code: true, Optional: true, Pick: f.Statuses.Choose(f.Status, true, "")}, f.StatusError),
 		msgError(ds.Field{Kind: ds.DateField, ID: "mass-from", Name: FieldMassValidFrom, Label: ds.M(i18n.MassChangeValidFrom),
 			Help: ds.M(i18n.MassChangeValidFromHint), Value: f.From, Optional: true}, f.FromError),
 		{Kind: ds.TextAreaField, ID: "mass-reason", Name: FieldMassReason, Label: ds.M(i18n.MassChangeReason), Value: f.Reason, Optional: true, Wide: true},

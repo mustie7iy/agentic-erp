@@ -26,7 +26,7 @@ import (
 // The lane's reads.
 var (
 	opMassChanges   = []Operation{opMe, {ID: "listMaterialMassChanges", HiddenBy: permReadMaterials}, opNames}
-	opMassChangeNew = []Operation{opMe, {ID: "listOrgUnits", HiddenBy: permReadCompanies}}
+	opMassChangeNew = []Operation{opMe, {ID: "listOrgUnits", HiddenBy: permReadCompanies}, opPickList}
 )
 
 // massChangeScreens are the operations each route calls, by its pattern;
@@ -148,6 +148,8 @@ func (s *Server) showMassChange(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	plant := r.PostFormValue(ui.FieldPlant)
 	f.CSRF, f.Key, f.Plants = p.CSRF, keptOrNew(f.Key), s.plantOptions(r.Context(), m, plant)
+	f.Groups = listedOrTyped(s.lookupList(r.Context(), m, ui.LookupMaterialGroup, uuid.Nil))
+	f.Statuses = listedOrTyped(s.lookupList(r.Context(), m, ui.LookupPlantStatus, uuid.Nil))
 	s.render(w, r, status, ui.NewMassChange(s.page(i18n.MassChangeNew, ui.MaterialsPath, p, m), f))
 }
 

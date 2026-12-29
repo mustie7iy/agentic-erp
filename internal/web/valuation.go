@@ -49,8 +49,8 @@ var (
 		ui.ValuationClass: {ID: "updateMaterialValuation", HiddenBy: permValuationWrite, HumanOnly: true},
 	}
 	opValuationDocument = []Operation{opMe, opValuation, {ID: "listMaterialRevaluations", HiddenBy: permValuationRead},
-		{ID: "listMaterialDocuments", HiddenBy: permReadStock}, opNames}
-	opValuationForm = []Operation{opMe, opValuationPlants, opCompanies}
+		{ID: "listMaterialDocuments", HiddenBy: permReadStock}, opNames, opPickList}
+	opValuationForm = []Operation{opMe, opValuationPlants, opCompanies, opPickList}
 )
 
 // valuationRoutes routes the lane's pages; routes.go's screenRoutes calls it.
@@ -71,7 +71,7 @@ func (s *Server) valuationRoutes(route func(string, http.HandlerFunc)) {
 // material sent by its number likewise.
 var valuationScreens = func() map[string][]Operation {
 	screens := map[string][]Operation{
-		"GET /valuations":     {opMe, {ID: "listMaterialValuations", HiddenBy: permValuationRead}, opValuationPlants, opValuationLookup},
+		"GET /valuations":     {opMe, {ID: "listMaterialValuations", HiddenBy: permValuationRead}, opValuationPlants, opValuationLookup, opPickList},
 		"GET /valuations/new": opValuationForm,
 		"POST /valuations/new": slices.Concat([]Operation{{ID: "createMaterialValuation", HiddenBy: permValuationWrite, HumanOnly: true}},
 			opValuationForm, []Operation{opValuationLookup}),
@@ -95,7 +95,8 @@ func (s *Server) valuationList(w http.ResponseWriter, r *http.Request, p *person
 		return
 	}
 	ctx, q := r.Context(), r.URL.Query()
-	l := ui.ValuationList{Material: strings.TrimSpace(q.Get(ui.FieldMaterial)), Plants: s.plantOptions(ctx, m, q.Get(ui.FieldPlant))}
+	l := ui.ValuationList{Material: strings.TrimSpace(q.Get(ui.FieldMaterial)), Plants: s.plantOptions(ctx, m, q.Get(ui.FieldPlant)),
+		Materials: s.lookupOf(m, ui.LookupMaterial)}
 	if m.may(permValuationWrite) {
 		l.New = ui.NewValuationFor(l.Material, q.Get(ui.FieldPlant))
 	}
@@ -110,7 +111,7 @@ func (s *Server) valuationList(w http.ResponseWriter, r *http.Request, p *person
 	case !valid:
 		l.Invalid, status = true, http.StatusBadRequest
 	case l.Material != "":
-		id, found, why := s.materialFinder(ctx, map[uuid.UUID]gen.Material{})(l.Material)
+		id, found, why := s.pickedMaterial(ctx, m, l.Material, true)
 		l.MaterialError, l.Unknown = why, why == "" && !found
 		params.MaterialID = gen.NewOptUUID(id)
 	}

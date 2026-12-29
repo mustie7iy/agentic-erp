@@ -148,7 +148,8 @@ func components() map[string]templ.Component {
 	}
 	// The Stock and supply lanes of batch 120, each in its own test file.
 	for _, lane := range []func() map[string]templ.Component{outboundComponents, stockComponents, materialComponents,
-		materialFormComponents, movementComponents, invCountComponents, valuationComponents, mrpComponents, sopComponents} {
+		materialFormComponents, movementComponents, invCountComponents, valuationComponents, mrpComponents, sopComponents,
+		stockPickComponents} {
 		for name, c := range lane() {
 			out[name] = c
 		}

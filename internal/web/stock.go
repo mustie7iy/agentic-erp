@@ -49,11 +49,12 @@ var (
 // typed besides their own; the stock of batches finds a batch typed by
 // its number (listBatches).
 var stockScreens = map[string][]Operation{
-	"GET /stock": {opMe, opStockPlants, opStockLocations, opStockMaterial, {ID: "listStock", HiddenBy: permReadStock}},
+	"GET /stock": {opMe, opStockPlants, opStockLocations, opStockMaterial, {ID: "listStock", HiddenBy: permReadStock}, opPickList},
 	"GET /stock/batches": {opMe, opStockPlants, opStockLocations, opStockMaterial, {ID: "listBatches", HiddenBy: permReadStock},
-		opStockBatchStock},
-	"GET /stock/batches/{id}":        {opMe, {ID: "getBatch", HiddenBy: permReadStock}, opStockBatchStock, opNames},
-	"GET /stock/serial-numbers":      {opMe, opStockPlants, opStockLocations, opStockMaterial, {ID: "listSerialNumbers", HiddenBy: permReadStock}},
+		opStockBatchStock, opPickList},
+	"GET /stock/batches/{id}": {opMe, {ID: "getBatch", HiddenBy: permReadStock}, opStockBatchStock, opNames},
+	"GET /stock/serial-numbers": {opMe, opStockPlants, opStockLocations, opStockMaterial, {ID: "listSerialNumbers", HiddenBy: permReadStock},
+		opPickList},
 	"GET /stock/serial-numbers/{id}": {opMe, {ID: "getSerialNumber", HiddenBy: permReadStock}},
 }
 
@@ -75,7 +76,7 @@ func (s *Server) stockFilters(ctx context.Context, m me, q url.Values, f *ui.Sto
 	var plantOK, locationOK bool
 	where.plant, plantOK = idParam(q.Get(ui.FieldPlant))
 	where.location, locationOK = idParam(q.Get(ui.FieldStockLocation))
-	f.Material = strings.TrimSpace(q.Get(ui.FieldMaterial))
+	f.Material, f.Materials = strings.TrimSpace(q.Get(ui.FieldMaterial)), s.lookupOf(m, ui.LookupMaterial)
 	if !plantOK || !locationOK {
 		return where, false
 	}
@@ -83,12 +84,8 @@ func (s *Server) stockFilters(ctx context.Context, m me, q url.Values, f *ui.Sto
 	if plant, ok := where.plant.Get(); ok {
 		f.Locations = s.stockLocations(ctx, m, plant, q.Get(ui.FieldStockLocation))
 	}
-	switch {
-	case f.Material == "":
-	case !m.may(permReadMaterials):
-		f.MaterialError = i18n.EntryLookupRefused
-	default:
-		id, found, why := s.materialFinder(ctx, map[uuid.UUID]gen.Material{})(f.Material)
+	if f.Material != "" {
+		id, found, why := s.pickedMaterial(ctx, m, f.Material, true)
 		switch {
 		case why != "":
 			f.MaterialError = why

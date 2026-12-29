@@ -61,10 +61,10 @@ var (
 	opMrpRuns      = Operation{ID: "listMrpRuns", HiddenBy: permMrpPlanRead}
 	opMrpPlants    = Operation{ID: "listOrgUnits", HiddenBy: permReadCompanies}
 	opMrpMaterials = Operation{ID: "listMaterials", HiddenBy: permReadMaterials}
-	opMrpPlanList  = []Operation{opMe, opMrpPlans, opMrpPlants, opMrpMaterials}
+	opMrpPlanList  = []Operation{opMe, opMrpPlans, opMrpPlants, opMrpMaterials, opPickList}
 	opMrpPlanDoc   = []Operation{opMe, opMrpPlan, {ID: "listStock", HiddenBy: permReadStock}, opMrpRuns, opNames}
-	opMrpPlanNew   = []Operation{opMe, opMrpPlants, opMrpMaterials}
-	opMrpPlanEdit  = []Operation{opMe, opMrpPlan, opAccounts}
+	opMrpPlanNew   = []Operation{opMe, opMrpPlants, opMrpMaterials, opPickList}
+	opMrpPlanEdit  = []Operation{opMe, opMrpPlan, opAccounts, opPickList}
 	opMrpAccount   = Operation{ID: "listAccounts", Lookup: true}
 	opMrpLookups   = []Operation{{ID: "listMaterials", Lookup: true}, {ID: "getOrgUnit", Lookup: true}, opMrpAccount}
 	opMrpRunList   = []Operation{opMe, opMrpRuns, opMrpPlants, opNames}

@@ -47,10 +47,10 @@ func invCountFilters(l InvCountList) ds.FilterBar {
 	}
 	bar.Fields = append(bar.Fields, invCountUnitFields("invcount", l.Plants, l.Locations)...)
 	bar.Fields = append(bar.Fields,
-		msgError(ds.Field{ID: "invcount-material", Name: FieldMaterial, Label: ds.M(i18n.InvCountMaterial), Value: f.Material, Code: true},
-			f.MaterialError),
-		ds.Field{ID: "invcount-reason", Name: FieldInvCountReason, Label: ds.M(i18n.InvCountReason), Help: ds.M(i18n.InvCountReasonFilterHint),
-			Value: f.Reason, Code: true})
+		materialFilter(msgError(ds.Field{ID: "invcount-material", Name: FieldMaterial, Label: ds.M(i18n.InvCountMaterial), Value: f.Material, Code: true},
+			f.MaterialError), f.Materials),
+		filtered(ds.Field{ID: "invcount-reason", Name: FieldInvCountReason, Label: ds.M(i18n.InvCountReason), Help: ds.M(i18n.InvCountReasonFilterHint),
+			Value: f.Reason, Code: true}, f.Reasons.Filter(f.Reason, i18n.InvoicesStatusAll)))
 	return bar
 }
 

@@ -111,8 +111,10 @@ func materialFormOf(f MaterialForm) ds.Form {
 		body = append(body, ds.Message{Tone: ds.Warning, ID: "materialform-similar", Title: ds.M(i18n.MaterialFormSimilarTitle), Body: ds.Data(f.Similar)})
 	}
 	body = append(body, materialFormPlants(f),
-		materialFormLines("materialform-text-lines", i18n.MaterialFormTextsTitle, i18n.MaterialFormTextsHint, MaterialFormTextFields, FieldMaterialFormTextRemove, f.Texts),
-		materialFormLines("materialform-unit-lines", i18n.MaterialFormUnitsTitle, i18n.MaterialFormUnitsHint, MaterialFormUnitFields, FieldMaterialFormUnitRemove, f.Units))
+		materialFormLines("materialform-text-lines", i18n.MaterialFormTextsTitle, i18n.MaterialFormTextsHint, MaterialFormTextFields, FieldMaterialFormTextRemove, f.Texts,
+			f.Picks.Units),
+		materialFormLines("materialform-unit-lines", i18n.MaterialFormUnitsTitle, i18n.MaterialFormUnitsHint, MaterialFormUnitFields, FieldMaterialFormUnitRemove, f.Units,
+			f.Picks.Units))
 	return ds.Form{ID: "materialform", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Title: ds.M(i18n.MaterialFormHeaderTitle), Fields: materialFormHeader(f)},
 			{Title: ds.M(i18n.MaterialFormMeasuresTitle), Help: ds.M(i18n.MaterialFormMeasuresHint), Fields: materialFormMeasures(f)}},
@@ -140,11 +142,12 @@ func materialFormHeader(f MaterialForm) []ds.Field {
 				Code: true, Optional: true}),
 			field(ds.Field{Kind: ds.SelectField, ID: "materialform-type", Name: FieldMaterialFormType, Label: ds.M(i18n.MaterialFormType),
 				Help: ds.M(i18n.MaterialFormTypeHint), Options: materialFormTypeOptions(f.Values[FieldMaterialFormType])}),
-			field(ds.Field{ID: "materialform-base-unit", Name: FieldMaterialFormBaseUnit, Label: ds.M(i18n.MaterialFormBaseUnit),
-				Help: ds.M(i18n.MaterialFormBaseUnitHint), Code: true, Attrs: units}))
+			listedField(field(ds.Field{ID: "materialform-base-unit", Name: FieldMaterialFormBaseUnit, Label: ds.M(i18n.MaterialFormBaseUnit),
+				Help: ds.M(i18n.MaterialFormBaseUnitHint), Code: true, Attrs: units}), f.Picks.Units.Choose(f.Values[FieldMaterialFormBaseUnit], false, "")))
 	}
-	fields = append(fields, field(ds.Field{ID: "materialform-group", Name: FieldMaterialFormGroup, Label: ds.M(i18n.MaterialFormGroup),
-		Help: ds.M(i18n.MaterialFormGroupHint), Code: true, Attrs: templ.Attributes{"autocomplete": "off"}}))
+	fields = append(fields, picked(field(ds.Field{ID: "materialform-group", Name: FieldMaterialFormGroup, Label: ds.M(i18n.MaterialFormGroup),
+		Help: ds.M(i18n.MaterialFormGroupHint), Code: true, Attrs: templ.Attributes{"autocomplete": "off"}}),
+		f.Picks.Groups.Choose(f.Values[FieldMaterialFormGroup], false, "")))
 	if !f.Edit {
 		fields = append(fields, materialFormBox(f, FieldMaterialFormBatch, i18n.MaterialFormBatch, i18n.MaterialFormBatchHint),
 			materialFormBox(f, FieldMaterialFormSerial, i18n.MaterialFormSerial, i18n.MaterialFormSerialHint))
@@ -189,8 +192,12 @@ func materialFormMeasures(f MaterialForm) []ds.Field {
 		default:
 			attrs["inputmode"] = "numeric"
 		}
-		fields = append(fields, saidField(f.Values, f.Errors, ds.Field{ID: "materialform-" + name, Name: name, Label: ds.M(m.Label), Code: !m.Decimal,
-			Optional: true, Attrs: attrs}))
+		field := saidField(f.Values, f.Errors, ds.Field{ID: "materialform-" + name, Name: name, Label: ds.M(m.Label), Code: !m.Decimal,
+			Optional: true, Attrs: attrs})
+		if m.Unit {
+			field = listedField(field, f.Picks.Units.Choose(f.Values[name], true, ""))
+		}
+		fields = append(fields, field)
 	}
 	return fields
 }
@@ -240,26 +247,32 @@ func materialFormPlantTable(plants []MaterialFormPlant) ds.Table {
 // descriptions, the alternative units): a table of inputs, a line a row,
 // each with its errors, what the API refused of it, and its box to leave
 // it out when the form is next sent.
-func materialFormLines(id string, title, help i18n.Key, fields []MaterialFormField, remove string, lines []MaterialFormLine) ds.EditLines {
+func materialFormLines(id string, title, help i18n.Key, fields []MaterialFormField, remove string, lines []MaterialFormLine, units Lookup) ds.EditLines {
 	cols := []ds.Column{{Label: ds.M(i18n.LineNo)}}
 	for _, fd := range fields {
 		cols = append(cols, ds.Column{Label: ds.M(fd.Label), Numeric: fd.Decimal || fd.Whole})
 	}
 	out := ds.EditLines{ID: id, Title: ds.M(title), Help: ds.M(help), Columns: append(cols, ds.Column{Label: ds.M(i18n.EntryLineRemove)})}
 	for _, l := range lines {
-		out.Lines = append(out.Lines, materialFormLine(fields, remove, l))
+		out.Lines = append(out.Lines, materialFormLine(fields, remove, l, units))
 	}
 	return out
 }
 
-// materialFormLine is one line of a list.
-func materialFormLine(fields []MaterialFormField, remove string, l MaterialFormLine) ds.EditLine {
+// materialFormLine is one line of a list. A unit's cell is a drop-down
+// of the units (units), with "None" first, so a line left empty stays
+// empty and is left out; a person who may not read the units types the
+// code, with the suggestions the form holds.
+func materialFormLine(fields []MaterialFormField, remove string, l MaterialFormLine, units Lookup) ds.EditLine {
 	line := ds.EditLine{Head: ds.M(i18n.EntryLineHeading, l.No)}
 	for i, fd := range fields {
 		attrs := templ.Attributes{"translate": "no", "autocomplete": "off"}
+		var pick *ds.Pick
 		switch {
+		case fd.Unit && units.searched():
+			attrs, pick = templ.Attributes{"translate": "no"}, units.Choose(l.Values[fd.Name], true, "")
 		case fd.Unit:
-			attrs["list"] = materialFormUnits
+			attrs["list"], pick = materialFormUnits, units.Choose(l.Values[fd.Name], true, "")
 		case fd.Decimal:
 			attrs["inputmode"] = "decimal"
 		case fd.Whole:
@@ -269,7 +282,7 @@ func materialFormLine(fields []MaterialFormField, remove string, l MaterialFormL
 			attrs["autofocus"] = true
 		}
 		line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, fd.Name), Name: fd.Name, Value: l.Values[fd.Name], Numeric: fd.Decimal || fd.Whole,
-			Code: !fd.Decimal && !fd.Whole && !fd.Text, Error: keyMsg(l.Errors[fd.Name]), Attrs: attrs})
+			Code: !fd.Decimal && !fd.Whole && !fd.Text, Error: keyMsg(l.Errors[fd.Name]), Attrs: attrs, Pick: pick})
 	}
 	line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, remove), Name: remove, Value: strconv.Itoa(l.No), Check: true})
 	for _, rf := range l.Refused {

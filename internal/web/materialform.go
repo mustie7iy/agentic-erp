@@ -45,10 +45,10 @@ var materialFormScreens = func() map[string][]Operation {
 	units := Operation{ID: "listUnitsOfMeasure", HiddenBy: permReadMaterials}
 	material := Operation{ID: "getMaterial", HiddenBy: permReadMaterials}
 	return map[string][]Operation{
-		"GET " + ui.NewMaterialPath:      {opMe, opCompanies, orgs, units},
-		"POST " + ui.NewMaterialPath:     {{ID: "createMaterial", HiddenBy: permMaterialWrite, HumanOnly: true}, opMe, opCompanies, orgs, units},
-		"GET " + materialFormEditPattern: {opMe, material, orgs, units},
+		"GET " + ui.NewMaterialPath:      {opMe, opCompanies, orgs, units, opPickList},
+		"POST " + ui.NewMaterialPath:     {{ID: "createMaterial", HiddenBy: permMaterialWrite, HumanOnly: true}, opMe, opCompanies, orgs, units, opPickList},
+		"GET " + materialFormEditPattern: {opMe, material, orgs, units, opPickList},
 		"POST " + materialFormEditPattern: {{ID: "updateMaterial", HiddenBy: permMaterialWrite, HumanOnly: true}, opMe, material, orgs,
-			units},
+			units, opPickList},
 	}
 }()

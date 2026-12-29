@@ -41,7 +41,7 @@ func valuationsPage(l ValuationList) ds.ListPage {
 func valuationFilters(l ValuationList) ds.FilterBar {
 	material := ds.Field{ID: "valuations-material", Name: FieldMaterial, Label: ds.M(i18n.ValuationMaterial), Help: ds.M(i18n.ValuationMaterialHint),
 		Value: l.Material, Code: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}
-	bar := ds.FilterBar{Action: ValuationsPath, Clear: ValuationsPath, Fields: []ds.Field{msgError(material, l.MaterialError)}}
+	bar := ds.FilterBar{Action: ValuationsPath, Clear: ValuationsPath, Fields: []ds.Field{materialFilter(msgError(material, l.MaterialError), l.Materials)}}
 	if l.Plants != nil {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: "valuations-plant", Name: FieldPlant, Label: ds.M(i18n.ValuationPlant),
 			Options: append([]ds.Option{{Label: ds.M(i18n.ValuationPlantAll)}}, options(l.Plants)...)})

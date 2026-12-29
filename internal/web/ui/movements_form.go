@@ -110,6 +110,9 @@ func movementFormOf(f MovementForm) ds.Form {
 	body := ds.Group(formSuggestions(movementMaterials, lists.Materials), formSuggestions(movementPlants, lists.Plants),
 		formSuggestions(movementLocations, lists.Locations), formSuggestions(movementCenters, lists.Centers), formSuggestions(movementUnits, lists.Units),
 		movementFormLines(f))
+	if f.Picks.On { // every list is a pick list: no suggestions are drawn
+		body = ds.Group(movementFormLines(f))
+	}
 	return ds.Form{ID: "movement-form", Action: NewMovementFor(f.Type), CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Title: ds.M(i18n.MovementHeaderTitle), Help: ds.M(i18n.MovementHeaderHint), Fields: movementHeaderFields(f)}},
 		Body:     body, Actions: movementFormButtons(f)}
@@ -120,25 +123,67 @@ func movementFormOf(f MovementForm) ds.Form {
 // names, and the document's text. What the person typed is data, never
 // translated.
 func movementHeaderFields(f MovementForm) []ds.Field {
-	asks := MovementAsks(f.Type)
+	asks, picks, v := MovementAsks(f.Type), f.Picks, f.Values
 	var fields []ds.Field
+	if picks.On {
+		fields = append(fields, msgError(ds.Field{Kind: ds.SelectField, ID: movementCompanyID, Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
+			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.ScrChooseCompany)}}, options(f.Companies)...)}, f.Errors[FieldCompany]))
+	}
 	if asks.Center {
-		fields = append(fields, movementField(f, ds.Field{ID: "movement-center", Name: FieldMovementCenter, Label: ds.M(i18n.MovementCenter),
-			Help: ds.M(i18n.MovementCenterHint), Code: true, Attrs: templ.Attributes{"list": movementCenters, "autocomplete": "off"}}))
+		fields = append(fields, movementPicked(f, ds.Field{ID: "movement-center", Name: FieldMovementCenter, Label: ds.M(i18n.MovementCenter),
+			Help: ds.M(i18n.MovementCenterHint), Code: true}, movementCenters, picks.Centers.Search(movementCompany)))
 	}
 	if asks.ToPlant {
-		fields = append(fields, movementField(f, ds.Field{ID: "movement-to-plant", Name: FieldMovementToPlant, Label: ds.M(i18n.MovementToPlant),
-			Help: ds.M(i18n.MovementToPlantHint), Code: true, Attrs: templ.Attributes{"list": movementPlants, "autocomplete": "off"}}))
+		fields = append(fields, movementPicked(f, ds.Field{ID: "movement-to-plant", Name: FieldMovementToPlant, Label: ds.M(i18n.MovementToPlant),
+			Help: ds.M(i18n.MovementToPlantHint), Code: true}, movementPlants, picks.Plants.Choose(v[FieldMovementToPlant], false, movementCompany)))
 	}
 	if asks.ToLocation {
-		fields = append(fields, movementField(f, ds.Field{ID: "movement-to-location", Name: FieldMovementToLocation, Label: ds.M(i18n.MovementToLocation),
-			Help: ds.M(i18n.MovementToLocationHint), Code: true, Attrs: templ.Attributes{"list": movementLocations, "autocomplete": "off"}}))
+		fields = append(fields, movementPicked(f, ds.Field{ID: "movement-to-location", Name: FieldMovementToLocation, Label: ds.M(i18n.MovementToLocation),
+			Help: ds.M(i18n.MovementToLocationHint), Code: true}, movementLocations,
+			picks.Locations.Choose(v[FieldMovementToLocation], false, movementCompany)))
 	}
 	return append(fields,
-		movementField(f, ds.Field{ID: "movement-reason", Name: FieldMovementReason, Label: ds.M(i18n.MovementReason), Help: ds.M(i18n.MovementReasonHint),
-			Code: true, Optional: true, Attrs: templ.Attributes{"autocomplete": "off"}}),
+		movementPicked(f, ds.Field{ID: "movement-reason", Name: FieldMovementReason, Label: ds.M(i18n.MovementReason), Help: ds.M(i18n.MovementReasonHint),
+			Code: true, Optional: true}, "", picks.Reasons.Choose(v[FieldMovementReason], true, "")),
 		movementField(f, ds.Field{Kind: ds.TextAreaField, ID: "movement-text", Name: FieldMovementText, Label: ds.M(i18n.MovementText), Optional: true,
 			Wide: true}))
+}
+
+// The form's company, of a form that picks: its field's id and the
+// selector the company's lists are asked with.
+const (
+	movementCompanyID = "movement-company"
+	movementCompany   = "#" + movementCompanyID
+)
+
+// movementPicked is a header's field of a code with its pick list: a
+// drop-down, which says no more how a code is typed (picked), or the
+// search of a long list; typed, by a person who may not read the list,
+// it says so and suggests what the form holds under list ("" for none).
+func movementPicked(f MovementForm, field ds.Field, list string, pick *ds.Pick) ds.Field {
+	field.Attrs = templ.Attributes{"autocomplete": "off"}
+	if list != "" && !f.Picks.On {
+		field.Attrs["list"] = list
+	}
+	return picked(movementField(f, field), pick)
+}
+
+// movementLinePick is the pick list of a line's field that holds value:
+// the material searched, the company's plants and storage locations and
+// the units chosen, each with "None" first, so a line left empty stays
+// empty and is left out; none for the quantity.
+func movementLinePick(p MovementPicks, name, value string) *ds.Pick {
+	switch name {
+	case FieldMovementMaterial:
+		return p.Materials.Search("")
+	case FieldMovementPlant:
+		return p.Plants.Choose(value, true, movementCompany)
+	case FieldMovementLocation:
+		return p.Locations.Choose(value, true, movementCompany)
+	case FieldMovementUnit:
+		return p.Units.Choose(value, true, "")
+	}
+	return nil
 }
 
 // movementField is a header's field with its value and its error, by
@@ -166,27 +211,30 @@ func movementFormLines(f MovementForm) ds.EditLines {
 	}
 	var rows []ds.EditLine
 	for _, l := range f.Lines {
-		rows = append(rows, movementFormLine(l))
+		rows = append(rows, movementFormLine(l, f.Picks))
 	}
 	return ds.EditLines{ID: "movement-lines", Title: ds.M(i18n.MovementLinesTitle), Help: ds.M(i18n.MovementLinesHint), Error: keyMsg(f.LinesError),
 		Columns: columns(append(labels, i18n.EntryLineRemove), numeric...), Lines: rows}
 }
 
 // movementFormLine is one line of the form.
-func movementFormLine(l MovementFormLine) ds.EditLine {
+func movementFormLine(l MovementFormLine, picks MovementPicks) ds.EditLine {
 	line := ds.EditLine{Head: ds.M(i18n.EntryLineHeading, l.No)}
 	for i, fd := range movementLineFields {
 		attrs := templ.Attributes{"translate": "no", "autocomplete": "off"}
-		if fd.list != "" {
-			attrs["list"] = fd.list
-		} else {
+		switch {
+		case fd.list == "":
 			attrs["inputmode"] = "decimal"
+		case picks.On: // a pick list's own attributes say what it offers
+			attrs = templ.Attributes{"translate": "no"}
+		default:
+			attrs["list"] = fd.list
 		}
 		if l.Focus && i == 0 {
 			attrs["autofocus"] = true
 		}
 		line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, fd.name), Name: fd.name, Value: l.Values[fd.name], Numeric: fd.numeric,
-			Code: !fd.numeric, Error: keyMsg(l.Errors[fd.name]), Attrs: attrs})
+			Code: !fd.numeric, Error: keyMsg(l.Errors[fd.name]), Attrs: attrs, Pick: movementLinePick(picks, fd.name, l.Values[fd.name])})
 	}
 	line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, FieldLineRemove), Name: FieldLineRemove, Value: strconv.Itoa(l.No), Check: true})
 	return line

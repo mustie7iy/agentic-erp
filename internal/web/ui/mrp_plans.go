@@ -55,8 +55,11 @@ func mrpPlanFilters(l MrpPlanList) ds.FilterBar {
 		bar.Fields = append(bar.Fields, reportSelect("mrp-plans-plant", FieldPlant, i18n.MrpPlant, append([]Option{{Text: ""}}, l.Plants...), ""))
 	}
 	material := reportField("mrp-plans-material", FieldMaterial, i18n.MrpMaterial, i18n.MrpMaterialHint, l.Material, l.MaterialError)
-	material.Code, material.Attrs = true, templ.Attributes{"list": mrpMaterials, "autocomplete": "off"}
-	bar.Fields = append(bar.Fields, material)
+	material.Code = true
+	if !l.MaterialList.searched() {
+		material.Attrs = templ.Attributes{"list": mrpMaterials, "autocomplete": "off"}
+	}
+	bar.Fields = append(bar.Fields, materialFilter(material, l.MaterialList))
 	return bar
 }
 
@@ -267,8 +270,9 @@ func mrpFormFields(f MrpPlanForm) []ds.Field {
 	quantityField := func(name string, label, help i18n.Key) ds.Field {
 		return ds.Field{Kind: ds.AmountField, Name: name, Label: ds.M(label), Help: ds.M(help), Optional: true}
 	}
-	account := ds.Field{Name: FieldMrpAccount, Label: ds.M(i18n.MrpAccount), Help: ds.M(i18n.MrpAccountHint), Required: true, Code: true}
-	if f.Accounts != nil {
+	account := ds.Field{Name: FieldMrpAccount, Label: ds.M(i18n.MrpAccount), Help: ds.M(i18n.MrpAccountHint), Required: true, Code: true,
+		Pick: f.AccountList.Search(mrpCompanyField)}
+	if f.Accounts != nil && !f.AccountList.searched() {
 		account.Attrs = templ.Attributes{"list": "mrp-accounts", "autocomplete": "off"}
 	}
 	fields := []ds.Field{
@@ -293,6 +297,12 @@ func mrpFormFields(f MrpPlanForm) []ds.Field {
 	return fields
 }
 
+// mrpCompanyField is the selector of the form's company, which the
+// account's search is asked with: a hidden field the server fills, as
+// the form has no choice of company (a new plan's is its plant's, known
+// once the form was sent; a change's is the plan's).
+const mrpCompanyField = "#mrp-plan-form input[name='" + FieldCompany + "']"
+
 // mrpPlanFormOf is the form itself: a real form posting the CSRF token,
 // the plan's ETag as If-Match (a change's) and its own idempotency key; a
 // new plan's plant and material first; a summary of what is wrong; its
@@ -300,8 +310,11 @@ func mrpFormFields(f MrpPlanForm) []ds.Field {
 func mrpPlanFormOf(f MrpPlanForm) ds.Form {
 	var fields []ds.Field
 	if !f.Edit {
-		material := ds.Field{Name: FieldMaterial, Label: ds.M(i18n.MrpMaterial), Help: ds.M(i18n.MrpMaterialFormHint), Required: true, Code: true,
-			Attrs: templ.Attributes{"list": mrpMaterials, "autocomplete": "off"}}
+		material := ds.Field{Name: FieldMaterial, Label: ds.M(i18n.MrpMaterial), Help: ds.M(i18n.MrpMaterialFormHint), Required: true, Code: true}
+		if !f.MaterialList.searched() {
+			material.Attrs = templ.Attributes{"list": mrpMaterials, "autocomplete": "off"}
+		}
+		material.Pick = f.MaterialList.Search("")
 		fields = append(fields, ds.Field{Kind: ds.SelectField, Name: FieldPlant, Label: ds.M(i18n.MrpPlant), Required: true,
 			Options: options(append([]Option{{Text: ""}}, f.Plants...))}, material)
 	}
@@ -321,6 +334,9 @@ func mrpPlanFormOf(f MrpPlanForm) ds.Form {
 	hidden := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}
 	if f.Edit {
 		hidden = sentHidden(f.ETag, f.Key)
+	}
+	if f.AccountList.searched() {
+		hidden = append(hidden, ds.Hidden{Name: FieldCompany, Value: f.Company})
 	}
 	form := ds.Form{ID: "mrp-plan-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Fields: fields}},

@@ -257,6 +257,7 @@ type materialLists struct {
 	orgs    []gen.OrgUnit
 	err     i18n.Key
 	units   []ui.Option
+	picks   ui.MaterialFormPicks
 }
 
 // materialFormLists reads the company's org units (none for no company)
@@ -267,6 +268,11 @@ func (s *Server) materialFormLists(ctx context.Context, m me, company uuid.UUID)
 	if company != uuid.Nil {
 		b := s.orgUnits(ctx, m, company)
 		l.orgs, l.err = b.units, b.err
+	}
+	l.picks = ui.MaterialFormPicks{Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
+		Groups: listedOrTyped(s.lookupList(ctx, m, ui.LookupMaterialGroup, uuid.Nil))}
+	if searches(l.picks.Units) {
+		return l // the units' fields are drop-downs of the pick list: no suggestions are read besides
 	}
 	if list, ok := listed[*gen.UnitOfMeasureList](ctx, s, m, permReadMaterials, "listUnitsOfMeasure", func() (any, error) {
 		return s.API.ListUnitsOfMeasure(ctx)
@@ -316,7 +322,7 @@ func byCode(units []gen.OrgUnit) []gen.OrgUnit {
 // when the plants could not be read.
 func (t materialTyped) view(action string, p *person, l materialLists) ui.MaterialForm {
 	f := ui.MaterialForm{Action: action, CSRF: p.CSRF, Key: uuid.NewString(), ETag: t.ifMatch, Values: t.v, Errors: t.errs, Changed: t.changed,
-		Plants: l.plants(t), PlantsSaid: t.plantsSaid, PlantsUnread: l.err, UnitOptions: l.units, Confirm: t.confirm || t.v[ui.FieldMaterialFormConfirm] == "true",
+		Plants: l.plants(t), PlantsSaid: t.plantsSaid, PlantsUnread: l.err, UnitOptions: l.units, Picks: l.picks, Confirm: t.confirm || t.v[ui.FieldMaterialFormConfirm] == "true",
 		Confirmed: t.v[ui.FieldMaterialFormConfirm] == "true", Similar: t.similar, Refusal: t.refusal}
 	if l.err == "" && l.company != uuid.Nil {
 		f.PlantsOf = l.company.String()
