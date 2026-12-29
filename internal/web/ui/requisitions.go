@@ -199,9 +199,19 @@ type RequisitionForm struct {
 	Supplier        string
 	Errors          map[string]i18n.Key
 	LinesError      i18n.Key
-	Accounts        []Option
+	Picks           RequisitionPicks
 	Lines           []RequisitionLine
 	Refusal         *Refusal
+}
+
+// RequisitionPicks are the form's pick lists (lookups.go, ADR-0087):
+// the suppliers of the company, its accounts and its cost centers
+// searched, the currencies listed, the units a list the lines' column
+// shares. Company is the requisition's company, by its id, on a change,
+// whose form has no field of it.
+type RequisitionPicks struct {
+	Company                                      string
+	Supplier, Currency, Units, Accounts, Centers Lookup
 }
 
 // CanAdd reports whether the form takes another line.

@@ -27,7 +27,8 @@ const deliveryMaterials = "delivery-materials"
 // none is given).
 type DeliveryFilters struct {
 	Plants                            []Option // nil: the plants could not be listed
-	Materials                         []Option // the plant's first materials by number: suggestions
+	Materials                         []Option // the plant's first materials by number: suggestions of a field that stays typed
+	MaterialList                      Lookup   // the materials' pick list (ADR-0087), searched as the person types
 	Material, From, To                string
 	MaterialError, FromError, ToError i18n.Key
 }
@@ -152,6 +153,12 @@ func deliveryFilters(f DeliveryFilters) ds.FilterBar {
 	}
 	material := reportField("delivery-material", FieldMaterial, i18n.SpendDeliveryMaterial, i18n.SpendDeliveryMaterialHint, f.Material, f.MaterialError)
 	material.Code, material.Attrs = true, templ.Attributes{"list": deliveryMaterials, "autocomplete": "off"}
+	if pick := inBar(f.MaterialList.Search("")); pick != nil {
+		// The search has its own list: the plant's first materials are
+		// the suggestions of the typed field alone.
+		material.Attrs = templ.Attributes{"autocomplete": "off"}
+		material = picked(material, pick)
+	}
 	bar.Fields = append(bar.Fields, material,
 		reportDate("delivery-from", FieldFrom, i18n.SpendDeliveryFrom, i18n.SpendDeliveryFromHint, f.From, f.FromError),
 		reportDate("delivery-to", FieldTo, i18n.SpendDeliveryTo, i18n.SpendDeliveryToHint, f.To, f.ToError))

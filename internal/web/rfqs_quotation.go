@@ -149,6 +149,7 @@ func (s *Server) showRfqQuote(w http.ResponseWriter, r *http.Request, p *person,
 	if t.fresh {
 		f.Currency = rfq.Currency
 	}
+	f.Currencies = s.lookupList(r.Context(), m, ui.LookupCurrency, uuid.Nil)
 	for _, sup := range rfq.Suppliers {
 		f.Suppliers = append(f.Suppliers, ui.Option{Value: sup.SupplierID.String(), Text: sup.SupplierNumber + " " + sup.SupplierName,
 			Selected: sup.SupplierID.String() == t.supplier})

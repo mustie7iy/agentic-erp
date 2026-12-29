@@ -64,7 +64,7 @@ func scrpurComponents() map[string]templ.Component {
 	ip := POIssuePage{Order: "/purchasing/orders/7", Number: "4500000001", Plant: "P300 Boston", Status: Label{Key: i18n.POStatusReleased}, Intercompany: true,
 		Lines: []POIssueLine{{No: 1, Description: "Paper", Quantity: "10", Unit: "EA", Location: "S9", Batch: "B-7", Serials: "S1",
 			LocationError: i18n.MovementLocationUnknown}},
-		Form: &POIssueForm{Action: PurchaseOrderIssuePath("7"), CSRF: "c", ETag: `"3"`, Key: "k", Locations: []Option{{Value: "S300", Text: "S300 Main"}}}, Refusal: &issueRefused}
+		Form: &POIssueForm{Action: PurchaseOrderIssuePath("7"), CSRF: "c", ETag: `"3"`, Key: "k", Locations: listedOf(LookupStorageLocation, ds.Entry{Code: "S300", Name: "Main"}), Batches: listedOf(LookupBatch)}, Refusal: &issueRefused}
 	out["POIssue form"] = POIssue(signedIn(), ip)
 	ip.Form, ip.Refusal, ip.Done, ip.Document, ip.DocumentPath, ip.Date = nil, nil, true, "4900000009", "/stock-movements/1", &day
 	out["POIssue posted"] = POIssue(signedIn(), ip)
@@ -120,13 +120,12 @@ func stockOrderComponents() map[string]templ.Component {
 	op := StockOrderPage{Number: "ST100001", Company: "2000", From: "P100 Hamburg", To: "P200 Berlin", Status: Label{Key: i18n.StockOrderStatusOpen}, Date: day,
 		Items: []StockOrderItem{{No: 1, Material: "MA1", Description: "Bracket", From: "P100S Main", To: "P200S Other", Quantity: "2", Unit: "BOX", Base: "20",
 			BaseUnit: "EA", InTransit: "0", InTransitUnit: "EA", Typed: StockOrderBatch{Batch: "B-7", Serials: "S1, S2"}}},
-		Actions: []StockOrderAction{action(StockOrderIssue), action(StockOrderCancel)}, Done: i18n.StockOrderDoneCreated, Refusal: &r}
+		Actions: []StockOrderAction{action(StockOrderIssue), action(StockOrderCancel)}, Batches: listedOf(LookupBatch), Done: i18n.StockOrderDoneCreated, Refusal: &r}
 	out["StockOrder open"] = StockOrder(signedIn(), op)
 	op.Actions, op.Issue, op.IssuePath, op.IssueDate, op.Done, op.Refusal = []StockOrderAction{action(StockOrderReceipt)}, "4900000001", "/stock-movements/1", &day, "", nil
 	op.Receipt, op.ReceiptDate = "5000000001", &day
 	out["StockOrder in transit"] = StockOrder(signedIn(), op)
-	f := StockOrderForm{From: "P100", To: "P9", ToError: i18n.MovementPlantUnknown, Plants: []Option{{Value: "P100", Text: "P100 Hamburg"}},
-		Locations: []Option{{Value: "P100S", Text: "P100S Main"}}, Materials: []Option{{Value: "MA1", Text: "MA1 Bracket"}}, CSRF: "c", Key: "k", Refusal: &r,
+	f := StockOrderForm{From: "P100", To: "P9", ToError: i18n.MovementPlantUnknown, Picks: stockOrderPicksOf(), CSRF: "c", Key: "k", Refusal: &r,
 		Lines: []StockOrderLine{{No: 1, Values: map[string]string{FieldStockMaterial: "MA1", FieldStockQuantity: "x"},
 			Errors: map[string]i18n.Key{FieldStockQuantity: i18n.EntryQuantityInvalid}}, {No: 2}}}
 	out["NewStockOrder"] = NewStockOrder(signedIn(), f)
@@ -164,7 +163,8 @@ func catalogComponents() map[string]templ.Component {
 	out["CatalogItem"] = CatalogItem(signedIn(), ip)
 	ip.Contract, ip.Prices, ip.AddPrice, ip.Retire, ip.Material, ip.Status, ip.Done, ip.Refusal = "", nil, nil, nil, false, Label{Key: i18n.CatalogStatusRetired}, "", nil
 	out["CatalogItem retired"] = CatalogItem(signedIn(), ip)
-	f := CatalogForm{Companies: []Option{{Value: "1", Text: "2000 Acme GmbH"}}, Suppliers: []Option{{Value: "BP1", Text: "BP1 Tyrell"}},
+	f := CatalogForm{Companies: []Option{{Value: "1", Text: "2000 Acme GmbH"}}, Supplier: listedOf(LookupSupplier),
+		Units: listedOf(LookupUnit, ds.Entry{Code: "EA", Name: "Each"}), Currency: listedOf(LookupCurrency, ds.Entry{Code: "EUR", Name: "Euro"}),
 		Values: map[string]string{FieldItemKey: "CHAIR-01", FieldItemPrice: "x"}, Errors: map[string]i18n.Key{FieldItemPrice: i18n.EntryAmountInvalid,
 			FieldCompany: i18n.ContractCompanyNeeded}, CSRF: "c", Key: "k", Refusal: &r}
 	out["NewCatalogItem"] = NewCatalogItem(signedIn(), f)
@@ -234,7 +234,7 @@ func TestScrpurViews(t *testing.T) {
 		"catalog item": {c["CatalogItem"], []string{`action="/purchasing/catalog/7/prices"`, `action="/purchasing/catalog/7/retire"`, `name="if_match"`, `name="currency"`,
 			"The new price is saved.", "119.00", `href="/purchasing/contracts/1"`, `href="/suppliers/1"`, "item 2", "Named"}, nil},
 		"catalog item retired": {c["CatalogItem retired"], []string{"Retired", "its contract item prices it", "Free text"}, []string{"<form action=\"/purchasing/catalog"}},
-		"catalog form":         {c["NewCatalogItem"], []string{`action="/purchasing/catalog/new"`, `list="catalog-suppliers"`, "CHAIR-01", "BP1 Tyrell"}, nil},
+		"catalog form":         {c["NewCatalogItem"], []string{`action="/purchasing/catalog/new"`, `hx-get="/lookups/supplier"`, "CHAIR-01", "EUR Euro"}, nil},
 		"catalog form barred":  {c["NewCatalogItem barred"], []string{"You may not manage the catalog"}, []string{"catalog-form"}},
 		"catalog mapped": {c["CatalogMapped"], []string{"Mapped", "No such material", "Not mappable", "ordered in BOX", "CHAIR-01 Chair",
 			`href="/purchasing/catalog"`}, nil},
@@ -265,7 +265,7 @@ func TestScrpurViews(t *testing.T) {
 			"The order is created."}, []string{"goods-receipt"}},
 		"stock order in transit": {c["StockOrder in transit"], []string{`action="/purchasing/stock-transport-orders/7/goods-receipt"`, `href="/stock-movements/1"`,
 			"5000000001"}, []string{"stockorder-cancel"}},
-		"stock order form": {c["NewStockOrder"], []string{`action="/purchasing/stock-transport-orders/new"`, `list="stockorder-plants"`, "Item 2", "MA1 Bracket",
+		"stock order form": {c["NewStockOrder"], []string{`action="/purchasing/stock-transport-orders/new"`, `hx-get="/lookups/material"`, `list="stockorder-locations"`, "P100 Hamburg", "Item 2",
 			`value="P9"`}, nil},
 		"stock order form no lines": {c["NewStockOrder no lines"], []string{"stockorder-lines-error"}, nil},
 		"stock order form barred":   {c["NewStockOrder barred"], []string{"You may not create stock transport orders"}, []string{"stockorder-form"}},

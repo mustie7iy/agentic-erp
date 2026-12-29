@@ -79,7 +79,7 @@ func poChangeFormOf(full bool) POChangeForm {
 			FieldPOChangePrice: "12.00", FieldPOChangePer: "1", FieldPOChangeTaxCode: "V1", FieldPOChangeDelivery: "2026-04-01"}}
 	}
 	f := POChangeForm{Order: POChangeOrder{ID: "0192", Number: "4500000001"}, Back: "/back", Action: "/send", CSRF: "c", Key: "k", Currency: "EUR",
-		OrderDate: "2026-03-01", Term: "NT30", Items: []POChangeLine{item(1, "Paper"), item(2, "Toner")}, Added: []POChangeLine{{No: 1}, {No: 2}}}
+		OrderDate: "2026-03-01", Term: "NT30", Picks: poChangePicksOf(), Items: []POChangeLine{item(1, "Paper"), item(2, "Toner")}, Added: []POChangeLine{{No: 1}, {No: 2}}}
 	if full {
 		r := refusal()
 		f.Edit, f.ETag, f.Reason, f.Refusal, f.ItemsError = true, `"3"`, "Paper for the whole year", &r, i18n.POChangeRemoveLast

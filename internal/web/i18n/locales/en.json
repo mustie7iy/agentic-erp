@@ -2900,7 +2900,7 @@
   "po.problem.cost_center_invalid": "An item's cost center cannot be charged on the order date. Change the draft and release it again.",
   "poform.new": "New purchase order",
   "poform.edit": "Change the order",
-  "poform.lead": "Type codes and numbers as you know them; the ERP checks them when you save.",
+  "poform.lead": "Choose each code from its list; the ERP checks the order when you save.",
   "poform.header": "Order",
   "poform.supplier": "Supplier",
   "poform.supplier.hint": "The supplier's number, or the beginning of its name.",

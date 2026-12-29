@@ -59,8 +59,9 @@ func rfqForm(f RfqForm) ds.Form {
 	fields := []ds.Field{rfqField(f.Errors, ds.Field{Kind: ds.SelectField, ID: "rfq-company", Name: FieldCompany, Label: ds.M(i18n.ProposeCompany),
 		Options: options(f.Companies), Required: true})}
 	if f.Requisition == "" {
-		fields = append(fields, rfqField(f.Errors, ds.Field{ID: "rfq-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency),
-			Help: ds.M(i18n.RfqCurrencyHint), Value: f.Currency, Code: true, Required: true, Attrs: templ.Attributes{"maxlength": "3"}}))
+		fields = append(fields, picked(rfqField(f.Errors, ds.Field{ID: "rfq-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency),
+			Help: ds.M(i18n.RfqCurrencyHint), Value: f.Currency, Code: true, Required: true, Attrs: templ.Attributes{"maxlength": "3"}}),
+			f.Picks.Currency.Choose(f.Currency, false, "")))
 	}
 	suppliers := rfqField(f.Errors, ds.Field{Kind: ds.TextAreaField, ID: "rfq-suppliers", Name: FieldSuppliers, Label: ds.M(i18n.RfqSuppliersTitle),
 		Help: ds.M(i18n.RfqSuppliersHint), Value: f.Suppliers, Required: true, Wide: true})
@@ -77,7 +78,10 @@ func rfqForm(f RfqForm) ds.Form {
 		form.Body = ds.Message{ID: "rfq-from-requisition", Title: ds.M(i18n.RfqFromRequisitionTitle), Body: ds.M(i18n.RfqFromRequisition),
 			Items: []ds.Link{{Label: ds.M(i18n.RfqRequisition), Href: RequisitionPath(f.Requisition)}}}
 	} else {
-		form.Body = ds.Group(rfqAccounts(f.Accounts), rfqLines(f))
+		form.Body = rfqLines(f)
+		if f.Picks.Units.searched() {
+			form.Body = ds.Group(f.Picks.Units.SharedList(rfqUnits), rfqLines(f))
+		}
 		if f.CanAdd {
 			buttons = append(buttons, addLineButton("rfq-add-button"))
 		}
@@ -86,19 +90,28 @@ func rfqForm(f RfqForm) ds.Form {
 	return form
 }
 
-// rfqAccounts are the company's accounts, suggested by number on an
-// item's account.
-func rfqAccounts(accounts []Option) ds.Suggestions {
-	s := ds.Suggestions{ID: "rfq-accounts"}
-	for _, o := range accounts {
-		s.Options = append(s.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
+// The selector of the form's company, which the accounts' search is
+// asked with, and the id of the units the items' column offers.
+const (
+	rfqCompany = "#rfq-company"
+	rfqUnits   = "rfq-units"
+)
+
+// pick is the pick list of an item's field: its unit from the column's
+// list, its account searched among the company's; none for another.
+func (p RfqPicks) pick(name string) *ds.Pick {
+	switch name {
+	case FieldItemUnit:
+		return p.Units.Shared(rfqUnits)
+	case FieldItemAccount:
+		return p.Accounts.Search(rfqCompany)
 	}
-	return s
+	return nil
 }
 
 // rfqLineFields are an item's fields in the form, in the order of their
 // columns: its name, its column, whether it is a number or a code, and
-// more of its input (the API's lengths; a date; the accounts suggested).
+// more of its input (the API's lengths; a date).
 var rfqLineFields = []struct {
 	name    string
 	label   i18n.Key
@@ -110,7 +123,7 @@ var rfqLineFields = []struct {
 	{FieldItemDescription, i18n.RfqItemDescription, false, false, map[string]any{"maxlength": "200"}},
 	{FieldItemQuantity, i18n.RfqItemQuantity, true, false, map[string]any{"inputmode": "decimal"}},
 	{FieldItemUnit, i18n.RfqItemUnit, false, true, map[string]any{"maxlength": "6"}},
-	{FieldItemAccount, i18n.RfqItemAccount, false, true, map[string]any{"list": "rfq-accounts"}},
+	{FieldItemAccount, i18n.RfqItemAccount, false, true, nil},
 	{FieldRfqItemDelivery, i18n.RfqItemDelivery, false, false, map[string]any{"type": "date"}},
 }
 
@@ -132,7 +145,7 @@ func rfqLines(f RfqForm) ds.EditLines {
 				attrs[k] = v
 			}
 			line.Cells = append(line.Cells, ds.EditCell{ID: "rfq-" + fd.name + "-" + strconv.Itoa(l.No), Name: fd.name, Value: values[fd.name],
-				Numeric: fd.numeric, Code: fd.code, Error: keyMsg(l.Errors[fd.name]), Attrs: attrs})
+				Numeric: fd.numeric, Code: fd.code, Error: keyMsg(l.Errors[fd.name]), Attrs: attrs, Pick: f.Picks.pick(fd.name)})
 		}
 		lines.Lines = append(lines.Lines, line)
 	}
@@ -197,8 +210,9 @@ func rfqQuoteForm(f RfqQuoteForm) ds.Form {
 				Help: ds.M(i18n.RfqQuoteReferenceHint), Value: f.Reference, Required: true, Attrs: templ.Attributes{"maxlength": "40"}}),
 			rfqField(f.Errors, ds.Field{Kind: ds.DateField, ID: "rfq-quote-until", Name: FieldRfqValidUntil, Label: ds.M(i18n.RfqQuoteUntil),
 				Help: ds.M(i18n.RfqQuoteUntilHint), Value: f.Until, Required: true}),
-			rfqField(f.Errors, ds.Field{ID: "rfq-quote-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency),
+			picked(rfqField(f.Errors, ds.Field{ID: "rfq-quote-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency),
 				Help: ds.M(i18n.RfqQuoteCurrencyHint), Value: f.Currency, Code: true, Required: true, Attrs: templ.Attributes{"maxlength": "3"}}),
+				f.Currencies.Choose(f.Currency, false, "")),
 		}}},
 		Body:    ds.Group(ds.Card{Title: ds.M(i18n.RfqItemsTitle), Body: rfqItemsTable(f.Items)}, prices),
 		Actions: ds.Button{Label: ds.M(i18n.RfqQuoteSubmit), Kind: ds.Primary, Submit: true}}

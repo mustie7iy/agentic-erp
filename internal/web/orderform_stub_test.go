@@ -299,18 +299,7 @@ func TestOrderLookupsStubbed(t *testing.T) {
 	}
 	holds(t, "more codes than are looked up", b.do(http.MethodPost, edit, orderSent(token, header, many...)).page(t).mainText(), "than are looked up at once")
 
-	suggestions := ui.POFormSuggestionsFor(o.company.String())
-	got := b.get(suggestions).body
-	holds(t, "the suggestions", got, "BP1 Paper Inc", `value="EA"`)
-	for _, not := range []string{"CC100", "P100", "PO01", "OLD"} {
-		if strings.Contains(got, not) {
-			t.Errorf("the suggestions of a person who may read neither centers nor org units: got %s among them", not)
-		}
-	}
 	o.routes["GET /v1/me"] = answer(200, meJSON(buyerPermissions...))
 	o.routes["GET /v1/materials"] = failed
-	holds(t, "a buyer's suggestions", b.get(suggestions).body, "CC100 Office", "P100 Unit", "PO01 Unit", "S1 Unit")
 	status(t, "the draft's form without its materials", b.get(edit), http.StatusOK)
-	o.routes["GET /v1/me"] = failed
-	status(t, "the person cannot be read", b.get(suggestions), http.StatusServiceUnavailable)
 }
