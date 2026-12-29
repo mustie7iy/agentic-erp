@@ -118,7 +118,8 @@ func (s *Server) keysPicked(ctx context.Context, m me, company uuid.UUID, left *
 // small names the key in use, so these two forms bring no chair-01 into
 // being beside CHAIR-01. A key the list refuses (no longer chosen anew)
 // and one typed while the list cannot be read go as typed too: the API
-// takes any key and judges it.
+// takes any key and judges it, so a key that differs in case alone from
+// a blocked material's number can come into being beside it.
 func keysSuggested(picked func(string) (string, i18n.Key)) func(string) string {
 	return func(key string) string {
 		if spelled, why := picked(key); why == "" {

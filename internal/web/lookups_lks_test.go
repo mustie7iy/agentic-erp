@@ -173,7 +173,7 @@ func TestKeysPicked(t *testing.T) {
 	}
 	// A purchasing document's key is suggested, not held: one of the list as the list spells it, another as typed.
 	suggested := keysSuggested(exact)
-	for typed, want := range map[string]string{"chair-01": "CHAIR-01", "Cleaning-2027": "Cleaning-2027", "Gone-Y": "Gone-Y"} {
+	for typed, want := range map[string]string{"chair-01": "CHAIR-01", "Cleaning-2027": "Cleaning-2027", "Gone-Y": "Gone-Y", "old-z": "old-z"} {
 		if got := suggested(typed); got != want {
 			t.Errorf("a suggested key %s: got %q, want %q", typed, got, want)
 		}

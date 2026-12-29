@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"iter"
 	"maps"
-	"slices"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 

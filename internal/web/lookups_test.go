@@ -104,7 +104,7 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		// tag and a model alias are named by their code.
 		"item_key": {entry("BRACKET-M8", "Bracket M8"), entry("CHAIR-01", "Office chairs"), entry("EXTRA", "EXTRA"), entry("GONE-Y", "GONE-Y"),
 			{Code: "Gone-Y", Name: "A blocked material", Inactive: gen.NewOptBool(true)}, entry("M-100", "Bolt M8"),
-			entry("SERVICE", "SERVICE"), entry("WIDGET-X", "WIDGET-X"), entry("widget-x", "widget-x")},
+			{Code: "Old-Z", Name: "A blocked material", Inactive: gen.NewOptBool(true)}, entry("SERVICE", "SERVICE"), entry("WIDGET-X", "WIDGET-X"), entry("widget-x", "widget-x")},
 		"group_fiscal_year":          {entry("2025", "2025-01-01/2025-12-31"), entry("2026", "2026-01-01/2026-12-31")},
 		"group_fiscal_period":        {entry("2026-01", "2026-01-01/2026-01-31"), entry("2026-11", "2026-11-01/2026-11-30"), entry("2026-12", "2026-12-01/2026-12-31")},
 		"group_account":              {entry("G1250", "Trade receivables"), entry("G4000", "Revenue")},
