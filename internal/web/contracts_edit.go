@@ -188,7 +188,7 @@ func (s *Server) draftChange(r *http.Request, m me, c gen.Contract, t *contractT
 	if created == nil {
 		return nil
 	}
-	items, well := s.contractAccounts(r.Context(), m, t, c.LegalEntityID, maxCodeLookups)
+	items, well := s.contractAccounts(withHeld(r.Context(), &c), m, t, c.LegalEntityID, maxCodeLookups) // an id the draft names is sent back as it is
 	if !well {
 		return nil
 	}

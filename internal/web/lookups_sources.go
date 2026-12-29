@@ -3,8 +3,10 @@ package web
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"iter"
 	"maps"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -251,6 +253,10 @@ func (s *Server) pickedBy(ctx context.Context, m me, kind string, company uuid.U
 		return nil, false
 	}
 	return func(code string) (uuid.UUID, bool, i18n.Key) {
+		if id, err := uuid.Parse(code); err == nil {
+			why := s.pickedID(ctx, m, kind, company, id, filter)
+			return id, why == "", why
+		}
 		e, _, why := s.pickedEntry(ctx, m, kind, company, code, filter)
 		switch {
 		case why != "":
@@ -260,4 +266,53 @@ func (s *Server) pickedBy(ctx context.Context, m me, kind string, company uuid.U
 		}
 		return e.ID.Value, true, ""
 	}, true
+}
+
+// An id in a picker's field (product owner 2026-12-28: a picker is
+// never a free-text box; ADR-0087 As built, batch 153). A form shows an
+// id where it could not name what a document holds (an entry past the
+// list's first page, or one the company's list no longer holds), and
+// sends it back as it is. So an id is taken on a form only when the
+// document the form changes names it (withHeld), or when it is the id
+// of an entry of the kind's list, read with the form's company, that is
+// still chosen anew; any other id is refused as a code of no entry is.
+// A filter takes an id as it is: a link names what it filters by so,
+// and a filter sends nothing.
+
+// heldKey is the context's key of the ids a form's document names.
+type heldKey struct{}
+
+// anID finds the ids in a document's JSON.
+var anID = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
+
+// withHeld is the context of a send that changes doc, the document as
+// the API gave it (a pointer: the generated types encode as one): every id the document names is one its form may
+// send back as it is (pickedID).
+func withHeld(ctx context.Context, doc json.Marshaler) context.Context {
+	raw, err := doc.MarshalJSON()
+	if err != nil {
+		return ctx // a document that does not encode names no id: its form's ids are held to the lists
+	}
+	held := map[uuid.UUID]bool{}
+	for _, text := range anID.FindAll(raw, -1) {
+		if id, err := uuid.ParseBytes(text); err == nil {
+			held[id] = true
+		}
+	}
+	return context.WithValue(ctx, heldKey{}, held)
+}
+
+// pickedID holds an id a picker's field was sent with to the picker's
+// rule, for a person who reads the kind's list: "" for a filter's, for
+// one the form's document names and for the id of an entry of the list
+// still chosen anew (its first page, read with the form's company);
+// else the picker's sentence.
+func (s *Server) pickedID(ctx context.Context, m me, kind string, company, id uuid.UUID, filter bool) i18n.Key {
+	if held, _ := ctx.Value(heldKey{}).(map[uuid.UUID]bool); filter || held[id] {
+		return ""
+	}
+	if e, listed := s.pickedNames(ctx, m, kind, company)[id]; listed && !e.Inactive.Or(false) {
+		return ""
+	}
+	return i18n.DSPickNotListed
 }

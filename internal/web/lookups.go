@@ -41,11 +41,14 @@ var lookupScreens = map[string][]Operation{"GET " + ui.LookupsPath + "/{kind}": 
 
 // lookupQuery is what a lookup is asked: the company whose list it is
 // (none: uuid.Nil), the start of a code or a name, and whether every
-// entry is wanted (a drop-down's options) and not a search's matches.
+// entry is wanted (a drop-down's options) and not a search's matches;
+// form is a form's search (ds.PickForm), whose matches leave out the
+// entries no longer chosen anew, which a filter's keep.
 type lookupQuery struct {
 	company uuid.UUID
 	prefix  string
 	all     bool
+	form    bool
 }
 
 // lookupAsked reads the question: the company under ui.FieldCompany, as
@@ -70,7 +73,7 @@ func lookupAsked(q url.Values) (asked lookupQuery, value string, empty string, v
 	if utf8.RuneCountInString(value) > lookupLongest {
 		value = string([]rune(value)[:lookupLongest])
 	}
-	asked.prefix = value
+	asked.prefix, asked.form = value, q.Get(ds.PickForm) != ""
 	return asked, value, "", true
 }
 
@@ -103,6 +106,8 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, p *person) {
 			status = http.StatusBadGateway
 		case empty != "":
 			options = ds.Choose(entries, held(entries, value), empty == ds.PickOptional)
+		case asked.form:
+			options = ds.Matches(ds.Current(entries, ""))
 		default:
 			options = ds.Matches(entries)
 		}

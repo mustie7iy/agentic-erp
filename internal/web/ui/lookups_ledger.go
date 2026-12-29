@@ -58,12 +58,15 @@ func filtered(f ds.Field, pick *ds.Pick) ds.Field {
 
 // inBar is a pick list as a filter bar's field takes it, filtered's
 // rule for a bar that sets its fields' lists itself: none for a person
-// who may not read the list, whose field stays as it was.
+// who may not read the list, whose field stays as it was. Its search is
+// a filter's (ds.Pick.Filter).
 func inBar(pick *ds.Pick) *ds.Pick {
-	if pick != nil && pick.Unread {
+	if pick == nil || pick.Unread {
 		return nil
 	}
-	return pick
+	among := *pick
+	among.Filter = true // a filter's search offers what is no longer chosen anew too
+	return &among
 }
 
 // searched reports whether the kind's field is a search of its list: the

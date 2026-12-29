@@ -21,13 +21,14 @@ import (
 // pickedCustomer is the id of the customer picked from the customers'
 // list by its number, or why there is none: a number that is no entry
 // of the list is refused at the field (pickedEntry), on a form an
-// inactive customer's too, which a filter still finds. picks is false,
-// nothing looked up, for a person who may not read that list and for an
-// id (a link names its customer so), which the caller finds as it did
-// before.
+// inactive customer's too, which a filter still finds. An id (a link
+// names its customer so) is a filter's as it is and a form's when it
+// is an entry's of the list (pickedID). picks is false, nothing looked
+// up, for a person who may not read that list, whose customer the
+// caller finds as it did before.
 func (s *Server) pickedCustomer(ctx context.Context, m me, typed string, filter bool) (id uuid.UUID, picks bool, why i18n.Key) {
 	find, picks := s.pickedBy(ctx, m, ui.LookupCustomer, uuid.Nil, filter)
-	if _, err := uuid.Parse(typed); err == nil || !picks {
+	if !picks {
 		return uuid.Nil, false, ""
 	}
 	id, _, why = find(typed)

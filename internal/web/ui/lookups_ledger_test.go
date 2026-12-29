@@ -195,6 +195,12 @@ func TestFilterAndPicked(t *testing.T) {
 	if got := len(units.Choose("", true, "").Options); got != 2 {
 		t.Errorf("a form with a retired entry: got %d options, want None and the entry still chosen", got)
 	}
+	if bar, form, among := inBar(units.Search("")), units.Search(""), units.Among("#c"); !bar.Filter || form.Filter || !among.Filter || among.With != "#c" {
+		t.Errorf("a search: got a bar's %+v, a form's %+v and a selection's %+v, want the bar's and the selection's a filter's", bar, form, among)
+	}
+	if got := pickUnread.Among(""); got == nil || !got.Unread || got.Filter {
+		t.Errorf("a selection the person may not read: got %+v, want the typed field that says so", got)
+	}
 	if got := len(units.SharedList("l").Options); got != 1 {
 		t.Errorf("a column's list with a retired entry: got %d options, want the entry still chosen alone", got)
 	}

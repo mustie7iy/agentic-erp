@@ -54,6 +54,10 @@ func TestChoose(t *testing.T) {
 			}
 		})
 	}
+	// A filter's search does not say it is a form's.
+	if got := (&Pick{Search: "/lookups/unit", Filter: true}).attrs("f", "unit")["hx-vals"]; got != `{"field":"unit"}` {
+		t.Errorf("a filter's search: got it asking %v, want the field alone", got)
+	}
 	// A filter's drop-down offers every entry, a retired one too.
 	if got, want := described(t, Among(old, "", true)), "*=None|EA=EA Each|GRO=GRO Gross"; got != want {
 		t.Errorf("a filter: got %s, want %s", got, want)
@@ -87,7 +91,7 @@ func TestPickField(t *testing.T) {
 		"search": {Field{ID: "center", Name: "exp_center", Label: Raw("Center"), Help: Raw("How"), Value: "CC", Pick: &Pick{Search: "/lookups/cost-center", With: "#company", Options: centers}},
 			[]string{`<input`, `type="text"`, `value="CC"`, `data-erp-pick="search"`, `list="center-list"`, `autocomplete="off"`, `hx-get="/lookups/cost-center"`,
 				`hx-target="#center-list"`, `hx-swap="innerHTML"`, `hx-trigger="input changed delay:300ms, focus"`, `hx-sync="this:replace"`,
-				`hx-vals="{&#34;field&#34;:&#34;exp_center&#34;}"`, `hx-include="#company"`, `aria-describedby="center-help"`,
+				`hx-vals="{&#34;field&#34;:&#34;exp_center&#34;,&#34;form&#34;:&#34;1&#34;}"`, `hx-include="#company"`, `aria-describedby="center-help"`,
 				`<datalist translate="no" id="center-list"><option value="CC-1">CC-1 &lt;Sales&gt;</option></datalist>`}, []string{"<select"}},
 		"search of a shared list": {Field{ID: "currency", Label: Raw("Currency"), Pick: &Pick{List: "currencies"}},
 			[]string{`data-erp-pick="search"`, `list="currencies"`}, []string{"<datalist", "hx-get", "hx-include"}},
@@ -131,7 +135,7 @@ func TestPickCells(t *testing.T) {
 	for _, want := range []string{
 		`<select aria-labelledby="l-r1 l-c1" class="erp-select" data-erp-pick="list" id="list" name="center"><option value="">None</option><option selected value="CC-1">CC-1 Sales</option></select>`,
 		`<select aria-labelledby="l-r1 l-c2" class="erp-select" data-erp-pick="list" id="empty" name="center"></select>`,
-		`id="search"`, `list="search-list"`, `hx-get="/lookups/cost-center"`, `hx-vals="{&#34;field&#34;:&#34;center&#34;}"`, `<datalist translate="no" id="search-list"></datalist>`,
+		`id="search"`, `list="search-list"`, `hx-get="/lookups/cost-center"`, `hx-vals="{&#34;field&#34;:&#34;center&#34;,&#34;form&#34;:&#34;1&#34;}"`, `<datalist translate="no" id="search-list"></datalist>`,
 		`id="typed1"`, `data-erp-pick="typed"`, `aria-describedby="l-unread"`,
 	} {
 		if !strings.Contains(got, want) {

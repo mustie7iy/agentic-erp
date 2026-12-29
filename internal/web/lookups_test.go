@@ -368,8 +368,9 @@ func TestLookupLists(t *testing.T) {
 // with its flag, by which a form's drop-down leaves it out, keeps it
 // when the field holds it and a filter keeps it; a fiscal year without
 // an open period, which a year-end is started for, is no such entry;
-// and the options a drop-down is answered when its company changes are
-// a form's.
+// the options a drop-down is answered when its company changes are a
+// form's; and a form's search is answered the entries still chosen,
+// a filter's every entry.
 func TestLookupListsCarryInactive(t *testing.T) {
 	t.Parallel()
 	c := newLookupStub(t, lookupPermissions...)
@@ -398,13 +399,20 @@ func TestLookupListsCarryInactive(t *testing.T) {
 		t.Errorf("the fiscal years: got %+v, want the year without an open period offered as any other", years.Entries)
 	}
 	opt := func(code, label string) string { return `<option value="` + code + `">` + label + `</option>` }
-	for name, tc := range map[string]struct{ held, want string }{
-		"nothing held":     {"", `<option selected value="">None</option>` + opt("EA", "EA Each") + opt("KG", "KG Kilogram")},
-		"the retired held": {"GRO", `<option value="">None</option>` + opt("EA", "EA Each") + `<option selected value="GRO">GRO Gross</option>` + opt("KG", "KG Kilogram")},
+	for name, tc := range map[string]struct {
+		held string
+		more []string
+		want string
+	}{
+		"nothing held": {"", []string{ds.PickChoose, ds.PickOptional}, `<option selected value="">None</option>` + opt("EA", "EA Each") + opt("KG", "KG Kilogram")},
+		"the retired held": {"GRO", []string{ds.PickChoose, ds.PickOptional},
+			`<option value="">None</option>` + opt("EA", "EA Each") + `<option selected value="GRO">GRO Gross</option>` + opt("KG", "KG Kilogram")},
+		"a form's search":   {"", []string{ds.PickForm, "1"}, opt("EA", "EA Each") + opt("KG", "KG Kilogram")},
+		"a filter's search": {"", nil, opt("EA", "EA Each") + opt("GRO", "GRO Gross") + opt("KG", "KG Kilogram")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := b.get(c.asks(ui.LookupUnit, tc.held, ds.PickChoose, ds.PickOptional))
+			r := b.get(c.asks(ui.LookupUnit, tc.held, tc.more...))
 			status(t, name, r, http.StatusOK)
 			if r.body != tc.want {
 				t.Errorf("got %s, want %s", r.body, tc.want)

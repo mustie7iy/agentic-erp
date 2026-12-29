@@ -333,6 +333,10 @@ func (s *Server) orderMaterials(ctx context.Context, m me, seen map[uuid.UUID]ge
 		return own
 	}
 	return func(number string) (uuid.UUID, bool, i18n.Key) {
+		if id, err := uuid.Parse(number); err == nil {
+			why := s.pickedID(ctx, m, ui.LookupMaterial, uuid.Nil, id, false) // an id the draft or the list holds, sent back as it is
+			return id, why == "", why
+		}
 		e, _, why := s.pickedEntry(ctx, m, ui.LookupMaterial, uuid.Nil, number, false)
 		switch {
 		case why != "":

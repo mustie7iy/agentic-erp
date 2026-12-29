@@ -267,8 +267,8 @@ func (s *Server) requisitionSupplier(ctx context.Context, m me, company uuid.UUI
 	if t.supplier == "" {
 		return gen.OptUUID{}
 	}
-	if id, err := uuid.Parse(t.supplier); err == nil {
-		return gen.NewOptUUID(id)
+	if id, err := uuid.Parse(t.supplier); err == nil && !lookupSources[ui.LookupSupplier].readable(m) {
+		return gen.NewOptUUID(id) // a person who picks sends an id the list or the draft holds (supplierIn, pickedID)
 	}
 	if !mayNameSupplier(m) {
 		t.fail(ui.FieldRequisitionSupplier, i18n.EntryLookupRefused)
@@ -548,7 +548,7 @@ func (s *Server) saveRequisition(w http.ResponseWriter, r *http.Request, p *pers
 	if !ok {
 		return
 	}
-	ctx := r.Context()
+	ctx := withHeld(r.Context(), &req) // an id the draft names is sent back as it is (pickedID)
 	t := readRequisitionForm(r)
 	if t.op == ui.OpAdd || len(req.Items) > ui.MaxFormLines {
 		t.edited()

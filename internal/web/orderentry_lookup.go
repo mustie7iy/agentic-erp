@@ -85,7 +85,7 @@ func (s *Server) orderEntryParty(ctx context.Context, m me, company uuid.UUID, t
 // typed (orderEntryPlant); or why there is none.
 func (s *Server) orderEntryPlantOf(ctx context.Context, m me, company uuid.UUID, code string) (uuid.UUID, i18n.Key) {
 	find, picks := s.pickedFinder(ctx, m, ui.LookupPlant, company)
-	if _, err := uuid.Parse(code); err == nil || !picks {
+	if !picks {
 		return s.orderEntryPlant(ctx, company, code)
 	}
 	id, _, why := find(code)
@@ -105,6 +105,10 @@ func (s *Server) orderEntryMaterials(ctx context.Context, m me, seen map[uuid.UU
 		return own
 	}
 	return func(number string) (uuid.UUID, bool, i18n.Key) {
+		if id, err := uuid.Parse(number); err == nil {
+			why := s.pickedID(ctx, m, ui.LookupMaterial, uuid.Nil, id, false) // an id the draft or the list holds, sent back as it is
+			return id, why == "", why
+		}
 		e, _, why := s.pickedEntry(ctx, m, ui.LookupMaterial, uuid.Nil, number, false)
 		switch {
 		case why != "":

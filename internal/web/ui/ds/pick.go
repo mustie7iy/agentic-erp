@@ -56,6 +56,12 @@ const (
 	PickOptional = "optional"
 )
 
+// PickForm is the lookup's parameter by which a form's search says so:
+// its matches are the entries still chosen anew, since a form refuses
+// any other (the picker's rule). A filter's search (Pick.Filter) leaves
+// it out and is offered every entry: what exists may name any of them.
+const PickForm = "form"
+
 // pickDelay is how long after the last key a search waits before it asks.
 const pickDelay = "300ms"
 
@@ -68,6 +74,7 @@ type Pick struct {
 	Optional bool     // a drop-down's empty choice, when it is asked for again, is an optional field's
 	List     string   // the id of a list drawn once (Suggestions) that several fields search
 	Unread   bool     // the person may not read the list: a typed field that says so
+	Filter   bool     // a filter's search: it offers the entries no longer chosen anew too
 }
 
 // Entry is one value of a pick list: the code a field sends and the name
@@ -211,11 +218,15 @@ func (p *Pick) attrs(id, name string) templ.Attributes {
 // asks are htmx's attributes of a control that asks the lookup on
 // trigger and puts the answer's options in target: the field's name,
 // under which what it holds is sent, the empty choice a drop-down's
-// answer starts with, and the company's field.
+// answer starts with or that a form's search asks (PickForm), and the
+// company's field.
 func (p *Pick) asks(target, trigger, name, empty string) templ.Attributes {
 	vals := "{" + strconv.Quote(PickQuery) + ":" + strconv.Quote(name)
-	if empty != "" {
+	switch {
+	case empty != "":
 		vals += "," + strconv.Quote(PickChoose) + ":" + strconv.Quote(empty)
+	case !p.Filter:
+		vals += "," + strconv.Quote(PickForm) + `:"1"`
 	}
 	a := templ.Attributes{"hx-get": href(p.Search), "hx-target": target, "hx-swap": "innerHTML", "hx-trigger": trigger, "hx-sync": "this:replace",
 		"hx-vals": vals + "}"}

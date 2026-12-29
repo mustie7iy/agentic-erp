@@ -74,6 +74,19 @@ func (l Lookup) Search(company string) *ds.Pick {
 	return &ds.Pick{Search: LookupPath(l.Kind), With: company}
 }
 
+// Among is Search for a field that selects among what exists and
+// sends nothing of its own (a mass change's selection): as a filter's,
+// its search offers the entries no longer chosen anew too. A form's
+// field that is no bar's keeps its hint for a person who may not read
+// the list.
+func (l Lookup) Among(company string) *ds.Pick {
+	pick := l.Search(company)
+	if pick != nil && !pick.Unread {
+		pick.Filter = true
+	}
+	return pick
+}
+
 // Shared is the search picker of a list drawn once for a column
 // (SharedList, with the id list): every cell of the column offers it.
 func (l Lookup) Shared(list string) *ds.Pick {

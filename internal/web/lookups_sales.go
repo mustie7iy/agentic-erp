@@ -19,27 +19,28 @@ import (
 
 // salesCustomer is the customer a sales form or filter names in a
 // company (uuid.Nil: the tenant's): the one picked from the customers'
-// list, searched within the company, else the one typed (typedCustomer:
-// an id as it is, a number, or the start of a name); or why there is
-// none. A filter still finds a customer no longer chosen anew.
+// list, searched within the company (an id held to the picker's rule
+// too, pickedID), else the one typed by a person who may not read that
+// list (typedCustomer: an id as it is, a number, or the start of a
+// name); or why there is none. A filter still finds a customer no
+// longer chosen anew.
 func (s *Server) salesCustomer(ctx context.Context, m me, company uuid.UUID, typed string, filter bool) (uuid.UUID, i18n.Key) {
 	find, picks := s.pickedBy(ctx, m, ui.LookupCustomer, company, filter)
-	if _, err := uuid.Parse(typed); err == nil || !picks {
+	if !picks {
 		return s.typedCustomer(ctx, typed)
 	}
 	id, _, why := find(typed)
 	return id, why
 }
 
-// pickedOf is a list's finder for a form that looks its codes up one by
-// one (lookups.lookUp): the kind's, for a person who reads its list, in
-// whose book nothing is known beforehand, so every code goes through the
-// picker's rule; else the records' own book and finder, as before.
+// pickedOf is a list's book and finder for a form that looks its codes
+// up one by one (lookups.lookUp): the kind's pick list for a person who
+// reads it (pickedCodes: its first page, read once, is the book, so a
+// form of many lines does not spend a lookup on each code, and what the
+// page lacks goes through the picker's rule); else the records' own
+// book and finder, as before.
 func (s *Server) pickedOf(ctx context.Context, m me, kind string, company uuid.UUID, own book, find finder) (book, finder) {
-	if picked, picks := s.pickedFinder(ctx, m, kind, company); picks {
-		return book{more: true}, picked
-	}
-	return own, find
+	return s.pickedCodes(ctx, m, kind, company, func() (book, finder) { return own, find })
 }
 
 // codesListed holds the codes a form's lines send as they are (a unit,

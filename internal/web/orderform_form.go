@@ -74,7 +74,7 @@ func (s *Server) fromRequisition(w http.ResponseWriter, r *http.Request, p *pers
 		t.v[ui.FieldSupplier] = s.supplierNumber(ctx, m, req.LegalEntityID, supplier, req.Expanded.Value.Supplier.Value.Number)
 	}
 	names := orderNames{account: s.accountNumbers(ctx, m, req.LegalEntityID, s.chartOf(ctx, m, req.LegalEntityID)),
-		centers: s.centerCodes(ctx, m, req.LegalEntityID)}
+		centers: s.centerCodes(ctx, m, req.LegalEntityID), materials: s.materialNumbers(ctx, m)}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	for i, it := range req.Items {
 		t.lines = append(t.lines, names.line(loc, i+1, gen.PurchaseOrderItem{MaterialID: it.MaterialID, Description: it.Description, Quantity: it.Quantity,
@@ -356,7 +356,7 @@ func (s *Server) orderFormSave(w http.ResponseWriter, r *http.Request, p *person
 	if !ok {
 		return
 	}
-	ctx := r.Context()
+	ctx := withHeld(r.Context(), &po) // an id the draft names is sent back as it is (pickedID)
 	t := readOrderForm(r)
 	if t.op == ui.OpAdd {
 		t.added()
