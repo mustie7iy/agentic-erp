@@ -73,6 +73,7 @@ type ValuationRow struct {
 type ValuationList struct {
 	Material      string
 	MaterialError i18n.Key
+	Materials     Lookup // the materials' pick list, which the material is searched in
 	Plants        []Option
 	Rows          []ValuationRow
 	More, New     string
@@ -131,6 +132,7 @@ type ValuationAction struct {
 	Action, CSRF, ETag, Key string
 	Value, Currency         string
 	Error                   i18n.Key
+	Classes                 Lookup // the class's: the valuation classes of the valuation's company, chosen from
 }
 
 // ValuationLinks are the pages a valuation leads to, each "" where the
@@ -186,4 +188,7 @@ type ValuationForm struct {
 	Refusal                   *Refusal
 	Barred, NoPlant           bool
 	NoCurrency                bool
+	// The pick lists: the materials, searched, and the valuation classes
+	// of the plant's company, chosen from.
+	Materials, Classes Lookup
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,8 +30,8 @@ import (
 const blankMovementLines = 3
 
 // movementHeaderFields are the header's fields the form reads.
-var movementHeaderFields = []string{ui.FieldMovementCenter, ui.FieldMovementToPlant, ui.FieldMovementToLocation, ui.FieldMovementReason,
-	ui.FieldMovementText}
+var movementHeaderFields = []string{ui.FieldCompany, ui.FieldMovementCenter, ui.FieldMovementToPlant, ui.FieldMovementToLocation,
+	ui.FieldMovementReason, ui.FieldMovementText}
 
 // movementLineFields are each line's fields, in the form's order.
 var movementLineFields = []string{ui.FieldMovementMaterial, ui.FieldMovementPlant, ui.FieldMovementLocation, ui.FieldMovementQuantity,
@@ -196,7 +197,7 @@ func (s *Server) movementFormNew(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	t := movementTyped{kind: r.URL.Query().Get(ui.MovementType), v: map[string]string{}}
 	t.pad(blankMovementLines)
-	s.movementFormPage(w, r, p, m, http.StatusOK, t, nil, nil)
+	s.movementFormPage(w, r, p, m, http.StatusOK, t, movementRead{}, nil)
 }
 
 // movementFormPost sends the movement (createMaterialDocument), or, when
@@ -218,19 +219,16 @@ func (s *Server) movementFormPost(w http.ResponseWriter, r *http.Request, p *per
 		t.lines = append(t.lines, movementLine{no: len(t.lines) + 1, v: map[string]string{}, focus: true})
 	}
 	if t.op == ui.OpAdd || !m.may(permMovementPost) || !slices.Contains(ui.MovementPostable, t.kind) {
-		s.movementFormPage(w, r, p, m, http.StatusOK, t, nil, nil)
+		s.movementFormPage(w, r, p, m, http.StatusOK, t, movementRead{}, nil)
 		return
 	}
 	ctx := r.Context()
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	t.check(loc)
-	orgs := s.movementOrgUnits(ctx, m)
-	if !t.wrong() {
-		s.resolveMovement(ctx, &t, orgs)
-	}
+	read := s.movementResolve(ctx, m, &t)
 	if t.wrong() {
 		t.pad(1)
-		s.movementFormPage(w, r, p, m, http.StatusUnprocessableEntity, t, &orgs, nil)
+		s.movementFormPage(w, r, p, m, http.StatusUnprocessableEntity, t, read, nil)
 		return
 	}
 	body := &gen.MaterialDocumentCreate{MovementType: t.kind}
@@ -246,8 +244,59 @@ func (s *Server) movementFormPost(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "createMaterialDocument", res, err); show {
-		s.movementFormPage(w, r, p, m, int(prob.Status), t, &orgs, explainIn(i18n.MovementProblems, i18n.MovementPostRefusedTitle, prob, m))
+		s.movementFormPage(w, r, p, m, int(prob.Status), t, read, explainIn(i18n.MovementProblems, i18n.MovementPostRefusedTitle, prob, m))
 	}
+}
+
+// movementRead is what a send read that its page shows again: whether
+// the form picks, with its companies, or the org units of a form that
+// is typed. Nothing of it is read twice for one answer.
+type movementRead struct {
+	picking *movementPicking
+	orgs    *movementOrgs
+}
+
+// movementResolve looks up what the form names, once its shapes are
+// right: in its pick lists for a form that picks (movements_picked.go),
+// else among the org units, the materials and the cost centers the
+// person may read (movements_lookup.go).
+func (s *Server) movementResolve(ctx context.Context, m me, t *movementTyped) movementRead {
+	pk := s.movementPicking(ctx, m)
+	if pk.on {
+		if !t.wrong() {
+			s.resolveMovementPicked(ctx, m, t)
+		}
+		return movementRead{picking: &pk}
+	}
+	orgs := s.movementOrgUnits(ctx, m)
+	if !t.wrong() {
+		s.resolveMovement(ctx, t, orgs)
+	}
+	return movementRead{picking: &pk, orgs: &orgs}
+}
+
+// movementFormLists fills the form's lists: for a form that picks, its
+// companies and the pick lists of the company it shows; else the
+// suggestions (the org units read once with the send's, or now). What
+// the send read is not read again.
+func (s *Server) movementFormLists(r *http.Request, m me, t *movementTyped, read movementRead, f *ui.MovementForm) {
+	ctx := r.Context()
+	if read.picking == nil {
+		pk := s.movementPicking(ctx, m)
+		read.picking = &pk
+	}
+	if read.picking.on {
+		f.Companies = companyOptions(read.picking.companies, t.v[ui.FieldCompany])
+		movementCompany(r, t, f.Companies)
+		f.Picks = s.movementPicks(ctx, m, *read.picking, uuidOr(t.v[ui.FieldCompany]))
+		return
+	}
+	if read.orgs == nil {
+		orgs := s.movementOrgUnits(ctx, m)
+		read.orgs = &orgs
+	}
+	f.Picks = s.movementPicks(ctx, m, *read.picking, uuid.Nil)
+	f.Lists = s.movementLists(ctx, m, t.kind, *read.orgs)
 }
 
 // movementFormPage renders the form with status: for a person who may
@@ -256,7 +305,7 @@ func (s *Server) movementFormPost(w http.ResponseWriter, r *http.Request, p *per
 // named one); else the form with what was typed, the suggestions (the
 // org units read once with the send's, orgs, or now) and the API's
 // refusal.
-func (s *Server) movementFormPage(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t movementTyped, orgs *movementOrgs,
+func (s *Server) movementFormPage(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t movementTyped, read movementRead,
 	refused *ui.Refusal) {
 	f := ui.MovementForm{Type: t.kind, CSRF: p.CSRF, Key: uuid.NewString(), Values: t.v, Errors: t.errs, LinesError: t.linesErr, Refusal: refused}
 	switch {
@@ -275,11 +324,7 @@ func (s *Server) movementFormPage(w http.ResponseWriter, r *http.Request, p *per
 		for _, l := range t.lines {
 			f.Lines = append(f.Lines, ui.MovementFormLine{No: l.no, Values: l.v, Errors: l.errs, Focus: l.focus})
 		}
-		if orgs == nil {
-			read := s.movementOrgUnits(r.Context(), m)
-			orgs = &read
-		}
-		f.Lists = s.movementLists(r.Context(), m, t.kind, *orgs)
+		s.movementFormLists(r, m, &t, read, &f)
 	}
 	s.render(w, r, status, ui.MovementFormPage(s.page(i18n.MovementNew, ui.MovementsPath, p, m), f))
 }

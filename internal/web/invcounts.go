@@ -60,16 +60,16 @@ var invCountScreens = func() map[string][]Operation {
 	doc := ui.CountsPath + "/{id}/"
 	return map[string][]Operation{
 		"GET " + ui.CountsPath: {opMe, {ID: "listPhysicalInventoryDocuments", HiddenBy: permReadStock}, units, units,
-			{ID: "listMaterials", HiddenBy: permReadMaterials}},
+			{ID: "listMaterials", HiddenBy: permReadMaterials}, opPickList},
 		"GET " + ui.CountsDuePath: {opMe, {ID: "listCycleCountsDue", HiddenBy: permReadStock}, units, units},
 		"GET " + ui.NewCountPath:  {opMe, units, units},
 		"POST " + ui.NewCountPath: {write("createPhysicalInventoryDocument", permInvCountWrite), opMe, units, units,
 			{ID: "listMaterials", Lookup: true}},
-		"GET " + ui.CountsPath + "/{id}": {opMe, read},
-		"POST " + doc + ui.InvCountEnter: {write("enterPhysicalInventoryCount", permInvCountWrite), opMe, read},
+		"GET " + ui.CountsPath + "/{id}": {opMe, read, opPickList},
+		"POST " + doc + ui.InvCountEnter: {write("enterPhysicalInventoryCount", permInvCountWrite), opMe, read, opPickList},
 		"POST " + doc + ui.InvCountRecount: {write("recountPhysicalInventoryItems", permInvCountWrite), opMe, read,
-			{ID: "createPhysicalInventoryRecountDocument", HiddenBy: permInvCountWrite, HumanOnly: true, Write: true}},
-		"POST " + doc + ui.InvCountPost: {write("postPhysicalInventoryDifferences", permInvCountPost), opMe, read},
+			{ID: "createPhysicalInventoryRecountDocument", HiddenBy: permInvCountWrite, HumanOnly: true, Write: true}, opPickList},
+		"POST " + doc + ui.InvCountPost: {write("postPhysicalInventoryDifferences", permInvCountPost), opMe, read, opPickList},
 	}
 }()
 
@@ -166,7 +166,8 @@ func (s *Server) invCountList(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	ctx, q := r.Context(), r.URL.Query()
 	f := ui.InvCountFilters{Plant: q.Get(ui.FieldPlant), Location: q.Get(ui.FieldInvCountLocation), Material: strings.TrimSpace(q.Get(ui.FieldMaterial)),
-		Reason: strings.TrimSpace(q.Get(ui.FieldInvCountReason)), Status: q.Get(ui.FieldStatus)}
+		Reason: strings.TrimSpace(q.Get(ui.FieldInvCountReason)), Status: q.Get(ui.FieldStatus),
+		Materials: s.lookupOf(m, ui.LookupMaterial), Reasons: s.lookupList(ctx, m, ui.LookupMovementReason, uuid.Nil)}
 	units := s.invCountUnitsOf(ctx, m)
 	l := ui.InvCountList{Plants: units.plantOptions(f.Plant), Locations: units.locationOptions(f.Plant, f.Location), Tabs: invCountTabsOf(q, f.Status)}
 	if m.may(permInvCountWrite) {
@@ -204,12 +205,10 @@ func (s *Server) invCountMaterial(ctx context.Context, m me, f *ui.InvCountFilte
 	if f.Material == "" {
 		return true
 	}
-	if !m.may(permReadMaterials) {
-		f.MaterialError = i18n.InvCountMaterialUnreadable
-		return false
-	}
-	id, found, why := s.materialFinder(ctx, map[uuid.UUID]gen.Material{})(f.Material)
+	id, found, why := s.pickedMaterial(ctx, m, f.Material, true)
 	switch {
+	case why == i18n.EntryLookupRefused && !m.may(permReadMaterials):
+		f.MaterialError = i18n.InvCountMaterialUnreadable
 	case why != "":
 		f.MaterialError = why
 	case !found:

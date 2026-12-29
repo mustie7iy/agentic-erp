@@ -126,6 +126,7 @@ type MovementFilters struct {
 	MaterialError                 i18n.Key
 	Plants                        []Option
 	Types                         []LabelOption
+	Materials, Reasons            Lookup // the pick lists the material is searched in and the reason chosen from
 }
 
 // MovementList is the material documents' list (listMaterialDocuments):
@@ -163,6 +164,7 @@ type MovementLine struct {
 type MovementReverseForm struct {
 	Action, CSRF, ETag, Key, Reason string
 	ReasonError                     i18n.Key
+	Reasons                         Lookup // the movement reasons, chosen from
 }
 
 // MovementPage is one material document (getMaterialDocument): its
@@ -247,6 +249,21 @@ type MovementForm struct {
 	LinesError i18n.Key
 	Lists      MovementLists
 	Refusal    *Refusal
+	Picks      MovementPicks
+	Companies  []Option // the companies to choose from, of a form that picks
+}
+
+// MovementPicks are the form's pick lists (ADR-0087). On: the person
+// reads the lists and has a company to read them for, so the form names
+// its company first, and its plants, storage locations and cost centers
+// are that company's: the plants and storage locations drop-downs (a
+// storage location under its plant's code, P100/FG01), the cost center
+// and the materials searched, the units and the reasons drop-downs of
+// the tenant's. Off, the fields are typed, each saying so, with the
+// suggestions of MovementLists.
+type MovementPicks struct {
+	On                                                    bool
+	Materials, Plants, Locations, Centers, Units, Reasons Lookup
 }
 
 // CanAdd reports whether the form takes another line.

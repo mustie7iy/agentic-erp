@@ -71,6 +71,12 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"segment":               {entry("S1", "Retail")},
 		"business_partner":      {entry("BP100", "Acme Supplies"), entry("BP400", "Globex")},
 		"tax_authority":         {entry("CRA", "CRA"), entry("FTA", "FTA")},
+		// The Stock and supply screens' kinds (lookups_stock.go).
+		"material_group":   {entry("BOLTS", "Bolts"), entry("NUTS", "Nuts")},
+		"plant_status":     {entry("NP", "Not for purchase")},
+		"valuation_class":  {entry("3000", "Raw materials"), entry("7920", "Finished goods")},
+		"movement_reason":  {entry("0010", "Damaged"), entry("0020", "Wrong count")},
+		"shortfall_reason": {entry("DMG", "Damaged"), entry("OOS", "Out of stock")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),

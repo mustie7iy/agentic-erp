@@ -109,6 +109,7 @@ type MrpPlanList struct {
 	Material      string
 	MaterialError i18n.Key
 	Materials     []Option
+	MaterialList  Lookup // the materials' pick list, which the material is searched in
 	Rows          []MrpPlanRow
 	More, New     string
 	Refusal       *Refusal
@@ -189,6 +190,11 @@ type MrpPlanForm struct {
 	Materials       []Option
 	Accounts        []Option
 	Refusal         *Refusal
+	// The pick lists the material and the account are searched in, and
+	// the company whose accounts they are: the plan's, a new plan's
+	// plant's once it is known ("" before).
+	MaterialList, AccountList Lookup
+	Company                   string
 }
 
 // MrpRunList is the planning runs' list (listMrpRuns): its statuses as

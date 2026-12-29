@@ -91,8 +91,8 @@ func outboundReversePartialForm(a OutboundAction) ds.ActionForm {
 // needed, and the API refuses it missing at its field.
 func outboundCloseShortForm(a OutboundAction) ds.ActionForm {
 	return outboundDangerForm("outbound-close-short", a, i18n.OutboundCloseShortHint, i18n.OutboundCloseShortButton,
-		msgError(ds.Field{ID: "outbound-close-short-code", Name: FieldOutboundReasonCode, Label: ds.M(i18n.OutboundShortfallReason),
-			Help: ds.M(i18n.OutboundShortfallCodeHint), Value: a.Code, Code: true}, a.CodeError),
+		picked(msgError(ds.Field{ID: "outbound-close-short-code", Name: FieldOutboundReasonCode, Label: ds.M(i18n.OutboundShortfallReason),
+			Help: ds.M(i18n.OutboundShortfallCodeHint), Value: a.Code, Code: true}, a.CodeError), a.Reasons.Choose(a.Code, false, "")),
 		msgError(ds.Field{Kind: ds.TextAreaField, ID: "outbound-close-short-note", Name: FieldComment, Label: ds.M(i18n.OutboundShortfallNote),
 			Help: ds.M(i18n.OutboundShortfallNoteHint), Value: a.Text, Optional: true}, a.TextError))
 }

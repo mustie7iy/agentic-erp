@@ -102,7 +102,8 @@ func valuationPriceForm(a ValuationAction) ds.ActionForm {
 // the material has no stock at the plant.
 func valuationClassForm(a ValuationAction) ds.ActionForm {
 	class := msgError(ds.Field{ID: "valuation-class-value", Name: FieldValuationClass, Label: ds.M(i18n.ValuationClassLabel),
-		Help: ds.M(i18n.ValuationClassHint), Value: a.Value, Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off"}}, a.Error)
+		Help: ds.M(i18n.ValuationClassHint), Value: a.Value, Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off"},
+		Pick: a.Classes.Choose(a.Value, false, "")}, a.Error)
 	return ds.ActionForm{ID: "valuation-class", Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Help: ds.M(i18n.ValuationClassChangeHint),
 		Fields: []ds.Field{class},
 		Submit: ds.Button{Label: ds.M(i18n.ValuationClassButton), Attrs: templ.Attributes{"id": "valuation-class-button"}}}

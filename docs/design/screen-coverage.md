@@ -894,7 +894,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLookupEntries` | List the entries of a pick list | `GET /accounts/{id}`, `GET /carry-forwards`, `POST /carry-forwards/run`, and 71 more |
+| `listLookupEntries` | List the entries of a pick list | `GET /accounts/{id}`, `GET /carry-forwards`, `POST /carry-forwards/run`, and 111 more |
 | `listOperations` | List operations | `GET /operations` |
 | `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `GET /operations/{id}`, and 3 more |
 | `cancelOperation` | Cancel an operation | `POST /operations/{id}/cancel`, `POST /payments/{id}/cancel` |
@@ -1201,7 +1201,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 374 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 376 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |

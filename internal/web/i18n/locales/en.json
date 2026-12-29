@@ -4956,6 +4956,7 @@
   "stock.location.all": "Every storage location",
   "stock.material": "Material",
   "stock.material.hint": "Its number, exactly",
+  "stock.material.pick_hint": "Type the start of its number or of its description and choose it from the list.",
   "stock.material.unknown": "No material has this number.",
   "stock.type": "Stock type",
   "stock.type.all": "Every stock type",

@@ -46,11 +46,11 @@ func movementFilters(f MovementFilters) ds.FilterBar {
 	}
 	material := ds.Field{ID: "movement-material", Name: FieldMaterial, Label: ds.M(i18n.MovementMaterial), Help: ds.M(i18n.MovementMaterialHint),
 		Value: f.Material, Code: true, Error: keyMsg(f.MaterialError), Attrs: templ.Attributes{"autocomplete": "off"}}
-	bar.Fields = append(bar.Fields, material,
+	bar.Fields = append(bar.Fields, materialFilter(material, f.Materials),
 		ds.Field{Kind: ds.SelectField, ID: "movement-type", Name: MovementType, Label: ds.M(i18n.MovementType),
 			Options: labelOptions(i18n.MovementTypeAll, f.Types)},
-		ds.Field{ID: "movement-reason", Name: FieldMovementReason, Label: ds.M(i18n.MovementReason), Value: f.Reason, Code: true,
-			Attrs: templ.Attributes{"autocomplete": "off"}})
+		filtered(ds.Field{ID: "movement-reason", Name: FieldMovementReason, Label: ds.M(i18n.MovementReason), Value: f.Reason, Code: true,
+			Attrs: templ.Attributes{"autocomplete": "off"}}, f.Reasons.Filter(f.Reason, i18n.InvoicesStatusAll)))
 	return bar
 }
 

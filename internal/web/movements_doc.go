@@ -74,7 +74,8 @@ func (s *Server) showMovement(w http.ResponseWriter, r *http.Request, p *person,
 	mp.By = s.names(ctx, p, []uuid.UUID{d.CreatedBy})[d.CreatedBy]
 	mp.Done, mp.Refusal = movementDone[r.URL.Query().Get("done")], refused
 	if tag, ok := got.ETag.Get(); ok && reversible(d) && m.may(permMovementPost) {
-		mp.Reverse = &ui.MovementReverseForm{Action: movementPath(id) + "/" + ui.MovementReverse, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
+		mp.Reverse = &ui.MovementReverseForm{Action: movementPath(id) + "/" + ui.MovementReverse, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString(),
+			Reasons: listedOrTyped(s.lookupList(ctx, m, ui.LookupMovementReason, uuid.Nil))}
 		if typed != nil {
 			mp.Reverse.Reason, mp.Reverse.ReasonError = typed.Reason, typed.ReasonError
 		}

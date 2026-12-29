@@ -106,6 +106,12 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupSegment:      {kind: "segment"},
 	ui.LookupPartner:      {kind: "business_partner", party: true},
 	ui.LookupTaxAuthority: {kind: "tax_authority"},
+	// The Stock and supply screens' kinds (lane lst, lookups_stock.go).
+	ui.LookupMaterialGroup:   {kind: "material_group"},
+	ui.LookupPlantStatus:     {kind: "plant_status"},
+	ui.LookupValuationClass:  {kind: "valuation_class", company: true},
+	ui.LookupMovementReason:  {kind: "movement_reason"},
+	ui.LookupShortfallReason: {kind: "shortfall_reason"},
 }
 
 // lookupKinds are the kinds the table holds.

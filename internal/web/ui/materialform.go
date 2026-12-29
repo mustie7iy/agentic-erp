@@ -169,6 +169,13 @@ type MaterialFormPlant struct {
 	Locations []Option
 }
 
+// MaterialFormPicks are the form's pick lists (ADR-0087): the units of
+// measure, which every unit's field chooses from, and the tenant's
+// material groups.
+type MaterialFormPicks struct {
+	Units, Groups Lookup
+}
+
 // MaterialForm is the material's form: a new material's, or a change of
 // one (Edit, with its number, its ETag and what does not change). Barred
 // is the page of a person who may not write materials, Waiting that of a
@@ -190,6 +197,7 @@ type MaterialForm struct {
 	PlantsSaid                     *FormSaid // what the API refused of the plants
 	PlantsUnread                   i18n.Key
 	UnitOptions                    []Option
+	Picks                          MaterialFormPicks
 	Confirm, Confirmed             bool
 	Similar                        string // the API's words naming the materials of the same description
 	Refusal                        *Refusal

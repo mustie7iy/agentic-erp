@@ -67,7 +67,7 @@ func stockWhereFields(prefix string, f StockWhere) []ds.Field {
 	}
 	material := reportField(prefix+"-material", FieldMaterial, i18n.StockMaterial, i18n.StockMaterialHint, f.Material, f.MaterialError)
 	material.Code = true
-	return append(out, material)
+	return append(out, materialFilter(material, f.Materials))
 }
 
 // stockFilters are the overview's filters, a plain GET form.

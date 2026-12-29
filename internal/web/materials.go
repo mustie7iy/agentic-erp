@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -64,7 +65,7 @@ func (s *Server) materialRoutes(route func(string, http.HandlerFunc)) {
 // TestScreensAgainstTheContract holds them to the contract. A material's
 // page reads one of its parts at a time: six reads at most.
 var materialScreens = map[string][]Operation{
-	"GET /materials":             {opMe, opMaterials, {ID: "listOrgUnits", HiddenBy: permReadCompanies}},
+	"GET /materials":             {opMe, opMaterials, {ID: "listOrgUnits", HiddenBy: permReadCompanies}, opPickList},
 	"GET /materials/{id}":        opMaterialPage,
 	"GET /material-changes":      {opMe, opMaterialChanges, opNames},
 	"GET /material-changes/{id}": opMaterialChangePage,
@@ -100,13 +101,16 @@ func (s *Server) materialMasters(w http.ResponseWriter, r *http.Request, p *pers
 	if !ok {
 		return
 	}
-	q := r.URL.Query()
+	ctx, q := r.Context(), r.URL.Query()
 	l := ui.MaterialList{Tabs: materialStatusTabs(q), New: m.may(permMaterialWrite), Filters: ui.MaterialFilters{Status: q.Get(ui.FieldStatus),
 		Number: q.Get(ui.FieldMaterial), Group: q.Get(ui.FieldMaterialGroup), Gtin: q.Get(ui.FieldMaterialGtin),
-		Plants: s.plantOptions(r.Context(), m, q.Get(ui.FieldPlant)), Types: choices(materialTypes, q.Get(ui.FieldMaterialType))}}
+		Plants: s.plantOptions(ctx, m, q.Get(ui.FieldPlant)), Types: choices(materialTypes, q.Get(ui.FieldMaterialType)),
+		Materials: s.lookupOf(m, ui.LookupMaterial), Groups: s.lookupList(ctx, m, ui.LookupMaterialGroup, uuid.Nil)}}
 	status := http.StatusOK
 	if params, valid := materialParams(q); !valid {
 		l.Invalid, status = true, http.StatusBadRequest
+	} else if l.Filters.NumberError = s.materialPicked(ctx, m, params.Number.Or("")); l.Filters.NumberError != "" {
+		status = http.StatusUnprocessableEntity
 	} else {
 		res, err := s.API.ListMaterials(r.Context(), params)
 		page, ok := res.(*gen.MaterialPage)
@@ -122,6 +126,18 @@ func (s *Server) materialMasters(w http.ResponseWriter, r *http.Request, p *pers
 		}
 	}
 	s.render(w, r, status, ui.Materials(s.page(i18n.MaterialTitle, ui.MaterialsPath, p, m), l))
+}
+
+// materialPicked is what the number's filter says of a number picked
+// from the materials' list that is no entry of it (pickedEntry: a
+// picker is no free text, and nothing is listed for it); nothing for no
+// number, and for a person who may not read the list, whose number the
+// API judges as before.
+func (s *Server) materialPicked(ctx context.Context, m me, number string) i18n.Key {
+	if number == "" {
+		return ""
+	}
+	return s.pickedCode(ctx, m, ui.LookupMaterial, uuid.Nil, number, true)
 }
 
 // materialStatusTabs are the material statuses, each keeping the other

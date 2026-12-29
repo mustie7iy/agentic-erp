@@ -102,6 +102,7 @@ type InvCountRow struct {
 type InvCountFilters struct {
 	Plant, Location, Material, Reason, Status string
 	MaterialError                             i18n.Key
+	Materials, Reasons                        Lookup // the pick lists the material is searched in and the reason chosen from
 }
 
 // InvCountList is the count documents' list
@@ -220,6 +221,7 @@ type InvCountEntry struct {
 	Action, CSRF, ETag, Key string
 	Lines                   []InvCountLine
 	Error                   i18n.Key
+	Reasons                 Lookup // the movement reasons a difference's reason is chosen from
 }
 
 // InvCountChoice is a counted item the recount's form offers.

@@ -4956,6 +4956,7 @@
   "stock.location.all": "Tous les magasins",
   "stock.material": "Article",
   "stock.material.hint": "Son numéro, exactement",
+  "stock.material.pick_hint": "Tapez le début de son numéro ou de sa description et choisissez-le dans la liste.",
   "stock.material.unknown": "Aucun article n'a ce numéro.",
   "stock.type": "Type de stock",
   "stock.type.all": "Tous les types de stock",

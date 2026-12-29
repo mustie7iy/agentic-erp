@@ -87,6 +87,9 @@ func (s *Server) showInvCount(w http.ResponseWriter, r *http.Request, p *person,
 		cp.Enter = t.entryForm(d, path+"/"+ui.InvCountEnter, p.CSRF, tag)
 		cp.Recount = t.recountForm(d, path+"/"+ui.InvCountRecount, p.CSRF, tag)
 	}
+	if cp.Enter != nil { // a difference's reason is chosen from the movement reasons, typed where none is configured
+		cp.Enter.Reasons = listedOrTyped(s.lookupList(r.Context(), m, ui.LookupMovementReason, uuid.Nil))
+	}
 	if m.may(permInvCountPost) && d.Status == "counted" {
 		cp.Post = &ui.InvCountAction{Action: path + "/" + ui.InvCountPost, CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
 	}
