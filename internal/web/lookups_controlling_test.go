@@ -423,3 +423,21 @@ func TestIntOrderFiltersPickLists(t *testing.T) {
 	st.routes["GET /v1/legal-entities"] = answer(200, `{"items":[`+strings.Join(many, ",")+`]}`)
 	typed("more companies than the types are read for")
 }
+
+// TestSettlementsPickTheirPeriod: a person who reads the lists chooses a
+// settlement's and a run's fiscal year and period from the company's; a
+// year or a period sent that is none is still said on its field.
+func TestSettlementsPickTheirPeriod(t *testing.T) {
+	t.Parallel()
+	x := newSettleStub()
+	st := settleStubbed(t, x, append(slices.Clone(settlePermissions), lookupPermissions...)...)
+	st.routes["GET /v1/lookups/"] = lcLists(t, nil).serve()
+	_, b, token := stubStack(t, st)
+	settle := ui.IntOrderSettlePath(x.order.String())
+	lcControls(t, "a settlement", b.get(settle).body, map[string][]string{"settle-year": {`<select`}, "settle-period": {`<select`}})
+	lcControls(t, "a run", b.get(ui.NewSettlementRunPath).body, map[string][]string{
+		"settle-run-year": {`<select`, `hx-include="#settle-run-company"`}, "settle-run-period": {`<select`}})
+	r := b.do(http.MethodPost, settle, settleForm(token, "fiscal_year", "x", "period", "99"))
+	status(t, "a year that is none", r, http.StatusUnprocessableEntity)
+	lcControls(t, "a year that is none", r.body, map[string][]string{"settle-year": {`<select`, `aria-invalid="true"`}})
+}

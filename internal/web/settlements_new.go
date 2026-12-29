@@ -87,6 +87,7 @@ func (s *Server) showSettleRunForm(w http.ResponseWriter, r *http.Request, p *pe
 
 // renderSettleRunForm renders the new run's page.
 func (s *Server) renderSettleRunForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.SettleRunForm) {
+	f.Picks = s.periodPicks(r.Context(), m, f.Company, "", f.Companies)
 	s.render(w, r, status, ui.SettleRunFormPage(s.page(i18n.SettleRunNew, ui.SettlementRunsPath, p, m), f))
 }
 

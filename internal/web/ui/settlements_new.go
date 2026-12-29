@@ -42,8 +42,8 @@ func settleRunFormPage(f SettleRunForm) templ.Component {
 func settleAskForm(f SettleRunForm) ds.Form {
 	company := msgError(ds.Field{Kind: ds.SelectField, ID: "settle-run-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 		Options: options(append([]Option{{Text: ""}}, f.Companies...))}, f.CompanyError)
-	year := msgError(settleYearField("settle-run-year", f.Year), f.YearError)
-	period := msgError(settlePeriodField("settle-run-period", f.Period), f.PeriodError)
+	year := msgError(settleYearField("settle-run-year", f.Year, f.Picks, "#settle-run-company"), f.YearError)
+	period := msgError(settlePeriodField("settle-run-period", f.Period, f.Picks), f.PeriodError)
 	submit := ds.Button{Label: ds.M(i18n.SettleRunPreviewButton), Submit: true, Attrs: templ.Attributes{"id": "settle-run-preview"}}
 	if f.Preview == nil {
 		submit.Kind = ds.Primary

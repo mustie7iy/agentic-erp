@@ -101,10 +101,19 @@ func lcOrderComponents() map[string]templ.Component {
 	return out
 }
 
+// lcSettleComponents are the settlements' forms with their lists.
+func lcSettleComponents() map[string]templ.Component {
+	one, run, typed, asked := settleFormOf(false), settleRunFormOf(true), settleFormOf(false), settleRunFormOf(false)
+	one.Picks, run.Picks, typed.Picks, asked.Picks = lcPeriods, lcPeriods, lcUnread, lcUnread
+	one.Period = "3"
+	return map[string]templ.Component{"picked settle form": settleFormPage(one), "picked settle run": settleRunFormPage(run),
+		"unread settle form": settleFormPage(typed), "unread settle run": settleRunFormPage(asked)}
+}
+
 // lcPickComponents are the lane's forms and filters with their lists.
 func lcPickComponents() map[string]templ.Component {
 	out := map[string]templ.Component{}
-	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents(), lcOrderComponents()} {
+	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents(), lcOrderComponents(), lcSettleComponents()} {
 		for name, c := range family {
 			out[name] = c
 		}
@@ -278,5 +287,28 @@ func TestInternalOrderPickLists(t *testing.T) {
 	}, map[string][]string{
 		"picked order transfer": {`&#34;form&#34;`}, // its search is one among what exists: an order not released too
 		"unread orders":         {"You may not see this list", `data-erp-pick`},
+	})
+}
+
+// TestSettlementPickLists: a settlement's and a run's fiscal year and
+// period are chosen from the company's years and period numbers, a
+// run's years asked again when its company changes; the period keeps
+// the hint that says what it means and the year loses the one that
+// says how it is typed. A person who may not read the lists types both,
+// and is told so.
+func TestSettlementPickLists(t *testing.T) {
+	t.Parallel()
+	lcCheck(t, []lcControl{
+		{"picked settle form", "settle-year", []string{`<select`, `data-erp-pick="list"`, `aria-required="true"`}},
+		{"picked settle form", "settle-period", []string{`<select`, `data-erp-pick="list"`}},
+		{"picked settle run", "settle-run-year", []string{`<select`, `hx-get="/lookups/fiscal-year"`, `hx-include="#settle-run-company"`}},
+		{"picked settle run", "settle-run-period", []string{`<select`, `name="period"`}},
+		{"unread settle form", "settle-year", []string{`<input`, `data-erp-pick="typed"`, `inputmode="numeric"`}},
+		{"unread settle run", "settle-run-period", []string{`<input`, `data-erp-pick="typed"`}},
+	}, map[string][]string{
+		"picked settle form": {`<option selected value="3">3</option>`, "The period the costs are settled up to."},
+		"unread settle form": {"As 2026.", "You may not see this list: type the code."},
+	}, map[string][]string{
+		"picked settle form": {"As 2026."},
 	})
 }

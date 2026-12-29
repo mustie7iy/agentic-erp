@@ -79,10 +79,6 @@ returns-receive	serial_numbers	batch-serial
 revrec-run-form	fiscal_year	fiscal-period
 revrec-run-form	period	fiscal-period
 rfq-form	item_key	item-key
-settle-form	fiscal_year	fiscal-period
-settle-form	period	fiscal-period
-settle-run-ask	fiscal_year	fiscal-period
-settle-run-ask	period	fiscal-period
 sodrule-form	permission_a	permission
 sodrule-form	permission_b	permission
 stockorder-goods-issue	serial_numbers	batch-serial
