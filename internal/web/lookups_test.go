@@ -360,6 +360,54 @@ func TestLookupLists(t *testing.T) {
 	}
 }
 
+// TestLookupListsCarryInactive: an entry no longer chosen anew is read
+// with its flag, by which a form's drop-down leaves it out, keeps it
+// when the field holds it and a filter keeps it; a fiscal year without
+// an open period, which a year-end is started for, is no such entry;
+// and the options a drop-down is answered when its company changes are
+// a form's.
+func TestLookupListsCarryInactive(t *testing.T) {
+	t.Parallel()
+	c := newLookupStub(t, lookupPermissions...)
+	retired := func(code, name string) gen.LookupEntry {
+		return gen.LookupEntry{Code: code, Name: name, Inactive: gen.NewOptBool(true)}
+	}
+	c.lists["unit_of_measure"] = []gen.LookupEntry{entry("EA", "Each"), retired("GRO", "Gross"), entry("KG", "Kilogram")}
+	c.lists["fiscal_year"] = []gen.LookupEntry{retired("2025", "2025-01-01/2025-12-31"), entry("2026", "2026-01-01/2026-12-31")}
+	s, b, _ := stubStack(t, c.st)
+	ctx := WithToken(context.Background(), "the person's") // the stub asks for none
+	all := me{permissions: map[string]bool{permLookupCodes: true}}
+	units := s.srv.lookupList(ctx, all, ui.LookupUnit, uuid.Nil)
+	if len(units.Entries) != 3 || units.Entries[1] != (ds.Entry{Code: "GRO", Name: "Gross", Inactive: true}) || units.Entries[0].Inactive {
+		t.Fatalf("the units: got %+v, want the three, the retired one flagged", units.Entries)
+	}
+	if got := len(units.Choose("", true, "").Options); got != 3 {
+		t.Errorf("a form's drop-down: got %d options, want None and the two units still chosen", got)
+	}
+	if got := units.Choose("GRO", true, "").Options; len(got) != 4 || got[2].Value != "GRO" || !got[2].Selected {
+		t.Errorf("a form's drop-down holding the retired unit: got %+v, want it kept in its place, chosen", got)
+	}
+	if got := len(units.Filter("", i18n.InvoicesStatusAll).Options); got != 4 {
+		t.Errorf("a filter's drop-down: got %d options, want all and the three units", got)
+	}
+	if years := s.srv.lookupList(ctx, all, ui.LookupFiscalYear, c.company); len(years.Entries) != 2 || years.Entries[0].Inactive {
+		t.Errorf("the fiscal years: got %+v, want the year without an open period offered as any other", years.Entries)
+	}
+	opt := func(code, label string) string { return `<option value="` + code + `">` + label + `</option>` }
+	for name, tc := range map[string]struct{ held, want string }{
+		"nothing held":     {"", `<option selected value="">None</option>` + opt("EA", "EA Each") + opt("KG", "KG Kilogram")},
+		"the retired held": {"GRO", `<option value="">None</option>` + opt("EA", "EA Each") + `<option selected value="GRO">GRO Gross</option>` + opt("KG", "KG Kilogram")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := b.get(c.asks(ui.LookupUnit, tc.held, ds.PickChoose, ds.PickOptional))
+			status(t, name, r, http.StatusOK)
+			if r.body != tc.want {
+				t.Errorf("got %s, want %s", r.body, tc.want)
+			}
+		})
+	}
+}
+
 // TestShippedLists: the countries and languages are named in the
 // request's language, in English where CLDR has no names in it.
 func TestShippedLists(t *testing.T) {

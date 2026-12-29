@@ -24,9 +24,12 @@ func described(t *testing.T, options []Option) string {
 // words of a required or an optional field, but for the one entry of a
 // required field that holds nothing, which is chosen; the value the
 // field holds is chosen, and one the list does not hold stays as sent.
+// An entry no longer chosen anew is left out of a form's list unless
+// the field holds it, and kept in a filter's.
 func TestChoose(t *testing.T) {
 	two := []Entry{{Code: "N30", Name: "30 days"}, {Code: "EUR"}, {Code: "X", Name: "X"}}
 	one := []Entry{{Code: "EUR", Name: "Euro"}}
+	old := []Entry{{Code: "EA", Name: "Each"}, {Code: "GRO", Name: "Gross", Inactive: true}}
 	for name, c := range map[string]struct {
 		entries  []Entry
 		value    string
@@ -41,12 +44,19 @@ func TestChoose(t *testing.T) {
 		"the only, optional":     {one, "", true, "*=None|EUR=EUR Euro"},
 		"the only, another held": {one, "CAD", false, "=Choose|EUR=EUR Euro|*CAD=CAD"},
 		"an empty list":          {nil, "", false, "*=Choose"},
+		"one retired, left out":  {old, "", true, "*=None|EA=EA Each"},
+		"one retired, the other": {old, "", false, "*EA=EA Each"},
+		"the retired one held":   {old, "GRO", false, "=Choose|EA=EA Each|*GRO=GRO Gross"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := described(t, Choose(c.entries, c.value, c.optional)); got != c.want {
 				t.Errorf("got %s, want %s", got, c.want)
 			}
 		})
+	}
+	// A filter's drop-down offers every entry, a retired one too.
+	if got, want := described(t, Among(old, "", true)), "*=None|EA=EA Each|GRO=GRO Gross"; got != want {
+		t.Errorf("a filter: got %s, want %s", got, want)
 	}
 }
 

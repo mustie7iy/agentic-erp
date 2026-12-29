@@ -84,9 +84,10 @@ func (l Lookup) Shared(list string) *ds.Pick {
 }
 
 // SharedList is the list Shared's fields offer, drawn once with id: the
-// entries read for the form.
+// entries read for the form that are still chosen anew (a form's
+// column refuses one that is not, pickedEntry).
 func (l Lookup) SharedList(id string) ds.Suggestions {
-	return ds.Suggestions{ID: id, Options: ds.Matches(l.Entries)}
+	return ds.Suggestions{ID: id, Options: ds.Matches(ds.Current(l.Entries, ""))}
 }
 
 // Choose is the drop-down of a short list for a field that holds value:

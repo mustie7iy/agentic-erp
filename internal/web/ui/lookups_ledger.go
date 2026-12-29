@@ -32,13 +32,14 @@ const (
 
 // Filter is the drop-down of a filter that holds value: the entries
 // read for the page, after the empty choice, which is every entry
-// (all). A filter's list is the one of the page as it was asked for: it
-// is read again with the filter, not when another field changes.
+// (all), one no longer chosen anew among them, since what exists may
+// still name it. A filter's list is the one of the page as it was asked
+// for: it is read again with the filter, not when another field changes.
 func (l Lookup) Filter(value string, all i18n.Key) *ds.Pick {
 	if pick, held := l.typed(); held {
 		return pick
 	}
-	options := ds.Choose(l.Entries, value, true) // an optional field's list starts with its empty choice
+	options := ds.Among(l.Entries, value, true) // an optional field's list starts with its empty choice
 	options[0].Label = ds.M(all)
 	return &ds.Pick{Options: options}
 }

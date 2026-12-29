@@ -71,10 +71,27 @@ type Pick struct {
 }
 
 // Entry is one value of a pick list: the code a field sends and the name
-// shown beside it. Both are data, never translated.
+// shown beside it. Both are data, never translated. Inactive is an entry
+// no longer chosen anew (a retired unit or reason), which what exists
+// may still name.
 type Entry struct {
-	Code string
-	Name string
+	Code     string
+	Name     string
+	Inactive bool
+}
+
+// Current are the entries a form offers: those still chosen anew, and
+// the one the field holds (held) though it is chosen no longer, so that
+// what a document names is shown as it is and not as another entry. A
+// filter offers every entry (Among): what exists may name any of them.
+func Current(entries []Entry, held string) []Entry {
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		if !e.Inactive || (held != "" && e.Code == held) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // label is the entry as a list shows it: its code, then its name.
@@ -85,14 +102,21 @@ func (e Entry) label() Msg {
 	return Raw(e.Code + " " + e.Name)
 }
 
-// Choose are a drop-down's options of entries, in their order, for a
-// field that holds value. A list of one entry on a required field that
+// Choose are a form's drop-down options of entries, in their order, for
+// a field that holds value: the entries still chosen anew (Current). A
+// list of one such entry on a required field that
 // holds nothing has that entry chosen; every other list starts with the
 // empty choice ("Choose" on a required field, "None" on an optional
 // one), so nothing is sent that the person did not choose. A value that
 // is no entry of the list stays an option of its own, chosen: what the
 // person sent is shown as sent, and the server says what is wrong with it.
 func Choose(entries []Entry, value string, optional bool) []Option {
+	return Among(Current(entries, value), value, optional)
+}
+
+// Among is Choose over every entry, one no longer chosen anew too: a
+// filter's drop-down, which finds what exists by any of them.
+func Among(entries []Entry, value string, optional bool) []Option {
 	if len(entries) == 1 && !optional && value == "" {
 		return []Option{{Value: entries[0].Code, Label: entries[0].label(), Selected: true}}
 	}

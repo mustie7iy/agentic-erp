@@ -52,10 +52,15 @@ var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, L
 // lookupSource is a kind's source: the API's kind (kind), whether its
 // entries name persons or trading partners (party) and whether the list
 // is a company's (company); or the list the workspace ships (shipped).
+// closed is a kind whose entries the API flags inactive for another
+// reason than being retired, which a form still chooses: a fiscal year
+// with no open period is the year a year-end close and a carry-forward
+// are started for (ADR-0087 As built, batch 153).
 type lookupSource struct {
 	kind    string
 	party   bool
 	company bool
+	closed  bool
 	shipped func(context.Context) []ds.Entry
 }
 
@@ -100,7 +105,7 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupCreditNoteReason: {kind: "credit_note_reason"},
 	// The ledger and close screens' kinds (lookups_ledger.go). A partner
 	// is any business partner, by number, whatever its role.
-	ui.LookupFiscalYear:   {kind: "fiscal_year", company: true},
+	ui.LookupFiscalYear:   {kind: "fiscal_year", company: true, closed: true},
 	ui.LookupFiscalPeriod: {kind: "fiscal_period", company: true},
 	ui.LookupDocumentType: {kind: "journal_document_type", company: true},
 	ui.LookupSegment:      {kind: "segment"},
@@ -122,8 +127,11 @@ func lookupKinds() iter.Seq[string] { return maps.Keys(lookupSources) }
 
 // lookupRead reads a kind's entries from the API's lookup, which
 // searches and orders them itself: a search's first lookupMatches
-// matches, or a drop-down's whole list, one page of lookupPageSize. read
-// is false when the list could not be read, which the log says.
+// matches, or a drop-down's whole list, one page of lookupPageSize. An
+// entry no longer chosen anew keeps its flag (ds.Entry.Inactive), by
+// which a form's drop-down leaves it out and a filter's keeps it; a
+// kind's that a form still chooses (closed) does not. read is false
+// when the list could not be read, which the log says.
 func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQuery) (entries []ds.Entry, read bool) {
 	params := gen.ListLookupEntriesParams{Kind: src.kind, PageSize: gen.NewOptInt32(lookupMatches)}
 	if asked.company != uuid.Nil {
@@ -143,7 +151,7 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	}
 	entries = make([]ds.Entry, 0, len(page.Items))
 	for _, e := range page.Items {
-		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name})
+		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name, Inactive: e.Inactive.Or(false) && !src.closed})
 	}
 	if asked.all && page.NextPageToken.Set {
 		s.Log.WarnContext(ctx, "web: a pick list is longer than a drop-down shows", "kind", src.kind, "shown", len(entries))

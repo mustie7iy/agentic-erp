@@ -188,6 +188,16 @@ func TestFilterAndPicked(t *testing.T) {
 		got.Search != "" || got.With != "" {
 		t.Errorf("a filter: got %+v, want all, 2025 and 2026 chosen, never asked for again", got)
 	}
+	units := Lookup{Kind: LookupUnit, Listed: true, Entries: []ds.Entry{{Code: "EA"}, {Code: "GRO", Inactive: true}}}
+	if got := len(units.Filter("", i18n.InvoicesStatusAll).Options); got != 3 {
+		t.Errorf("a filter with a retired entry: got %d options, want all and both entries", got)
+	}
+	if got := len(units.Choose("", true, "").Options); got != 2 {
+		t.Errorf("a form with a retired entry: got %d options, want None and the entry still chosen", got)
+	}
+	if got := len(units.SharedList("l").Options); got != 1 {
+		t.Errorf("a column's list with a retired entry: got %d options, want the entry still chosen alone", got)
+	}
 	if got := (Lookup{}).Filter("2026", i18n.InvoicesStatusAll); got != nil {
 		t.Errorf("a kind not listed: got %+v, want no pick list", got)
 	}
