@@ -782,7 +782,8 @@ On the ten kinds, in the workspace alone.
   price record's key is refused on its field with nothing sent, and a
   key is sent as the list spells it, since the API compares a key
   exactly. Two keys that differ in case alone are two keys: the entry
-  spelled exactly as typed is taken first, then the one that differs in
+  spelled exactly as typed decides (sent, or refused when it is no
+  longer chosen anew), and only without one the entry that differs in
   case (`pickedEntry`; review of the batch, where the first match
   whatever its case sent the other key). **A request for quotation's
   and a purchasing contract's key is suggested, not held** (review of
@@ -790,8 +791,10 @@ On the ten kinds, in the workspace alone.
   be no material, no catalog item and no priced key yet, the API
   requires the key and takes any, and held to the list such a document
   could not be written at all. The key is sent as the list spells it
-  when it is one, else as typed (`keysSuggested`), the items' hint says
-  so, and the two fields leave the guard (`otherMeaning`). For the
+  when it is one (a key typed small names the key in use, so no
+  `chair-01` comes into being beside `CHAIR-01`), else as typed
+  (`keysSuggested`), also when the list cannot be read, the items' hint
+  says so, and the two fields leave the guard (`otherMeaning`). For the
   product owner to overrule: the quotation's and the sales order's key
   stay held, so a line for something with no material and no price
   record needs its price record or material first. The sales prices' and

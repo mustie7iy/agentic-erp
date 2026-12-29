@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"iter"
 	"maps"
+	"slices"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -242,15 +243,22 @@ func (s *Server) pickedEntry(ctx context.Context, m me, kind string, company uui
 		return gen.LookupEntry{}, true, i18n.DSPickNotListed
 	}
 	entries, why := s.pickedFrom(ctx, src, company, code)
-	// The entry spelled exactly as the code first: a list whose codes
+	// The entry spelled exactly as the code decides: a list whose codes
 	// keep their case (an item key, a role) can hold two that differ in
-	// case alone, and the one chosen is the one sent. Then the entry the
-	// code names whatever its case, as a code typed small always did.
-	for _, same := range []func(string, string) bool{func(a, b string) bool { return a == b }, strings.EqualFold} {
-		for _, e := range entries {
-			if same(e.Code, code) && (filter || !e.Inactive.Or(false)) {
-				return e, true, why
-			}
+	// case alone, and the one chosen is the one sent, or refused when it
+	// is no longer chosen anew, never answered by the other. Only without
+	// one is the code the entry it names whatever its case, as a code
+	// typed small always was.
+	chosen := func(e gen.LookupEntry) bool { return filter || !e.Inactive.Or(false) }
+	if i := slices.IndexFunc(entries, func(e gen.LookupEntry) bool { return e.Code == code }); i >= 0 {
+		if chosen(entries[i]) {
+			return entries[i], true, why
+		}
+		return gen.LookupEntry{}, true, cmp.Or(why, i18n.DSPickNotListed)
+	}
+	for _, e := range entries {
+		if strings.EqualFold(e.Code, code) && chosen(e) {
+			return e, true, why
 		}
 	}
 	return gen.LookupEntry{}, true, cmp.Or(why, i18n.DSPickNotListed)

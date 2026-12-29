@@ -157,19 +157,32 @@ func TestKeysPicked(t *testing.T) {
 		}
 	}
 	// Two keys that differ in case alone are two keys: the one typed is the one answered.
-	left = 4
+	left = 8
 	exact := s.srv.keysPicked(ctx, lksReader, uuid.Nil, &left)
 	for _, typed := range []string{"widget-x", "WIDGET-X"} {
 		if got, why := exact(typed); got != typed || why != "" {
 			t.Errorf("of two keys that differ in case, %s: got %q, %q, want the key as typed", typed, got, why)
 		}
 	}
+	// An entry spelled as typed that is no longer chosen anew decides: a held key is refused, never answered by the other key.
+	if got, why := exact("Gone-Y"); got != "Gone-Y" || why != i18n.DSPickNotListed {
+		t.Errorf("a blocked key beside one of another case: got %q, %q, want it refused as typed", got, why)
+	}
+	if got, why := exact("gone-y"); got != "GONE-Y" || why != "" {
+		t.Errorf("a key of no exact entry: got %q, %q, want the entry it names whatever its case", got, why)
+	}
 	// A purchasing document's key is suggested, not held: one of the list as the list spells it, another as typed.
 	suggested := keysSuggested(exact)
-	for typed, want := range map[string]string{"chair-01": "CHAIR-01", "Cleaning-2027": "Cleaning-2027"} {
+	for typed, want := range map[string]string{"chair-01": "CHAIR-01", "Cleaning-2027": "Cleaning-2027", "Gone-Y": "Gone-Y"} {
 		if got := suggested(typed); got != want {
 			t.Errorf("a suggested key %s: got %q, want %q", typed, got, want)
 		}
+	}
+	// With the list unread a suggested key goes as typed, for the API to judge.
+	c.st.routes["GET /v1/lookups/"] = answer(502, problemJSON(502, "x"))
+	left = 2
+	if got := keysSuggested(s.srv.keysPicked(ctx, lksReader, uuid.Nil, &left))("chair-01"); got != "chair-01" {
+		t.Errorf("a suggested key, the list unread: got %q, want it as typed", got)
 	}
 	left = 2
 	if got, why := s.srv.keysPicked(ctx, me{}, uuid.Nil, &left)("anything"); got != "anything" || why != "" {
