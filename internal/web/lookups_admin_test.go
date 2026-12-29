@@ -36,7 +36,7 @@ func counted(st *stubbed, route string) *atomic.Int32 {
 // suggestions of their own; a code that is no entry of the catalog is
 // said so and nothing is sent; one picked is sent as it is.
 func TestAccessFormsPickPermissions(t *testing.T) {
-	t.Parallel()
+	// Not parallel: its cases share one browser and the counts of what was sent.
 	id := newAccessRoleStubIDs()
 	st := accessRoleStubs(t, id, picking(permReadAccess, permManageAccess)...)
 	_, b, token := stubStack(t, st)
