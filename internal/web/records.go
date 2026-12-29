@@ -79,14 +79,14 @@ func (s *Server) recordRoutes(route func(string, http.HandlerFunc)) {
 // reads after its write.
 var recordsScreens = map[string][]Operation{
 	"GET /retention":                 {opMe, opCompanies, opRecordsStatus},
-	"GET /legal-holds":               {opMe, opRecordsHolds, opCompanies},
-	"GET /legal-holds/new":           {opMe, opCompanies},
-	"POST /legal-holds/new":          {opRecordsPlace, opMe, opCompanies, opRecordsPartner},
+	"GET /legal-holds":               {opMe, opRecordsHolds, opCompanies, opPickList},
+	"GET /legal-holds/new":           {opMe, opCompanies, opPickList},
+	"POST /legal-holds/new":          {opRecordsPlace, opMe, opCompanies, opRecordsPartner, opPickList},
 	"GET /legal-holds/{id}":          {opMe, opRecordsHold},
 	"POST /legal-holds/{id}/release": {opRecordsRelease, opMe, opRecordsHold},
-	"GET /archiving-runs":            {opMe, opRecordsRuns, opCompanies},
-	"GET /archiving-runs/new":        {opMe, opCompanies},
-	"POST /archiving-runs/new":       {opRecordsStart, opMe, opCompanies},
+	"GET /archiving-runs":            {opMe, opRecordsRuns, opCompanies, opPickList},
+	"GET /archiving-runs/new":        {opMe, opCompanies, opPickList},
+	"POST /archiving-runs/new":       {opRecordsStart, opMe, opCompanies, opPickList},
 	"GET /archiving-runs/{id}":       {opMe, opRecordsRun},
 	"GET /archiving-runs/{id}/file":  {opMe, opRecordsFile},
 }

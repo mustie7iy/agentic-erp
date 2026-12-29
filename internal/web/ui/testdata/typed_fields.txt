@@ -8,7 +8,6 @@
 /analytics	fiscal_year	fiscal-period
 /analytics	metric	analytics-metric
 /analytics/forecast	metric	analytics-metric
-/archiving-runs	fiscal_year	fiscal-period
 /asset-clearing-items	fiscal_year	fiscal-period
 /asset-history-sheet	class	asset-class
 /asset-history-sheet	fiscal_year	fiscal-period
@@ -19,7 +18,6 @@
 /consolidation/new	fiscal_year	fiscal-period
 /consolidation/new	period	fiscal-period
 /consolidation/r1	group_account	group-account
-/country-packs	country	country
 /depreciation-runs	fiscal_year	fiscal-period
 /fixed-assets	asset_number	fixed-asset
 /internal-orders	order_type	internal-order-type
@@ -28,10 +26,8 @@
 /key-figures/1	fiscal_year	fiscal-period
 /key-figures/1	period	fiscal-period
 /leases	lessor	supplier
-/legal-holds	fiscal_year	fiscal-period
 /metric-watchers	metric	analytics-metric
 /number-ranges	document_type	document-type
-/number-ranges	fiscal_year	fiscal-period
 /plan-actual	account	account
 /plan-actual	customer	customer
 /plan-actual	fiscal_year	fiscal-period
@@ -45,7 +41,6 @@
 /plan-lines	fiscal_year	fiscal-period
 /plan-lines	profit_center	profit-center
 /sales-prices	item_key	item-key
-accessrole-grant-form	permission_code	permission
 alloc-cycle-form	assessment_account	account
 alloc-cycle-form	basis_accounts	account
 alloc-cycle-form	receiver	cost-center
@@ -65,8 +60,6 @@ assetret-form	cost_center	cost-center
 assetret-form	profit_center	profit-center
 assetret-form	to_asset_number	fixed-asset
 catalog-form	item_key	item-key
-company-new	country_code	country
-company-new	local_currency	currency
 contract-form	item_key	item-key
 costplan-batch-form	fiscal_year	fiscal-period
 costplan-batch-form	line_account	account
@@ -84,7 +77,6 @@ fixedasset-form	from_year	fiscal-period
 fixedasset-new	cost_center	cost-center
 fixedasset-new	profit_center	profit-center
 fixedasset-view-form	fiscal_year	fiscal-period
-grccontrol-link-form	permission_code	permission
 grccontrol-sign-off-form	period	fiscal-period
 intorder-form	budget_year	fiscal-period
 intorder-form	cost_center	cost-center
@@ -104,13 +96,8 @@ metric-form	metric	analytics-metric
 metric-form	plan_category	plan-version
 orderentry	item_key	item-key
 orderentry-price	item_key	item-key
-orgunit-form	region	tax-jurisdiction
-orgunit-new	region	tax-jurisdiction
 po-issue	serial_numbers	batch-serial
 quotation-form	item_key	item-key
-records-hold-form	fiscal_year	fiscal-period
-records-hold-form	partner_number	partner
-records-run-form	fiscal_year	fiscal-period
 returns-receive	serial_numbers	batch-serial
 revrec-run-form	fiscal_year	fiscal-period
 revrec-run-form	period	fiscal-period
@@ -119,10 +106,7 @@ settle-form	fiscal_year	fiscal-period
 settle-form	period	fiscal-period
 settle-run-ask	fiscal_year	fiscal-period
 settle-run-ask	period	fiscal-period
-sodrule-form	permission_a	permission
-sodrule-form	permission_b	permission
 stockorder-goods-issue	serial_numbers	batch-serial
 stockorder-goods-receipt	serial_numbers	batch-serial
 supplier-form	tax_scheme	tax-number-scheme
-user-form	budget_currency	currency
 user-form	model	model-alias

@@ -126,6 +126,12 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupPriceGroup:    {kind: "price_group"},
 	ui.LookupConditionType: {kind: "condition_type"},
 	ui.LookupDeliveryBlock: {kind: "delivery_block"},
+	// The Administration screens' kinds (lane la, ui/lookups_la.go), each
+	// the tenant's.
+	ui.LookupPermission:      {kind: "permission"},
+	ui.LookupCompanyCode:     {kind: "legal_entity"},
+	ui.LookupAccessRole:      {kind: "role"},
+	ui.LookupPlanningVersion: {kind: "plan_category"},
 }
 
 // lookupKinds are the kinds the table holds.

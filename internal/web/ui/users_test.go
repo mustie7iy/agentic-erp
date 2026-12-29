@@ -28,6 +28,7 @@ func userComponents() map[string]templ.Component {
 		"user form edit":        userFormPage(userFormOf(true, true)),
 		"user form edit person": userFormPage(UserForm{Edit: true, Kind: "human", Name: "Jane", Values: map[string]string{}}),
 		"user form barred":      userFormPage(UserForm{Barred: true}),
+		"user form picked":      userFormPage(laUserPicked()),
 		"UserGrantFormPage":     UserGrantFormPage(signedIn(), userGrantFormOf(true, true)),
 		"user grant company":    userGrantFormPage(userGrantFormOf(false, false)),
 		"user grant typed":      userGrantFormPage(UserGrantForm{Role: true, Person: "Jane", Back: "/users/1"}),

@@ -94,7 +94,7 @@ func userAgentFields(f UserForm) []ds.Field {
 		{Kind: ds.TextAreaField, ID: "user-about", Name: FieldUserAbout, Label: ds.M(i18n.UserAbout), Wide: true},
 		{ID: "user-budget", Name: FieldUserBudget, Label: ds.M(i18n.UserBudget), Optional: true,
 			Attrs: templ.Attributes{"inputmode": "decimal", "autocomplete": "off"}},
-		{ID: "user-currency", Name: FieldUserCurrency, Label: ds.M(i18n.UserCurrency), Optional: true, Code: true,
-			Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "3"}},
+		picked(ds.Field{ID: "user-currency", Name: FieldUserCurrency, Label: ds.M(i18n.UserCurrency), Optional: true, Code: true,
+			Attrs: templ.Attributes{"autocomplete": "off", "maxlength": "3"}}, f.Currencies.Choose(f.Values[FieldUserCurrency], true, "")),
 	}
 }

@@ -84,6 +84,12 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"price_group":    {entry("RETAIL", "Retail"), entry("WHOLESALE", "Wholesale")},
 		"condition_type": {entry("PR00", "Price"), entry("ZD01", "Customer discount")},
 		"delivery_block": {entry("CREDIT", "Credit check"), entry("QA", "Quality hold")},
+		// The Administration screens' kinds (lane la).
+		"permission": {entry("ledger.entry.read", "Read journal entries"), entry("payables.invoice.post", "Post supplier invoices"),
+			entry("payments.run.release", "Release payment runs")},
+		"legal_entity":  {entry("1000", "Acme GmbH"), entry("2000", "Acme LLC")},
+		"role":          {entry("AP_CLERK", "Payables clerk")},
+		"plan_category": {entry("BUDGET", "Budget"), entry("FC1", "Forecast")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),

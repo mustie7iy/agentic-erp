@@ -15,7 +15,8 @@ import (
 // If-Match, so a change made meanwhile is refused (412) rather than
 // overwritten unseen. Every rule is the API's: a parent of the same
 // company (tenancy.invalid_parent), a region of the company's country and
-// for a plant alone (tenancy.invalid_region), a code not taken.
+// for a plant alone (tenancy.invalid_region), a code not taken. A
+// region is chosen from the company's tax jurisdictions (ADR-0087).
 
 // NewOrgUnit is the form of a new org unit.
 func NewOrgUnit(s Shell, f OrgUnitForm) templ.Component {
@@ -40,7 +41,8 @@ func newOrgUnitPage(f OrgUnitForm) templ.Component {
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.OrgUnitKindChoose)}}, kinds...)},
 		{ID: "orgunit-new-code", Name: FieldOrgUnitCode, Label: ds.M(i18n.OrgUnitCode), Help: ds.M(i18n.OrgUnitCodeHint), Required: true, Code: true,
 			Attrs: orgUnitCodeAttrs("10")},
-		orgUnitNameField("orgunit-new-name"), orgUnitParentField("orgunit-new-parent", f), orgUnitRegionField("orgunit-new-region")})
+		orgUnitNameField("orgunit-new-name"), orgUnitParentField("orgunit-new-parent", f),
+		orgUnitRegionField("orgunit-new-region", f, "#orgunit-new-company")})
 	form := ds.Form{ID: "orgunit-new", Action: NewOrgUnitPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Errors: orgUnitErrors(wrong), Sections: []ds.Section{{Title: ds.M(i18n.OrgUnitWhat), Fields: fields}},
 		Actions: formActions(i18n.OrgUnitCreate, "orgunit-create", i18n.OrgUnitBack, OrgUnitsPath)}
@@ -64,7 +66,7 @@ func changeOrgUnitPage(f OrgUnitForm) templ.Component {
 		return barredPage(header, i18n.OrgUnitBarredTitle, i18n.OrgUnitBarredChange)
 	}
 	fields, wrong := saidWrong(f.Values, f.Errors, []ds.Field{orgUnitNameField("orgunit-name"), orgUnitParentField("orgunit-parent", f),
-		orgUnitRegionField("orgunit-region")})
+		orgUnitRegionField("orgunit-region", f, "")})
 	form := ds.Form{ID: "orgunit-form", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Errors: orgUnitErrors(wrong),
 		Sections: []ds.Section{{Title: ds.M(i18n.OrgUnitWhat), Fields: fields}},
 		Actions:  formActions(i18n.OrgUnitSave, "orgunit-save", i18n.OrgUnitBackTo, f.Unit)}
@@ -84,10 +86,20 @@ func orgUnitParentField(id string, f OrgUnitForm) ds.Field {
 		Optional: true, Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.OrgUnitParentNone)}}, options(f.Parents)...)}
 }
 
-// orgUnitRegionField is a plant's region, an ISO 3166-2 code.
-func orgUnitRegionField(id string) ds.Field {
-	return ds.Field{ID: id, Name: FieldOrgUnitRegion, Label: ds.M(i18n.OrgUnitRegion), Help: ds.M(i18n.OrgUnitRegionHint), Optional: true, Code: true,
+// orgUnitRegionField is a plant's region, an ISO 3166-2 code: chosen
+// from the tax jurisdictions of the unit's company, the list asked for
+// again when the company's field (a selector; "" for a unit that has
+// its company) changes. The API holds a region to the company's country
+// and to a plant, whatever was chosen. A person who may not read the
+// list, and a company whose tax codes name no jurisdiction, type it.
+func orgUnitRegionField(id string, f OrgUnitForm, company string) ds.Field {
+	field := ds.Field{ID: id, Name: FieldOrgUnitRegion, Label: ds.M(i18n.OrgUnitRegion), Help: ds.M(i18n.OrgUnitRegionHint), Optional: true, Code: true,
 		Attrs: orgUnitCodeAttrs("6")}
+	field = picked(field, f.Regions.Choose(f.Values[FieldOrgUnitRegion], true, company))
+	if f.Regions.searched() {
+		field.Help = ds.M(i18n.OrgUnitRegionPickHint)
+	}
+	return field
 }
 
 // orgUnitErrors is a form's summary of what is wrong, each wrong field

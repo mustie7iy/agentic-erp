@@ -78,13 +78,13 @@ var orgUnitScreens = func() map[string][]Operation {
 	unit, company := ui.OrgUnitsPath+"/{id}", ui.CompaniesPath+"/{id}"
 	out := map[string][]Operation{
 		"GET " + ui.OrgUnitsPath:                 {opMe, units, opCompanies},
-		"GET " + ui.NewOrgUnitPath:               {opMe, opCompanies, units},
-		"POST " + ui.NewOrgUnitPath:              {write("createOrgUnit"), opMe, opCompanies, units},
+		"GET " + ui.NewOrgUnitPath:               {opMe, opCompanies, units, opPickList},
+		"POST " + ui.NewOrgUnitPath:              {write("createOrgUnit"), opMe, opCompanies, units, opPickList},
 		"GET " + unit:                            page,
-		"GET " + unit + "/" + ui.OrgUnitEdit:     {opMe, get, units},
-		"POST " + unit + "/" + ui.OrgUnitEdit:    {write("updateOrgUnit"), opMe, get, units},
-		"GET " + ui.NewCompanyPath:               {opMe, opCompanies},
-		"POST " + ui.NewCompanyPath:              {write("createLegalEntity"), opMe, opCompanies},
+		"GET " + unit + "/" + ui.OrgUnitEdit:     {opMe, get, units, opPickList},
+		"POST " + unit + "/" + ui.OrgUnitEdit:    {write("updateOrgUnit"), opMe, get, units, opPickList},
+		"GET " + ui.NewCompanyPath:               {opMe, opCompanies, opPickList},
+		"POST " + ui.NewCompanyPath:              {write("createLegalEntity"), opMe, opCompanies, opPickList},
 		"GET " + company + "/" + ui.OrgUnitEdit:  {opMe, entity},
 		"POST " + company + "/" + ui.OrgUnitEdit: {write("updateLegalEntity"), opMe, entity},
 	}

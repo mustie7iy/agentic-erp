@@ -66,8 +66,8 @@ func accessRoleCrumbs(id, roleCode string, title i18n.Key) ds.Breadcrumb {
 }
 
 // AccessRoleGrantPage grants a role a permission (grantRolePermission):
-// its code, typed with suggestions that are not the API's catalog (no
-// operation lists it, and the API refuses a code it does not hold), and
+// its code, searched in the API's catalog (for a person who may not read
+// the list: typed, with suggestions that are not the catalog), and
 // its validity: from today unless a later day is typed, open-ended unless
 // an end is. A person who may not manage access gets the page saying so.
 func AccessRoleGrantPage(s Shell, f AccessRoleGrantForm) templ.Component {
@@ -84,7 +84,7 @@ func accessRoleGrantPage(f AccessRoleGrantForm) templ.Component {
 	header.Breadcrumb = accessRoleCrumbs(f.ID, f.Code, i18n.AccessRoleGrantTitle)
 	header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.AccessRoleOne), Value: code(f.Code)}, {Label: ds.M(i18n.AccessRoleName), Value: ds.Data(f.Name)}}}
 	fields := []ds.Field{
-		accessRolePermField("accessrole-permission", FieldAccessRolePerm, i18n.AccessRolePermission),
+		accessRolePermField("accessrole-permission", FieldAccessRolePerm, i18n.AccessRolePermission, f.Permissions),
 		{Kind: ds.DateField, ID: "accessrole-from", Name: FieldValidFrom, Label: ds.M(i18n.AccessRoleFrom), Help: ds.M(i18n.AccessRoleFromHint), Optional: true},
 		{Kind: ds.DateField, ID: "accessrole-to", Name: FieldValidTo, Label: ds.M(i18n.AccessRoleTo), Help: ds.M(i18n.AccessRoleToHint), Optional: true},
 	}
@@ -93,16 +93,19 @@ func accessRoleGrantPage(f AccessRoleGrantForm) templ.Component {
 	}
 	sections := []ds.Section{{Fields: fields}}
 	form := ds.Form{ID: "accessrole-grant-form", Action: RoleGrantPath(f.ID), CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
-		Sections: sections, Errors: centerErrors(sections, f.Errors), Body: accessRoleSuggestions(f.Suggested),
+		Sections: sections, Errors: centerErrors(sections, f.Errors),
+		Body:    suggestionsUnless(f.Permissions, accessRoleSuggestions(f.Suggested)),
 		Actions: formActions(i18n.AccessRoleGrantSubmit, "accessrole-grant-save", i18n.AccessRoleBack, RolePath(f.ID))}
 	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "accessrole-grant-kept", accessRoleRefusal(f.Refusal)), Form: form}
 }
 
-// accessRolePermField is a permission code's field, which offers the
-// suggestions and says that they are not the API's catalog.
-func accessRolePermField(id, name string, label i18n.Key) ds.Field {
-	return ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.AccessRolePermHint), Code: true, Required: true,
-		Attrs: templ.Attributes{"list": AccessRolePermSuggests, "autocomplete": "off"}}
+// accessRolePermField is a permission code's field: the search picker
+// of the API's catalog; for a person who may not read it, the typed
+// field that offers the suggestions and says that they are not the
+// catalog.
+func accessRolePermField(id, name string, label i18n.Key, permissions Lookup) ds.Field {
+	return searchField(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(i18n.AccessRolePermHint), Code: true, Required: true,
+		Attrs: templ.Attributes{"list": AccessRolePermSuggests, "autocomplete": "off"}}, permissions, i18n.AccessRolePermPickHint)
 }
 
 // accessRoleSuggestions are the permission codes a code's field

@@ -21,6 +21,7 @@ func agentRunComponents() map[string]templ.Component {
 		"agentrun form plain":        agentRunFormPage(agentRunFormOf(false)),
 		"agentrun form none":         agentRunFormPage(AgentRunForm{Agent: Label{Key: i18n.AgentRunAgentRisk, Raw: "risk"}}),
 		"agentrun form barred":       agentRunFormPage(AgentRunForm{Barred: true}),
+		"agentrun form picked":       agentRunFormPage(laAgentRunPicked()),
 		"agentrun form choices":      agentRunFormPage(agentRunChoicesOf()),
 		"agentrun form choices none": agentRunFormPage(AgentRunForm{}),
 		"agentrun form policy":       agentRunFormPage(AgentRunForm{Agent: Label{Raw: "risk"}, Refusal: &r, Policy: AIPolicyPath}),

@@ -58,8 +58,8 @@ func (s *Server) agentRunRoutes(route func(string, http.HandlerFunc)) {
 // S2) when it has one.
 var agentRunScreens = map[string][]Operation{
 	"GET /agent-runs":              {opMe, opAgentRuns},
-	"GET /agent-runs/new":          {opMe},
-	"POST /agent-runs/new":         {opAgentRunAsk, opMe, opAgentRuns},
+	"GET /agent-runs/new":          {opMe, opPickList},
+	"POST /agent-runs/new":         {opAgentRunAsk, opMe, opAgentRuns, opPickList},
 	"GET /agent-runs/{id}":         {opMe, opAgentRun, opAgentAdminRecs},
 	"POST /agent-runs/{id}/cancel": {opAgentRunCancel, opMe, opAgentRun, opAgentAdminRecs},
 }
