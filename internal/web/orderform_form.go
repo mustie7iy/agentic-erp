@@ -5,7 +5,6 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -72,7 +71,7 @@ func (s *Server) fromRequisition(w http.ResponseWriter, r *http.Request, p *pers
 	req := got.Response
 	t.v[ui.FieldCompany], t.v[ui.FieldCurrency] = req.LegalEntityID.String(), req.Currency
 	if supplier, ok := req.SupplierID.Get(); ok {
-		t.v[ui.FieldSupplier] = partnerNumber(supplier, req.Expanded)
+		t.v[ui.FieldSupplier] = s.supplierNumber(ctx, m, req.LegalEntityID, supplier, req.Expanded.Value.Supplier.Value.Number)
 	}
 	names := orderNames{account: s.accountNumbers(ctx, m, req.LegalEntityID, s.chartOf(ctx, m, req.LegalEntityID)),
 		centers: s.centerCodes(ctx, m, req.LegalEntityID)}
@@ -82,15 +81,6 @@ func (s *Server) fromRequisition(w http.ResponseWriter, r *http.Request, p *pers
 			UnitPrice: it.UnitPrice, PriceUnit: it.PriceUnit, AccountID: it.AccountID, CostCenterID: it.CostCenterID}))
 	}
 	return true
-}
-
-// partnerNumber is a supplier as the form names it: by its number, from
-// the API's expansion, else by its id, which is sent as it is.
-func partnerNumber(id uuid.UUID, expanded gen.OptExpanded) string {
-	if sup, ok := expanded.Value.Supplier.Get(); ok {
-		return strings.TrimSpace(sup.Number)
-	}
-	return id.String()
 }
 
 // orderNames name what an item holds by id as the form types it: an
@@ -323,7 +313,7 @@ func (s *Server) orderFormEdit(w http.ResponseWriter, r *http.Request, p *person
 	}
 	ctx := r.Context()
 	ch := s.chartOf(ctx, m, po.LegalEntityID)
-	t := orderTyped{ifMatch: tag, v: map[string]string{ui.FieldSupplier: partnerNumber(po.SupplierID, po.Expanded),
+	t := orderTyped{ifMatch: tag, v: map[string]string{ui.FieldSupplier: s.supplierNumber(ctx, m, po.LegalEntityID, po.SupplierID, po.Expanded.Value.Supplier.Value.Number),
 		ui.FieldPOOrderDate: po.OrderDate.Format(time.DateOnly), ui.FieldCurrency: po.Currency, ui.FieldPOPaymentTerm: po.PaymentTermCode,
 		ui.FieldPOContract: idText(po.ContractID)}}
 	if org, ok := po.PurchasingOrgID.Get(); ok {

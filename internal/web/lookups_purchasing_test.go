@@ -169,7 +169,7 @@ func TestOrderFormPickLists(t *testing.T) {
 	e := b.get(edit)
 	status(t, "the draft's form", e, http.StatusOK)
 	v := formValues(e.page(t).form(edit))
-	for name, want := range map[string]string{ui.FieldPOPurchasingOrg: "PO01", ui.FieldPOMaterial: "M-100", ui.FieldPOAccount: "6420",
+	for name, want := range map[string]string{ui.FieldSupplier: "BP100001", ui.FieldPOPurchasingOrg: "PO01", ui.FieldPOMaterial: "M-100", ui.FieldPOAccount: "6420",
 		ui.FieldPOCostCenter: "SALES", ui.FieldPOPlant: "P100", ui.FieldPOLocation: "P100/FG01"} {
 		if got := v.Get(name); got != want {
 			t.Errorf("the draft's form, %s: got %q, want %q from the lists", name, got, want)
@@ -198,6 +198,10 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		var got sentCall
 		made := uuid.New()
 		st.routes["POST /v1/requisitions"] = receive(&got, 201, requisitionJSON(made, rs.company, rs.me, "draft", requisitionItemJSON(1, p.account, ""), ""))
+		// The draft names its supplier by id alone: the API expands a
+		// supplier only for a person who reads suppliers.
+		st.routes["GET /v1/requisitions/"] = tagged(`"3"`, requisitionJSON(made, rs.company, rs.me, "draft", requisitionItemJSON(1, p.account, ""),
+			`,"supplier_id":"`+p.supplier.String()+`"`))
 		_, b, token := stubStack(t, st)
 		const path = "/purchasing/requisitions/new"
 		r := b.get(path + "?legal_entity_id=" + rs.company.String())
@@ -229,12 +233,18 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		if got.body != "" || own.Load() != 0 {
 			t.Errorf("a field that is wrong: got %s sent and %d of the records' own reads, want neither", got.body, own.Load())
 		}
+		edit := ui.RequisitionEditPath(made.String())
+		e := b.get(edit)
+		status(t, "the draft's form", e, http.StatusOK)
+		if got := formValues(e.page(t).form(edit)).Get("supplier"); got != "BP100001" {
+			t.Errorf("the draft's form: got the supplier %q, want BP100001 from the list", got)
+		}
 	})
 	t.Run("contract", func(t *testing.T) {
 		t.Parallel()
 		c := newContractStub(append([]string{permReadContracts, permManageContracts, permReadCompanies}, lookupPermissions...)...)
 		p := p
-		p.account = c.account // the draft's item is on the account the list holds as 6420
+		p.account, p.supplier = c.account, c.supplier // the draft's item is on the account the list holds as 6420, its supplier BP100001
 		pickLists(t, c.st, p.lists())
 		own := refusedReads(c.st, ownReads...)
 		var got sentCall
@@ -271,7 +281,8 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		}
 		edit := b.get(ui.ContractEditPath(c.draft.String()))
 		status(t, "the draft's form", edit, http.StatusOK)
-		holds(t, "the draft's form", edit.body, `hx-get="/lookups/account?legal_entity_id=`+c.company.String()+`"`, `list="contract-units"`, `value="6420"`)
+		holds(t, "the draft's form", edit.body, `hx-get="/lookups/account?legal_entity_id=`+c.company.String()+`"`, `list="contract-units"`, `value="6420"`,
+			"BP100001 Acme Supplies")
 	})
 }
 

@@ -506,7 +506,11 @@ func (s *Server) editRequisition(w http.ResponseWriter, r *http.Request, p *pers
 	centers := s.formCenters(ctx, m, req.LegalEntityID)
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	number := s.accountNumbers(ctx, m, req.LegalEntityID, s.chartOf(ctx, m, req.LegalEntityID))
-	s.showEditRequisition(w, r, p, m, req, http.StatusOK, requisitionTypedOf(req, tag, loc, number, centers))
+	t := requisitionTypedOf(req, tag, loc, number, centers)
+	if supplier, named := req.SupplierID.Get(); named {
+		t.supplier = s.supplierNumber(ctx, m, req.LegalEntityID, supplier, req.Expanded.Value.Supplier.Value.Number)
+	}
+	s.showEditRequisition(w, r, p, m, req, http.StatusOK, t)
 }
 
 // showEditRequisition renders a draft's change with status; a draft with

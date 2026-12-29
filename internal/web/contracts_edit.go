@@ -121,6 +121,9 @@ func (s *Server) showContractEdit(w http.ResponseWriter, r *http.Request, p *per
 	edit.Number, edit.ETag, edit.Kind, edit.Currency = c.DocumentNumber, tag, labelOf(contractKinds, c.Kind), c.Currency
 	edit.Company = s.companies(ctx, m)[c.LegalEntityID]
 	edit.Supplier = supplierText(s.partnersByID(ctx, m, "a contract's supplier", []gen.OptUUID{gen.NewOptUUID(c.SupplierID)}), c.SupplierID)
+	if e, listed := s.supplierListed(ctx, m, c.LegalEntityID, c.SupplierID); listed && edit.Supplier == "" {
+		edit.Supplier = e.Code + " " + e.Name // for a person who reads the suppliers' pick list and not the suppliers
+	}
 	f := ui.ContractForm{Edit: edit, Values: t.values, Errors: t.errs, Picks: s.contractPicks(ctx, m, c.LegalEntityID), LinesError: t.itemsErr,
 		CanAdd: len(t.items) < maxContractItems, CSRF: p.CSRF, Key: keptOrNew(key), Refusal: refused}
 	if len(t.items) == 0 {

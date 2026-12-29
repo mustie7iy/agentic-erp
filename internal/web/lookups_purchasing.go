@@ -38,6 +38,31 @@ func mayNameSupplier(m me) bool {
 	return m.may(permReadSuppliers) || lookupSources[ui.LookupSupplier].readable(m)
 }
 
+// supplierListed is a document's supplier as the company's suppliers'
+// pick list names it, for a person who reads that list and not the
+// suppliers themselves (pickedNames: its first page, an entry no longer
+// chosen anew among them); false when the list does not hold it.
+func (s *Server) supplierListed(ctx context.Context, m me, company, id uuid.UUID) (gen.LookupEntry, bool) {
+	e, ok := s.pickedNames(ctx, m, ui.LookupSupplier, company)[id]
+	return e, ok
+}
+
+// supplierNumber is a document's supplier as its form names it: by the
+// number the API's expansion gave (expanded), else by the number the
+// company's pick list holds, else by its id, which is sent as it is.
+// The API expands a supplier only for a person who reads suppliers, so
+// without the list a person who picks would be shown an id the picker
+// then refuses.
+func (s *Server) supplierNumber(ctx context.Context, m me, company, id uuid.UUID, expanded string) string {
+	if expanded = strings.TrimSpace(expanded); expanded != "" {
+		return expanded
+	}
+	if e, ok := s.supplierListed(ctx, m, company, id); ok {
+		return e.Code
+	}
+	return id.String()
+}
+
 // accountNumbers name a company's accounts by their ids as a form shows
 // a document's: by the number the chart's page holds, else, for a person
 // who reads the accounts' pick list, the number its first page holds
