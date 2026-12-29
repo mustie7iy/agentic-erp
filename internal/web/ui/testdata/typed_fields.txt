@@ -1,8 +1,5 @@
 # The fields of a known list still typed (TestFixedFieldsArePickLists): form, field, kind.
 # This list only shrinks: convert a field to a pick list (ds.Pick) and take its line out.
--	fiscal_year	fiscal-period
--	period_from	fiscal-period
--	period_to	fiscal-period
 /analytics	fiscal_year	fiscal-period
 /analytics	metric	analytics-metric
 /analytics/forecast	metric	analytics-metric
@@ -25,12 +22,7 @@
 /metric-watchers	metric	analytics-metric
 /number-ranges	document_type	document-type
 /number-ranges	fiscal_year	fiscal-period
-/plan-actual	account	account
-/plan-actual	customer	customer
-/plan-actual	fiscal_year	fiscal-period
 /plan-actual	item_key	item-key
-/plan-actual	period_from	fiscal-period
-/plan-actual	period_to	fiscal-period
 /sales-prices	item_key	item-key
 accessrole-grant-form	permission_code	permission
 alloc-cycle-form	basis_accounts	account

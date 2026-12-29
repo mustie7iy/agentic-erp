@@ -97,3 +97,12 @@ func soughtIn(f ds.Field, l Lookup, id string) ds.Field {
 	}
 	return offered(f, pick)
 }
+
+// CoReportPicks are the pick lists of the Controlling reports' filters
+// (ADR-0087), the company's (Company, its id): its fiscal years and the
+// year's periods, and its accounts and customers, each searched.
+type CoReportPicks struct {
+	Company             string
+	Period              PeriodPicks
+	Accounts, Customers Lookup
+}

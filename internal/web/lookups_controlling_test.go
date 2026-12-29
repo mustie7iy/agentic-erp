@@ -441,3 +441,42 @@ func TestSettlementsPickTheirPeriod(t *testing.T) {
 	status(t, "a year that is none", r, http.StatusUnprocessableEntity)
 	lcControls(t, "a year that is none", r.body, map[string][]string{"settle-year": {`<select`, `aria-invalid="true"`}})
 }
+
+// TestCoReportsUnderTheLookupAlone: a person who holds the lookup's
+// permissions and no read of the accounts or the partners filters the
+// Controlling reports from the lists: the year and the periods are
+// chosen, an account and a customer found in the company's lists, one
+// no longer chosen anew too, and the report asked by their ids. A code
+// that is no entry of its list says "Choose an entry from the list."
+// and the report is not asked for. The partners are never listed.
+func TestCoReportsUnderTheLookupAlone(t *testing.T) {
+	t.Parallel()
+	x := newCoReportStub()
+	st := x.stub(t)
+	st.routes["GET /v1/me"] = answer(200, meJSON(append(lacking(coReportPerms, permReadAccounts, permReadSuppliers), lookupPermissions...)...))
+	var own atomic.Int32
+	lcRefused(st.routes, &own, "GET /v1/business-partners")
+	lists := lcLists(t, map[string]uuid.UUID{"account 520000": x.account, "customer BP100": x.customer})
+	lists.lists["customer"][0].Inactive = gen.NewOptBool(true) // blocked for new documents; what was posted names it
+	st.routes["GET /v1/lookups/"] = lists.serve()
+	_, b, _ := stubStack(t, st)
+	c := "legal_entity_id=" + x.company.String() + "&fiscal_year=2026&period_from=2&period_to=11"
+	r := b.get("/center-balances?" + c + "&account=520000")
+	status(t, "the balances of an account", r, http.StatusOK)
+	lcControls(t, "the balances of an account", r.body, map[string][]string{"co-year": {`<select`}, "co-from": {`<select`}, "co-to": {`<select`},
+		"co-account": {`data-erp-pick="search"`, `value="520000"`}})
+	wantAsked(t, "the balances of an account", st.asked("fiscal_year"), map[string]string{"account_id": x.account.String()})
+	r = b.get("/profitability?" + c + "&customer=bp100")
+	status(t, "the profitability of a customer", r, http.StatusOK)
+	lcControls(t, "the profitability of a customer", r.body, map[string][]string{"co-customer": {`data-erp-pick="search"`}})
+	wantAsked(t, "the profitability of a customer", st.asked("fiscal_year"), map[string]string{"customer_id": x.customer.String()})
+	for what, path := range map[string]string{"an account the list does not hold": "/center-balances?" + c + "&account=999999",
+		"a customer the list does not hold": "/profitability?" + c + "&customer=BP9"} {
+		r := b.get(path)
+		status(t, what, r, http.StatusUnprocessableEntity)
+		holds(t, what, r.page(t).mainText(), "Choose an entry from the list.")
+	}
+	if n := own.Load(); n != 0 {
+		t.Errorf("got the partners listed %d times, want none: the lookup finds the customer", n)
+	}
+}

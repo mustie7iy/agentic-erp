@@ -110,10 +110,22 @@ func lcSettleComponents() map[string]templ.Component {
 		"unread settle form": settleFormPage(typed), "unread settle run": settleRunFormPage(asked)}
 }
 
+// lcReportComponents are the Controlling reports' filters with their
+// lists: with the choice of a company, without it, and those of a
+// person who may not read the lists.
+func lcReportComponents() map[string]templ.Component {
+	picks := CoReportPicks{Company: "e1", Period: lcPeriods, Accounts: listedOf(LookupAccount), Customers: listedOf(LookupCustomer)}
+	chosen, alone, unread, plain := coReportFilters(CoReportCost), coReportFilters(CoReportCost), coReportFilters(CoReportCost), CoReportFilters{Picks: picks}
+	chosen.Picks, alone.Picks, alone.Companies = picks, picks, nil
+	unread.Picks = CoReportPicks{Company: "e1", Period: lcUnread, Accounts: unreadOf(LookupAccount), Customers: unreadOf(LookupCustomer)}
+	return map[string]templ.Component{"picked report": coReportFilterBar(chosen), "picked report of one company": coReportFilterBar(alone),
+		"unread report": coReportFilterBar(unread), "picked report of none": coReportFilterBar(plain)}
+}
+
 // lcPickComponents are the lane's forms and filters with their lists.
 func lcPickComponents() map[string]templ.Component {
 	out := map[string]templ.Component{}
-	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents(), lcOrderComponents(), lcSettleComponents()} {
+	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents(), lcOrderComponents(), lcSettleComponents(), lcReportComponents()} {
 		for name, c := range family {
 			out[name] = c
 		}
@@ -310,5 +322,33 @@ func TestSettlementPickLists(t *testing.T) {
 		"unread settle form": {"As 2026.", "You may not see this list: type the code."},
 	}, map[string][]string{
 		"picked settle form": {"As 2026."},
+	})
+}
+
+// TestCoReportPickLists: a Controlling report's fiscal year is chosen
+// from the company's years, asked again when the bar's company changes,
+// its periods from the year's, every period the empty choice, and its
+// account and customer are searched in the company's lists, as a
+// filter's: nothing says how a code is typed. Without the choice of a
+// company the lists are asked with the report's own. A person who may
+// not read the lists keeps the bar as it was.
+func TestCoReportPickLists(t *testing.T) {
+	t.Parallel()
+	lcCheck(t, []lcControl{
+		{"picked report", "co-year", []string{`<select`, `hx-get="/lookups/fiscal-year"`, `hx-include="#co-company"`}},
+		{"picked report", "co-from", []string{`<select`, `name="period_from"`}},
+		{"picked report", "co-to", []string{`<select`, `name="period_to"`}},
+		{"picked report", "co-account", []string{`data-erp-pick="search"`, `hx-get="/lookups/account"`, `hx-include="#co-company"`, `value="520000"`}},
+		{"picked report", "co-customer", []string{`data-erp-pick="search"`, `hx-get="/lookups/customer"`, `hx-include="#co-company"`}},
+		{"picked report of one company", "co-account", []string{`hx-get="/lookups/account?legal_entity_id=e1"`}},
+		{"picked report of one company", "co-customer", []string{`hx-get="/lookups/customer?legal_entity_id=e1"`}},
+		{"unread report", "co-year", []string{`<input`, `value="2026"`}},
+		{"unread report", "co-account", []string{`<input`, `value="520000"`}},
+	}, map[string][]string{
+		"picked report": {`<option selected value="6">6</option>`},
+		"unread report": {"1 to 16; empty for every period", "An account&#39;s number"},
+	}, map[string][]string{
+		"picked report": {"1 to 16; empty for every period", "An account&#39;s number", "A customer&#39;s number", `&#34;form&#34;`},
+		"unread report": {"You may not see this list", `data-erp-pick`},
 	})
 }

@@ -75,21 +75,21 @@ var (
 // default year instead of the centers.
 var coReportScreens = map[string][]Operation{
 	"GET " + ui.PlanActualPath: {opMe, opCompanies, opCoReportVersions, opCoReportHierarchies, opCoReportCostCenters,
-		{ID: "listCostCenterPlanActual", HiddenBy: permReadPlans}},
+		{ID: "listCostCenterPlanActual", HiddenBy: permReadPlans}, opPickList},
 	"GET " + ui.PlanActualProfitPath: {opMe, opCompanies, opCoReportVersions, opCoReportHierarchies, opCoReportProfitCenters,
-		{ID: "listProfitCenterPlanActual", HiddenBy: permReadPlans}},
+		{ID: "listProfitCenterPlanActual", HiddenBy: permReadPlans}, opPickList},
 	"GET " + ui.PlanComparisonPath: {opMe, opCompanies, opCoReportVersions, opCoReportHierarchies, opCoReportCostCenters,
-		{ID: "listCostCenterPlanComparison", HiddenBy: permReadPlans}},
+		{ID: "listCostCenterPlanComparison", HiddenBy: permReadPlans}, opPickList},
 	"GET " + ui.PlanComparisonProfitPath: {opMe, opCompanies, opCoReportVersions, opCoReportHierarchies, opCoReportProfitCenters,
-		{ID: "listProfitCenterPlanComparison", HiddenBy: permReadPlans}},
+		{ID: "listProfitCenterPlanComparison", HiddenBy: permReadPlans}, opPickList},
 	"GET " + ui.PlanComparisonAccountsPath: {opMe, opCompanies, opToday, opCoReportVersions, opAccounts,
-		{ID: "listAccountPlanComparison", HiddenBy: permReadPlans}},
+		{ID: "listAccountPlanComparison", HiddenBy: permReadPlans}, opPickList},
 	"GET " + ui.CenterBalancesPath: {opMe, opCompanies, opCoReportHierarchies, opCoReportCostCenters, opAccounts,
-		{ID: "listCostCenterBalances", HiddenBy: permReadCenters}},
+		{ID: "listCostCenterBalances", HiddenBy: permReadCenters}, opPickList},
 	"GET " + ui.CenterBalancesProfitPath: {opMe, opCompanies, opCoReportHierarchies, opCoReportProfitCenters, opAccounts,
-		{ID: "listProfitCenterBalances", HiddenBy: permReadCenters}},
-	"GET " + ui.MarginReportPath:  {opMe, opCompanies, opToday, {ID: "getMarginReport", HiddenBy: permCoReportMargin}},
-	"GET " + ui.ProfitabilityPath: {opMe, opCompanies, opToday, opSupplier, {ID: "getProfitabilityReport", HiddenBy: permCoReportProfitability}},
+		{ID: "listProfitCenterBalances", HiddenBy: permReadCenters}, opPickList},
+	"GET " + ui.MarginReportPath:  {opMe, opCompanies, opToday, {ID: "getMarginReport", HiddenBy: permCoReportMargin}, opPickList},
+	"GET " + ui.ProfitabilityPath: {opMe, opCompanies, opToday, opSupplier, {ID: "getProfitabilityReport", HiddenBy: permCoReportProfitability}, opPickList},
 }
 
 // coSpec is what a report's page offers besides the company, the year and
@@ -147,6 +147,8 @@ func (s *Server) coReportQuery(ctx context.Context, m me, q url.Values, recent s
 	}
 	cq.company = company
 	s.coReportPeriods(ctx, m, sp.today, asked, f, &cq)
+	f.Picks = ui.CoReportPicks{Company: asked, Period: s.periodPicks(ctx, m, asked, f.Year, nil), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Customers: s.lookupOf(m, ui.LookupCustomer)}
 	valid := s.coReportVersions(ctx, m, q, sp.versions, f, &cq)
 	valid = s.coReportCenters(ctx, m, q, sp, f, &cq) && valid
 	s.coReportTyped(ctx, m, sp, f, &cq)
@@ -323,38 +325,71 @@ func (s *Server) coReportNodeOptions(ctx context.Context, m me, kind, chosen str
 	return out
 }
 
-// coReportTyped reads the company's chart where the page offers an account
-// (by its number, from the chart), and the customer typed: an id as it
-// is, else looked up by its number or name.
+// coReportTyped reads the company's chart where the page offers an
+// account, and what the account's and the customer's filters name: for
+// a person who reads the kind's pick list the entry of the company's
+// list, one no longer chosen anew too (pickedBy, a filter's: what was
+// posted may still name it), or the picker's sentence on the field; for
+// anyone else the account by its number in the chart and the customer
+// typed, an id as it is, else looked up by its number or name.
 func (s *Server) coReportTyped(ctx context.Context, m me, sp coSpec, f *ui.CoReportFilters, cq *coQuery) {
 	if sp.accounts {
 		cq.chart = s.chartOf(ctx, m, cq.company)
 		if f.Account != "" {
-			id, known := cq.chart.byNumber[f.Account]
-			switch {
-			case known:
-				cq.account = gen.NewOptUUID(id)
-			case !m.may(permReadAccounts):
-				f.AccountError = i18n.EntryLookupRefused
-			default:
-				f.AccountError = i18n.CoReportAccountUnknown
-			}
+			cq.account, f.AccountError = s.coReportAccount(ctx, m, cq, f.Account)
 		}
 	}
-	if !sp.customers || f.Customer == "" {
-		return
+	if sp.customers && f.Customer != "" {
+		cq.customer, f.CustomerError = s.coReportCustomer(ctx, m, cq.company, f.Customer)
 	}
-	switch id, err := uuid.Parse(f.Customer); {
+}
+
+// coReportPicked is the id of the entry a filter names in the company's
+// list of the kind, or why there is none; picks is false for a person
+// who may not read the list.
+func (s *Server) coReportPicked(ctx context.Context, m me, kind string, company uuid.UUID, typed string) (id gen.OptUUID, why i18n.Key, picks bool) {
+	find, picks := s.pickedBy(ctx, m, kind, company, true)
+	if !picks {
+		return gen.OptUUID{}, "", false
+	}
+	found, _, why := find(typed)
+	if why != "" {
+		return gen.OptUUID{}, why, true
+	}
+	return gen.NewOptUUID(found), "", true
+}
+
+// coReportAccount is the account the filter names.
+func (s *Server) coReportAccount(ctx context.Context, m me, cq *coQuery, typed string) (gen.OptUUID, i18n.Key) {
+	if id, why, picks := s.coReportPicked(ctx, m, ui.LookupAccount, cq.company, typed); picks {
+		return id, why
+	}
+	id, known := cq.chart.byNumber[typed]
+	switch {
+	case known:
+		return gen.NewOptUUID(id), ""
+	case !m.may(permReadAccounts):
+		return gen.OptUUID{}, i18n.EntryLookupRefused
+	}
+	return gen.OptUUID{}, i18n.CoReportAccountUnknown
+}
+
+// coReportCustomer is the customer the filter names.
+func (s *Server) coReportCustomer(ctx context.Context, m me, company uuid.UUID, typed string) (gen.OptUUID, i18n.Key) {
+	if id, why, picks := s.coReportPicked(ctx, m, ui.LookupCustomer, company, typed); picks {
+		return id, why
+	}
+	id, err := uuid.Parse(typed)
+	switch {
 	case err == nil:
-		cq.customer = gen.NewOptUUID(id)
+		return gen.NewOptUUID(id), ""
 	case m.may(permReadSuppliers):
-		id, f.CustomerError = s.typedCustomer(ctx, f.Customer)
-		cq.customer = gen.NewOptUUID(id)
-	default:
-		// A number typed by a person who may not look customers up: said,
-		// rather than looked up with a permission they lack.
-		f.CustomerError = i18n.EntryLookupRefused
+		id, why := s.typedCustomer(ctx, typed)
+		return gen.NewOptUUID(id), why
 	}
+	// A number typed by a person who may not look customers up: said,
+	// rather than looked up with a permission they lack.
+	return gen.OptUUID{}, i18n.EntryLookupRefused
 }
 
 // coReportReady is whether the report is asked for, and else the page's
