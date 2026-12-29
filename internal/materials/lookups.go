@@ -47,15 +47,17 @@ var shippedLanguages = []string{DefaultLanguage, "fr-CA"}
 // those the tenant's materials carry, a default description's or a
 // further one's that is not removed. A tag is listed by its code alone:
 // its name depends on the reader's language, which the workspace knows
-// and the API does not. The tags in use are few, so they are read whole
-// and the page is cut from them.
+// and the API does not. The tags in use are a handful among many
+// materials: each is found by a probe of material_default_language and
+// material_description_language (lookup.Distinct; migrations 000709 and
+// 000710), they are read whole and the page is cut from them.
 func LookupLanguageTags(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	tx, _, err := reqctx.Request(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("materials: language tags: %w", err)
 	}
-	rows, _ := tx.Query(ctx, `SELECT description_language FROM materials.material
-		UNION SELECT language FROM materials.material_description WHERE removed_at IS NULL`)
+	rows, _ := tx.Query(ctx, `SELECT value FROM (`+lookup.Distinct("m.description_language", "materials.material m", "")+`) defaults
+		UNION SELECT value FROM (`+lookup.Distinct("d.language", "materials.material_description d", "d.removed_at IS NULL")+`) further`)
 	tags, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, fmt.Errorf("materials: language tags in use: %w", err)

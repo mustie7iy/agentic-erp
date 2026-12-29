@@ -124,3 +124,32 @@ func searchColumnsAre(t *testing.T, conn *pgx.Conn, c searchColumns, tenant, row
 		t.Errorf("%s: updated_at: got it moved by the backfill, want it as it was", wantNumber)
 	}
 }
+
+// TestItemKeyCapitalsKept (000704): the database stores the capitals of a
+// price record's and of a catalog item's key, for the pick list of item
+// keys to compare a typed prefix with, when the application enters one.
+func TestItemKeyCapitalsKept(t *testing.T) {
+	need(t)
+	for name, c := range map[string]struct{ insert, read string }{
+		"a price record": {`INSERT INTO sales.price (tenant_id, id, legal_entity_id, item_key, uom_code, currency, unit_price, price_unit, valid_from, created_by)
+				VALUES ($1, $2, $1, 'Widget-x 10%', 'EA', 'EUR', 100, 1, '2026-01-01', $1)`,
+			`SELECT item_key, item_key_norm FROM sales.price WHERE id = $1`},
+		"a catalog item": {`INSERT INTO procurement.catalog_item (tenant_id, id, legal_entity_id, supplier_id, item_key, description, uom_code, currency, unit_price,
+				created_by, updated_by) VALUES ($1, $2, $1, $1, 'Widget-x 10%', 'Widget', 'EA', 'EUR', 100, $1, $1)`,
+			`SELECT item_key, item_key_norm FROM procurement.catalog_item WHERE id = $1`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tenant, row := id(), id()
+			var key, capitals string
+			mustApp(t, tenant, func(tx pgx.Tx) error {
+				if err := exec(tx, c.insert, tenant, row); err != nil {
+					return err
+				}
+				return tx.QueryRow(context.Background(), c.read, row).Scan(&key, &capitals)
+			})
+			if key != "Widget-x 10%" || capitals != "WIDGET-X 10%" {
+				t.Errorf("entered: got the key %q and its capitals %q, want Widget-x 10%% and WIDGET-X 10%%", key, capitals)
+			}
+		})
+	}
+}

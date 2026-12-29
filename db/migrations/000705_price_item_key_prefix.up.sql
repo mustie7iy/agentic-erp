@@ -1,0 +1,8 @@
+-- migrate:no-transaction
+-- lkk (ADR-0087 As built): the pick list of item keys finds a typed
+-- prefix of a price record's key, whatever the case, on item_key_norm
+-- (capitals; 000704). text_pattern_ops, since the database's collation is
+-- not C and a plain index answers no prefix. Built concurrently (06
+-- §6.4); a failed build leaves an invalid index, dropped by hand before
+-- the retry.
+CREATE INDEX CONCURRENTLY price_item_key_prefix ON sales.price (tenant_id, item_key_norm text_pattern_ops);

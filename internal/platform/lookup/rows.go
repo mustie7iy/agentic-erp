@@ -126,3 +126,28 @@ func companies(ctx context.Context, q Query, s Select) (authz.Access, *uuid.UUID
 	}
 	return access, company, nil
 }
+
+// Distinct is a query of the distinct values of a column, in a column
+// named value: the constant text of the context that owns the table.
+// from is the table with its alias ("partner.tax_identifier t"), column
+// the column with it ("t.scheme") and where a further condition on the
+// rows, "" for none. It suits a column holding a handful of values in
+// many rows (a tax number's scheme, a description's language): each
+// value is found by one probe of an index led by the tenant and the
+// column, the next value after the last found, where SELECT DISTINCT
+// reads every row. The comparison is the column's own, in the
+// database's collation, which an index on the plain column serves and
+// which is leakproof, so it is an index condition under row-level
+// security. The values come in no order a list could be paged by: Rows,
+// or Page, orders them.
+func Distinct(column, from, where string) string {
+	and := ""
+	if where != "" {
+		and = " AND " + where
+		where = " WHERE " + where
+	}
+	return `WITH RECURSIVE distinct_values(value) AS ((SELECT ` + column + ` FROM ` + from + where + ` ORDER BY 1 LIMIT 1)
+		UNION ALL SELECT (SELECT ` + column + ` FROM ` + from + ` WHERE ` + column + ` > lookup_found.value` + and + ` ORDER BY 1 LIMIT 1)
+			FROM distinct_values lookup_found WHERE lookup_found.value IS NOT NULL)
+		SELECT value FROM distinct_values WHERE value IS NOT NULL`
+}

@@ -9277,18 +9277,19 @@ type Handler interface {
 	// `plan_category` and `role`. `item_key` is the item keys in use, each once, narrowed by a company
 	// when one is given: the keys of the sales price records, those of the active catalog items and the
 	// numbers of the tenant's materials, which every item key field accepts; a material's number is named
-	// by its description, another key by itself. `number_range_document_type` is the document types number
-	// ranges exist for, of the companies the caller may act in or of the one given, as `listNumberRanges`
-	// filters by them, named by their code. `tax_number_scheme` is the schemes of the tax numbers the
-	// tenant's business partners hold, each once, and the one scheme the API itself checks for (`AE_TRN`);
-	// the API keeps no list of a country's schemes, so a scheme no partner holds yet is not listed, and an
-	// entry's name is its code. `language_tag` is the language tags a material's descriptions are chosen
-	// from: the languages the product ships in (`en`, `fr-CA`) and the tags the tenant's materials carry,
-	// named by their code (a material takes any well-formed tag). `model_alias` is the model aliases an
-	// agent's profile may name, the same for every tenant, named by their code. Two kinds are a
-	// consolidation group's and need `group_code` (422 `lookup.group_required` naming `group_code`; a
-	// group the active configuration does not have, or one whose parent and members the caller may not all
-	// act in, is answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
+	// by its description and flagged inactive when the material is blocked, another key is named by
+	// itself, and no entry has an id. `number_range_document_type` is the document types number ranges
+	// exist for, of the companies the caller may act in or of the one given, as `listNumberRanges` filters
+	// by them, named by their code. `tax_number_scheme` is the schemes of the tax numbers the tenant's
+	// business partners hold, each once, and the one scheme the API itself checks for (`AE_TRN`); the API
+	// keeps no list of a country's schemes, so a scheme no partner holds yet is not listed, and an entry's
+	// name is its code. `language_tag` is the language tags a material's descriptions are chosen from: the
+	// languages the product ships in (`en`, `fr-CA`) and the tags the tenant's materials carry, named by
+	// their code (a material takes any well-formed tag). `model_alias` is the model aliases an agent's
+	// profile may name, the same for every tenant, named by their code. Two kinds are a consolidation
+	// group's and need `group_code` (422 `lookup.group_required` naming `group_code`; a group the active
+	// configuration does not have, or one whose parent and members the caller may not all act in, is
+	// answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
 	// `group_fiscal_period`, the fiscal years and the regular periods (no special period) the group's
 	// parent has in the leading ledger, which a consolidation run is checked against, coded and named as
 	// `fiscal_year` and `fiscal_period` are and never flagged inactive, since a run consolidates a closed

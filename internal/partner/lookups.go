@@ -42,10 +42,12 @@ func LookupPartners(role string) lookup.Provider {
 // (ADR-0087 As built, lane lkk). A scheme names no person and is kept
 // when a partner's personal data is deleted, so every partner's count.
 // It has no name of its own, so its code is shown; one past an entry's
-// 100 characters, which the table does not forbid, is left out.
+// 100 characters, which the table does not forbid, is left out. The
+// schemes are a handful among every partner's tax numbers, so each is
+// found by a probe of tax_identifier_fingerprint (lookup.Distinct).
 func LookupTaxNumberSchemes(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 	return lookup.Rows(ctx, q, lookup.Select{Kind: "tax number schemes", Args: []any{UAETaxRegistration},
-		SQL: `SELECT '', s.scheme, s.scheme, false FROM (SELECT t.scheme FROM partner.tax_identifier t WHERE char_length(t.scheme) <= 100
-				UNION SELECT $8::text) s
+		SQL: `SELECT '', s.scheme, s.scheme, false FROM (SELECT u.value AS scheme FROM (` + lookup.Distinct("t.scheme", "partner.tax_identifier t", "") + `) u
+				WHERE char_length(u.value) <= 100 UNION SELECT $8::text) s
 			WHERE s.scheme ^@ upper($5)`})
 }

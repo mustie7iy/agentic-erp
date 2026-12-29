@@ -5,10 +5,11 @@ import (
 	"testing"
 )
 
-// TestLookupIndexes (ADR-0087 As built; migrations 000692 to 000695 and
-// 000698 to 000703): the indexes the pick lists of batch numbers, serial
-// numbers, business partners, materials and assets find a typed prefix
-// with exist, valid (built concurrently, a
+// TestLookupIndexes (ADR-0087 As built; migrations 000692 to 000695,
+// 000698 to 000703 and 000705 to 000710): the indexes the pick lists of
+// batch numbers, serial numbers, business partners, materials, assets and
+// item keys find a typed prefix with, and those the languages of the
+// materials' descriptions are found by, exist, valid (built concurrently, a
 // failed build leaves an invalid one), the tenant first, on the column the
 // prefix is compared with: in the C collation where the index also gives
 // the list's order, with text_pattern_ops where a key gives it.
@@ -25,6 +26,15 @@ func TestLookupIndexes(t *testing.T) {
 		"asset_description_prefix":       "CREATE INDEX asset_description_prefix ON assets.asset USING btree (tenant_id, legal_entity_id, description_norm text_pattern_ops)",
 		"material_number_order":          `CREATE INDEX material_number_order ON materials.material USING btree (tenant_id, number COLLATE "C")`,
 		"asset_number_order":             `CREATE INDEX asset_number_order ON assets.asset USING btree (tenant_id, legal_entity_id, asset_number COLLATE "C")`,
+		// Lane lkk (000705 to 000710): the item keys of the price records and
+		// of the active catalog items, and the languages of the materials'
+		// descriptions.
+		"price_item_key_prefix":         "CREATE INDEX price_item_key_prefix ON sales.price USING btree (tenant_id, item_key_norm text_pattern_ops)",
+		"price_item_key_order":          `CREATE INDEX price_item_key_order ON sales.price USING btree (tenant_id, item_key COLLATE "C", legal_entity_id)`,
+		"catalog_item_key_prefix":       "CREATE INDEX catalog_item_key_prefix ON procurement.catalog_item USING btree (tenant_id, item_key_norm text_pattern_ops) WHERE (status = 'active'::text)",
+		"catalog_item_key_order":        `CREATE INDEX catalog_item_key_order ON procurement.catalog_item USING btree (tenant_id, item_key COLLATE "C", legal_entity_id) WHERE (status = 'active'::text)`,
+		"material_default_language":     "CREATE INDEX material_default_language ON materials.material USING btree (tenant_id, description_language)",
+		"material_description_language": "CREATE INDEX material_description_language ON materials.material_description USING btree (tenant_id, language) WHERE (removed_at IS NULL)",
 	} {
 		t.Run(name, func(t *testing.T) {
 			var def string

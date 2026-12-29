@@ -909,6 +909,13 @@ collation is not C, so neither the key on the number nor
 `business_partner_name` answers a prefix. A partner whose personal data
 is blocked or deleted is not in the list.
 
+**Pick list of tax number schemes (ADR-0087 As built, lane lkk).** The
+schemes the tenant's partners hold are read from `partner.tax_identifier`,
+each once, by one probe a scheme of `tax_identifier_fingerprint` (tenant,
+`scheme`, the fingerprint); no value is read. A scheme stays listed when
+a partner's personal data is deleted, as its row does: it names no
+person. No table of schemes exists.
+
 **Duplicate check when a partner is created (T89a, migration 000330; as
 built).** Creating a business partner, of any role, checks the existing
 ones: those with one of its tax registration numbers (the same scheme and
@@ -2420,7 +2427,13 @@ its price is the item's (the same amount per the same price unit, T84c),
 is checked when the item is loaded, and again for each later price of
 the item (T84e), so they stay equal. `search_text` is the key and the description in
 lower case, generated, which the search matches a text in;
-`catalog_item_by_key` is the order the search's pages are read in. The
+`catalog_item_by_key` is the order the search's pages are read in.
+`item_key_norm` is the key in capitals, generated (migration 000704),
+which the pick list of item keys (ADR-0087 As built, lane lkk) compares
+a typed prefix with on `catalog_item_key_prefix` (tenant, the capitals
+with `text_pattern_ops`, active items; 000707); `catalog_item_key_order`
+(tenant, the key in the C collation, the company; active items; 000708)
+gives that list its order, each key once. The
 legal entity is tenancy's and the supplier the partner context's, with no
 foreign key across schemas. The application inserts an item and
 afterwards updates its `status`, `version`, `updated_by` and `updated_at`
@@ -7121,6 +7134,13 @@ erDiagram
   the latest `created_at` and `id`. The determination and the list read a
   company's records of a key (`price_by_item_key`) and a customer's
   (`price_by_customer`).
+  `item_key_norm` is the key in capitals, a generated column (migration
+  000704: a record is never updated, so a trigger's backfill could not
+  write it), which the pick list of item keys (ADR-0087 As built, lane
+  lkk) compares a typed prefix with on `price_item_key_prefix` (tenant,
+  the capitals with `text_pattern_ops`; 000705); `price_item_key_order`
+  (tenant, the key in the C collation, the company; 000706) gives that
+  list its order, each key once however many records name it.
   From T80b (migration 000295; ADR-0067 §11) a record may name a
   `condition_type` of the configuration (`price_condition_type_check`,
   a short code; the configuration is another context's, so there is no
@@ -8132,7 +8152,13 @@ erDiagram
   only, and `material_number_prefix` and `material_description_prefix`
   (tenant, the capitals with `text_pattern_ops`) answer the prefix;
   `material_number_order` (tenant, `number` in the C collation; 000702)
-  gives the list its order, the byte order of the number. The
+  gives the list its order, the byte order of the number. The pick
+  list of language tags (ADR-0087 As built, lane lkk) finds the few
+  languages the tenant's materials are described in by one probe a
+  language of `material_default_language` (tenant,
+  `description_language`; 000709) and, for the further descriptions not
+  removed, of `material_description_language` (tenant, `language`;
+  000710). The
   application creates materials and changes
   their description, group, status and version; it deletes none.
 - `materials.plant_data`: the material at a plant (MARC) of a material

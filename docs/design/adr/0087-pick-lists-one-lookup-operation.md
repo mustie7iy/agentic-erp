@@ -616,3 +616,117 @@ expense employees' assignment form); one field left the guard (below);
   as a fiscal year's does; the API refuses a posting in a closed period.
 - **Not done, and still the tracker's:** the crawl and the walk through
   the portal with the product owner that close the roll-out's leaf.
+
+## As built (lane lkk: the kinds of the 30 fields left typed)
+
+Product owner, 29 December 2026: "for the 30 remaining fix it and create
+list". Twenty-five of the thirty exceptions of batch 154 lacked a list to
+choose from (the other five hold several codes in one field, a screens'
+matter). Ten kinds are added to `listLookupEntries`, all under
+`lookup.code.read`, none a party kind; no operation is added (860 of the
+ceiling's 896), and the screens are converted by the screens' lanes.
+
+| Kind | Scope | Read from | Owner |
+|---|---|---|---|
+| `item_key` | the tenant, narrowed by a company | the materials' numbers, the active catalog items' keys, the price records' keys, each once | `materials`, `procurement`, `sales`, merged by `lookup.Merged` |
+| `group_fiscal_year`, `group_fiscal_period` | a consolidation group (`group_code`) | the parent's years and regular periods in the leading ledger | `consolidation.Endpoints.LookupOfParent` over `ledger.LookupLeadingFiscalYears` and `LookupLeadingFiscalPeriods` |
+| `group_account` | the tenant | `consolidation.accounts` of the active configuration | `configuration.CodeLists` |
+| `asset_class` | the tenant | `asset_classes` of the active configuration | `configuration.CodeLists` |
+| `analytics_metric` | the tenant, the caller | the governed model of the active configuration | `analytics/endpoint.Endpoints.LookupMetrics` |
+| `number_range_document_type` | the tenant, narrowed by a company | `config.number_range` | `configuration.LookupNumberRangeTypes` |
+| `tax_number_scheme` | the tenant | `partner.tax_identifier`, and `AE_TRN` | `partner.LookupTaxNumberSchemes` |
+| `language_tag` | the tenant | the shipped languages and the tags of the tenant's materials | `materials.LookupLanguageTags` |
+| `model_alias` | every tenant | `modelalias.Aliases` | `identity.LookupModelAliases` |
+
+- **A scope besides the company: `group_code`.** A consolidation group
+  has no id and no legal entity: it is a code of the configuration
+  (ADR-0059 §3). The operation takes `group_code` (the pattern of a
+  group's code), a kind kept per group is flagged `NeedsGroup` and
+  refused without one (422 `lookup.group_required` naming `group_code`,
+  a new problem code), `lookup.Query.Group` carries it to the provider
+  and a page token is bound to it. A group the active document does not
+  have and one whose parent and members the caller may not all act in
+  are answered alike, 422 `request.reference_not_found` on `group_code`,
+  as `getConsolidationGroup` answers both with one 404. Every other kind
+  ignores the parameter.
+- **A group's years and periods are its parent's in the leading
+  ledger**, the periods 1 to 12 alone: exactly what `targetOf` checks a
+  run's period against (`consolidation.period_unknown`,
+  `consolidation.special_period`). They are coded and named as
+  `fiscal_year` and `fiscal_period` are (`2026`, `2026-03`), so the
+  workspace reads a period's number as it does a company's. None is
+  flagged inactive: a run consolidates a closed period. The list does
+  not promise a run: the rates, the members' calendars and a run in
+  progress are judged when it is created.
+- **The group chart is the tenant's**, one for every group (ADR-0059
+  §3), so `group_account` asks no group. It is the active chart: a run
+  names its accounts from the configuration version it recorded, so an
+  account an old run used and the chart has since lost is not listed.
+- **An item key is free text**, and no table holds the keys: `item_key`
+  lists those in use where a key is master data. A material's number is
+  a key every item key field takes, named by the material's description
+  and flagged inactive when the material is blocked; an active catalog
+  item's key and a price record's key are named by themselves (a price
+  record holds no name, and suppliers describe one key each in their own
+  words). The keys of documents (a contract's, an RFQ's, an order's
+  items) are not read: they are what was entered, not what may be chosen.
+  One kind serves the sales and the purchasing forms; a form of either
+  sees the other's keys too. A key not yet used anywhere is not in the
+  list, though the API takes it.
+- **A metric is listed only to a caller who may read its data**: every
+  permission a query of the metric alone reads with
+  (`Endpoints.Permissions`: its datasets', `tenancy.org.read`, those of
+  the names it shows) must be usable, a permission barred by a
+  segregation-of-duties rule counting as not held (`authz.Effective`).
+  That is the rule that refuses the query, so the list names no metric of
+  data its reader cannot see. `analytics.query.run` is not asked: a
+  metric watcher is set without it. `getAnalyticsModel` still lists every
+  metric to a holder of `analytics.query.run`; it is not changed.
+- **`asset_class` is the tenant's classes**, not narrowed by a company:
+  the history sheet shows a class a company has since dropped its
+  accounts for.
+- **`number_range_document_type` reads the ranges' table**, as
+  `listNumberRanges` does, for the companies the caller may act in, so
+  the list is what that filter finds. A type the filter's pattern cannot
+  name (the table allows a digit) is left out.
+- **Tax number schemes: none invented.** Nothing in the backend defines
+  the schemes of a country: `TaxIdentifier.scheme` is any text of the
+  form `CC_NAME`, and neither the configuration nor a country pack lists
+  them (no pack is read or changed). The list is the distinct schemes
+  the tenant's partners hold, and the one scheme the system itself reads
+  by name, `AE_TRN` (`partner.UAETaxRegistration`: a reverse-charge
+  recipient, the buyer's TRN of a UAE e-invoice). A scheme no partner
+  holds yet is not offered. **For the product owner and the tax
+  adviser:** whether a country's schemes should be a list of the country
+  pack (which would be tax content, signed), and which they are.
+- **Language tags: shipped and in use.** A material's description takes
+  any well-formed BCP 47 tag of a language with an optional script and
+  region (`langtag.Canonical`), which no list can hold. `language_tag`
+  is the languages the workspace ships in (`en`, `fr-CA`;
+  `TestShippedLanguages` holds the list to the catalogs' files) and the
+  tags the tenant's materials carry, a removed description's left out.
+  An entry's name is its code: a tag's name depends on the reader's
+  language, which the workspace knows and the API does not. No table is
+  added.
+- **Model aliases are the platform's four** (`modelalias.Aliases`), what
+  `identity.unknown_model_alias` checks: the AI policy routes every alias
+  and can switch none off. A known alias can still be refused for an
+  agent above level 0 not certified on the routed model
+  (`identity.autonomy_uncertified`), which depends on the agent and is
+  not a list's rule.
+- **Migrations 000704 to 000710**, since the lists were measured at
+  100,000 rows before and after: `item_key_norm`, the capitals of a
+  price record's and a catalog item's key, as generated columns (a price
+  record is never updated, so a trigger's backfill could not write
+  them), their prefix indexes and the keys' order indexes with the
+  company beside the key, and the two indexes the languages of the
+  materials' descriptions are found by. The tax number schemes use the
+  existing `tax_identifier_fingerprint`. `lookup.Distinct` reads a
+  column's few values among many rows by one index probe a value.
+- **Walkthrough step 224** (`step_pick_lists_remaining`): the claims app
+  of step 223 reads the MAPLE group's years and periods, the group
+  chart, the asset classes, the number ranges' document types, item
+  keys, tax number schemes, language tags and model aliases, is refused
+  a group's list without a group, and is listed no metric; Carla is
+  listed the journal's.
+
