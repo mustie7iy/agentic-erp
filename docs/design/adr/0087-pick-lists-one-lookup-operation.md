@@ -733,3 +733,82 @@ ceiling's 896), and the screens are converted by the screens' lanes.
   a group's list without a group, and is listed no metric; Carla is
   listed the journal's.
 
+
+## As built (lane lks: the screens of the fields that waited for a kind)
+
+The product owner's "for the 30 remaining fix it and create list"
+(2026-12-29), the screens' half; lane lrep converts the four serial
+number fields and the allocation cycle's basis accounts. A screens-only
+change on lane lkk's ten kinds: no contract, migration or backend
+package is touched.
+
+- **Converted: 21 of the 25 fields, 2 kept typed on the coordinator's
+  word, 2 typed by nature.** The guard's list
+  (`internal/web/ui/testdata/typed_fields.txt`) holds 7 lines after this
+  lane (the 5 of lane lrep and the 2 tax number schemes), its ceiling 7.
+- **Item key (6 converted, strict; 2 typed by nature).** The contract's,
+  the request for quotation's, the quotation's and the sales order's
+  item key is a search of the keys in use (`item_key`, in the form's
+  company) and is held to the list (`keysPicked`, on `pickedEntry`): a
+  key that is no material's number, no active catalog item's key and no
+  price record's key is refused on its field with nothing sent, and a
+  key is sent as the list spells it, since the API compares a key
+  exactly. A contract draft's change sends back the keys the draft
+  holds already, whatever the list holds today. The sales prices' and
+  the segment margin's filters search the same list and are not held to
+  it: a filter finds what was recorded under a key. The catalog item's
+  form and the sales price's form stay typed and leave the guard
+  (`otherMeaning`): they bring a key into being, which no list can hold
+  before. A person without `lookup.code.read` types the key as before,
+  and the API judges it.
+- **A consolidation's fiscal year and period (5).** The runs' filters,
+  the new run's form and the group's asset history sheet choose the year
+  from the group's years (`group_fiscal_year`) and the period from the
+  numbers of its regular periods (`group_fiscal_period`); the workspace's
+  lookup takes the group under `group_code`, a code of the API's pattern
+  or 400, and answers nothing without one. The new run's year is asked
+  for again when the group changes. With no group chosen (a filter of
+  every group) the lists are those of the groups offered, each year and
+  number once and the years unnamed, as a filter of every company does
+  it (batch 152); with more than eight groups, or none that has periods,
+  the fields stay typed. The new run's periods are the numbers of the
+  group shown first and are not asked for again with the group: a group
+  whose parent has other regular periods takes the API's refusal.
+- **The group account of a run's balances (1)** searches the group chart
+  (`group_account`) and is not held to it: a run of an earlier year may
+  hold an account today's chart lacks.
+- **An analytics metric (4): the model's choice kept, the kind the
+  fallback.** Where the analytics model is read its own choice of
+  metrics stays (the page reads the model for its dimensions anyway and
+  it names every metric the person may query). Where it cannot be read,
+  the watcher's form, the explorer and the forecast choose the metric
+  from `analytics_metric`; the watchers' filter, which never read the
+  model, always does. A person who reads neither types the name.
+- **The asset history sheet's class, the number ranges' document type,
+  an agent's model alias (3)** are drop-downs of `asset_class`,
+  `number_range_document_type` (the company's when one is chosen) and
+  `model_alias`; a list that holds nothing leaves the field typed
+  (`listedOrTyped`). The model aliases are read where the form shows an
+  agent's fields, as its currencies are.
+- **A material's language tags (2), named in the person's language.**
+  The description's language and each further description's search
+  `language_tag`. The API's kind lists the shipped languages and the tags
+  the tenant's materials carry, which alone would stop the first
+  description in a new language; the workspace's source therefore adds
+  the language tags of the Unicode CLDR that fit a material's language
+  (`lookupSource.also`), each tag once, and names every entry in the
+  person's language (`lookupSource.named`), since the API names a tag by
+  its code. The fields are held to that list (`languagesPicked`).
+- **A partner's tax number scheme (2) stays typed** (coordinator,
+  2026-12-29): a closed list would stop the first number of a scheme
+  from being entered, and the schemes of a country are tax content the
+  product owner and the tax adviser give. The field suggests the schemes
+  the tenant's partners hold (`tax_number_scheme`) and sends whatever is
+  typed. Open for the product owner: a defined set of schemes per
+  country, after which the two fields become a list.
+- **Tests.** The guard (`TestFixedFieldsArePickLists`) on the samples of
+  `ui/lookups_lks_test.go`; one test a family under the lookup's
+  permission alone (`lookups_lks_test.go` and the earlier lanes' tests,
+  extended); in a browser the sales order's item key
+  (`TestSalesOrderPickListsInTheBrowser`) and a material's language
+  (`TestMaterialLanguagePickListInTheBrowser`).

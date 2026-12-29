@@ -46,7 +46,7 @@ func (s *Server) salesPriceList(w http.ResponseWriter, r *http.Request, p *perso
 	ctx, q := r.Context(), r.URL.Query()
 	companies := s.companies(ctx, m)
 	l := ui.SalesPriceList{Companies: companyOptions(companies, q.Get(ui.FieldCompany)), ItemKey: q.Get(ui.FieldOrderEntryKey),
-		ValidOn: q.Get(ui.FieldOrderEntryValidOn), Created: q.Get(ui.FieldOrderEntryDone) == ui.OrderEntrySaved, Batch: q.Get(ui.FieldPriceBatch) != ""}
+		Keys: s.lookupOf(m, ui.LookupItemKey), ValidOn: q.Get(ui.FieldOrderEntryValidOn), Created: q.Get(ui.FieldOrderEntryDone) == ui.OrderEntrySaved, Batch: q.Get(ui.FieldPriceBatch) != ""}
 	if salesPriceDone[q.Get(ui.FieldOrderEntryDone)] {
 		l.Batched = q.Get(ui.FieldOrderEntryDone)
 	}

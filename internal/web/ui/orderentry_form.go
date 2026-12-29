@@ -179,6 +179,11 @@ func orderEntryPick(f OrderEntryForm, name, value string, line bool) *ds.Pick {
 			return searchIn(f.Picks.Accounts, f.Company)
 		}
 		return f.Picks.Accounts.Search(orderEntryCompany)
+	case FieldOrderEntryKey:
+		if f.Edit {
+			return searchIn(f.Picks.Keys, f.Company)
+		}
+		return f.Picks.Keys.Search(orderEntryCompany)
 	case FieldOrderEntryTaxCode:
 		if line {
 			return f.Picks.TaxCodes.Shared(oeTaxList)

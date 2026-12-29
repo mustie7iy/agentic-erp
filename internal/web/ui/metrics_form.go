@@ -58,8 +58,8 @@ func metricWhatFields(f MetricWatcherForm) []ds.Field {
 	grain := f.Values[FieldMetricGrain]
 	return []ds.Field{
 		{ID: "metric-name", Name: FieldMetricName, Label: ds.M(i18n.MetricName), Required: true, Wide: true},
-		metricChoice(ds.Field{ID: "metric-metric", Name: FieldMetricMetric, Label: ds.M(i18n.MetricMetric), Help: ds.M(i18n.MetricMetricHelp),
-			Required: true}, f.Metrics, f.Values[FieldMetricMetric], ds.Option{Label: ds.M(i18n.MetricChoose)}),
+		metricListed(metricChoice(ds.Field{ID: "metric-metric", Name: FieldMetricMetric, Label: ds.M(i18n.MetricMetric), Help: ds.M(i18n.MetricMetricHelp),
+			Required: true}, f.Metrics, f.Values[FieldMetricMetric], ds.Option{Label: ds.M(i18n.MetricChoose)}), f.Metrics, f.MetricList, f.Values[FieldMetricMetric], false),
 		metricChoice(ds.Field{ID: "metric-company", Name: FieldMetricCompany, Label: ds.M(i18n.MetricCompany), Help: ds.M(i18n.MetricCompanyHelp),
 			Optional: true}, f.Companies, f.Values[FieldMetricCompany], ds.Option{Label: ds.M(i18n.MetricEveryCompany)}),
 		{Kind: ds.SelectField, ID: "metric-grain", Name: FieldMetricGrain, Label: ds.M(i18n.MetricGrain), Required: true,

@@ -207,7 +207,8 @@ func optionalAmount(m gen.OptMoney) *ui.Money {
 // the filter. ok is false when the answer is already written; a refusal
 // is shown in the balances' place.
 func (s *Server) consolBalances(w http.ResponseWriter, r *http.Request, p *person, m me, run gen.ConsolidationRun, q url.Values) (*ui.ConsolBalanceList, bool) {
-	b := &ui.ConsolBalanceList{Kind: q.Get(ui.FieldBalanceKind), GroupAccount: q.Get(ui.FieldGroupAccount), Companies: []ui.Option{}}
+	b := &ui.ConsolBalanceList{Kind: q.Get(ui.FieldBalanceKind), GroupAccount: q.Get(ui.FieldGroupAccount), Companies: []ui.Option{},
+		Accounts: s.lookupOf(m, ui.LookupGroupAccount)}
 	for _, mb := range run.Members {
 		b.Companies = append(b.Companies, ui.Option{Value: mb.LegalEntityID.String(), Text: mb.CompanyCode + " " + mb.CompanyName,
 			Selected: mb.LegalEntityID.String() == q.Get(ui.FieldCompany)})

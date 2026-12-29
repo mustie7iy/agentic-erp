@@ -148,7 +148,7 @@ func (s *Server) coReportQuery(ctx context.Context, m me, q url.Values, recent s
 	cq.company = company
 	s.coReportPeriods(ctx, m, sp.today, asked, f, &cq)
 	f.Picks = ui.CoReportPicks{Company: asked, Period: s.periodPicks(ctx, m, asked, f.Year, nil), Accounts: s.lookupOf(m, ui.LookupAccount),
-		Customers: s.lookupOf(m, ui.LookupCustomer)}
+		Customers: s.lookupOf(m, ui.LookupCustomer), ItemKeys: s.lookupOf(m, ui.LookupItemKey)}
 	valid := s.coReportVersions(ctx, m, q, sp.versions, f, &cq)
 	valid = s.coReportCenters(ctx, m, q, sp, f, &cq) && valid
 	s.coReportTyped(ctx, m, sp, f, &cq)

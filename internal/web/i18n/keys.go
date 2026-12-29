@@ -13179,3 +13179,8 @@ const (
 	MassChangeProblemUnknownStatus Key = "masschange.problem.unknown_status"
 	MassChangeProblemInvalidStatus Key = "masschange.problem.invalid_status"
 )
+
+// The pick lists of the fields that waited for a kind (lane lks, ADR-0087).
+const (
+	MaterialFormLanguagePick Key = "materialform.language.pick"
+)

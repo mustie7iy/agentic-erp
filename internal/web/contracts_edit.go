@@ -188,6 +188,9 @@ func (s *Server) draftChange(r *http.Request, m me, c gen.Contract, t *contractT
 	if created == nil {
 		return nil
 	}
+	for _, it := range c.Items {
+		t.heldKeys = append(t.heldKeys, it.MaterialKey)
+	}
 	items, well := s.contractAccounts(withHeld(r.Context(), &c), m, t, c.LegalEntityID, maxCodeLookups) // an id the draft names is sent back as it is
 	if !well {
 		return nil

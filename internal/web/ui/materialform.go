@@ -68,6 +68,7 @@ type MaterialFormField struct {
 	Unit      bool // a unit of measure's code
 	Whole     bool // a whole number: a conversion's
 	Text      bool // free text, not a code
+	Language  bool // a language tag
 }
 
 // MaterialFormMeasures are a unit's dimensions, weights and GTIN, each by
@@ -90,7 +91,7 @@ var MaterialFormMeasures = []MaterialFormField{
 // MaterialFormTextFields are a further description's line: its language
 // and the description in it (MaterialDescription).
 var MaterialFormTextFields = []MaterialFormField{
-	{Name: FieldMaterialFormTextLang, API: "language", Label: i18n.MaterialFormTextLanguage},
+	{Name: FieldMaterialFormTextLang, API: "language", Label: i18n.MaterialFormTextLanguage, Language: true},
 	{Name: FieldMaterialFormText, API: "description", Label: i18n.MaterialFormDescription, Text: true},
 }
 
@@ -174,6 +175,7 @@ type MaterialFormPlant struct {
 // material groups.
 type MaterialFormPicks struct {
 	Units, Groups Lookup
+	Languages     Lookup // the language tags a description is in, searched by code or name
 }
 
 // MaterialForm is the material's form: a new material's, or a change of

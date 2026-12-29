@@ -34,16 +34,16 @@ func numberingRangesPage(l NumberingRangeList) ds.ListPage {
 }
 
 // numberingRangeFilters are the list's filters, a plain GET form: the
-// company where the companies could be listed, the document type and the
-// fiscal year.
+// company where the companies could be listed, the document type, chosen
+// from the types number ranges exist for, and the fiscal year.
 func numberingRangeFilters(l NumberingRangeList) ds.FilterBar {
 	bar := ds.FilterBar{Action: NumberRangesPath, Clear: NumberRangesPath}
 	if l.Companies != nil {
 		bar.Fields = append(bar.Fields, companyChoice("ranges-company", l.Companies))
 	}
 	bar.Fields = append(bar.Fields,
-		msgError(ds.Field{ID: "ranges-type", Name: FieldNumberingDocType, Label: ds.M(i18n.NumberingDocType), Help: ds.M(i18n.NumberingDocTypeHint),
-			Value: l.DocType, Code: true, Attrs: templ.Attributes{"translate": "no", "maxlength": "40"}}, l.DocTypeError),
+		listFilter(msgError(ds.Field{ID: "ranges-type", Name: FieldNumberingDocType, Label: ds.M(i18n.NumberingDocType), Help: ds.M(i18n.NumberingDocTypeHint),
+			Value: l.DocType, Code: true, Attrs: templ.Attributes{"translate": "no", "maxlength": "40"}}, l.DocTypeError), l.Types, i18n.InvoicesStatusAll),
 		yearFilter(msgError(ds.Field{ID: "ranges-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint), Value: l.Year,
 			Attrs: templ.Attributes{"inputmode": "numeric"}}, l.YearError), l.Years, i18n.InvoicesStatusAll, ""))
 	return bar

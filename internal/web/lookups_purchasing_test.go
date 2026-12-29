@@ -296,6 +296,7 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		status(t, "the form", r, http.StatusOK)
 		in := `hx-include="#contract-company"`
 		wantPicks(t, "the form", r.body, map[string][]string{"contract-supplier": search("supplier", in), "contract-currency": choice})
+		holds(t, "the form", r.body, `hx-get="/lookups/item-key"`)
 		holds(t, "the form", r.body, `list="contract-units"`, `hx-get="/lookups/account"`)
 		form := func(change url.Values) url.Values {
 			v := url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, "kind": {kindContract}, "legal_entity_id": {c.company.String()},
@@ -312,7 +313,8 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		}
 		holds(t, "the contract sent", got.body, `"supplier_id":"`+p.supplier.String()+`"`, `"account_id":"`+p.account.String()+`"`, `"uom_code":"EA"`)
 		got = sentCall{}
-		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}}, "a supplier": {"supplier": {"BP9"}}} {
+		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}}, "a supplier": {"supplier": {"BP9"}},
+			"a key": {"item_key": {"NO-SUCH-KEY"}}} {
 			r := b.do(http.MethodPost, path, form(change))
 			status(t, name, r, http.StatusUnprocessableEntity)
 			holds(t, name+" the list does not hold", r.page(t).mainText(), notListed)
@@ -354,7 +356,7 @@ func TestRfqAndChangePickLists(t *testing.T) {
 		r := b.get(ui.NewRfqPath)
 		status(t, "the form", r, http.StatusOK)
 		wantPicks(t, "the form", r.body, map[string][]string{"rfq-currency": choice, "rfq-item_unit-1": shared("rfq-units"),
-			"rfq-item_account-1": search("account", `hx-include="#rfq-company"`)})
+			"rfq-item_account-1": search("account", `hx-include="#rfq-company"`), "rfq-item_key-1": search("item-key", `hx-include="#rfq-company"`)})
 		form := func(change url.Values) url.Values {
 			v := url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, "legal_entity_id": {x.company.String()}, "currency": {"EUR"},
 				"due_date": {"2027-01-15"}, "suppliers": {"BP1"}, "item_key": {"CHAIR-01"}, "item_description": {"Office chairs"}, "item_quantity": {"40"},
@@ -369,7 +371,8 @@ func TestRfqAndChangePickLists(t *testing.T) {
 		}
 		holds(t, "the request sent", sent, `"account_id":"`+p.account.String()+`"`, `"quantity":{"value":"40","unit":"EA"}`)
 		sent = ""
-		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}}} {
+		for name, change := range map[string]url.Values{"a unit": {"item_unit": {"PAL"}}, "an account": {"item_account": {"9999"}},
+			"a key": {"item_key": {"NO-SUCH-KEY"}}} {
 			r := b.do(http.MethodPost, ui.NewRfqPath, form(change))
 			status(t, name, r, http.StatusUnprocessableEntity)
 			holds(t, name+" the list does not hold", r.page(t).mainText(), notListed)

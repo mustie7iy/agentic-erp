@@ -12820,5 +12820,6 @@
   "masschange.problem.twice": "Un article est nommé deux fois.",
   "masschange.problem.not_at_plant": "Un article n’est pas étendu à l’usine dont la modification applique le statut.",
   "masschange.problem.unknown_status": "La configuration n’énumère aucun statut dans l’usine de ce code.",
-  "masschange.problem.invalid_status": "Le statut dans l’usine n’est pas valide : une date n’est donnée qu’avec un statut."
+  "masschange.problem.invalid_status": "Le statut dans l’usine n’est pas valide : une date n’est donnée qu’avec un statut.",
+  "materialform.language.pick": "Choisissez la langue; l’anglais si le champ est laissé vide. Elle ne change pas."
 }

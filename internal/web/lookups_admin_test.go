@@ -187,8 +187,9 @@ func TestUserFormPicksItsCurrency(t *testing.T) {
 	agent := b.get(ui.UserEditPath(us.agent.String()))
 	status(t, "an agent's change", agent, http.StatusOK)
 	wantPicks(t, "an agent's change", agent.body, map[string][]string{"user-currency": {`<select`}})
-	holds(t, "an agent's change", agent.body, `<option selected value="EUR">EUR Euro</option>`)
-	if got, want := asked(), []string{"currency|", "currency|"}; !slices.Equal(got, want) {
+	wantPicks(t, "an agent's change", agent.body, map[string][]string{"user-model": {`<select`, `data-erp-pick="list"`}})
+	holds(t, "an agent's change", agent.body, `<option selected value="EUR">EUR Euro</option>`, `<option value="erp-close">erp-close</option>`)
+	if got, want := asked(), []string{"currency|", "currency|", "model_alias|", "model_alias|"}; !slices.Equal(got, want) {
 		t.Errorf("the forms: got the lists %v read, want %v", got, want)
 	}
 	status(t, "a person's change", b.get(ui.UserEditPath(us.person.String())), http.StatusOK)
@@ -314,9 +315,11 @@ func TestNumberingFiltersPick(t *testing.T) {
 	c := x.company.String()
 	ranges := b.get("/number-ranges?" + ui.FieldCompany + "=" + c + "&" + ui.FieldYear + "=2026")
 	status(t, "the ranges", ranges, http.StatusOK)
-	wantPicks(t, "the ranges", ranges.body, map[string][]string{"ranges-year": {`<select`, `data-erp-pick="list"`}})
-	holds(t, "the ranges", ranges.body, `<option value="">All</option>`, `<option selected value="2026">`)
-	if got, want := asked(), []string{"fiscal_year|" + c}; !slices.Equal(got, want) {
+	wantPicks(t, "the ranges", ranges.body, map[string][]string{"ranges-year": {`<select`, `data-erp-pick="list"`},
+		"ranges-type": {`<select`, `data-erp-pick="list"`}})
+	holds(t, "the ranges", ranges.body, `<option value="">All</option>`, `<option selected value="2026">`,
+		`<option value="supplier_invoice">supplier_invoice</option>`)
+	if got, want := asked(), []string{"fiscal_year|" + c, "number_range_document_type|" + c}; !slices.Equal(got, want) {
 		t.Errorf("the ranges: got the lists %v read, want %v", got, want)
 	}
 	packs := b.get(ui.CountryPacksPath + "?country=ae")

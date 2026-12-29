@@ -53,7 +53,16 @@ var SupplierSecret = map[string]bool{FieldSupplierTaxValue: true, FieldSupplierB
 // ships.
 type PartnerLists struct {
 	Country, Language, Terms, Accounts Lookup
+	// TaxSchemes are the tax number schemes the tenant's partners hold
+	// already: suggestions of the scheme's typed field, never a closed
+	// list, which waits for a defined set of schemes per country (ADR-0087,
+	// lane lks).
+	TaxSchemes Lookup
 }
+
+// partnerTaxSchemes is the id of the list of schemes a new partner's
+// tax number scheme suggests.
+const partnerTaxSchemes = "partner-tax-schemes"
 
 // pick is the pick list of the form's field that holds value: the
 // partner's country a required drop-down, the bank's country one that
@@ -243,6 +252,9 @@ func newPartnerForm(f SupplierForm, pf partnerForm) ds.Form {
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: "supplier-errors", Title: ds.M(i18n.SupplierFormErrors), Items: wrong}
 	}
+	if f.TaxSchemes.searched() {
+		form.Body = f.TaxSchemes.SharedList(partnerTaxSchemes)
+	}
 	return form
 }
 
@@ -261,6 +273,9 @@ func supplierField(f SupplierForm, in supplierInput) ds.Field {
 		field.Options = choices("", bankPurposeChoices, field.Value)
 	case FieldCompany:
 		field.Options = append([]ds.Option{{Value: "", Label: ds.M(i18n.SupplierFormNoCompany)}}, options(f.Companies)...)
+	}
+	if in.name == FieldSupplierTaxScheme && f.TaxSchemes.searched() {
+		field.Attrs = templ.Attributes{"list": partnerTaxSchemes, "autocomplete": "off"} // suggestions: any scheme is still sent
 	}
 	if SupplierSecret[in.name] {
 		field.Value, field.Attrs = "", templ.Attributes{"autocomplete": "off"}

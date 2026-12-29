@@ -98,6 +98,7 @@ type MetricWatcherList struct {
 	Tabs            []StatusTab
 	Status          string
 	Metric, Snoozed string
+	Metrics         Lookup // the metrics the person may read, the filter's drop-down
 	Invalid         bool
 	Rows            []MetricWatcherRow
 	More, New       string
@@ -212,5 +213,6 @@ type MetricWatcherForm struct {
 	Values                         map[string]string
 	Errors                         map[string]FormSaid
 	Metrics, Dimensions, Companies []Option
+	MetricList                     Lookup // the metrics' pick list, read when the model could not be (Metrics nil)
 	Refusal                        *Refusal
 }

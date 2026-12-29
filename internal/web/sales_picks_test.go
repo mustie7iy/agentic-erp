@@ -91,6 +91,7 @@ func TestOrderEntryPickLists(t *testing.T) {
 		"orderentry-default_item_account": {`data-erp-pick="search"`, `hx-get="/lookups/account"`},
 		"line-1-item_material":            {`data-erp-pick="search"`, `hx-get="/lookups/material"`},
 		"line-1-item_unit":                {`data-erp-pick="search"`, `list="orderentry-unit-list"`},
+		"line-1-item_key":                 {`data-erp-pick="search"`, `hx-get="/lookups/item-key"`, `hx-include="#orderentry-company"`},
 	})
 	holds(t, "the lists", r.body, `<option selected value="EUR">EUR Euro</option>`, `<option value="NT30">NT30 30 days net</option>`,
 		`<option value="CREDIT">CREDIT Credit check</option>`, `<option value="P100">P100 Hamburg</option>`, `<option value="A1">A1 Output tax</option>`)
@@ -139,6 +140,7 @@ func TestOrderEntryPickLists(t *testing.T) {
 		"an account the list does not hold":      {ui.FieldOrderEntryAccount, "499999", 1},
 		"a unit the list does not hold":          {ui.FieldOrderEntryUnit, "XX", 1},
 		"a tax code the list does not hold":      {ui.FieldOrderEntryTaxCode, "ZZ", 1},
+		"an item key the list does not hold":     {ui.FieldOrderEntryKey, "NO-SUCH-KEY", 1},
 	} {
 		header, lines := salesOrderPicked(o)
 		if tc.line < 0 {
@@ -367,16 +369,18 @@ func TestQuotationFormPickLists(t *testing.T) {
 		"quotation-line-1-item_account":          {`data-erp-pick="search"`, `hx-get="/lookups/account"`, `hx-include="#quotation-company"`},
 		"quotation-line-1-item_tax_code":         {`<select`, `hx-get="/lookups/output-tax-code"`},
 		"quotation-line-1-item_tax_jurisdiction": {`<select`, `hx-get="/lookups/tax-jurisdiction"`},
+		"quotation-line-1-item_key":              {`data-erp-pick="search"`, `hx-get="/lookups/item-key"`, `hx-include="#quotation-company"`},
 	})
 	holds(t, "the lists", r.body, `<option value="S5">S5 Standard rate</option>`, `<option value="AE-DU">AE-DU</option>`)
 	if strings.Contains(r.body, `list="quotation-customers"`) || strings.Contains(r.body, `list="quotation-accounts"`) {
 		t.Error("the form: got the typed form's suggestions, want the pick lists alone")
 	}
-	sent := b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, nil))
+	sent := b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, url.Values{"item_key": {"bracket-m8"}}))
 	if sent.status != http.StatusSeeOther {
 		t.Fatalf("sent with what was picked: got %d, want the quotation made: %s", sent.status, sent.page(t).mainText())
 	}
-	for _, want := range []string{`"customer_id":"` + customer.String() + `"`, `"account_id":"` + account.String() + `"`, `"tax_code":"S5"`, `"currency":"EUR"`} {
+	for _, want := range []string{`"customer_id":"` + customer.String() + `"`, `"account_id":"` + account.String() + `"`, `"tax_code":"S5"`, `"currency":"EUR"`,
+		`"item_key":"BRACKET-M8"`} { // the key as the list spells it
 		if !strings.Contains(got.body, want) {
 			t.Errorf("sent: got %s, want %s in it", got.body, want)
 		}
@@ -389,10 +393,17 @@ func TestQuotationFormPickLists(t *testing.T) {
 		"a unit the list does not hold":         {"item_unit", "XX"},
 		"a tax code the list does not hold":     {"item_tax_code", "ZZ"},
 		"a jurisdiction the list does not hold": {"item_tax_jurisdiction", "AE-AZ"},
+		"an item key the list does not hold":    {"item_key", "NO-SUCH-KEY"},
 	} {
 		r := b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, url.Values{tc.field: {tc.value}}))
 		status(t, name, r, http.StatusUnprocessableEntity)
 		holds(t, name, r.page(t).mainText(), notListed)
+	}
+	// A key that is wrong already (too long) is said so once, and not looked up.
+	long := b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, url.Values{"item_key": {strings.Repeat("K", maxItemKey+1)}}))
+	status(t, "an item key too long", long, http.StatusUnprocessableEntity)
+	if strings.Contains(long.page(t).mainText(), notListed) {
+		t.Error("an item key too long: got it held to the list as well, want its own error alone")
 	}
 	if got.body != "" || own() != 0 {
 		t.Errorf("a field that is wrong: got %q sent and the records read %d times, want neither", got.body, own())

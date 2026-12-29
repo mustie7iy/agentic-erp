@@ -57,12 +57,20 @@ var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, L
 // closed is a kind whose entries the API flags inactive for another
 // reason than being retired, which a form still chooses: a fiscal year
 // with no open period is the year a year-end close and a carry-forward
-// are started for (ADR-0087 As built, batch 153).
+// are started for (ADR-0087 As built, batch 153). group is a kind kept
+// per consolidation group, which the API refuses without the group's
+// code (lookupQuery.group); named gives an entry the name the API cannot
+// (a language tag's, in the person's language), and also are entries
+// the workspace ships besides the API's (the language tags of the
+// Unicode CLDR beside those the tenant's materials carry).
 type lookupSource struct {
 	kind    string
 	party   bool
 	company bool
 	closed  bool
+	group   bool
+	named   func(context.Context, string) string
+	also    func(context.Context) []ds.Entry
 	shipped func(context.Context) []ds.Entry
 }
 
@@ -140,6 +148,20 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupInternalOrder:      {kind: "internal_order", company: true},
 	ui.LookupInternalOrderType:  {kind: "internal_order_type", company: true},
 	ui.LookupCostCenterCategory: {kind: "cost_center_category"},
+	// The kinds of the fields that waited for one (lane lks,
+	// ui/lookups_lks.go). An item key's and a number range type's list is
+	// the tenant's, narrowed by a company where the form has one; a
+	// group's years and periods are asked with the group's code.
+	ui.LookupItemKey:         {kind: "item_key"},
+	ui.LookupGroupYear:       {kind: "group_fiscal_year", group: true, closed: true},
+	ui.LookupGroupPeriod:     {kind: "group_fiscal_period", group: true},
+	ui.LookupGroupAccount:    {kind: "group_account"},
+	ui.LookupMetric:          {kind: "analytics_metric"},
+	ui.LookupAssetClass:      {kind: "asset_class"},
+	ui.LookupNumberRangeType: {kind: "number_range_document_type"},
+	ui.LookupTaxScheme:       {kind: "tax_number_scheme"},
+	ui.LookupLanguageTag:     {kind: "language_tag", named: languageTagName, also: languageTags},
+	ui.LookupModelAlias:      {kind: "model_alias"},
 }
 
 // lookupKinds are the kinds the table holds.
@@ -157,6 +179,9 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	if asked.company != uuid.Nil {
 		params.LegalEntityID = gen.NewOptUUID(asked.company)
 	}
+	if src.group {
+		params.GroupCode = gen.NewOptString(asked.group)
+	}
 	if asked.prefix != "" {
 		params.Q = gen.NewOptString(asked.prefix)
 	}
@@ -171,7 +196,11 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	}
 	entries = make([]ds.Entry, 0, len(page.Items))
 	for _, e := range page.Items {
-		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name, Inactive: e.Inactive.Or(false) && !src.closed})
+		name := e.Name
+		if src.named != nil {
+			name = src.named(ctx, e.Code)
+		}
+		entries = append(entries, ds.Entry{Code: e.Code, Name: name, Inactive: e.Inactive.Or(false) && !src.closed})
 	}
 	if asked.all && page.NextPageToken.Set {
 		s.Log.WarnContext(ctx, "web: a pick list is longer than a drop-down shows", "kind", src.kind, "shown", len(entries))
@@ -216,7 +245,8 @@ func (s *Server) pickedEntry(ctx context.Context, m me, kind string, company uui
 }
 
 // pickedFrom are the entries a code may be one of: the API's, searched
-// by the code, or the shipped list's; why is set when the API's list
+// by the code, with those the workspace ships besides, or the shipped
+// list's; why is set when the API's list
 // could not be read (refused or failed: logged).
 func (s *Server) pickedFrom(ctx context.Context, src lookupSource, company uuid.UUID, code string) (entries []gen.LookupEntry, why i18n.Key) {
 	if src.shipped != nil {
@@ -234,7 +264,13 @@ func (s *Server) pickedFrom(ctx context.Context, src lookupSource, company uuid.
 	if !ok {
 		return nil, s.lookupUnread(ctx, opPickList.ID, res, err)
 	}
-	return page.Items, ""
+	entries = page.Items
+	if src.also != nil {
+		for _, e := range src.also(ctx) {
+			entries = append(entries, gen.LookupEntry{Code: e.Code, Name: e.Name})
+		}
+	}
+	return entries, ""
 }
 
 // pickedCode checks a search picker whose form sends the code itself:

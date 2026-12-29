@@ -76,9 +76,9 @@ func (s *Server) consolidationRoutes(route func(string, http.HandlerFunc)) {
 var (
 	opConsolRun  = Operation{ID: "getConsolidationRun", HiddenBy: permReadConsolidation}
 	opConsolList = []Operation{opMe, {ID: "listConsolidationGroups", HiddenBy: permReadConsolidation},
-		{ID: "listConsolidationRuns", HiddenBy: permReadConsolidation}}
+		{ID: "listConsolidationRuns", HiddenBy: permReadConsolidation}, opPickList}
 	opConsolPage = []Operation{opMe, opConsolRun, {ID: "listConsolidationBalances", HiddenBy: permReadConsolidation},
-		{ID: "listConsolidationEntries", HiddenBy: permReadConsolidation}}
+		{ID: "listConsolidationEntries", HiddenBy: permReadConsolidation}, opPickList}
 	opConsolDifferences = []Operation{opMe, opConsolRun, {ID: "listIntercompanyDifferences", HiddenBy: permReadConsolidation}}
 )
 
@@ -185,6 +185,7 @@ func (s *Server) showConsolidationRuns(w http.ResponseWriter, r *http.Request, p
 	q := r.URL.Query()
 	f := ui.ConsolFilters{Status: q.Get(ui.FieldStatus), Year: strings.TrimSpace(q.Get(ui.FieldYear)), Period: strings.TrimSpace(q.Get(ui.FieldPeriod)),
 		Groups: s.groupOptions(r, q.Get(ui.FieldGroup))}
+	f.Picks = s.groupPicks(r.Context(), m, q.Get(ui.FieldGroup), f.Groups)
 	// The group's asset history sheet also reads the companies' journals
 	// and assets (x-also-permissions): its link is for a person who may
 	// read all three, as the API decides.
@@ -196,7 +197,7 @@ func (s *Server) showConsolidationRuns(w http.ResponseWriter, r *http.Request, p
 			groups = append(groups, ui.Option{Value: g.Value, Text: g.Text, Selected: g.Value == st.group})
 		}
 		l.Start = &ui.ConsolStartForm{CSRF: p.CSRF, Key: uuid.NewString(), Groups: groups, Year: st.year, Period: st.period,
-			GroupError: st.groupErr, YearError: st.yearErr, PeriodError: st.periodErr}
+			GroupError: st.groupErr, YearError: st.yearErr, PeriodError: st.periodErr, Picks: s.groupPicks(r.Context(), m, formCompany(groups), nil)}
 	}
 	params := gen.ListConsolidationRunsParams{PageSize: gen.NewOptInt32(consolidationPageSize)}
 	var year, period int32

@@ -68,6 +68,9 @@ type contractTyped struct {
 	// ifMatch is the version a change's form was read at, as posted; ""
 	// for a new contract and for a change's form opened fresh.
 	ifMatch string
+	// heldKeys are the material keys the draft a change's form changes
+	// already holds, which the picker's rule leaves as they are.
+	heldKeys []string
 }
 
 // newContract is the form, fresh: a contract in the company its address
@@ -112,7 +115,7 @@ func (s *Server) showContractForm(w http.ResponseWriter, r *http.Request, p *per
 // names (a draft's change: the draft's, draft), the currencies read for
 // their drop-down and the units for the items' column.
 func (s *Server) contractPicks(ctx context.Context, m me, draft uuid.UUID) ui.ContractPicks {
-	p := ui.ContractPicks{Supplier: s.lookupOf(m, ui.LookupSupplier), Accounts: s.lookupOf(m, ui.LookupAccount),
+	p := ui.ContractPicks{Supplier: s.lookupOf(m, ui.LookupSupplier), Accounts: s.lookupOf(m, ui.LookupAccount), Keys: s.lookupOf(m, ui.LookupItemKey),
 		Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil)}
 	if draft != uuid.Nil {
 		p.Company = draft.String()
@@ -307,7 +310,9 @@ func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, bod
 // person who reads it (pickedFinder, ADR-0087: what the form offered is
 // found under the lookup's permissions, whatever read of the accounts
 // the person lacks). Each item's unit, picked from the column's list, is
-// held to the picker's rule (pickedOnce). It answers the items as they
+// held to the picker's rule (pickedOnce), as is its material key, searched
+// among the item keys in use (keysPicked: one the draft changed holds
+// already is sent back as it is). It answers the items as they
 // are sent and whether every one could be told; what could not is its
 // field's error.
 func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, company uuid.UUID, left int) ([]gen.ContractItem, bool) {
@@ -321,6 +326,7 @@ func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, c
 	lk := lookups{left: left}
 	found := lk.lookUp(numbers, known, i18n.EntryAccountUnknown, find)
 	unit := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
+	key := s.keysPicked(ctx, m, company, &lk.left, t.heldKeys...)
 	well := true
 	items := make([]gen.ContractItem, 0, len(t.items))
 	for i := range t.items {
@@ -334,6 +340,11 @@ func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, c
 		if why := unit(it.sent.UomCode); why != "" {
 			it.fail(ui.FieldItemUnit, why)
 		}
+		spelled, why := key(it.sent.MaterialKey)
+		if why != "" {
+			it.fail(ui.FieldItemKey, why)
+		}
+		it.sent.MaterialKey = spelled
 		it.sent.AccountID = found[numbers[i]].id
 		items = append(items, it.sent)
 		well = well && len(it.errs) == 0

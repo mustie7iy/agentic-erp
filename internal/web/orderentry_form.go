@@ -86,7 +86,7 @@ func (s *Server) showOrderEntry(w http.ResponseWriter, r *http.Request, p *perso
 // for the form; and, for a new order (edit false), which alone names
 // them, the currencies and the company's plants.
 func (s *Server) orderEntryPicks(ctx context.Context, m me, company uuid.UUID, edit bool) ui.OrderEntryPicks {
-	p := ui.OrderEntryPicks{Customers: s.lookupOf(m, ui.LookupCustomer), Materials: s.lookupOf(m, ui.LookupMaterial),
+	p := ui.OrderEntryPicks{Customers: s.lookupOf(m, ui.LookupCustomer), Materials: s.lookupOf(m, ui.LookupMaterial), Keys: s.lookupOf(m, ui.LookupItemKey),
 		Accounts: s.lookupOf(m, ui.LookupAccount), Currencies: s.lookupOf(m, ui.LookupCurrency), Plants: s.lookupOf(m, ui.LookupPlant),
 		Terms: s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil), Blocks: s.lookupList(ctx, m, ui.LookupDeliveryBlock, uuid.Nil),
 		Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil), TaxCodes: s.lookupList(ctx, m, ui.LookupOutputTaxCode, company)}

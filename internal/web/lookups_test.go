@@ -97,6 +97,21 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		// plan categories are the agent runs' planning versions too (la).
 		"asset":         {entry("100001", "CNC milling machine"), entry("7", "Hydraulic press"), entry("8", "Second press")},
 		"plan_category": {entry("BUDGET", "Budget"), entry("FC1", "Forecast"), entry("PLAN", "Annual plan")},
+		// The kinds of the fields that waited for one (lane lks). A group's
+		// years and periods are its parent's; a tax number scheme, a language
+		// tag and a model alias are named by their code.
+		"item_key": {entry("BRACKET-M8", "Bracket M8"), entry("CHAIR-01", "Office chairs"), entry("EXTRA", "EXTRA"), entry("M-100", "Bolt M8"),
+			entry("SERVICE", "SERVICE")},
+		"group_fiscal_year":          {entry("2025", "2025-01-01/2025-12-31"), entry("2026", "2026-01-01/2026-12-31")},
+		"group_fiscal_period":        {entry("2026-01", "2026-01-01/2026-01-31"), entry("2026-11", "2026-11-01/2026-11-30"), entry("2026-12", "2026-12-01/2026-12-31")},
+		"group_account":              {entry("G1250", "Trade receivables"), entry("G4000", "Revenue")},
+		"analytics_metric":           {entry("revenue", "Revenue"), entry("spend", "Spend")},
+		"asset_class":                {entry("MACH", "Machinery"), entry("VEH", "Vehicles")},
+		"number_range_document_type": {entry("journal_sa", "journal_sa"), entry("supplier_invoice", "supplier_invoice")},
+		"tax_number_scheme":          {entry("AE_TRN", "AE_TRN"), entry("EU_VAT", "EU_VAT")},
+		"language_tag":               {entry("en", "en"), entry("fr-CA", "fr-CA"), entry("tlh", "tlh")},
+		"model_alias": {entry("erp-analytics", "erp-analytics"), entry("erp-close", "erp-close"), entry("erp-default", "erp-default"),
+			entry("erp-extraction", "erp-extraction")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),
@@ -112,6 +127,10 @@ func (c *lookupStub) serve() http.HandlerFunc {
 		list, served := c.lists[strings.TrimPrefix(r.URL.Path, "/v1/lookups/")]
 		if !served {
 			answer(404, problemJSON(404, "lookup.unknown_kind"))(w, r)
+			return
+		}
+		if strings.HasPrefix(strings.TrimPrefix(r.URL.Path, "/v1/lookups/"), "group_fiscal") && q.Get("group_code") != "ACME" {
+			answer(422, problemJSON(422, "lookup.group_required"))(w, r) // a group's kind needs its group; another group is none here
 			return
 		}
 		size, err := strconv.Atoi(q.Get("page_size"))

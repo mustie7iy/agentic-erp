@@ -12820,5 +12820,6 @@
   "masschange.problem.twice": "A material is named twice.",
   "masschange.problem.not_at_plant": "A material is not extended to the plant whose status the change sets.",
   "masschange.problem.unknown_status": "The configuration lists no plant status of this code.",
-  "masschange.problem.invalid_status": "The plant status is not valid: a day is given only with a status."
+  "masschange.problem.invalid_status": "The plant status is not valid: a day is given only with a status.",
+  "materialform.language.pick": "Choose the language; English when left empty. It does not change."
 }

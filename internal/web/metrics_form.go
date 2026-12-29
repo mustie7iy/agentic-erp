@@ -232,7 +232,9 @@ func (s *Server) metricPicks(ctx context.Context, m me, f *ui.MetricWatcherForm)
 
 // metricChoices are the form's choices: the model's metrics and
 // dimensions, and the companies by code; each nil when it could not be
-// read (logged), so the form asks for it typed. It answers the
+// read (logged), so the form asks for it typed; without the model the
+// metric is chosen from the metrics' pick list by a person who reads it
+// (ADR-0087, lane lks). It answers the
 // companies read, by id (nil when they could not be).
 func (s *Server) metricChoices(ctx context.Context, m me, f *ui.MetricWatcherForm) map[uuid.UUID]gen.LegalEntity {
 	model, ok := listed[*gen.AnalyticsModel](ctx, s, m, permSpendAnalytics, "getAnalyticsModel", func() (any, error) {
@@ -240,6 +242,8 @@ func (s *Server) metricChoices(ctx context.Context, m me, f *ui.MetricWatcherFor
 	})
 	if ok {
 		f.Metrics, f.Dimensions = metricEntries(model.Model["metrics"]), metricEntries(model.Model["dimensions"])
+	} else {
+		f.MetricList = listedOrTyped(s.lookupList(ctx, m, ui.LookupMetric, uuid.Nil))
 	}
 	entities := s.entities(ctx, m)
 	if entities != nil {

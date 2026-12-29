@@ -136,6 +136,7 @@ type ConsolSheetFilters struct {
 	Groups    []Option
 	Year      string
 	YearError i18n.Key
+	Years     Lookup // the fiscal years of the group chosen, or of every group offered
 }
 
 // ConsolSheetValues are a row's, a company's or the totals' amounts:
@@ -229,8 +230,8 @@ func consolSheetBar(f ConsolSheetFilters) ds.FilterBar {
 	return ds.FilterBar{Action: ConsolAssetSheetPath, Fields: []ds.Field{
 		{Kind: ds.SelectField, ID: "consol-sheet-group", Name: FieldGroup, Label: ds.M(i18n.ConsolGroup),
 			Options: options(append([]Option{{Text: ""}}, f.Groups...))},
-		msgError(ds.Field{ID: "consol-sheet-year", Name: FieldYear, Label: ds.M(i18n.ConsolYear), Value: f.Year,
-			Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError)}}
+		yearFilter(msgError(ds.Field{ID: "consol-sheet-year", Name: FieldYear, Label: ds.M(i18n.ConsolYear), Value: f.Year,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Years, "", "#consol-sheet-group")}}
 }
 
 // consolSheetTable is one of the sheet's two tables: each class's

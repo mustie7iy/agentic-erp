@@ -195,6 +195,7 @@ type OrderEntryPicks struct {
 	Customers, Materials, Accounts              Lookup
 	Currencies, Terms, Blocks, Plants, TaxCodes Lookup
 	Units                                       Lookup
+	Keys                                        Lookup // the item keys in use, searched in the order's company
 }
 
 // typed reports whether a field the forms' suggestions serve (a
@@ -235,6 +236,7 @@ type SalesPriceRow struct {
 type SalesPriceList struct {
 	Companies        []Option
 	ItemKey, ValidOn string
+	Keys             Lookup // the item keys in use, searched
 	Rows             []SalesPriceRow
 	More, New        string
 	Change, Upload   string // the ways to a mass change and an upload
