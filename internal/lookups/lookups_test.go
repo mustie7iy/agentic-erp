@@ -266,6 +266,59 @@ func TestPartyKinds(t *testing.T) {
 	}
 }
 
+// TestGroupKind (ADR-0087 As built, lane lkk): a kind kept per
+// consolidation group is asked with the group the request names, refused
+// without one before its provider is asked, and its page token is bound
+// to the group; a kind of another scope is not given a requirement of a
+// group, and is passed the code as it came.
+func TestGroupKind(t *testing.T) {
+	e := fixture.New(t, lookups.CodeRead)
+	years := &fake{entries: []lookup.Entry{{Code: "2024", Name: "2024"}, {Code: "2025", Name: "2025"}, {Code: "2026", Name: "2026"}}}
+	plain := &fake{entries: []lookup.Entry{{Code: "A", Name: "A"}}}
+	ep := endpoints(t, map[string]lookups.Kind{"group_fiscal_year": {Provider: years.provide, NeedsGroup: true}, "plain": {Provider: plain.provide}})
+	call := func(params gen.ListLookupEntriesParams) (*gen.LookupEntryPage, error) {
+		var page *gen.LookupEntryPage
+		err := apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+			res, err := ep.ListLookupEntries(ctx, params)
+			if err == nil {
+				page = res.(*gen.LookupEntryPage)
+			}
+			return err
+		})
+		return page, err
+	}
+	_, err := call(gen.ListLookupEntriesParams{Kind: "group_fiscal_year"})
+	if p := problem.From(err); err == nil || p.Status != http.StatusUnprocessableEntity || p.Code != "lookup.group_required" || len(p.Errors) != 1 ||
+		p.Errors[0].Field != "group_code" {
+		t.Errorf("without a group: got %v, want 422 lookup.group_required naming group_code", err)
+	}
+	if len(years.asked) != 0 {
+		t.Errorf("the provider: asked %+v, want it not asked without a group", years.asked)
+	}
+	acme := gen.NewOptString("ACME")
+	first, err := call(gen.ListLookupEntriesParams{Kind: "group_fiscal_year", GroupCode: acme, PageSize: gen.NewOptInt32(2)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (lookup.Query{Group: "ACME", Limit: 3}); len(years.asked) != 1 || years.asked[0] != want {
+		t.Errorf("the provider's query: got %+v, want %+v", years.asked, want)
+	}
+	second, err := call(gen.ListLookupEntriesParams{Kind: "group_fiscal_year", GroupCode: acme, PageSize: gen.NewOptInt32(2), PageToken: first.NextPageToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := second.Items; len(got) != 1 || got[0].Code != "2026" {
+		t.Errorf("second page: got %+v, want 2026 alone", got)
+	}
+	_, err = call(gen.ListLookupEntriesParams{Kind: "group_fiscal_year", GroupCode: gen.NewOptString("EURO"), PageSize: gen.NewOptInt32(2), PageToken: first.NextPageToken})
+	if p := problem.From(err); err == nil || p.Code != "request.invalid_page_token" {
+		t.Errorf("a group's page token with another group: got %v, want 400 request.invalid_page_token", err)
+	}
+	if _, err := call(gen.ListLookupEntriesParams{Kind: "plain"}); err != nil {
+		t.Errorf("a kind of another scope without a group: got %v, want its list", err)
+	}
+}
+
 // TestProviderFailures: a provider's error, an entry whose id is no uuid
 // and a page size or token the contract's validation did not stop are
 // refused, never answered as a list; every database failure surfaces.

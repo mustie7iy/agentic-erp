@@ -112368,6 +112368,9 @@ type ListLookupEntriesParams struct {
 	Kind string
 	// The company whose list is read; required by a kind kept per company.
 	LegalEntityID OptUUID `json:",omitempty,omitzero"`
+	// The consolidation group whose list is read; required by a kind kept per group (`group_fiscal_year`,
+	// `group_fiscal_period`), ignored by every other.
+	GroupCode OptString `json:",omitempty,omitzero"`
 	// Only entries whose code or name starts with this text, whatever the case.
 	Q OptString `json:",omitempty,omitzero"`
 	// Maximum number of items to return. Defaults to 50, maximum 500.
@@ -112392,6 +112395,15 @@ func unpackListLookupEntriesParams(packed middleware.Parameters) (params ListLoo
 		}
 		if v, ok := packed[key]; ok {
 			params.LegalEntityID = v.(OptUUID)
+		}
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "group_code",
+			In:   "query",
+		}
+		if v, ok := packed[key]; ok {
+			params.GroupCode = v.(OptString)
 		}
 	}
 	{
@@ -112528,6 +112540,74 @@ func decodeListLookupEntriesParams(args [1]string, argsEscaped bool, r *http.Req
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "legal_entity_id",
+			In:   "query",
+			Err:  err,
+		}
+	}
+	// Decode query: group_code.
+	if err := func() error {
+		cfg := uri.QueryParameterDecodingConfig{
+			Name:    "group_code",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.HasParam(cfg); err == nil {
+			if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+				var paramsDotGroupCodeVal string
+				if err := func() error {
+					val, err := d.DecodeValue()
+					if err != nil {
+						return err
+					}
+
+					c, err := conv.ToString(val)
+					if err != nil {
+						return err
+					}
+
+					paramsDotGroupCodeVal = c
+					return nil
+				}(); err != nil {
+					return err
+				}
+				params.GroupCode.SetTo(paramsDotGroupCodeVal)
+				return nil
+			}); err != nil {
+				return err
+			}
+			if err := func() error {
+				if value, ok := params.GroupCode.Get(); ok {
+					if err := func() error {
+						if err := (validate.String{
+							MinLength:     0,
+							MinLengthSet:  false,
+							MaxLength:     0,
+							MaxLengthSet:  false,
+							Email:         false,
+							Hostname:      false,
+							Regex:         regexMap["^[A-Z0-9_]{1,30}$"],
+							MinNumeric:    0,
+							MinNumericSet: false,
+							MaxNumeric:    0,
+							MaxNumericSet: false,
+						}).Validate(string(value)); err != nil {
+							return errors.Wrap(err, "string")
+						}
+						return nil
+					}(); err != nil {
+						return err
+					}
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "group_code",
 			In:   "query",
 			Err:  err,
 		}

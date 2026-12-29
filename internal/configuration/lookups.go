@@ -92,6 +92,17 @@ var tenantLists = map[string]func(c *config.Config) []lookup.Entry{
 		})
 	},
 	"movement_reason": movementReasons,
+	// The classes are the tenant's: a company uses those it has accounts
+	// for, and its asset history sheet still shows a class it has since
+	// dropped, so the list is not narrowed by one.
+	"asset_class": func(c *config.Config) []lookup.Entry {
+		return entries(c.AssetClasses, func(a config.AssetClass) lookup.Entry { return lookup.Entry{Code: a.Code, Name: a.Name} })
+	},
+	// One group chart serves every consolidation group of the tenant
+	// (ADR-0059 §3), so no group narrows it.
+	"group_account": func(c *config.Config) []lookup.Entry {
+		return entries(c.Consolidation.Accounts, func(a config.GroupAccount) lookup.Entry { return lookup.Entry{Code: a.Number, Name: a.Name} })
+	},
 	"shortfall_reason": func(c *config.Config) []lookup.Entry {
 		return entries(c.Shipping.ShortfallReasons, func(r config.ShortfallReason) lookup.Entry {
 			return lookup.Entry{Code: r.Code, Name: r.Description, Inactive: r.Retired()}
@@ -239,4 +250,19 @@ func movementReasons(c *config.Config) []lookup.Entry {
 		}
 	}
 	return out
+}
+
+// LookupNumberRangeTypes is the document types number ranges exist for,
+// each once whatever the fiscal year: those of the company asked for, or
+// of every company the caller may act in, read from the ranges
+// themselves as listNumberRanges reads them, so the list is what that
+// operation's filter finds. A document type has no name, so its code is
+// shown. A type the filter cannot name (the table allows a digit, the
+// operation's parameter none) or past an entry's 100 characters is left
+// out: it could not be chosen.
+func LookupNumberRangeTypes(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	return lookup.Rows(ctx, q, lookup.Select{Kind: "number range document types", Company: lookup.CompanyOptional,
+		SQL: `SELECT DISTINCT '', n.document_type, n.document_type, false FROM config.number_range n
+			WHERE ($1 OR n.legal_entity_id = ANY($2)) AND ($3::uuid IS NULL OR n.legal_entity_id = $3)
+				AND n.document_type ~ '^[a-z_]{1,100}$' AND lower(n.document_type) LIKE lower($4)`})
 }

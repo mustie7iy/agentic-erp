@@ -16,6 +16,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
+	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -79,6 +80,13 @@ type docs struct {
 func (d docs) Document(context.Context) (*config.Config, int32, error) { return d.doc, 3, d.err }
 
 func (d docs) Version(context.Context, int32) (*config.Config, error) { return d.doc, d.err }
+
+// TestLookupMetricsUnreadableModel: an active version whose model this
+// binary cannot read fails the metrics' pick list, as it fails a query.
+func TestLookupMetricsUnreadableModel(t *testing.T) {
+	_, err := (&Endpoints{Configs: docs{doc: section(t, broken)}}).LookupMetrics(context.Background(), lookup.Query{Limit: 10})
+	pgtest.CheckErr(t, err, "semantic model of configuration version 3")
+}
 
 // TestModel: the model is the active version's or the one asked for; a
 // failed read or a version that does not read fails the query.

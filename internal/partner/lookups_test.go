@@ -1,6 +1,7 @@
 package partner_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -94,5 +95,29 @@ func TestLookupPartnersReadsItsPrefix(t *testing.T) {
 	}
 	t.Run("a page without a prefix, in the order of the number index", func(t *testing.T) {
 		apitest.LookupReadsAtMost(t, ten.Tenant, ten.Human, partner.LookupPartners(""), lookup.Query{After: "F2", Limit: 20}, "partner.business_partner", 60)
+	})
+}
+
+// TestLookupTaxNumberSchemes: the schemes the tenant's partners hold,
+// each once however many partners hold it, a partner whose personal data
+// is blocked among them, and the scheme the system itself reads, which
+// every tenant is offered; a scheme longer than an entry's code is left
+// out.
+func TestLookupTaxNumberSchemes(t *testing.T) {
+	ten := apitest.NewLookupTenant(t)
+	id := apitest.IDs(3)
+	pgtest.Unguarded(t, `INSERT INTO partner.business_partner (tenant_id, id, number, kind, name, country_code, status, personal_data_blocked_at, created_by, updated_by)
+		SELECT $1, p.id::uuid, p.number, 'organization', p.number, 'CA', CASE WHEN p.number = 'TX-3' THEN 'blocked' ELSE 'active' END, CASE WHEN p.number = 'TX-3' THEN now() END, $2, $2
+		FROM unnest($3::text[], $4::text[]) AS p(id, number)`, ten.ID, ten.Human.ID, id, []string{"TX-1", "TX-2", "TX-3"})
+	for _, x := range []struct{ partner, scheme string }{{id[0], "CA_GST"}, {id[1], "CA_GST"}, {id[0], "CA_BN"}, {id[1], "EU_VAT"}, {id[2], "DE_VAT"},
+		{id[2], "ZZ_" + strings.Repeat("A", 98)}} {
+		apitest.TaxIdentifier(t, ten.ID, uuid.MustParse(x.partner), ten.Human.ID, x.scheme, "123456789")
+	}
+	own := lookup.Entry{Code: partner.UAETaxRegistration, Name: partner.UAETaxRegistration}
+	apitest.Lookup(t, ten.Tenant, partner.LookupTaxNumberSchemes, apitest.LookupFixture{Shared: []lookup.Entry{own},
+		Want: []lookup.Entry{own, {Code: "CA_BN", Name: "CA_BN"}, {Code: "CA_GST", Name: "CA_GST"}, {Code: "DE_VAT", Name: "DE_VAT"}, {Code: "EU_VAT", Name: "EU_VAT"}}})
+	t.Run("a tenant whose partners hold none", func(t *testing.T) {
+		bare := pgtest.NewTenant(t)
+		apitest.LookupIs(t, bare, bare.Human, partner.LookupTaxNumberSchemes, lookup.Query{Limit: 10}, []lookup.Entry{own})
 	})
 }

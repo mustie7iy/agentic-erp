@@ -24,9 +24,11 @@ type Entry struct {
 }
 
 // Query is what a pick list is asked for. Company "" = tenant-wide; After
-// = last code of the previous page.
+// = last code of the previous page. Group is the consolidation group's
+// code for a kind kept per group, which no other kind reads.
 type Query struct {
 	Company string
+	Group   string
 	Prefix  string
 	After   string
 	Limit   int
@@ -48,4 +50,20 @@ func NeedsCompany() *problem.Problem {
 // legal_entity_id), which says the same of both.
 func NoCompany() *problem.Problem {
 	return problem.ReferenceNotFound("legal_entity_id", "legal entity", "no legal entity with this id that you can access")
+}
+
+// NeedsGroup is the refusal of a list kept per consolidation group that
+// was asked for without one (422 lookup.group_required on group_code).
+func NeedsGroup() *problem.Problem {
+	return problem.Invalid("lookup.group_required", "group_code", "this pick list is kept per consolidation group: name the group")
+}
+
+// NoGroup is the refusal of a group the active configuration does not
+// have, or one whose companies the caller may not all act in (422
+// request.reference_not_found on group_code), which says the same of
+// both. problem.ReferenceNotFound's detail speaks of an id; a group is
+// named by its code, so the detail is given here.
+func NoGroup() *problem.Problem {
+	return problem.MissingReference("No consolidation group with this code.",
+		problem.FieldError{Field: "group_code", Code: "not_found", Message: "no consolidation group with this code that you can access"})
 }

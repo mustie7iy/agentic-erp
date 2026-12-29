@@ -110,6 +110,21 @@ func TestLookupFiscalPeriods(t *testing.T) {
 			WHEN f.fiscal_year = 2025 AND l.code = '2L' THEN 'open' WHEN f.fiscal_year = 2026 AND f.period = 1 THEN 'open'
 			WHEN f.fiscal_year = 2026 AND f.period = 2 THEN 'locked' ELSE 'closed' END, $2
 		FROM f, l, unnest($3::uuid[]) AS c(id) WHERE c.id = $4 OR f.fiscal_year = 2024`, ten.ID, ten.Human.ID, []uuid.UUID{ten.First, ten.Second}, ten.First)
+	// The leading ledger's regular periods, as a consolidation run names
+	// them: 2025, open in the local ledger alone, is a year of the leading
+	// one too; the special period is left out; nothing is inactive.
+	t.Run("the leading ledger's years", func(t *testing.T) {
+		apitest.Lookup(t, ten.Tenant, ledger.LookupLeadingFiscalYears, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+			Local: ten.Local, Want: []lookup.Entry{{Code: "2024", Name: "2024-01-01/2024-01-31"}, {Code: "2025", Name: "2025-01-01/2025-01-31"},
+				{Code: "2026", Name: "2026-01-01/2026-02-28"}},
+			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{Code: "2024", Name: "2024-01-01/2024-01-31"}}})
+	})
+	t.Run("the leading ledger's periods", func(t *testing.T) {
+		apitest.Lookup(t, ten.Tenant, ledger.LookupLeadingFiscalPeriods, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent,
+			Local: ten.Local, Want: []lookup.Entry{{Code: "2024-01", Name: "2024-01-01/2024-01-31"}, {Code: "2025-01", Name: "2025-01-01/2025-01-31"},
+				{Code: "2026-01", Name: "2026-01-01/2026-01-31"}, {Code: "2026-02", Name: "2026-02-01/2026-02-28"}},
+			Elsewhere: ten.Second.String(), WantElsewhere: []lookup.Entry{{Code: "2024-01", Name: "2024-01-01/2024-01-31"}}})
+	})
 	t.Run("years", func(t *testing.T) {
 		apitest.Lookup(t, ten.Tenant, ledger.LookupFiscalYears, apitest.LookupFixture{Company: ten.First.String(), Required: true, Outsider: ten.Agent, Local: ten.Local,
 			Want: []lookup.Entry{{Code: "2024", Name: "2024-01-01/2024-01-31", Inactive: true}, {Code: "2025", Name: "2025-01-01/2025-01-31"},
