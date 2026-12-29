@@ -183,7 +183,8 @@ func TestOrderFormPickLists(t *testing.T) {
 // too is held to the picker's rule all the same: an account the chart's
 // own page holds but the pick list flags as no longer chosen (blocked
 // for posting in the company) is refused on its field and nothing is
-// sent.
+// sent. A draft that names a cost center no longer chosen shows its
+// code, not its id.
 func TestOrderFormAccountIsThePickLists(t *testing.T) {
 	t.Parallel()
 	o := newOrderStub(t, append([]string{permCreateOrders, permReadOrders, permReadCompanies, permReadAccounts}, lookupPermissions...)...)
@@ -192,6 +193,9 @@ func TestOrderFormAccountIsThePickLists(t *testing.T) {
 	blocked := withID("520000", "Blocked for posting", uuid.New())
 	blocked.Inactive = gen.NewOptBool(true)
 	lists["account"] = append(lists["account"], blocked)
+	retired := withID("OLD", "Closed department", uuid.New())
+	retired.Inactive = gen.NewOptBool(true)
+	lists["cost_center"] = append(lists["cost_center"], retired)
 	pickLists(t, o.stubbed, lists)
 	var got sentCall
 	o.routes["POST /v1/purchase-orders"] = receive(&got, 201, marshalled(t, ptr(o.order("draft", stubItem(o.center)))))
@@ -206,6 +210,13 @@ func TestOrderFormAccountIsThePickLists(t *testing.T) {
 	holds(t, "an account no longer chosen", r.page(t).mainText(), "Choose an entry from the list.")
 	if got.body != "" {
 		t.Errorf("got %s sent, want nothing sent", got.body)
+	}
+	o.gives(t, o.order("draft", stubItem(retired.ID.Value)))
+	edit := ui.PurchaseOrderEditPath(o.draft.String())
+	e := b.get(edit)
+	status(t, "the draft's form", e, http.StatusOK)
+	if got := formValues(e.page(t).form(edit)).Get(ui.FieldPOCostCenter); got != "OLD" {
+		t.Errorf("the draft's form: got the cost center %q, want OLD, the code of the one no longer chosen", got)
 	}
 }
 

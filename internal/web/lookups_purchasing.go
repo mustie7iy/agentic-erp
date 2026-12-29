@@ -92,16 +92,22 @@ func (s *Server) accountNumbers(ctx context.Context, m me, company uuid.UUID, ch
 }
 
 // formCenters are a company's cost centers by code as a form shows a
-// document's: the pick list's for a person who reads it (pickedCodes),
-// else the cost centers' own page, none without the permission to read
-// them.
+// document's: the pick list's for a person who reads it (pickedNames:
+// one no longer chosen anew among them, since a draft may still name
+// it and is shown its code, not its id), else the cost centers' own
+// page, none without the permission to read them.
 func (s *Server) formCenters(ctx context.Context, m me, company uuid.UUID) book {
-	b, _ := s.pickedCodes(ctx, m, ui.LookupCostCenter, company, func() (book, finder) {
-		if !m.may(permReadCenters) {
-			return book{}, nil
+	if lookupSources[ui.LookupCostCenter].readable(m) {
+		b := book{ids: map[string]uuid.UUID{}, more: true}
+		for id, e := range s.pickedNames(ctx, m, ui.LookupCostCenter, company) {
+			b.ids[e.Code] = id
 		}
-		return s.costCenters(ctx, company)
-	})
+		return b
+	}
+	if !m.may(permReadCenters) {
+		return book{}
+	}
+	b, _ := s.costCenters(ctx, company)
 	return b
 }
 
