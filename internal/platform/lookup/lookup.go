@@ -61,7 +61,8 @@ func NeedsGroup() *problem.Problem {
 // NoGroup is the refusal of a group the active configuration does not
 // have, or one whose companies the caller may not all act in (422
 // request.reference_not_found on group_code), which says the same of
-// both.
+// both. problem.ReferenceNotFound's detail speaks of an id; a group is
+// named by its code, so the detail is given here.
 func NoGroup() *problem.Problem {
 	return problem.MissingReference("No consolidation group with this code.",
 		problem.FieldError{Field: "group_code", Code: "not_found", Message: "no consolidation group with this code that you can access"})

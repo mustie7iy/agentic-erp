@@ -2428,7 +2428,9 @@ is checked when the item is loaded, and again for each later price of
 the item (T84e), so they stay equal. `search_text` is the key and the description in
 lower case, generated, which the search matches a text in;
 `catalog_item_by_key` is the order the search's pages are read in.
-`item_key_norm` is the key in capitals, generated (migration 000704),
+`item_key_norm` is the key in capitals, kept by the database
+(`catalog_item_key_norm`, a trigger; migration 000704, whose backfill
+moved no version or `updated_at`),
 which the pick list of item keys (ADR-0087 As built, lane lkk) compares
 a typed prefix with on `catalog_item_key_prefix` (tenant, the capitals
 with `text_pattern_ops`, active items; 000707); `catalog_item_key_order`
@@ -7134,9 +7136,10 @@ erDiagram
   the latest `created_at` and `id`. The determination and the list read a
   company's records of a key (`price_by_item_key`) and a customer's
   (`price_by_customer`).
-  `item_key_norm` is the key in capitals, a generated column (migration
-  000704: a record is never updated, so a trigger's backfill could not
-  write it), which the pick list of item keys (ADR-0087 As built, lane
+  `item_key_norm` is the key in capitals, written when a record is
+  entered (`price_item_key_norm`, a trigger; migration 000704, whose
+  backfill held `price_immutable` off for its one statement and wrote
+  nothing that was recorded), which the pick list of item keys (ADR-0087 As built, lane
   lkk) compares a typed prefix with on `price_item_key_prefix` (tenant,
   the capitals with `text_pattern_ops`; 000705); `price_item_key_order`
   (tenant, the key in the C collation, the company; 000706) gives that

@@ -716,9 +716,11 @@ ceiling's 896), and the screens are converted by the screens' lanes.
   not a list's rule.
 - **Migrations 000704 to 000710**, since the lists were measured at
   100,000 rows before and after: `item_key_norm`, the capitals of a
-  price record's and a catalog item's key, as generated columns (a price
-  record is never updated, so a trigger's backfill could not write
-  them), their prefix indexes and the keys' order indexes with the
+  price record's and a catalog item's key, nullable columns a trigger
+  writes on entry (no table is rewritten, 06 §6.4; the backfill holds
+  `price_immutable` off for its one statement and writes nothing that
+  was recorded, and moves no catalog item's version), their prefix
+  indexes and the keys' order indexes with the
   company beside the key, and the two indexes the languages of the
   materials' descriptions are found by. The tax number schemes use the
   existing `tax_identifier_fingerprint`. `lookup.Distinct` reads a

@@ -125,31 +125,82 @@ func searchColumnsAre(t *testing.T, conn *pgx.Conn, c searchColumns, tenant, row
 	}
 }
 
+// itemKeyTables are the two tables whose item key's capitals the pick
+// list of item keys compares a typed prefix with: how a row is entered
+// ($1 the tenant, $2 the row's id) and where its key, capitals, version
+// and updated_at are read.
+var itemKeyTables = map[string]struct{ insert, read string }{
+	"a price record": {`INSERT INTO sales.price (tenant_id, id, legal_entity_id, item_key, uom_code, currency, unit_price, price_unit, valid_from, created_by)
+			VALUES ($1, $2, $1, 'Widget-x 10%', 'EA', 'EUR', 100, 1, '2026-01-01', $1)`,
+		`SELECT item_key, item_key_norm, 1, true FROM sales.price WHERE id = $1`},
+	"a catalog item": {`INSERT INTO procurement.catalog_item (tenant_id, id, legal_entity_id, supplier_id, item_key, description, uom_code, currency, unit_price,
+			created_by, updated_by, updated_at) VALUES ($1, $2, $1, $1, 'Widget-x 10%', 'Widget', 'EA', 'EUR', 100, $1, $1, '2026-03-15T10:00:00Z')`,
+		`SELECT item_key, item_key_norm, version, updated_at = '2026-03-15T10:00:00Z' FROM procurement.catalog_item WHERE id = $1`},
+}
+
 // TestItemKeyCapitalsKept (000704): the database stores the capitals of a
-// price record's and of a catalog item's key, for the pick list of item
-// keys to compare a typed prefix with, when the application enters one.
+// price record's and of a catalog item's key when the application enters
+// one.
 func TestItemKeyCapitalsKept(t *testing.T) {
 	need(t)
-	for name, c := range map[string]struct{ insert, read string }{
-		"a price record": {`INSERT INTO sales.price (tenant_id, id, legal_entity_id, item_key, uom_code, currency, unit_price, price_unit, valid_from, created_by)
-				VALUES ($1, $2, $1, 'Widget-x 10%', 'EA', 'EUR', 100, 1, '2026-01-01', $1)`,
-			`SELECT item_key, item_key_norm FROM sales.price WHERE id = $1`},
-		"a catalog item": {`INSERT INTO procurement.catalog_item (tenant_id, id, legal_entity_id, supplier_id, item_key, description, uom_code, currency, unit_price,
-				created_by, updated_by) VALUES ($1, $2, $1, $1, 'Widget-x 10%', 'Widget', 'EA', 'EUR', 100, $1, $1)`,
-			`SELECT item_key, item_key_norm FROM procurement.catalog_item WHERE id = $1`},
-	} {
+	for name, c := range itemKeyTables {
 		t.Run(name, func(t *testing.T) {
 			tenant, row := id(), id()
 			var key, capitals string
+			var version int
+			var untouched bool
 			mustApp(t, tenant, func(tx pgx.Tx) error {
 				if err := exec(tx, c.insert, tenant, row); err != nil {
 					return err
 				}
-				return tx.QueryRow(context.Background(), c.read, row).Scan(&key, &capitals)
+				return tx.QueryRow(context.Background(), c.read, row).Scan(&key, &capitals, &version, &untouched)
 			})
 			if key != "Widget-x 10%" || capitals != "WIDGET-X 10%" {
 				t.Errorf("entered: got the key %q and its capitals %q, want Widget-x 10%% and WIDGET-X 10%%", key, capitals)
 			}
 		})
 	}
+}
+
+// TestItemKeyCapitalsBackfilled (000704): a price record, which nothing
+// changes any more (price_immutable), and a catalog item stored before
+// the migration have their key's capitals after it; the key is as it was
+// entered, the price record is still fixed, and the backfill moves
+// neither the catalog item's version nor its updated_at.
+func TestItemKeyCapitalsBackfilled(t *testing.T) {
+	conn := emptyDatabase(t)
+	migrateBefore(t, conn, "000704_item_key_search_columns")
+	tenant := id()
+	rows := map[string]uuid.UUID{}
+	for name, c := range itemKeyTables {
+		rows[name] = id()
+		inTenant(t, conn, tenant, func(tx pgx.Tx) error { return exec(tx, c.insert, tenant, rows[name]) })
+	}
+	if _, err := Migrate(context.Background(), conn); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range itemKeyTables {
+		t.Run(name, func(t *testing.T) {
+			var key, capitals string
+			var version int
+			var untouched bool
+			inTenant(t, conn, tenant, func(tx pgx.Tx) error {
+				return tx.QueryRow(context.Background(), c.read, rows[name]).Scan(&key, &capitals, &version, &untouched)
+			})
+			if key != "Widget-x 10%" || capitals != "WIDGET-X 10%" {
+				t.Errorf("got the key %q and its capitals %q, want Widget-x 10%% and WIDGET-X 10%%", key, capitals)
+			}
+			if version != 1 {
+				t.Errorf("version: got %d, want 1", version)
+			}
+			if !untouched {
+				t.Error("updated_at: got it moved by the backfill, want it as it was")
+			}
+		})
+	}
+	t.Run("a price record is still fixed", func(t *testing.T) {
+		if _, err := conn.Exec(context.Background(), `UPDATE sales.price SET item_key = 'OTHER' WHERE id = $1`, rows["a price record"]); err == nil {
+			t.Error("got a price record's key changed after the migration, want it refused (price_immutable)")
+		}
+	})
 }

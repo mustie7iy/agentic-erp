@@ -23,7 +23,14 @@ import (
 // metric (a forecast refuses a ratio) is that form's rule, not the
 // list's.
 func (e *Endpoints) LookupMetrics(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
-	m, err := e.ActiveModel(ctx)
+	// The active version's document, read here and not through model: a
+	// pick list is never read under a past version, so it cannot refuse
+	// one (config.unknown_version).
+	doc, version, err := e.Configs.Document(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := modelOf(doc, version)
 	if err != nil {
 		return nil, err
 	}

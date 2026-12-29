@@ -1,6 +1,7 @@
 package materials_test
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -91,6 +92,15 @@ func TestLookupLanguageTags(t *testing.T) {
 	tag := func(code string) lookup.Entry { return lookup.Entry{Code: code, Name: code} }
 	apitest.Lookup(t, ten.Tenant, materials.LookupLanguageTags, apitest.LookupFixture{Shared: []lookup.Entry{tag("en"), tag("fr-CA")},
 		Want: []lookup.Entry{tag("ar-AE"), tag("de"), tag("en"), tag("fr-CA"), tag("zh-Hant-TW")}})
+}
+
+// TestLookupLanguageTagsOutsideARequest: the list is read in a request's
+// transaction; without one it is an error, not a list of the shipped
+// languages alone.
+func TestLookupLanguageTagsOutsideARequest(t *testing.T) {
+	if got, err := materials.LookupLanguageTags(context.Background(), lookup.Query{Limit: 10}); err == nil {
+		t.Errorf("got %v and no error, want an error", got)
+	}
 }
 
 // TestShippedLanguages: a tenant without a material is offered the

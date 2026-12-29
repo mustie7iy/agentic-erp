@@ -32,7 +32,9 @@ func Page(all []Entry, q Query) []Entry {
 // a material's number, a catalog item's key, a price record's), each
 // through its own provider: every source is asked the same query, a code
 // more than one answers is shown as the first of them names it, and the
-// page is cut from the union. The first Limit entries of the union are
+// page is cut from the union. Every source must answer as Rows and Page
+// do: the entries after After in the byte order of the code, Limit at
+// most. Then the first Limit entries of the union are
 // among the sources' first Limit each, so no entry is lost between
 // pages. The entries of several sources share no record, so none
 // carries an id.

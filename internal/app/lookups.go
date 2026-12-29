@@ -4,10 +4,8 @@ import (
 	"maps"
 
 	"github.com/mustie7iy/agentic-erp/internal/agents"
-	"github.com/mustie7iy/agentic-erp/internal/analytics/endpoint"
 	"github.com/mustie7iy/agentic-erp/internal/assets"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
-	"github.com/mustie7iy/agentic-erp/internal/consolidation"
 	"github.com/mustie7iy/agentic-erp/internal/controlling"
 	"github.com/mustie7iy/agentic-erp/internal/einvoicing"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
@@ -55,7 +53,9 @@ func LookupKinds() map[string]lookups.Kind {
 // the provider given here, as it reads the ledger through its ports
 // elsewhere (ADR-0059 §2).
 func groupKinds() map[string]lookups.Kind {
-	groups := &consolidation.Endpoints{Settings: configuration.Settings{}, Companies: consolidationCompanies{}}
+	// The endpoints as the API serves them: the lists read the group and
+	// its companies through the same ports.
+	groups := Consolidation(Config{})
 	return map[string]lookups.Kind{
 		"group_fiscal_period": {Provider: groups.LookupOfParent(ledger.LookupLeadingFiscalPeriods), NeedsGroup: true},
 		"group_fiscal_year":   {Provider: groups.LookupOfParent(ledger.LookupLeadingFiscalYears), NeedsGroup: true},
@@ -69,10 +69,10 @@ func groupKinds() map[string]lookups.Kind {
 func masterDataKinds() map[string]lookups.Kind {
 	return map[string]lookups.Kind{
 		"account": {Provider: ledger.LookupAccounts, NeedsCompany: true},
-		// The metrics' read rule asks no API read: the model and the
-		// caller's permissions decide it, so the endpoints need no more
-		// than the configuration.
-		"analytics_metric": {Provider: (&endpoint.Endpoints{Configs: configuration.Settings{}}).LookupMetrics},
+		// The metrics' read rule asks no analytics read: the model and
+		// the caller's permissions decide it, so the endpoints, wired as
+		// the API's are, need no reader.
+		"analytics_metric": {Provider: analyticsEndpoints(Config{}, nil).LookupMetrics},
 		"asset":            {Provider: assets.LookupAssets, NeedsCompany: true},
 		"batch":            {Provider: inventory.LookupBatches},
 		"cost_center":      {Provider: ledger.LookupCostCenters, NeedsCompany: true},
