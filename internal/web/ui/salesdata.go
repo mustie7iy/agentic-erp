@@ -48,6 +48,7 @@ func CustomerSalesDataPath(customer, company string) string {
 // SalesDataForm is the form: the customer, the sales data changed (its
 // id, company, version and the values read) or the companies to set it
 // up in, what was typed, what is wrong with it and the API's refusal.
+// The price group is chosen from the tenant's price groups (Groups).
 // Barred: the person may not set sales data; None: the customer is set
 // up in no company without sales data.
 type SalesDataForm struct {
@@ -60,6 +61,7 @@ type SalesDataForm struct {
 	Partial, WasPartial                string
 	CompanyError, GroupError, PartialE i18n.Key
 	Nothing                            i18n.Key
+	Groups                             Lookup // the price groups' pick list (ADR-0087)
 	Refusal                            *Refusal
 }
 
@@ -100,8 +102,8 @@ func salesDataPage(f SalesDataForm) templ.Component {
 		partial = append(partial, ds.Option{Value: v, Label: ds.M(PartialDeliveryKeys[v]), Selected: v == f.Partial})
 	}
 	fields := []ds.Field{msgError(company, f.CompanyError),
-		msgError(ds.Field{ID: "sales-data-group", Name: FieldPriceGroup, Label: ds.M(i18n.CustomerPriceGroup), Help: ds.M(i18n.SalesDataGroupHint),
-			Value: f.PriceGroup, Code: true, Optional: true}, f.GroupError),
+		picked(msgError(ds.Field{ID: "sales-data-group", Name: FieldPriceGroup, Label: ds.M(i18n.CustomerPriceGroup), Help: ds.M(i18n.SalesDataGroupHint),
+			Value: f.PriceGroup, Code: true, Optional: true}, f.GroupError), f.Groups.Choose(f.PriceGroup, true, "")),
 		msgError(ds.Field{Kind: ds.SelectField, ID: "sales-data-partial", Name: FieldPartialDelivery, Label: ds.M(i18n.SalesDataPartial),
 			Help: ds.M(i18n.SalesDataPartialHint), Options: partial, Required: true}, f.PartialE)}
 	page.Form = ds.Form{ID: "sales-data-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,

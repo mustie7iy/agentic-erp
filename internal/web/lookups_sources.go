@@ -106,6 +106,12 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupSegment:      {kind: "segment"},
 	ui.LookupPartner:      {kind: "business_partner", party: true},
 	ui.LookupTaxAuthority: {kind: "tax_authority"},
+
+	// The sales screens' kinds (lane ls), each the tenant's.
+	ui.LookupPriceGroup:    {kind: "price_group"},
+	ui.LookupConditionType: {kind: "condition_type"},
+	ui.LookupDeliveryBlock: {kind: "delivery_block"},
+	ui.LookupBatch:         {kind: "batch"},
 }
 
 // lookupKinds are the kinds the table holds.

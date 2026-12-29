@@ -98,6 +98,14 @@ type PriceBatchForm struct {
 	Preview   *PricePreview
 	Record    []ds.Hidden // the preview's values the record sends
 	Refusal   *Refusal
+	Picks     PriceChangePicks
+}
+
+// PriceChangePicks are the mass change's pick lists (ADR-0087): the
+// customers searched within the company, the condition types, the price
+// groups and the currencies listed.
+type PriceChangePicks struct {
+	Customers, Conditions, Groups, Currencies Lookup
 }
 
 // SalesPriceChangePage is the mass change's page.
@@ -165,19 +173,20 @@ func priceChangeAsk(f PriceBatchForm) ds.Form {
 			field(ds.Field{Kind: ds.DateField, ID: "price-change-to", Name: FieldOrderEntryTo, Label: ds.M(i18n.OrderEntryValidTo), Optional: true,
 				Help: ds.M(i18n.PriceChangeToHelp)}),
 			field(ds.Field{ID: "price-change-condition", Name: FieldPriceCondition, Label: ds.M(i18n.PriceChangeCondition), Optional: true, Code: true,
-				Help: ds.M(i18n.PriceChangeConditionHelp)}),
+				Help: ds.M(i18n.PriceChangeConditionHelp), Pick: f.Picks.Conditions.Choose(f.Values[FieldPriceCondition], true, "")}),
 			field(ds.Field{Kind: ds.TextAreaField, ID: "price-change-keys", Name: FieldPriceItemKeys, Label: ds.M(i18n.PriceChangeItemKeys), Optional: true,
 				Code: true, Wide: true, Help: ds.M(i18n.PriceChangeItemKeysHelp)}),
 			field(ds.Field{ID: "price-change-customer", Name: FieldOrderEntryCustomer, Label: ds.M(i18n.OrderEntryCustomer), Optional: true, Code: true,
-				Help: ds.M(i18n.PriceChangeCustomerHelp), Attrs: templ.Attributes{"autocomplete": "off"}}),
-			field(ds.Field{ID: "price-change-group", Name: FieldPriceGroup, Label: ds.M(i18n.PriceChangeGroup), Optional: true, Code: true}),
+				Help: ds.M(i18n.PriceChangeCustomerHelp), Attrs: templ.Attributes{"autocomplete": "off"}, Pick: f.Picks.Customers.Search("#price-change-company")}),
+			field(ds.Field{ID: "price-change-group", Name: FieldPriceGroup, Label: ds.M(i18n.PriceChangeGroup), Optional: true, Code: true,
+				Pick: f.Picks.Groups.Choose(f.Values[FieldPriceGroup], true, "")}),
 		}}, {Title: ds.M(i18n.PriceChangeHow), Help: ds.M(i18n.PriceChangeHowHelp), Fields: []ds.Field{
 			field(ds.Field{ID: "price-change-percent", Name: FieldPricePercent, Label: ds.M(i18n.PriceChangePercent), Optional: true,
 				Help: ds.M(i18n.PriceChangePercentHelp), Attrs: templ.Attributes{"inputmode": "decimal", "autocomplete": "off"}}),
 			field(ds.Field{ID: "price-change-amount", Name: FieldPriceAmount, Label: ds.M(i18n.PriceChangeAmount), Optional: true,
 				Help: ds.M(i18n.PriceChangeAmountHelp), Attrs: templ.Attributes{"inputmode": "decimal", "autocomplete": "off"}}),
 			field(ds.Field{ID: "price-change-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Optional: true, Code: true,
-				Help: ds.M(i18n.PriceChangeCurrencyHelp)}),
+				Help: ds.M(i18n.PriceChangeCurrencyHelp), Pick: f.Picks.Currencies.Choose(f.Values[FieldCurrency], true, "")}),
 			field(ds.Field{ID: "price-change-reason", Name: FieldPriceReason, Label: ds.M(i18n.PriceBatchReason), Wide: true}),
 		}}},
 		Actions: ds.Region{Row: true, Body: ds.Group(submit, ds.Button{Label: ds.M(i18n.OrderEntryCancel), Kind: ds.Subtle, Href: SalesPricesPath})}}

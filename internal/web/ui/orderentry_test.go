@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 // the variants their branches need: components() takes them in, so
 // TestComponentsRender runs every write's error path.
 func orderEntryComponents() map[string]templ.Component {
-	return map[string]templ.Component{
+	out := map[string]templ.Component{
 		"OrderEntryPage":           OrderEntryPage(signedIn(), orderEntryOf2(false)),
 		"order entry refused":      orderEntryPage(orderEntryOf2(true)),
 		"order entry edit":         orderEntryPage(orderEntryEditOf()),
@@ -34,6 +35,8 @@ func orderEntryComponents() map[string]templ.Component {
 		"sales price form nowhere": salesPriceFormPage(SalesPriceForm{}),
 		"SalesPriceFormView":       SalesPriceFormView(salesPriceFormOf(false)),
 	}
+	maps.Copy(out, salesPickComponents()) // the forms with their pick lists (lookups_sales_test.go)
+	return out
 }
 
 // orderEntryOf2 is a new order's form of two lines: as opened, or

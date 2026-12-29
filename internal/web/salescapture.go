@@ -2,6 +2,7 @@ package web
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 	"mime"
@@ -43,7 +44,7 @@ var accountNumber = regexp.MustCompile(`^[0-9A-Za-z]{1,20}$`)
 
 // The screen's operations.
 var (
-	opSalesCaptureForm = []Operation{opMe, opCompanies}
+	opSalesCaptureForm = []Operation{opMe, opCompanies, opPickList}
 	opSalesCaptures    = []Operation{
 		{ID: "createSalesOrderUpload", HiddenBy: permCaptureSalesOrders, HumanOnly: true},
 		{ID: "captureSalesOrder", HiddenBy: permCaptureSalesOrders, HumanOnly: true},
@@ -114,6 +115,15 @@ func (s *Server) showSalesCapture(w http.ResponseWriter, r *http.Request, p *per
 	}
 	f := ui.SalesCaptureForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(r.Context(), m), c.company), Account: c.account,
 		TaxCode: c.taxCode, Location: c.location, Errors: c.errs, Again: c.sent && c.errs[ui.FieldFile] == "", Refusal: c.refusal, SentBefore: c.sentBefore}
+	// The lists are those of the company the form shows chosen: the one
+	// sent, or the only one there is (uuid.Nil: none yet, no list read).
+	company := uuidOr(c.company)
+	if len(f.Companies) == 1 {
+		company = uuidOr(f.Companies[0].Value)
+	}
+	ctx := r.Context()
+	f.Accounts, f.TaxCodes, f.Locations = s.lookupOf(m, ui.LookupAccount), s.lookupList(ctx, m, ui.LookupOutputTaxCode, company),
+		s.lookupList(ctx, m, ui.LookupTaxJurisdiction, company)
 	s.render(w, r, status, ui.SalesCapture(shell, f))
 }
 
@@ -191,6 +201,9 @@ func (s *Server) salesCaptureChecked(r *http.Request, m me, file *multipart.Part
 	if c.location != "" && !jurisdiction.MatchString(c.location) {
 		c.errs[ui.FieldCaptureTaxLocation] = i18n.EntryTaxAreaInvalid
 	}
+	if err == nil {
+		s.salesCaptureListed(r.Context(), m, company, c)
+	}
 	doc, contentType, fileErr := salesSniff(file)
 	if fileErr != "" {
 		c.errs[ui.FieldFile] = fileErr
@@ -198,10 +211,36 @@ func (s *Server) salesCaptureChecked(r *http.Request, m me, file *multipart.Part
 	return body, doc, contentType
 }
 
-// captureAccount is the id of the company's account of the number typed;
-// none, or the accounts not read, is said on the field.
+// salesCaptureListed holds the tax code and the jurisdiction chosen to
+// the picker's rule (pickedCode, ADR-0087): one that is no entry of the
+// company's list is said on its field, and nothing is sent. A person who
+// may not read a list sends the code as typed, which the API judges.
+func (s *Server) salesCaptureListed(ctx context.Context, m me, company uuid.UUID, c *salesCaptured) {
+	for _, f := range []struct{ field, kind, code string }{
+		{ui.FieldCaptureTaxCode, ui.LookupOutputTaxCode, c.taxCode}, {ui.FieldCaptureTaxLocation, ui.LookupTaxJurisdiction, c.location}} {
+		if f.code == "" || c.errs[f.field] != "" {
+			continue
+		}
+		if why := s.pickedCode(ctx, m, f.kind, company, f.code, false); why != "" {
+			c.errs[f.field] = why
+		}
+	}
+}
+
+// captureAccount is the id of the company's account of the number given:
+// the one picked from the accounts' list, found there under the lookup's
+// permissions by a person who reads it (pickedFinder), else the one
+// typed, by the accounts' own read; none, or the accounts not read, is
+// said on the field.
 func (s *Server) captureAccount(r *http.Request, m me, company uuid.UUID, c *salesCaptured) uuid.UUID {
 	ctx := r.Context()
+	if find, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company); picks {
+		id, _, why := find(c.account)
+		if why != "" {
+			c.errs[ui.FieldCaptureAccount] = why
+		}
+		return id
+	}
 	res, err := s.API.ListAccounts(ctx, gen.ListAccountsParams{LegalEntityID: gen.NewOptUUID(company), Number: gen.NewOptString(c.account)})
 	page, ok := res.(*gen.AccountPage)
 	switch {

@@ -63,8 +63,8 @@ var (
 	opGetQuotation = Operation{ID: "getQuotation", HiddenBy: permReadQuotations}
 	opQuotation    = []Operation{opMe, opGetQuotation, {ID: "listQuotationRevisions", HiddenBy: permReadQuotations},
 		opSalesOrders}
-	opQuotationNew = []Operation{opMe, opCompanies, opToday, opSupplier, opAccounts}
-	opQuotationRev = []Operation{opMe, opGetQuotation, opAccounts}
+	opQuotationNew = []Operation{opMe, opCompanies, opToday, opSupplier, opAccounts, opPickList}
+	opQuotationRev = []Operation{opMe, opGetQuotation, opAccounts, opPickList}
 	opQuotationLk  = []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listBusinessPartners", Lookup: true}}
 )
 

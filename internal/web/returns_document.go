@@ -168,7 +168,7 @@ func (s *Server) returnsReceiveForm(ctx context.Context, o gen.ReturnsOrder, m m
 		t = &receiveTyped{}
 	}
 	f := &ui.ReturnsReceiveForm{Action: returnsOrderPath(o.ID) + "/" + ui.ReturnsReceipts, CSRF: p.CSRF, Key: keptOrNew(t.key), Date: t.date,
-		DateError: t.dateErr, LinesError: t.linesErr}
+		DateError: t.dateErr, LinesError: t.linesErr, Batches: s.lookupOf(m, ui.LookupBatch)}
 	if t.date == "" {
 		f.Date = s.today(ctx, m, o.LegalEntityID.String())
 	}
@@ -301,6 +301,7 @@ func (s *Server) returnsReceive(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	t, body, sent := receiptOf(r)
+	s.returnsBatchesListed(r.Context(), m, t, body)
 	if t.dateErr != "" || t.linesErr != "" || len(t.errs) > 0 {
 		t.key = key // nothing was sent under it
 		s.showReturnsOrder(w, r, p, m, id, http.StatusUnprocessableEntity, t, nil)
@@ -322,6 +323,27 @@ func (s *Server) returnsReceive(w http.ResponseWriter, r *http.Request, p *perso
 		}
 	}
 	s.showReturnsOrder(w, r, p, m, id, int(prob.Status), t, explainIn(i18n.ReturnsProblems, i18n.ReturnsReceiveRefused, prob, m))
+}
+
+// returnsBatchesListed holds each batch the receipt's lines name to the
+// picker's rule (pickedCode, ADR-0087), each number read once: one that
+// is no entry of the batch numbers' list is said on its line, and
+// nothing is sent. A person who may not read the list sends the batch as
+// typed, which the API judges.
+func (s *Server) returnsBatchesListed(ctx context.Context, m me, t *receiveTyped, body *gen.ReturnReceiptCreate) {
+	why := map[string]i18n.Key{}
+	for _, it := range body.Items {
+		batch, named := it.BatchNumber.Get()
+		if !named {
+			continue
+		}
+		if _, read := why[batch]; !read {
+			why[batch] = s.pickedCode(ctx, m, ui.LookupBatch, uuid.Nil, batch, false)
+		}
+		if why[batch] != "" {
+			t.errs[it.ItemNo] = why[batch]
+		}
+	}
 }
 
 // receiptOf is the receipt the form sent: its date and the lines with a

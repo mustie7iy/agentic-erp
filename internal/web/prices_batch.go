@@ -48,16 +48,16 @@ func (s *Server) priceBatchRoutes(route func(string, http.HandlerFunc)) {
 
 // priceBatchScreens are the operations each route calls: the person, the
 // companies, the company's day (a change's first day), a customer typed
-// by its number, and the preview, which the record reads again when the
-// API refuses it.
+// by its number, the change's pick lists (ADR-0087) and the preview,
+// which the record reads again when the API refuses it.
 var priceBatchScreens = func() map[string][]Operation {
 	partners := Operation{ID: "listBusinessPartners", Lookup: true}
 	preview := Operation{ID: "previewSalesPriceChange", HiddenBy: permOrderEntryPrices}
 	upload := Operation{ID: "previewSalesPriceUpload", HiddenBy: permOrderEntryPrices}
 	return map[string][]Operation{
-		"GET " + ui.SalesPriceChangePath: {opMe, opCompanies, opToday, preview, partners},
+		"GET " + ui.SalesPriceChangePath: {opMe, opCompanies, opToday, preview, partners, opPickList},
 		"POST " + ui.SalesPriceChangePath: {{ID: "changeSalesPrices", HiddenBy: permOrderEntryRecord, HumanOnly: true}, opMe, opCompanies, preview,
-			partners},
+			partners, opPickList},
 		"GET " + ui.SalesPriceUploadPath:         {opMe, opCompanies},
 		"POST " + ui.SalesPriceUploadPreviewPath: {upload, opMe, opCompanies},
 		"POST " + ui.SalesPriceUploadPath:        {{ID: "uploadSalesPrices", HiddenBy: permOrderEntryRecord, HumanOnly: true}, opMe, opCompanies},
@@ -140,7 +140,7 @@ func (s *Server) showPriceChange(w http.ResponseWriter, r *http.Request, p *pers
 	ctx := r.Context()
 	companies := s.companies(ctx, m)
 	t.v[ui.FieldCompany] = defaultCompany(t.v[ui.FieldCompany], recentCompany(r), companyOptions(companies, t.v[ui.FieldCompany]))
-	f := ui.PriceBatchForm{CSRF: p.CSRF, Companies: companyOptions(companies, t.v[ui.FieldCompany]), Refusal: refusal}
+	f := ui.PriceBatchForm{CSRF: p.CSRF, Companies: companyOptions(companies, t.v[ui.FieldCompany]), Refusal: refusal, Picks: s.priceChangePicks(ctx, m)}
 	if !asked {
 		if t.v[ui.FieldOrderEntryFrom] == "" && t.v[ui.FieldCompany] != "" {
 			t.v[ui.FieldOrderEntryFrom] = s.today(ctx, m, t.v[ui.FieldCompany])
@@ -151,7 +151,7 @@ func (s *Server) showPriceChange(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	if t.checkChange(loc); len(t.errs) == 0 {
-		t.resolve(ctx, s)
+		t.resolve(ctx, s, m)
 	}
 	if len(t.errs) == 0 {
 		status = s.previewPriceChange(w, r, p, m, &t, &f, keptOrNew(key), status)
@@ -299,13 +299,35 @@ func (t *priceBatchTyped) rate(loc i18n.Locale) (gen.OptString, gen.OptMoney) {
 	return gen.OptString{}, gen.NewOptMoney(gen.Money{Amount: a, Currency: t.v[ui.FieldCurrency]})
 }
 
-// resolve looks the customer up, when one is typed.
-func (t *priceBatchTyped) resolve(ctx context.Context, s *Server) {
+// priceChangePicks are the change's pick lists: the customers searched
+// within the company, the condition types, the price groups and the
+// currencies listed.
+func (s *Server) priceChangePicks(ctx context.Context, m me) ui.PriceChangePicks {
+	return ui.PriceChangePicks{Customers: s.lookupOf(m, ui.LookupCustomer), Conditions: s.lookupList(ctx, m, ui.LookupConditionType, uuid.Nil),
+		Groups: s.lookupList(ctx, m, ui.LookupPriceGroup, uuid.Nil), Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)}
+}
+
+// resolve holds what the change's pick lists were chosen from to the
+// picker's rule (ADR-0087) and looks the customer up, when one is given.
+// The condition type, the price group and the customer say which records
+// change, so each still finds one no longer chosen anew; the currency is
+// the amount's. What is no entry of its list is said on its field.
+func (t *priceBatchTyped) resolve(ctx context.Context, s *Server, m me) {
+	for _, f := range []struct {
+		field, kind string
+		filter      bool
+	}{{ui.FieldPriceCondition, ui.LookupConditionType, true}, {ui.FieldPriceGroup, ui.LookupPriceGroup, true}, {ui.FieldCurrency, ui.LookupCurrency, false}} {
+		if code := t.v[f.field]; code != "" {
+			if why := s.pickedCode(ctx, m, f.kind, uuid.Nil, code, f.filter); why != "" {
+				t.fail(f.field, why)
+			}
+		}
+	}
 	typed := t.v[ui.FieldOrderEntryCustomer]
 	if typed == "" {
 		return
 	}
-	id, why := s.typedCustomer(ctx, typed)
+	id, why := s.salesCustomer(ctx, m, t.change.LegalEntityID, typed, true)
 	if why != "" {
 		t.fail(ui.FieldOrderEntryCustomer, why)
 	}
@@ -367,7 +389,7 @@ func (s *Server) priceChangeRecord(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	if t.checkChange(loc); len(t.errs) == 0 {
-		t.resolve(ctx, s)
+		t.resolve(ctx, s, m)
 	}
 	if len(t.errs) > 0 {
 		s.showPriceChange(w, r, p, m, http.StatusUnprocessableEntity, t, true, key, nil)

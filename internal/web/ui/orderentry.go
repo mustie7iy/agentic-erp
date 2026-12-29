@@ -83,7 +83,15 @@ const (
 	oeMaterials = "orderentry-materials"
 	oeUnits     = "orderentry-units"
 	oePlants    = "orderentry-plants"
+	// oeUnitList is the list of units every line's unit offers to a
+	// person who reads the units' pick list, drawn with the form.
+	oeUnitList = "orderentry-unit-list"
+	oeTaxList  = "orderentry-tax-list" // and of the company's tax codes of sales, for every line's tax code
 )
+
+// orderEntryCompany is a new order's company's field, which its searches
+// send their company from.
+const orderEntryCompany = "#orderentry-company"
 
 // OrderEntryField is one field of a line: its name in the form, the API's
 // name of it in a SalesItemCreate (a FieldError names it so), its
@@ -174,6 +182,26 @@ type OrderEntryForm struct {
 	Accounts                             []Option
 	Suggest                              string // the suggestions' address, "" for none
 	Refusal                              *Refusal
+	Picks                                OrderEntryPicks
+	Company                              string // a change's order's company, whose lists its new lines take
+}
+
+// OrderEntryPicks are the order form's pick lists (ADR-0087): the
+// customers, the materials and the company's accounts searched; the
+// currencies, the payment terms, the delivery blocks, the company's
+// plants and its tax codes of sales listed; and the units offered to
+// every line from one list.
+type OrderEntryPicks struct {
+	Customers, Materials, Accounts              Lookup
+	Currencies, Terms, Blocks, Plants, TaxCodes Lookup
+	Units                                       Lookup
+}
+
+// typed reports whether a field the forms' suggestions serve (a
+// customer, a material, a unit or a plant) is typed by this person, who
+// may not read its list: the suggestions are then asked for.
+func (p OrderEntryPicks) typed() bool {
+	return !p.Customers.searched() || !p.Materials.searched() || !p.Units.searched() || !p.Plants.searched()
 }
 
 // CanAdd reports whether the form takes another line.
@@ -228,4 +256,7 @@ type SalesPriceForm struct {
 	Errors          map[string]FormSaid
 	Suggest         string
 	Refusal         *Refusal
+	// The pick lists (ADR-0087): the customers searched within the
+	// company, the currencies and the units listed.
+	Customers, Currencies, Units Lookup
 }

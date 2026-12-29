@@ -63,7 +63,8 @@ var returnsScreens = map[string][]Operation{
 	"GET /returns-orders/{id}": opReturnsPage,
 	"POST /returns-orders/{id}/confirm": append([]Operation{{ID: "confirmReturnsOrder", HiddenBy: permConfirmSalesReturns, HumanOnly: true}},
 		opReturnsPage...),
-	"POST /returns-orders/{id}/receipts": append([]Operation{{ID: "confirmReturnReceipt", HiddenBy: permReceiveSalesReturns, HumanOnly: true}},
+	// A receipt's batch is held to the batch numbers' pick list (ADR-0087).
+	"POST /returns-orders/{id}/receipts": append([]Operation{{ID: "confirmReturnReceipt", HiddenBy: permReceiveSalesReturns, HumanOnly: true}, opPickList},
 		opReturnsPage...),
 	"POST /returns-orders/{id}/receipts/{receipt}/reverse": append([]Operation{{ID: "reverseReturnReceipt", HiddenBy: permReceiveSalesReturns,
 		HumanOnly: true}}, opReturnsPage...),
