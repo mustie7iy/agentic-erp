@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -97,6 +98,14 @@ func companyFormCalendars(entities map[uuid.UUID]gen.LegalEntity, chosen string)
 	return out
 }
 
+// companyFormLists are the lists the new company's country and local
+// currency are chosen from: the countries the workspace ships and the
+// currencies the API posts in (ADR-0087), which the API judges either
+// way.
+func (s *Server) companyFormLists(ctx context.Context, m me, f *ui.CompanyFormNew) {
+	f.Countries, f.Currencies = s.lookupList(ctx, m, ui.LookupCountry, uuid.Nil), s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)
+}
+
 // companyFormNew is the new company's form.
 func (s *Server) companyFormNew(w http.ResponseWriter, r *http.Request, p *person) {
 	m, ok := s.whoami(w, r, p)
@@ -104,6 +113,7 @@ func (s *Server) companyFormNew(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	f := ui.CompanyFormNew{CSRF: p.CSRF, Key: uuid.NewString(), Values: map[string]string{}, Calendars: companyFormCalendars(s.entities(r.Context(), m), "")}
+	s.companyFormLists(r.Context(), m, &f)
 	for _, c := range f.Calendars {
 		if c.Selected {
 			f.Values[ui.FieldCompanyFormCalendar] = c.Value
@@ -133,6 +143,7 @@ func (s *Server) companyFormCreate(w http.ResponseWriter, r *http.Request, p *pe
 		f.Values[name] = strings.ToUpper(f.Values[name])
 	}
 	f.Calendars = companyFormCalendars(s.entities(ctx, m), f.Values[ui.FieldCompanyFormCalendar])
+	s.companyFormLists(ctx, m, &f)
 	shell := s.page(i18n.OrgUnitCompanyNew, ui.CompaniesPath, p, m)
 	body := companyFormBody(&f)
 	if body == nil {

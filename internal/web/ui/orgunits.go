@@ -127,6 +127,7 @@ type OrgUnitForm struct {
 	Errors       map[string]FormSaid
 	Companies    []Option
 	Parents      []Option
+	Regions      Lookup // the company's tax jurisdictions, a plant's region chosen from them
 	Refusal      *Refusal
 	Barred       bool // the person may not change org units: no form
 }
@@ -150,8 +151,11 @@ type CompanyFormNew struct {
 	Values    map[string]string
 	Errors    map[string]FormSaid
 	Calendars []Option
-	Refusal   *Refusal
-	Barred    bool
+	// Countries and Currencies are the lists the country and the local
+	// currency are chosen from.
+	Countries, Currencies Lookup
+	Refusal               *Refusal
+	Barred                bool
 }
 
 // CompanyFormEdit is the form that changes a company's name.

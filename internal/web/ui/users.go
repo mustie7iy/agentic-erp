@@ -170,6 +170,7 @@ type UserForm struct {
 	Name, Kind      string
 	Values          map[string]string
 	Errors          map[string]FormSaid
+	Currencies      Lookup // the currencies an agent's budget is chosen in
 	Refusal         *Refusal
 }
 

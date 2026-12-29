@@ -14,7 +14,9 @@ import (
 )
 
 // A role's grants' forms: a new grant (grantRolePermission), its
-// permission's code typed with suggestions and its validity, from today
+// permission's code searched in the API's catalog (ADR-0087: an entry of
+// the list or nothing is sent; typed with suggestions by a person who
+// may not read it) and its validity, from today
 // unless a later day is typed; and a grant's end (endRolePermission at the
 // grant's ETag, which getRolePermission gives): the day from which the
 // role no longer grants it, today or later, which every holder of the
@@ -94,7 +96,7 @@ func (s *Server) accessRoleGrantNew(w http.ResponseWriter, r *http.Request, p *p
 func (s *Server) showAccessRoleGrant(w http.ResponseWriter, r *http.Request, p *person, m me, status int, role gen.Role, key string, d supplierDraft,
 	kept bool) {
 	f := ui.AccessRoleGrantForm{ID: role.ID.String(), Code: role.Code, Name: role.Name, CSRF: p.CSRF, Key: key, Kept: kept,
-		Suggested: accessRoleSuggested(role.PermissionCodes), Values: d.values, Errors: d.errs, Refusal: d.refusal}
+		Permissions: s.lookupOf(m, ui.LookupPermission), Suggested: accessRoleSuggested(role.PermissionCodes), Values: d.values, Errors: d.errs, Refusal: d.refusal}
 	s.render(w, r, status, ui.AccessRoleGrantPage(s.page(i18n.AccessRoleGrantTitle, ui.RolesPath, p, m), f))
 }
 
@@ -121,6 +123,7 @@ func (s *Server) accessRoleGrantSend(w http.ResponseWriter, r *http.Request, p *
 	}
 	d := readPartnerDraft(r.PostForm, accessRoleGrantFields)
 	d.check()
+	s.permissionsPicked(r.Context(), m, &d, ui.FieldAccessRolePerm)
 	if !d.valid() {
 		s.showAccessRoleGrant(w, r, p, m, http.StatusUnprocessableEntity, role, key, d, false)
 		return

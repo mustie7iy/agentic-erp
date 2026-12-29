@@ -50,7 +50,7 @@ var (
 // pattern; operations.go's Screens takes them in, and
 // TestScreensAgainstTheContract holds them to the contract.
 var numberingScreens = map[string][]Operation{
-	"GET /number-ranges":                     {opMe, {ID: "listNumberRanges", HiddenBy: permReadConfigVersions}, opCompanies},
+	"GET /number-ranges":                     {opMe, {ID: "listNumberRanges", HiddenBy: permReadConfigVersions}, opCompanies, opPickList},
 	"GET /number-ranges/{id}":                {opMe, {ID: "getNumberRange", HiddenBy: permReadConfigVersions}, opCompanies, opNames},
 	"GET /config-versions":                   {opMe, {ID: "listConfigVersions", HiddenBy: permReadConfigVersions}, opNames},
 	"GET /config-versions/{id}":              {opMe, {ID: "getConfigVersion", HiddenBy: permReadConfigVersions}, opNames},
@@ -74,6 +74,7 @@ func (s *Server) numberingRanges(w http.ResponseWriter, r *http.Request, p *pers
 	entities := s.entities(ctx, m)
 	l := ui.NumberingRangeList{Companies: companyOptions(companyNames(entities), q.Get(ui.FieldCompany)), DocType: q.Get(ui.FieldNumberingDocType),
 		Year: q.Get(ui.FieldYear)}
+	l.Years = s.fiscalYears(ctx, m, q.Get(ui.FieldCompany), l.Companies)
 	params := numberingRangeParams(q, &l)
 	status := http.StatusOK
 	if l.Invalid {

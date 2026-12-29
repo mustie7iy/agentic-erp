@@ -91,6 +91,7 @@ type NumberingRangeRow struct {
 // refusal.
 type NumberingRangeList struct {
 	Companies               []Option
+	Years                   Lookup // the fiscal years the filter offers
 	DocType, Year           string
 	DocTypeError, YearError i18n.Key
 	Invalid                 bool
@@ -202,6 +203,7 @@ type NumberingPackRow struct {
 // NumberingPackList is a page of country packs with the country chosen.
 type NumberingPackList struct {
 	Country      string
+	Countries    Lookup // the countries the filter offers
 	CountryError i18n.Key
 	Invalid      bool
 	Rows         []NumberingPackRow

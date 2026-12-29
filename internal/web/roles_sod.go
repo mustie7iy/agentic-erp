@@ -102,7 +102,8 @@ func (s *Server) sodRuleNew(w http.ResponseWriter, r *http.Request, p *person) {
 // typed and the key it is sent with, kept when it came back after a
 // step-up sign-in.
 func (s *Server) showSodRuleForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, key string, d supplierDraft, kept bool) {
-	f := ui.SodRuleForm{Kept: kept, CSRF: p.CSRF, Key: key, Suggested: accessRoleCatalog(), Values: d.values, Errors: d.errs, Refusal: d.refusal}
+	f := ui.SodRuleForm{Kept: kept, CSRF: p.CSRF, Key: key, Permissions: s.lookupOf(m, ui.LookupPermission), Suggested: accessRoleCatalog(),
+		Values: d.values, Errors: d.errs, Refusal: d.refusal}
 	s.render(w, r, status, ui.SodRuleFormPage(s.page(i18n.SodRuleNewTitle, ui.SodRulesPath, p, m), f))
 }
 
@@ -120,6 +121,7 @@ func (s *Server) sodRuleCreate(w http.ResponseWriter, r *http.Request, p *person
 	}
 	d := readPartnerDraft(r.PostForm, sodRuleFields)
 	d.check()
+	s.permissionsPicked(r.Context(), m, &d, ui.FieldSodRuleA, ui.FieldSodRuleB)
 	if !d.valid() {
 		s.showSodRuleForm(w, r, p, m, http.StatusUnprocessableEntity, key, d, false)
 		return

@@ -32,6 +32,7 @@ func grcControlComponents() map[string]templ.Component {
 		"grc control sign-off plain":    grcControlSignOffPage(grcControlSignOffOf(false)),
 		"grc control sign-off barred":   grcControlSignOffPage(GrcControlSignOffForm{Barred: true}),
 		"GrcControlLinkPage":            GrcControlLinkPage(signedIn(), grcControlLinkOf(true)),
+		"grc control link picked":       grcControlLinkPage(laControlLinkPicked()),
 		"grc control link typed rule":   grcControlLinkPage(grcControlLinkOf(false)),
 		"grc control link barred":       grcControlLinkPage(GrcControlLinkForm{Barred: true}),
 		"GrcControlMatrixPage":          GrcControlMatrixPage(signedIn(), grcControlMatrixOf()),

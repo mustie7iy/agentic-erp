@@ -166,6 +166,7 @@ type LegalHoldList struct {
 	Tabs      []StatusTab
 	Filters   LegalHoldFilters
 	Companies []Option
+	Years     Lookup // the fiscal years the filter offers
 	Rows      []LegalHoldRow
 	More, New string
 	Invalid   bool
@@ -209,9 +210,12 @@ type RecordsForm struct {
 	Barred    bool
 	CSRF, Key string
 	Companies []Option
-	Values    map[string]string
-	Errors    map[string]i18n.Key
-	Refusal   *Refusal
+	// Years are the fiscal years of the company chosen, Partners the
+	// business partners a hold's partner is searched in.
+	Years, Partners Lookup
+	Values          map[string]string
+	Errors          map[string]i18n.Key
+	Refusal         *Refusal
 }
 
 // ArchivingRunRow is a run as the list shows it.
@@ -235,6 +239,7 @@ type ArchivingRunList struct {
 	Tabs      []StatusTab
 	Filters   ArchivingRunFilters
 	Companies []Option
+	Years     Lookup // the fiscal years the filter offers
 	Rows      []ArchivingRunRow
 	More, New string
 	Invalid   bool

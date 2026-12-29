@@ -79,11 +79,11 @@ func (s *Server) userRoutes(route func(string, http.HandlerFunc)) {
 // TestScreensAgainstTheContract holds them to the contract.
 var userScreens = map[string][]Operation{
 	"GET /users":                      {opMe, {ID: "listPrincipals", HiddenBy: permReadAccess}},
-	"GET /users/new":                  {opMe},
-	"POST /users/new":                 {userWrite("createPrincipal"), opMe},
+	"GET /users/new":                  {opMe, opPickList},
+	"POST /users/new":                 {userWrite("createPrincipal"), opMe, opPickList},
 	"GET /users/{id}":                 opUserDocument,
-	"GET /users/{id}/edit":            {opMe, opUser},
-	"POST /users/{id}/edit":           {userWrite("updatePrincipal"), opMe, opUser},
+	"GET /users/{id}/edit":            {opMe, opUser, opPickList},
+	"POST /users/{id}/edit":           {userWrite("updatePrincipal"), opMe, opUser, opPickList},
 	"POST /users/{id}/block":          slices.Concat([]Operation{userWrite("blockPrincipal")}, opUserDocument),
 	"GET /users/{id}/binding":         opUserBindForm,
 	"POST /users/{id}/binding":        slices.Concat([]Operation{userBindWrite("bindPrincipal")}, opUserBindForm),

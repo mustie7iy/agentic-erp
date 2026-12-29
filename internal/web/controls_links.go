@@ -223,7 +223,8 @@ func (s *Server) grcControlLinkNew(w http.ResponseWriter, r *http.Request, p *pe
 // showGrcControlLink renders a link's form with status, holding what was
 // typed, what is wrong with it and the key it is sent with.
 func (s *Server) showGrcControlLink(w http.ResponseWriter, r *http.Request, p *person, m me, status int, c gen.Control, key string, d supplierDraft) {
-	f := ui.GrcControlLinkForm{ID: c.ID.String(), Code: c.Code, Objective: c.Objective, CSRF: p.CSRF, Key: key, Suggested: accessRoleCatalog(),
+	f := ui.GrcControlLinkForm{ID: c.ID.String(), Code: c.Code, Objective: c.Objective, CSRF: p.CSRF, Key: key,
+		Permissions: s.lookupOf(m, ui.LookupPermission), Suggested: accessRoleCatalog(),
 		Rules: s.grcControlRules(r.Context(), d.values[ui.FieldGrcControlRule]), Values: d.values, Errors: d.errs, Refusal: d.refusal}
 	s.render(w, r, status, ui.GrcControlLinkPage(s.page(i18n.GrcControlLinkTitle, ui.GrcControlsPath, p, m), f))
 }
@@ -284,6 +285,9 @@ func (s *Server) grcControlLinkSend(w http.ResponseWriter, r *http.Request, p *p
 		return
 	}
 	d := grcControlLinkDraft(readPartnerDraft(r.PostForm, grcControlLinkFields))
+	if d.values[ui.FieldGrcControlKind] == "permission" {
+		s.permissionsPicked(r.Context(), m, &d, ui.FieldGrcControlPerm)
+	}
 	if !d.valid() {
 		s.showGrcControlLink(w, r, p, m, http.StatusUnprocessableEntity, c, key, d)
 		return
