@@ -64,3 +64,28 @@ func (s *Server) allocPicks(m me, company uuid.UUID) ui.AllocPicks {
 func (s *Server) allocCenters(ctx context.Context, m me, company uuid.UUID) (book, finder) {
 	return s.pickedCodes(ctx, m, ui.LookupCostCenter, company, func() (book, finder) { return s.costCenters(ctx, company) })
 }
+
+// pickedFilter are a kind's book and finder for a filter that names an
+// entry by its code: the pick list's finder for a person who reads it,
+// which finds an entry no longer chosen anew as well (pickedBy: what
+// exists may still name it), else the records' own (own), as before.
+func (s *Server) pickedFilter(ctx context.Context, m me, kind string, company uuid.UUID, own func() (book, finder)) (book, finder) {
+	if find, picks := s.pickedBy(ctx, m, kind, company, true); picks {
+		return book{more: true}, find
+	}
+	return own()
+}
+
+// costPlanPicks are the pick lists of the plans' forms and filters in
+// the company ("" while none is chosen): its fiscal years, the numbers
+// of its periods when the form's lines name one (periods), and its cost
+// centers, profit centers and accounts, searched as the person types.
+func (s *Server) costPlanPicks(ctx context.Context, m me, company string, periods bool) ui.CostPlanPicks {
+	p := ui.CostPlanPicks{Company: company, Centers: s.lookupOf(m, ui.LookupCostCenter), Profits: s.lookupOf(m, ui.LookupProfitCenter),
+		Accounts: s.lookupOf(m, ui.LookupAccount)}
+	p.Period.Years = s.fiscalYears(ctx, m, company, nil)
+	if periods {
+		p.Period.Periods = s.fiscalPeriods(ctx, m, company, "")
+	}
+	return p
+}

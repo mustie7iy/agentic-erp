@@ -32,12 +32,6 @@
 /plan-actual	item_key	item-key
 /plan-actual	period_from	fiscal-period
 /plan-actual	period_to	fiscal-period
-/plan-categories/	fiscal_year	fiscal-period
-/plan-categories/1	fiscal_year	fiscal-period
-/plan-lines	account	account
-/plan-lines	cost_center	cost-center
-/plan-lines	fiscal_year	fiscal-period
-/plan-lines	profit_center	profit-center
 /sales-prices	item_key	item-key
 accessrole-grant-form	permission_code	permission
 alloc-cycle-form	basis_accounts	account
@@ -53,13 +47,6 @@ catalog-form	item_key	item-key
 company-new	country_code	country
 company-new	local_currency	currency
 contract-form	item_key	item-key
-costplan-batch-form	fiscal_year	fiscal-period
-costplan-batch-form	line_account	account
-costplan-batch-form	line_cost_center	cost-center
-costplan-batch-form	line_period	fiscal-period
-costplan-batch-form	line_profit_center	profit-center
-costplan-copy-form	fiscal_year	fiscal-period
-costplan-upload-form	fiscal_year	fiscal-period
 customer-form	tax_scheme	tax-number-scheme
 deprrun-ask	fiscal_year	fiscal-period
 deprrun-ask	period	fiscal-period

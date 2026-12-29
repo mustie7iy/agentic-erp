@@ -44,10 +44,39 @@ func lcAllocComponents() map[string]templ.Component {
 	}
 }
 
+// lcPlanPicks are the plans' lists in company e1, read; periods with the
+// numbers of its periods for a form whose lines name one.
+func lcPlanPicks(periods bool) CostPlanPicks {
+	p := CostPlanPicks{Company: "e1", Period: PeriodPicks{Years: pickYears}, Centers: listedOf(LookupCostCenter), Profits: listedOf(LookupProfitCenter),
+		Accounts: listedOf(LookupAccount)}
+	if periods {
+		p.Period.Periods = pickPeriods
+	}
+	return p
+}
+
+// lcPlanComponents are the plans' forms and filters with their lists.
+func lcPlanComponents() map[string]templ.Component {
+	batch, copied, upload := costPlanBatchOf(true), costPlanCopyOf(false), costPlanUploadOf(false)
+	batch.Picks, copied.Years, upload.Years = lcPlanPicks(true), pickYears, pickYears
+	lines, version, alone := costPlanLinesOf(), costPlanPageOf(true), costPlanFilters(true)
+	lines.Filters.Picks, version.Filters.Picks, alone.Picks, alone.Companies = lcPlanPicks(false), lcPlanPicks(false), lcPlanPicks(false), nil
+	unread, bar := costPlanBatchOf(true), costPlanLinesOf()
+	unread.Picks = CostPlanPicks{Company: "e1", Period: lcUnread, Centers: unreadOf(LookupCostCenter), Profits: unreadOf(LookupProfitCenter),
+		Accounts: unreadOf(LookupAccount)}
+	bar.Filters.Picks = unread.Picks
+	return map[string]templ.Component{
+		"picked plan batch": costPlanBatchPage(batch), "picked plan copy": costPlanCopyPage(copied), "picked plan upload": costPlanUploadPage(upload),
+		"picked plan lines": costPlanLinesPage(lines), "picked plan version": costPlanDocumentPage(version),
+		"picked plan lines of one company": costPlanLineFilters(alone), "picked plan version of none": costPlanDocumentPage(CostPlanPage{Filters: alone}),
+		"unread plan batch": costPlanBatchPage(unread), "unread plan lines": costPlanLinesPage(bar),
+	}
+}
+
 // lcPickComponents are the lane's forms and filters with their lists.
 func lcPickComponents() map[string]templ.Component {
 	out := map[string]templ.Component{}
-	for _, family := range []map[string]templ.Component{lcAllocComponents()} {
+	for _, family := range []map[string]templ.Component{lcAllocComponents(), lcPlanComponents()} {
 		for name, c := range family {
 			out[name] = c
 		}
@@ -133,5 +162,47 @@ func TestAllocationPickLists(t *testing.T) {
 		"picked alloc run":   {"A regular posting period"},
 		"picked alloc key":   {"A unit of measure's code"},
 		"unread alloc runs":  {"You may not see this list", `data-erp-pick`},
+	})
+}
+
+// TestCostPlanPickLists: on the plans' screens a person who reads the
+// lists types no code of one. The batch form's year and each line's
+// period are drop-downs of the company's, a line's cost center, profit
+// center and account searches of its lists, asked with the company's id,
+// and the form draws no suggestions of its own; the copy's and the
+// file's year are asked for again when the form's company changes; the
+// lines' filters search the three codes with the bar's company, or the
+// page's own without the choice of one, and say nothing of typing. A
+// person who may not read a list types the field: the form says so, the
+// bar's field stays as it was, hint and all.
+func TestCostPlanPickLists(t *testing.T) {
+	t.Parallel()
+	lcCheck(t, []lcControl{
+		{"picked plan batch", "costplan-batch-year", []string{`<select`, `data-erp-pick="list"`, `aria-required="true"`}},
+		{"picked plan batch", "costplan-line-2-line_cost_center", []string{`data-erp-pick="search"`, `hx-get="/lookups/cost-center?legal_entity_id=e1"`, `value="1000"`}},
+		{"picked plan batch", "costplan-line-1-line_profit_center", []string{`data-erp-pick="search"`, `hx-get="/lookups/profit-center?legal_entity_id=e1"`}},
+		{"picked plan batch", "costplan-line-1-line_account", []string{`data-erp-pick="search"`, `hx-get="/lookups/account?legal_entity_id=e1"`}},
+		{"picked plan batch", "costplan-line-1-line_period", []string{`<select`, `data-erp-pick="list"`}},
+		{"picked plan copy", "costplan-copy-year", []string{`<select`, `hx-get="/lookups/fiscal-year"`, `hx-include="#costplan-copy-company"`}},
+		{"picked plan upload", "costplan-upload-year", []string{`<select`, `hx-include="#costplan-upload-company"`}},
+		{"picked plan lines", "costplan-lines-year", []string{`<select`, `hx-include="#costplan-lines-company"`}},
+		{"picked plan lines", "costplan-lines-cost", []string{`data-erp-pick="search"`, `hx-get="/lookups/cost-center"`, `hx-include="#costplan-lines-company"`, `value="1000"`}},
+		{"picked plan lines", "costplan-lines-profit", []string{`data-erp-pick="search"`, `hx-get="/lookups/profit-center"`}},
+		{"picked plan lines", "costplan-lines-account", []string{`data-erp-pick="search"`, `hx-get="/lookups/account"`}},
+		{"picked plan lines of one company", "costplan-lines-account", []string{`hx-get="/lookups/account?legal_entity_id=e1"`}},
+		{"picked plan lines of one company", "costplan-lines-year", []string{`<select`, `data-erp-pick="list"`}},
+		{"picked plan version", "costplan-year", []string{`<select`, `hx-include="#costplan-company"`}},
+		{"unread plan batch", "costplan-batch-year", []string{`<input`, `data-erp-pick="typed"`}},
+		{"unread plan batch", "costplan-line-1-line_cost_center", []string{`<input`, `data-erp-pick="typed"`, `list="costplan-centers"`}},
+		{"unread plan batch", "costplan-line-1-line_period", []string{`<input`, `inputmode="numeric"`}},
+		{"unread plan lines", "costplan-lines-cost", []string{`<input`, `name="cost_center"`}},
+	}, map[string][]string{
+		"picked plan batch": {`<option selected value="2026">2026 2026-01-01/2026-12-31</option>`, `<option value="3">3</option>`},
+		"unread plan batch": {`id="costplan-centers"`, "You may not see this list: type the code."},
+		"unread plan lines": {"Its code, such as 1000."},
+	}, map[string][]string{
+		"picked plan batch": {`id="costplan-centers"`, `id="costplan-accounts"`, `list="costplan-centers"`},
+		"picked plan lines": {"Its code, such as 1000.", "Its number, such as 610000."},
+		"unread plan lines": {"You may not see this list", `data-erp-pick`},
 	})
 }

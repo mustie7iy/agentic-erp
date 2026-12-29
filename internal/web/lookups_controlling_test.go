@@ -214,3 +214,80 @@ func TestPeriodsAmongCompanies(t *testing.T) {
 		t.Errorf("a run without the lookup's permission: got %s, want the period typed and said so", got)
 	}
 }
+
+// TestCostPlansUnderTheLookupAlone: a person who holds the lookup's
+// permissions and no read of the accounts or the centers plans from the
+// lists. The batch form's year and periods are drop-downs and its lines'
+// cost center, profit center and account searches of the company's
+// lists, found there with the ids the batch takes; the copy's, the
+// file's, a version's and the lines' year are drop-downs; the lines'
+// filters find a cost center, a profit center and an account through
+// the lookup, one no longer chosen anew too, and ask the lines by their
+// ids. A code that is no entry of its list says "Choose an entry from
+// the list." and nothing is sent or listed. The records' own lists are
+// never read.
+func TestCostPlansUnderTheLookupAlone(t *testing.T) {
+	t.Parallel()
+	cs, b := newCostPlanStub(t)
+	cs.perms.Store(append(lacking(costPlanPerms, permReadAccounts, permReadCenters), lookupPermissions...))
+	var own atomic.Int32
+	lcRefused(cs.st.routes, &own, "GET /v1/cost-centers", "GET /v1/profit-centers", "GET /v1/accounts")
+	closed := uuid.New()
+	cs.st.routes["GET /v1/lookups/"] = lcLists(t, map[string]uuid.UUID{"cost_center 1000": cs.center, "cost_center 3000": closed,
+		"profit_center PC1": cs.profit, "account 520000": cs.account}).serve()
+	company := "legal_entity_id=" + cs.company.String()
+	form, version := "/plan-lines/new?"+company+"&plan_category_id="+cs.open.String(), "/plan-categories/"+cs.open.String()
+	for what, tc := range map[string]struct {
+		path     string
+		controls map[string][]string
+	}{
+		"the batch form": {form, map[string][]string{"costplan-batch-year": {`<select`}, "costplan-line-1-line_period": {`<select`},
+			"costplan-line-1-line_cost_center":   {`data-erp-pick="search"`, `hx-get="/lookups/cost-center?` + company + `"`},
+			"costplan-line-1-line_profit_center": {`hx-get="/lookups/profit-center?` + company + `"`},
+			"costplan-line-1-line_account":       {`hx-get="/lookups/account?` + company + `"`}}},
+		"the copy":    {version + "/copy", map[string][]string{"costplan-copy-year": {`<select`, `hx-include="#costplan-copy-company"`}}},
+		"the file":    {"/plan-lines/upload", map[string][]string{"costplan-upload-year": {`<select`}}},
+		"a version":   {version, map[string][]string{"costplan-year": {`<select`}}},
+		"the lines":   {"/plan-lines?" + company, map[string][]string{"costplan-lines-year": {`<select`}, "costplan-lines-cost": {`data-erp-pick="search"`}}},
+		"a filter":    {"/plan-lines?" + company + "&cost_center=3000&profit_center=pc1&account=520000", nil},
+		"an id as is": {"/plan-lines?" + company + "&cost_center=" + cs.center.String(), nil},
+	} {
+		r := b.get(tc.path)
+		status(t, what, r, http.StatusOK)
+		lcControls(t, what, r.body, tc.controls)
+	}
+	for what, id := range map[string]uuid.UUID{"cost_center_id": closed, "profit_center_id": cs.profit, "account_id": cs.account} {
+		if !cs.queried(what, id.String()) {
+			t.Errorf("a filter: got no lines asked by %s %s, want the entry the lookup found", what, id)
+		}
+	}
+	r := b.get("/plan-lines?" + company + "&cost_center=9999")
+	holds(t, "a filter's cost center the list does not hold", r.page(t).mainText(), "Choose an entry from the list.")
+
+	send := func(center, profit, account string) response {
+		sent := formValues(formTo(b.get(form).page(t), "/plan-lines/new"))
+		for k, v := range map[string]string{"line_cost_center": center, "line_profit_center": profit, "line_account": account, "line_period": "1",
+			"line_amount": "10"} {
+			sent[k] = []string{v}
+		}
+		return b.do(http.MethodPost, "/plan-lines/new", sent)
+	}
+	status(t, "a batch of a cost center", send("1000", "", "520000"), http.StatusSeeOther)
+	body, _ := cs.sent("applyPlanBatch")
+	holds(t, "a batch of a cost center", body, `"cost_center_id":"`+cs.center.String(), `"account_id":"`+cs.account.String())
+	status(t, "a batch of a profit center", send("", "PC1", "520000"), http.StatusSeeOther)
+	body, _ = cs.sent("applyPlanBatch")
+	holds(t, "a batch of a profit center", body, `"profit_center_id":"`+cs.profit.String())
+	writes := cs.writes.Load()
+	for what, r := range map[string]response{"a cost center no longer chosen": send("3000", "", "520000"),
+		"a profit center the list does not hold": send("", "PC9", "520000"), "an account the list holds without an id": send("1000", "", "699000")} {
+		status(t, what, r, http.StatusUnprocessableEntity)
+		holds(t, what, r.page(t).mainText(), "Choose an entry from the list.")
+	}
+	if got := cs.writes.Load(); got != writes {
+		t.Errorf("got %d more batches sent, want none of a code its list does not hold", got-writes)
+	}
+	if n := own.Load(); n != 0 {
+		t.Errorf("got the accounts or the centers read %d times, want none: the lookup finds what was picked", n)
+	}
+}

@@ -130,12 +130,16 @@ func costPlanLinesCard(cp CostPlanPage) templ.Component {
 // prefix makes their ids the page's own.
 func costPlanYearFields(prefix string, f CostPlanFilters) []ds.Field {
 	var fields []ds.Field
+	company := ""
 	if f.Companies != nil {
+		company = "#" + prefix + "-company"
 		fields = append(fields, msgError(ds.Field{Kind: ds.SelectField, ID: prefix + "-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany),
 			Options: options(f.Companies)}, f.Errors[FieldCompany]))
 	}
-	return append(fields, msgError(ds.Field{ID: prefix + "-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Value: f.Year, Code: true,
-		Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}}, f.Errors[FieldYear]))
+	// A plan is always one year's: the year is chosen from the company's,
+	// asked for again when the bar's company changes.
+	return append(fields, filtered(msgError(ds.Field{ID: prefix + "-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Value: f.Year, Code: true,
+		Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}}, f.Errors[FieldYear]), f.Picks.Period.Years.Choose(f.Year, false, company)))
 }
 
 // costPlanLineTable is a page of plan lines, the latest period last as

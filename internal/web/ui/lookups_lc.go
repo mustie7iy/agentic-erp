@@ -47,6 +47,27 @@ func (p PeriodPicks) periodFilter(f ds.Field, value string) ds.Field {
 	return filtered(f, p.Periods.Filter(value, i18n.InvoicesStatusAll))
 }
 
+// barSearch is a filter bar's field with the search picker of a
+// company's list (searchedIn's company). A person who reads the list is
+// no longer told how its code is typed; one who does not keeps the field
+// as it was (filtered).
+func barSearch(f ds.Field, l Lookup, selector, id string) ds.Field {
+	if l.searched() {
+		f.Help = ds.Msg{}
+	}
+	return filtered(f, companySearch(l, selector, id))
+}
+
+// CostPlanPicks are the pick lists of the plans' forms and filters
+// (ADR-0087): the fiscal years and period numbers of the company
+// (Company, its id, where no field of the form chooses it), and its cost
+// centers, profit centers and accounts, each searched.
+type CostPlanPicks struct {
+	Company                    string
+	Period                     PeriodPicks
+	Centers, Profits, Accounts Lookup
+}
+
 // searchedIn is a form's field with the search picker of a company's
 // list, asked with the company's id where the form has no field that
 // chooses it (id), else with the company's field (selector). The field

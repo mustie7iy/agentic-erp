@@ -46,7 +46,7 @@ func (s *Server) costPlanLineList(w http.ResponseWriter, r *http.Request, p *per
 		l.NoCompany = true
 	case len(l.Filters.Errors) > 0:
 		l.Wrong = true
-	case !s.costPlanFind(ctx, &l.Filters, &params):
+	case !s.costPlanFind(ctx, m, &l.Filters, &params):
 		l.Wrong = true
 	default:
 		res, err := s.API.ListPlanLines(ctx, params)
@@ -88,22 +88,28 @@ func costPlanNarrow(q url.Values, f *ui.CostPlanFilters, params *gen.ListPlanLin
 
 // costPlanFind turns the codes typed into the ids the list is asked by:
 // a cost or profit center of the company by its code, an account by its
-// number. What cannot be found is said on its field; ok is false then.
-func (s *Server) costPlanFind(ctx context.Context, f *ui.CostPlanFilters, params *gen.ListPlanLinesParams) bool {
+// number: in the company's pick list by a person who reads it, where a
+// filter finds an entry no longer chosen anew too (pickedFilter), else
+// by the records' own lists. What cannot be found is said on its field;
+// ok is false then.
+func (s *Server) costPlanFind(ctx context.Context, m me, f *ui.CostPlanFilters, params *gen.ListPlanLinesParams) bool {
 	company := params.LegalEntityID
 	lk := &lookups{left: maxCodeLookups}
+	picked := func(kind string, own func() (book, finder)) func() (book, finder) {
+		return func() (book, finder) { return s.pickedFilter(ctx, m, kind, company, own) }
+	}
 	kinds := []struct {
 		field, code string
 		read        func() (book, finder)
 		unknown     i18n.Key
 		set         *gen.OptUUID
 	}{
-		{ui.FieldCostPlanCostCenter, f.CostCenter, func() (book, finder) { return s.costCenters(ctx, company) }, i18n.EntryCostCenterUnknown,
-			&params.CostCenterID},
-		{ui.FieldCostPlanProfitCenter, f.ProfitCenter, func() (book, finder) { return s.profitCenters(ctx, company) }, i18n.EntryProfitCenterUnknown,
-			&params.ProfitCenterID},
-		{ui.FieldCostPlanAccount, f.Account, func() (book, finder) { return book{more: true}, s.accountFinder(ctx, company) }, i18n.EntryAccountUnknown,
-			&params.AccountID},
+		{ui.FieldCostPlanCostCenter, f.CostCenter, picked(ui.LookupCostCenter, func() (book, finder) { return s.costCenters(ctx, company) }),
+			i18n.EntryCostCenterUnknown, &params.CostCenterID},
+		{ui.FieldCostPlanProfitCenter, f.ProfitCenter, picked(ui.LookupProfitCenter, func() (book, finder) { return s.profitCenters(ctx, company) }),
+			i18n.EntryProfitCenterUnknown, &params.ProfitCenterID},
+		{ui.FieldCostPlanAccount, f.Account, picked(ui.LookupAccount, func() (book, finder) { return book{more: true}, s.accountFinder(ctx, company) }),
+			i18n.EntryAccountUnknown, &params.AccountID},
 	}
 	for _, k := range kinds {
 		if k.code == "" {

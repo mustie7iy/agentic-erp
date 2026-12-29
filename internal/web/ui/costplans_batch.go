@@ -69,8 +69,8 @@ func costPlanBatchForm(f CostPlanBatchForm) ds.Form {
 	fields := saidFields(map[string]string{FieldYear: f.Year}, f.Errors, []ds.Field{
 		{Kind: ds.SelectField, ID: "costplan-batch-version", Name: FieldPlanVersion, Label: ds.M(i18n.CostPlanVersion), Required: true,
 			Options: options(f.Versions)},
-		{ID: "costplan-batch-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Required: true, Code: true,
-			Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}},
+		f.Picks.Period.year(ds.Field{ID: "costplan-batch-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Required: true, Code: true,
+			Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}}, f.Year, ""),
 	})
 	actions := []templ.Component{ds.Button{Label: ds.M(i18n.CostPlanBatchButton), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "costplan-batch-save"}}}
@@ -81,7 +81,8 @@ func costPlanBatchForm(f CostPlanBatchForm) ds.Form {
 	form := ds.Form{ID: "costplan-batch-form", Action: NewPlanLinesPath, CSRF: f.CSRF,
 		Hidden:   []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}, {Name: FieldCompany, Value: f.Company}, {Name: FieldCostPlanBatchKey, Value: f.BatchKey}},
 		Sections: []ds.Section{{Help: ds.M(i18n.CostPlanBatchHelp, f.Currency), Fields: fields}},
-		Body:     ds.Group(formSuggestions(costPlanAccounts, f.Accounts), formSuggestions(costPlanCenters, f.Centers), costPlanBatchLines(f)),
+		Body: ds.Group(allocSuggestions(costPlanAccounts, f.Accounts, f.Picks.Accounts), allocSuggestions(costPlanCenters, f.Centers, f.Picks.Centers),
+			costPlanBatchLines(f)),
 		Actions:  ds.Group(actions...)}
 	form.Errors = costPlanErrors("costplan-batch-errors", fields, f.Errors)
 	return form
@@ -103,15 +104,17 @@ func costPlanBatchLines(f CostPlanBatchForm) ds.EditLines {
 	lines := ds.EditLines{ID: "costplan-batch-lines", Title: ds.M(i18n.CostPlanLinesTitle), Help: ds.M(i18n.CostPlanLinesHint), Error: keyMsg(f.LinesError),
 		Columns: append(cols, ds.Column{Label: ds.M(i18n.CostPlanLineRemove)})}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, costPlanBatchLine(l))
+		lines.Lines = append(lines.Lines, costPlanBatchLine(l, f.Picks))
 	}
 	return lines
 }
 
-// costPlanBatchLine is one line of the form: the centers by code and the
-// account by number with the company's suggested, the period a whole
-// number and the amount typed in the person's locale.
-func costPlanBatchLine(l CostPlanBatchLine) ds.EditLine {
+// costPlanBatchLine is one line of the form: the centers and the account
+// searched in the company's pick lists and the period chosen from its
+// periods' numbers (typed, the centers by code and the account by number
+// with the company's suggested, by a person who may not read a list),
+// and the amount typed in the person's locale.
+func costPlanBatchLine(l CostPlanBatchLine, picks CostPlanPicks) ds.EditLine {
 	no := strconv.Itoa(l.No)
 	line := ds.EditLine{Head: ds.M(i18n.CostPlanLineHeading, l.No)}
 	for _, name := range CostPlanLineFields {
@@ -122,11 +125,15 @@ func costPlanBatchLine(l CostPlanBatchLine) ds.EditLine {
 		}
 		switch name {
 		case FieldCostPlanLineCost:
-			cell.Attrs = typed(costPlanCenters)
+			cell.Attrs, cell.Pick = costPlanCell(costPlanCenters, picks.Centers, picks.Company)
+		case FieldCostPlanLineProfit:
+			cell.Attrs, cell.Pick = costPlanCell("", picks.Profits, picks.Company)
 		case FieldCostPlanLineAccount:
-			cell.Attrs = typed(costPlanAccounts)
+			cell.Attrs, cell.Pick = costPlanCell(costPlanAccounts, picks.Accounts, picks.Company)
 		case FieldCostPlanLinePeriod:
-			cell.Attrs["inputmode"] = "numeric"
+			if cell.Pick = picks.Period.Periods.Choose(l.Values[name], false, ""); cell.Pick == nil || cell.Pick.Unread {
+				cell.Attrs["inputmode"] = "numeric"
+			}
 		case FieldCostPlanLineAmount:
 			cell.Attrs["inputmode"] = "decimal"
 		}
@@ -134,4 +141,15 @@ func costPlanBatchLine(l CostPlanBatchLine) ds.EditLine {
 	}
 	line.Cells = append(line.Cells, ds.EditCell{ID: "costplan-line-" + no + "-remove", Name: FieldCostPlanLineRemove, Value: no, Check: true})
 	return line
+}
+
+// costPlanCell is a line's code field: the search picker of the company's
+// list for a person who reads it, else the typed field with the form's
+// own suggestions (list) as before, which says so when the list is one
+// the person may not read.
+func costPlanCell(list string, l Lookup, company string) (templ.Attributes, *ds.Pick) {
+	if l.searched() {
+		return typed(""), searchIn(l, company)
+	}
+	return typed(list), l.Search("")
 }
