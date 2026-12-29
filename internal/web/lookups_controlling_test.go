@@ -31,9 +31,6 @@ func lcLists(t *testing.T, ids map[string]uuid.UUID) *lookupStub {
 	l.lists["cost_center"][2].Inactive = gen.NewOptBool(true)
 	l.lists["account"] = []gen.LookupEntry{entry("520000", "Office costs"), entry("699000", "Assessments")}
 	l.lists["profit_center"] = []gen.LookupEntry{entry("PC1", "Retail")}
-	l.lists["internal_order"] = []gen.LookupEntry{entry("IO-1", "Trade fair"), entry("IO-2", "Roof repair")}
-	l.lists["internal_order_type"] = []gen.LookupEntry{entry("INV", "Investment"), entry("OVH", "Overhead")}
-	l.lists["cost_center_category"] = []gen.LookupEntry{entry("ADMIN", "Administration"), entry("PROD", "Production")}
 	l.lists["fiscal_period"] = append(l.lists["fiscal_period"], entry("2026-11", "2026-11-01/2026-11-30"))
 	for kind, list := range l.lists {
 		for i, e := range list {
