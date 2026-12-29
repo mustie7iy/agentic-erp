@@ -82,7 +82,8 @@ func TestOrderFormsInPseudoLocalesInTheBrowser(t *testing.T) {
 }
 
 // TestOrderJobsInTheBrowser: the buyer's job as they do it, each state
-// checked by axe. At a desktop's width the new form's suggestions load; they type the
+// checked by axe. At a desktop's width, without the lookup's permissions (the
+// lists are TestOrderPickListsInTheBrowser's), they type the
 // supplier's number and a line without its price, save, and are told
 // beside the price, what they typed kept; they type the price and save
 // to keep editing, landing on the draft's form, which says so with the
@@ -95,7 +96,7 @@ func TestOrderJobsInTheBrowser(t *testing.T) {
 	signIn(t, browserCtx, s.stack)
 	desk, dc := tab(t, browserCtx, "", 1280)
 	if err := chromedp.Do(desk, chromedp.Navigate(s.url+newOrder+"?legal_entity_id="+s.f.DE.String()),
-		chromedp.WaitReady(chromedp.CSS(`#poform-suppliers option`)),
+		chromedp.WaitVisible(chromedp.CSS(`#poform-supplier`)),
 	); err != nil {
 		t.Fatal(err)
 	}
