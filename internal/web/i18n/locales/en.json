@@ -11829,6 +11829,7 @@
   "stockorder.batch": "Item %d (%s): batch",
   "serials.title": "Serial numbers",
   "serials.hint": "For an item of a material with serial numbers: one number for each unit, a line a number. Type the start of a number and choose it from the list. Leave the lines of any other item empty.",
+  "serials.hint.open": "For an item of a material with serial numbers: one number for each unit, a line a number. Type the start of a number and choose it from the list, or type the whole number of a unit the list does not hold (one sold before its number was recorded here). Leave the lines of any other item empty.",
   "serials.item": "Item",
   "serials.number": "Serial number",
   "serials.line": "Item %d (%s), number %d",

@@ -617,14 +617,33 @@ expense employees' assignment form); one field left the guard (below);
 - **Not done, and still the tracker's:** the crawl and the walk through
   the portal with the product owner that close the roll-out's leaf.
 
-## As built (lane lkk: the kinds of the 30 fields left typed)
+## As built (batch 155: lists for the 30 fields left typed, lanes lkk, lks and lrep)
 
 Product owner, 29 December 2026: "for the 30 remaining fix it and create
-list". Twenty-five of the thirty exceptions of batch 154 lacked a list to
-choose from (the other five hold several codes in one field, a screens'
-matter). Ten kinds are added to `listLookupEntries`, all under
+list". Of the thirty exceptions of batch 154, twenty-five lacked a list
+to choose from and five held several codes in one field. After the
+batch the guard's list (`internal/web/ui/testdata/typed_fields.txt`)
+holds 2 fields, its ceiling 2: 26 fields are pick lists, and 2 leave the
+guard as typed by nature (`otherMeaning`), each under its reason below.
+
+| The 30 fields | Now |
+|---|---|
+| Item key, 8 | 6 pick lists held to the keys in use (2 of them filters, not held); the catalog item's and the sales price's own key typed by nature, out of the guard |
+| Serial numbers, 4 | a line a number, searched; 3 held to the list, a returns receipt's takes a number the list does not hold and is out of the guard |
+| An allocation cycle's basis accounts, 1 | a line an account, searched and held to the list |
+| A consolidation's fiscal year and period, 5 | drop-downs of the group's years and periods |
+| Group account, 1 | searched in the group chart |
+| Analytics metric, 4 | the model's choice, else the pick list |
+| Asset class, number range document type, model alias, 3 | drop-downs |
+| A material's language tags, 2 | searched in the workspace's own list |
+| A partner's tax number scheme, 2 | **typed**, with the schemes in use suggested: the guard's two lines |
+
+### The kinds (lane lkk)
+
+Ten kinds are added to `listLookupEntries`, all under
 `lookup.code.read`, none a party kind; no operation is added (860 of the
-ceiling's 896), and the screens are converted by the screens' lanes.
+ceiling's 896), and no permission: a role that reads the code lists
+reads these.
 
 | Kind | Scope | Read from | Owner |
 |---|---|---|---|
@@ -694,8 +713,15 @@ ceiling's 896), and the screens are converted by the screens' lanes.
   form `CC_NAME`, and neither the configuration nor a country pack lists
   them (no pack is read or changed). The list is the distinct schemes
   the tenant's partners hold, and the one scheme the system itself reads
-  by name, `AE_TRN` (`partner.UAETaxRegistration`: a reverse-charge
-  recipient, the buyer's TRN of a UAE e-invoice). A scheme no partner
+  by name, `AE_TRN`. Its source, checked at integration: the constant
+  `partner.UAETaxRegistration` (`internal/partner/ports.go`), on main
+  before this batch and read by name by
+  `receivables.registeredRecipient` (a reverse-charge recipient must
+  hold it),
+  the UAE e-invoice's buyer (`app/einvoicesales.go`), the tax audit file
+  (`app/taxaudit.go`) and the SAP customer import
+  (`integration/customers.go`). It is a fact of the code, not of a pack
+  and not invented for the list, so it stays. A scheme no partner
   holds yet is not offered. **For the product owner and the tax
   adviser:** whether a country's schemes should be a list of the country
   pack (which would be tax content, signed), and which they are.
@@ -707,7 +733,8 @@ ceiling's 896), and the screens are converted by the screens' lanes.
   tags the tenant's materials carry, a removed description's left out.
   An entry's name is its code: a tag's name depends on the reader's
   language, which the workspace knows and the API does not. No table is
-  added.
+  added. The kind is what an API consumer is offered (the tags in use);
+  the screens do not read it (the screens, below).
 - **Model aliases are the platform's four** (`modelalias.Aliases`), what
   `identity.unknown_model_alias` checks: the AI policy routes every alias
   and can switch none off. A known alias can still be refused for an
@@ -732,20 +759,15 @@ ceiling's 896), and the screens are converted by the screens' lanes.
   keys, tax number schemes, language tags and model aliases, is refused
   a group's list without a group, and is listed no metric; Carla is
   listed the journal's.
+- **For the January backlog, not this batch's:** migrations 000696 and
+  000697 (batch 151, on main) backfill inside the transaction that adds
+  their column, which this batch's 000704 and 000711 avoid; they are
+  immutable and are not touched.
 
+### The screens of the fields that waited for a kind (lane lks)
 
-## As built (lane lks: the screens of the fields that waited for a kind)
+On the ten kinds, in the workspace alone.
 
-The product owner's "for the 30 remaining fix it and create list"
-(2026-12-29), the screens' half; lane lrep converts the four serial
-number fields and the allocation cycle's basis accounts. A screens-only
-change on lane lkk's ten kinds: no contract, migration or backend
-package is touched.
-
-- **Converted: 21 of the 25 fields, 2 kept typed on the coordinator's
-  word, 2 typed by nature.** The guard's list
-  (`internal/web/ui/testdata/typed_fields.txt`) holds 7 lines after this
-  lane (the 5 of lane lrep and the 2 tax number schemes), its ceiling 7.
 - **Item key (6 converted, strict; 2 typed by nature).** The contract's,
   the request for quotation's, the quotation's and the sales order's
   item key is a search of the keys in use (`item_key`, in the form's
@@ -767,13 +789,15 @@ package is touched.
   numbers of its regular periods (`group_fiscal_period`); the workspace's
   lookup takes the group under `group_code`, a code of the API's pattern
   or 400, and answers nothing without one. The new run's year is asked
-  for again when the group changes. With no group chosen (a filter of
-  every group) the lists are those of the groups offered, each year and
-  number once and the years unnamed, as a filter of every company does
-  it (batch 152); with more than eight groups, or none that has periods,
-  the fields stay typed. The new run's periods are the numbers of the
-  group shown first and are not asked for again with the group: a group
-  whose parent has other regular periods takes the API's refusal.
+  for again when the group changes, and so is its period (integration):
+  the workspace's lookup answers a group's periods as the numbers the
+  field holds, each once (`lookupSource.numbers`, on `periodNumbers`),
+  so the drop-down asked with another group gets that group's numbers.
+  The API's kind keeps the shape of `fiscal_period` (`2026-03`). With no
+  group chosen (a filter of every group) the lists are those of the
+  groups offered, each year and number once and the years unnamed, as a
+  filter of every company does it (batch 152); with more than eight
+  groups, or none that has periods, the fields stay typed.
 - **The group account of a run's balances (1)** searches the group chart
   (`group_account`) and is not held to it: a run of an earlier year may
   hold an account today's chart lacks.
@@ -790,17 +814,23 @@ package is touched.
   `model_alias`; a list that holds nothing leaves the field typed
   (`listedOrTyped`). The model aliases are read where the form shows an
   agent's fields, as its currencies are.
-- **A material's language tags (2), named in the person's language.**
-  The description's language and each further description's search
-  `language_tag`. The API's kind lists the shipped languages and the tags
-  the tenant's materials carry, which alone would stop the first
-  description in a new language; the workspace's source therefore adds
-  the language tags of the Unicode CLDR that fit a material's language
-  (`lookupSource.also`), each tag once, and names every entry in the
-  person's language (`lookupSource.named`), since the API names a tag by
-  its code. The fields are held to that list (`languagesPicked`).
-- **A partner's tax number scheme (2) stays typed** (coordinator,
-  2026-12-29): a closed list would stop the first number of a scheme
+- **A material's language tags (2): the workspace's own list**
+  (integration; lane lks had merged the API's kind with the Unicode
+  CLDR's tags). One place holds the list a person chooses from: the
+  workspace ships the CLDR's locales that fit a material's language (a
+  language with an optional script and region), by code, named and
+  searched in the person's language (`languageTags`), exactly as it
+  ships the languages and the countries (`lookups_static.go`, batch
+  151). The API takes any well-formed tag, so no list of its own can be
+  the set, and its kind `language_tag` (the tags in use) would stop the
+  first description in a new language; the screens do not read it, and
+  the list needs no permission. The fields are held to the list
+  (`languagesPicked`); a tag the material holds already, written through
+  the API in a form the CLDR does not list, is sent back as it is. For
+  the product owner to overrule: the kind `language_tag` stays in the
+  contract for API consumers though no screen reads it.
+- **A partner's tax number scheme (2) stays typed**, the guard's two
+  lines (coordinator, 2026-12-29): a closed list would stop the first number of a scheme
   from being entered, and the schemes of a country are tax content the
   product owner and the tax adviser give. The field suggests the schemes
   the tenant's partners hold (`tax_number_scheme`) and sends whatever is
@@ -813,14 +843,10 @@ package is touched.
   (`TestSalesOrderPickListsInTheBrowser`) and a material's language
   (`TestMaterialLanguagePickListInTheBrowser`).
 
+### The repeating fields (lane lrep)
 
-## As built (the repeating fields, lane lrep; product owner 2026-12-29: "for the 30 remaining fix it and create list")
-
-A screens-only change: no contract, API, migration or session change, no
-new kind and no new script. The five fields that held several codes in
-one text field are a line a code, each a search picker; 25 fields are
-still typed (`typedFieldsCeiling`), the other groups of batch 154's list,
-which need a kind the lookup does not have yet.
+No new kind and no new script: the five fields that held several codes
+in one text field are a line a code, each a search picker.
 
 - **A repeating field is the document lines the design system has**
   (`ds.EditLines`), one column, a line a value: those sent, then one
@@ -840,27 +866,32 @@ which need a kind the lookup does not have yet.
   order's receipt): the workspace's kind `serial-number` is the API's
   `serial_number`, read under `lookup.code.read`. Each item has its own
   field name (`serial_numbers_<item>`), a field a number, written in
-  capitals. A stock transport order's and a returns order's numbers are
-  searched and checked in the order's company, which travels with the
-  form (a company the person may not act in reads no list, so nothing
-  is sent); an intercompany goods issue's in every company the person
-  may act in, since the order names its supplying company by code
+  capitals. A stock transport order's numbers are searched and checked
+  in the order's company, which travels with the form (a company the
+  person may not act in reads no list, so nothing is sent), a returns
+  order's are searched in its company; an intercompany goods issue's in
+  every company the person may act in, since the order names its supplying company by code
   alone. An item shows one empty line; asked for more, an item that
   names a number already gets five, as its material has serial numbers,
   one a unit.
-- **The picker's rule holds for each number** (`pickedOnce` over
-  `pickedEntry`): one that is no entry of the list is said on its line
+- **The picker's rule holds for each number of the three postings out
+  of stock** (a purchase order's issue, a stock transport order's goods
+  issue and goods receipt; `pickedOnce` over `pickedEntry`): one that is
+  no entry of the list is said on its line
   and nothing is sent. Within the form's 20 lookups, shared with its
   batches; past them the API judges a number as before. A person who
   may not read the list types the numbers, a field a number, with the
   hint said once.
-- **A returns receipt takes only a serial number the company knows.**
-  The API writes a serial number a receipt names for the first time,
-  and so would take back a unit it never recorded; the screen offers
-  the company's serial numbers, which hold every unit a delivery named.
-  A unit sold before the company's stock was taken over is received
-  through the API. For the product owner to overrule: the alternative
-  is this one field left typed.
+- **A returns receipt takes a serial number the list does not hold**
+  (coordinator, 2026-12-29; lane lrep had held it to the list). A unit
+  sold before the company kept its stock here was never recorded, and it
+  must still come back: the API writes a serial number a receipt names
+  for the first time. The field suggests the company's serial numbers
+  as the person types and says that the whole number of another unit
+  may be typed (`SerialPicks.Open`); nothing is asked of the list when
+  the receipt is sent. It leaves the guard through `otherMeaning` under
+  that reason; `TestReturnsReceiptSerialsUnderTheLookupAlone` proves an
+  unknown number is sent.
 - **A goods receipt against a purchase order keeps its text area**
   (`serials_<item>`, outside the guard's list as before): it names new
   serial numbers, which no list can hold.
@@ -879,3 +910,18 @@ which need a kind the lookup does not have yet.
   order's goods issue and goods receipt: a serial number the list does
   not hold is a wrong input the page refuses, and
   `TestRoundTripsOfSerialNumbers` shows it against the real API.
+- **The typed fallback takes a field a number**: a comma no longer
+  splits one field into several numbers, since a line is a number.
+
+### Still typed, and why
+
+- **The guard's list (2):** the customer's and the supplier's tax number
+  scheme. The list waits for a defined set of schemes per country, tax
+  content the product owner and the tax adviser give; none is invented.
+- **Out of the guard as typed by nature (`otherMeaning`):** a new catalog
+  item's and a new sales price's item key (they bring the key into
+  being), a returns receipt's serial numbers (a unit never recorded),
+  and, since batch 154, a control's sign-off period.
+- **The try-out's roles** need nothing new: the kinds are read under
+  `lookup.code.read`, which the story's job roles hold since batch 151
+  (`JOB_BASE` in `scripts/walkthrough.sh`).

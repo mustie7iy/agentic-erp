@@ -39,13 +39,12 @@ type receiveTyped struct {
 	quantity, location, batch, sent map[int32]string
 	serials                         map[int32][]ui.Picked
 	errs                            map[int32]i18n.Key
-	unlisted                        bool // a serial number is no entry of its list: said on its line
 }
 
 // wrong reports whether anything of the form is wrong, so that nothing
 // is sent.
 func (t *receiveTyped) wrong() bool {
-	return t.dateErr != "" || t.linesErr != "" || len(t.errs) > 0 || t.unlisted
+	return t.dateErr != "" || t.linesErr != "" || len(t.errs) > 0
 }
 
 // asSent is the form as it was sent with nothing said of it yet, under
@@ -186,6 +185,7 @@ func (s *Server) returnsReceiveForm(r *http.Request, o gen.ReturnsOrder, m me, p
 	}
 	f := &ui.ReturnsReceiveForm{Action: returnsOrderPath(o.ID) + "/" + ui.ReturnsReceipts, CSRF: p.CSRF, Key: keptOrNew(t.key), Date: t.date,
 		DateError: t.dateErr, LinesError: t.linesErr, Batches: s.lookupOf(m, ui.LookupBatch), Serials: s.serialPicks(r, m, o.LegalEntityID)}
+	f.Serials.Open = true // a unit the company never recorded still comes back: its number is taken as typed
 	if t.date == "" {
 		f.Date = s.today(ctx, m, o.LegalEntityID.String())
 	}
@@ -324,7 +324,7 @@ func (s *Server) returnsReceive(w http.ResponseWriter, r *http.Request, p *perso
 		s.showReturnsOrder(w, r, p, m, id, http.StatusOK, t.asSent(key), nil)
 		return
 	}
-	s.returnsPicksListed(r.Context(), m, uuidOr(r.PostForm.Get(ui.FieldCompany)), t, body)
+	s.returnsBatchesListed(r.Context(), m, t, body)
 	if t.wrong() {
 		t.key = key // nothing was sent under it
 		s.showReturnsOrder(w, r, p, m, id, http.StatusUnprocessableEntity, t, nil)
@@ -348,18 +348,18 @@ func (s *Server) returnsReceive(w http.ResponseWriter, r *http.Request, p *perso
 	s.showReturnsOrder(w, r, p, m, id, int(prob.Status), t, explainIn(i18n.ReturnsProblems, i18n.ReturnsReceiveRefused, prob, m))
 }
 
-// returnsPicksListed holds each batch and each serial number the
-// receipt's lines name to the picker's rule (pickedCode, ADR-0087), each
-// number read once: a batch that is no entry of the batch numbers' list
-// is said on its line, a serial number that is none of the serial
-// numbers' of the company the form was drawn for on its own, and
-// nothing is sent. A person who may not read a list sends its numbers
-// as typed, which the API judges.
-func (s *Server) returnsPicksListed(ctx context.Context, m me, company uuid.UUID, t *receiveTyped, body *gen.ReturnReceiptCreate) {
-	left, why := maxCodeLookups, map[string]i18n.Key{}
-	serial := s.pickedOnce(ctx, m, ui.LookupSerialNumber, company, &left)
+// returnsBatchesListed holds each batch the receipt's lines name to the
+// picker's rule (pickedCode, ADR-0087), each number read once: one that
+// is no entry of the batch numbers' list is said on its line, and
+// nothing is sent. A person who may not read the list sends the batch as
+// typed, which the API judges. The serial numbers are not held to their
+// list: a unit sold before the company recorded its stock has a number
+// the list cannot hold and must still come back, and the API writes a
+// number a receipt names for the first time (ADR-0087 As built, batch
+// 155); the list is what the fields suggest.
+func (s *Server) returnsBatchesListed(ctx context.Context, m me, t *receiveTyped, body *gen.ReturnReceiptCreate) {
+	why := map[string]i18n.Key{}
 	for _, it := range body.Items {
-		t.unlisted = !serialsListed(t.serials[it.ItemNo], serial) || t.unlisted
 		batch, named := it.BatchNumber.Get()
 		if !named {
 			continue

@@ -11647,6 +11647,7 @@ const (
 	StockOrderBatch                Key = "stockorder.batch"
 	SerialsTitle                   Key = "serials.title"
 	SerialsHint                    Key = "serials.hint"
+	SerialsHintOpen                Key = "serials.hint.open"
 	SerialsItem                    Key = "serials.item"
 	SerialsNumber                  Key = "serials.number"
 	SerialsLine                    Key = "serials.line"

@@ -129,9 +129,9 @@ func returnsPageOf(full bool) ReturnsPage {
 	rp.Reverse = []ReturnsAction{{Action: "/returns-orders/r1/receipts/x/reverse", CSRF: "c", ETag: `"2"`, Key: "k", Receipt: 1}}
 	rp.Receive = &ReturnsReceiveForm{Action: "/returns-orders/r1/receipts", CSRF: "c", Key: "k", Date: "2026-11-20", DateError: i18n.ActionDateInvalid,
 		LinesError: i18n.ReturnsLinesNone, Locations: []Option{{Value: "l1", Text: "0001 Main"}},
-		Serials: SerialPicks{List: listedOf(LookupSerialNumber), Company: "c1"},
+		Serials: SerialPicks{List: listedOf(LookupSerialNumber), Company: "c1", Open: true},
 		Lines: []ReturnsReceiveLine{{No: 1, Description: "Bracket", Unit: "KG", Open: "0.5", Quantity: "x", Location: "l1", Batch: "B1",
-			Serials: []Picked{{Value: "S1"}, {Value: "SX", Error: i18n.DSPickNotListed}},
+			Serials: []Picked{{Value: "S1"}, {Value: "SX"}},
 			Sent:    "d1", Deliveries: []Option{{Value: "d1", Text: "1 · 2026-11-20 · 2.5 KG"}}, Error: i18n.ReturnsQuantityInvalid}}}
 	return rp
 }

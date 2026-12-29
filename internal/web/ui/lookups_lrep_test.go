@@ -81,7 +81,9 @@ func TestSerialNumberLines(t *testing.T) {
 
 // TestSerialNumberForms: the purchase order's goods issue, searched in
 // every company the person may act in, and the returns order's receipt,
-// in the order's company, name their serial numbers the same way, and
+// in the order's company, name their serial numbers the same way (the
+// returns receipt saying that it takes a number the list does not hold,
+// the others that a number is chosen from the list), and
 // the receipt's lines hold no field of several numbers any more.
 func TestSerialNumberForms(t *testing.T) {
 	t.Parallel()
@@ -106,6 +108,9 @@ func TestSerialNumberForms(t *testing.T) {
 				if !strings.Contains(got, want) {
 					t.Errorf("%s: got %s, want %s in it", tc.id, got, want)
 				}
+			}
+			if open := strings.Contains(page, "or type the whole number of a unit the list does not hold"); open != (tc.page == "ReturnsOrder") {
+				t.Errorf("got the hint of a field that takes a number the list does not hold: %t, want it on the returns receipt alone", open)
 			}
 			if strings.Contains(page, `name="serial_numbers"`) {
 				t.Errorf("got a field of several serial numbers in the page, want a line a number")

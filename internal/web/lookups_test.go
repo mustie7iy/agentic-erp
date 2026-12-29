@@ -111,7 +111,6 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"asset_class":                {entry("MACH", "Machinery"), entry("VEH", "Vehicles")},
 		"number_range_document_type": {entry("journal_sa", "journal_sa"), entry("supplier_invoice", "supplier_invoice")},
 		"tax_number_scheme":          {entry("AE_TRN", "AE_TRN"), entry("EU_VAT", "EU_VAT")},
-		"language_tag":               {entry("en", "en"), entry("fr-CA", "fr-CA"), entry("tlh", "tlh")},
 		"model_alias": {entry("erp-analytics", "erp-analytics"), entry("erp-close", "erp-close"), entry("erp-default", "erp-default"),
 			entry("erp-extraction", "erp-extraction")},
 	}}

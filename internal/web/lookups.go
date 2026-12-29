@@ -57,15 +57,6 @@ type lookupQuery struct {
 // groupCode is a consolidation group's code as the API takes one.
 var groupCode = regexp.MustCompile(`^[A-Z0-9_]{1,30}$`)
 
-// limit is how many entries of a list of n the question is answered: a
-// search's lookupMatches, a drop-down's every one.
-func (q lookupQuery) limit(n int) int {
-	if q.all {
-		return n
-	}
-	return lookupMatches
-}
-
 // lookupAsked reads the question: the company under ui.FieldCompany and
 // the consolidation group under ui.FieldGroup, as a form's own field
 // sends them; what was typed under the name
@@ -154,14 +145,14 @@ func (s *Server) lookupEntries(ctx context.Context, src lookupSource, asked look
 		return nil, true
 	}
 	if src.shipped == nil {
-		entries, read = s.lookupRead(ctx, src, asked)
-		if read && src.also != nil {
-			entries = withShipped(entries, src.also(ctx), asked)
-		}
-		return entries, read
+		return s.lookupRead(ctx, src, asked)
 	}
 	entries = src.shipped(ctx)
-	return matching(entries, asked.prefix, asked.limit(len(entries))), true
+	limit := lookupMatches
+	if asked.all {
+		limit = len(entries)
+	}
+	return matching(entries, asked.prefix, limit), true
 }
 
 // matching are the entries whose code or name begins with prefix,

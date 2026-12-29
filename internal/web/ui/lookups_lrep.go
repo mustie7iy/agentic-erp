@@ -51,11 +51,16 @@ type SerialItem struct {
 
 // SerialPicks is the serial numbers' pick list of a posting's form: the
 // list, the company it is searched in (its id; "" for every company the
-// person may act in) and whether the person asked for more lines.
+// person may act in) and whether the person asked for more lines. Open
+// is a form whose fields take a number the list does not hold and say
+// so: a returns receipt's, where a unit the company never recorded (sold
+// before it kept its stock here) still comes back; the list is what the
+// field suggests (ADR-0087 As built, batch 155).
 type SerialPicks struct {
 	List    Lookup
 	Company string
 	More    bool
+	Open    bool
 }
 
 // SerialField is the name of an item's serial number fields: the
@@ -77,8 +82,11 @@ func serialLines(id string, items []SerialItem, p SerialPicks) (lines, more temp
 	if p.Company != "" {
 		pick = searchIn(p.List, p.Company)
 	}
-	rows := ds.EditLines{ID: id, Title: ds.M(i18n.SerialsTitle), Help: ds.M(i18n.SerialsHint),
-		Columns: columns([]i18n.Key{i18n.SerialsItem, i18n.SerialsNumber})}
+	hint := i18n.SerialsHint
+	if p.Open {
+		hint = i18n.SerialsHintOpen
+	}
+	rows := ds.EditLines{ID: id, Title: ds.M(i18n.SerialsTitle), Help: ds.M(hint), Columns: columns([]i18n.Key{i18n.SerialsItem, i18n.SerialsNumber})}
 	for _, it := range items {
 		empty := 1
 		if p.More && len(it.Serials) > 0 {

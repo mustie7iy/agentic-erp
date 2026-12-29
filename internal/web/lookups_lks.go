@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -21,26 +20,15 @@ import (
 // (lookups_sources.go), as the signed-in person, under the lookup's
 // permissions, and a search picker's value goes through pickedEntry.
 
-// languageTagName is a language tag's name in the request's language,
-// as the lists the workspace ships name a language (tagOf): the API's
-// list names a tag by its code, since the name depends on the reader.
-// A tag CLDR cannot name keeps its code.
-func languageTagName(ctx context.Context, code string) string {
-	tag, err := language.Parse(code)
-	if err != nil {
-		return code
-	}
-	return cmp.Or(display.Tags(tagOf(ctx)).Name(tag), code)
-}
-
-// languageTags are the language tags the workspace ships beside those
-// the API lists (the languages it ships in and the tags the tenant's
-// materials carry): the locales of the Unicode CLDR that a material's
-// description takes (a language with an optional script and region),
-// each with its name in the request's language. The API takes any
-// well-formed tag, which no list of its own can hold, and a list of the
-// tags in use alone could never name a tenant's first description in a
-// language.
+// languageTags are the language tags a material's description is chosen
+// from: the locales of the Unicode CLDR that a description takes (a
+// language with an optional script and region, materialLanguage), by
+// their code, each with its name in the request's language. The list is
+// the workspace's own, as its languages and countries are
+// (lookups_static.go): the API takes any well-formed tag, which no list
+// of its own can hold, and its kind language_tag lists the tags in use
+// alone, which could never name a tenant's first description in a
+// language (ADR-0087 As built, batch 155).
 func languageTags(ctx context.Context) []ds.Entry {
 	names := display.Tags(tagOf(ctx))
 	var out []ds.Entry
@@ -49,34 +37,19 @@ func languageTags(ctx context.Context) []ds.Entry {
 			out = append(out, ds.Entry{Code: code, Name: cmp.Or(names.Name(tag), code)})
 		}
 	}
+	slices.SortFunc(out, func(a, b ds.Entry) int { return strings.Compare(a.Code, b.Code) })
 	return out
-}
-
-// withShipped are a list's entries as the API answered them with those
-// the workspace ships besides (shipped) that match what was asked, each
-// code once, the API's first, by code, as many as the question is
-// answered.
-func withShipped(entries, shipped []ds.Entry, asked lookupQuery) []ds.Entry {
-	seen := map[string]bool{}
-	for _, e := range entries {
-		seen[e.Code] = true
-	}
-	for _, e := range matching(shipped, asked.prefix, len(shipped)) {
-		if !seen[e.Code] {
-			entries = append(entries, e)
-		}
-	}
-	slices.SortStableFunc(entries, func(a, b ds.Entry) int { return strings.Compare(a.Code, b.Code) })
-	return entries[:min(len(entries), asked.limit(len(entries)))]
 }
 
 // languagesPicked holds a material's language tags to the picker's
 // rule: the description's own and each further description's must be an
 // entry of the list (pickedCode), unless the field is empty or wrong
-// already; nothing is asked of a person who may not read the list.
-func (s *Server) languagesPicked(ctx context.Context, m me, t *materialTyped) {
+// already. A tag the material holds already (held: its descriptions',
+// some written through the API in a tag CLDR does not list) is sent
+// back as it is: a change of another field must not be refused for it.
+func (s *Server) languagesPicked(ctx context.Context, m me, t *materialTyped, held ...string) {
 	wrong := func(lang string) i18n.Key {
-		if lang == "" {
+		if lang == "" || slices.Contains(held, lang) {
 			return ""
 		}
 		return s.pickedCode(ctx, m, ui.LookupLanguageTag, uuid.Nil, lang, false)
@@ -198,9 +171,12 @@ func (s *Server) groupsList(ctx context.Context, m me, kind string, groups []ui.
 	return l
 }
 
-// numbersOf is a list of periods (2026-03) as the numbers a period's
-// field holds, each once and unnamed, by number (periodNumbers).
+// numbersOf is a list of period numbers, each once and unnamed
+// (lookupSource.numbers), by number: the lists of several groups are
+// merged by code, which puts 10 before 2.
 func numbersOf(l ui.Lookup) ui.Lookup {
-	l.Entries = periodNumbers(l.Entries, "")
+	slices.SortFunc(l.Entries, func(a, b ds.Entry) int {
+		return cmp.Or(cmp.Compare(len(a.Code), len(b.Code)), strings.Compare(a.Code, b.Code))
+	})
 	return listedOrTyped(l)
 }

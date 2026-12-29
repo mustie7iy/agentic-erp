@@ -210,11 +210,12 @@ func returnsReceipts(rp ReturnsPage) templ.Component {
 // material goes into, its batch, and, optionally, the delivery it
 // returns, whose goods issue's cost it goes back at; then the serial
 // numbers of the units that came back, a line a number under its item
-// (serialLines). The batch is searched in the batch numbers in use, a
-// serial number in those of the order's company (ADR-0087), which
-// travels with the form: the send holds each number to its list.
+// (serialLines). The batch is searched in the batch numbers in use; a
+// serial number's field suggests those of the order's company and takes
+// one the list does not hold, a unit the company never recorded
+// (SerialPicks.Open; ADR-0087 As built, batch 155).
 func returnsReceiveForm(f ReturnsReceiveForm) ds.ActionForm {
-	hidden := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}, {Name: FieldCompany, Value: f.Serials.Company}}
+	hidden := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}
 	named := make([]SerialItem, 0, len(f.Lines))
 	cols := []i18n.Key{i18n.SalesOrderItem, i18n.LineQuantity, i18n.ReturnsLocation, i18n.ReturnsBatch, i18n.ReturnsDelivery}
 	lines := ds.EditLines{ID: "returns-receive-lines", Title: ds.M(i18n.ReturnsReceiveLines), Help: ds.M(i18n.ReturnsReceiveLinesHint),

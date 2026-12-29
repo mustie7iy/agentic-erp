@@ -59,18 +59,18 @@ var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, L
 // with no open period is the year a year-end close and a carry-forward
 // are started for (ADR-0087 As built, batch 153). group is a kind kept
 // per consolidation group, which the API refuses without the group's
-// code (lookupQuery.group); named gives an entry the name the API cannot
-// (a language tag's, in the person's language), and also are entries
-// the workspace ships besides the API's (the language tags of the
-// Unicode CLDR beside those the tenant's materials carry).
+// code (lookupQuery.group). numbers is a kind of periods whose field
+// holds a period's number alone (3), which the API's list codes with
+// its year (2026-03): its entries are the numbers, each once, so that a
+// drop-down asked for again with another group is answered what its
+// field holds (periodNumbers).
 type lookupSource struct {
 	kind    string
 	party   bool
 	company bool
 	closed  bool
 	group   bool
-	named   func(context.Context, string) string
-	also    func(context.Context) []ds.Entry
+	numbers bool
 	shipped func(context.Context) []ds.Entry
 }
 
@@ -157,14 +157,18 @@ var lookupSources = map[string]lookupSource{
 	// group's years and periods are asked with the group's code.
 	ui.LookupItemKey:         {kind: "item_key"},
 	ui.LookupGroupYear:       {kind: "group_fiscal_year", group: true, closed: true},
-	ui.LookupGroupPeriod:     {kind: "group_fiscal_period", group: true},
+	ui.LookupGroupPeriod:     {kind: "group_fiscal_period", group: true, numbers: true},
 	ui.LookupGroupAccount:    {kind: "group_account"},
 	ui.LookupMetric:          {kind: "analytics_metric"},
 	ui.LookupAssetClass:      {kind: "asset_class"},
 	ui.LookupNumberRangeType: {kind: "number_range_document_type"},
 	ui.LookupTaxScheme:       {kind: "tax_number_scheme"},
-	ui.LookupLanguageTag:     {kind: "language_tag", named: languageTagName, also: languageTags},
 	ui.LookupModelAlias:      {kind: "model_alias"},
+	// A material's language tags are the workspace's own list, as its
+	// countries and languages are (lookups_static.go): the API takes any
+	// well-formed tag, and its kind language_tag lists the tags in use
+	// alone, which the screens do not read (ADR-0087 As built, batch 155).
+	ui.LookupLanguageTag: {shipped: languageTags},
 }
 
 // lookupKinds are the kinds the table holds.
@@ -199,11 +203,10 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	}
 	entries = make([]ds.Entry, 0, len(page.Items))
 	for _, e := range page.Items {
-		name := e.Name
-		if src.named != nil {
-			name = src.named(ctx, e.Code)
-		}
-		entries = append(entries, ds.Entry{Code: e.Code, Name: name, Inactive: e.Inactive.Or(false) && !src.closed})
+		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name, Inactive: e.Inactive.Or(false) && !src.closed})
+	}
+	if src.numbers {
+		entries = periodNumbers(entries, "")
 	}
 	if asked.all && page.NextPageToken.Set {
 		s.Log.WarnContext(ctx, "web: a pick list is longer than a drop-down shows", "kind", src.kind, "shown", len(entries))
@@ -248,8 +251,7 @@ func (s *Server) pickedEntry(ctx context.Context, m me, kind string, company uui
 }
 
 // pickedFrom are the entries a code may be one of: the API's, searched
-// by the code, with those the workspace ships besides, or the shipped
-// list's; why is set when the API's list
+// by the code, or the shipped list's; why is set when the API's list
 // could not be read (refused or failed: logged).
 func (s *Server) pickedFrom(ctx context.Context, src lookupSource, company uuid.UUID, code string) (entries []gen.LookupEntry, why i18n.Key) {
 	if src.shipped != nil {
@@ -267,13 +269,7 @@ func (s *Server) pickedFrom(ctx context.Context, src lookupSource, company uuid.
 	if !ok {
 		return nil, s.lookupUnread(ctx, opPickList.ID, res, err)
 	}
-	entries = page.Items
-	if src.also != nil {
-		for _, e := range src.also(ctx) {
-			entries = append(entries, gen.LookupEntry{Code: e.Code, Name: e.Name})
-		}
-	}
-	return entries, ""
+	return page.Items, ""
 }
 
 // pickedCode checks a search picker whose form sends the code itself:

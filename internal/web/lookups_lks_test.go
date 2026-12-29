@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"golang.org/x/text/language"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
@@ -37,9 +38,11 @@ func lksCodes(entries []ds.Entry) string {
 // TestGroupAndLanguageLookups: a consolidation group's years are asked
 // of the API with the group's code and answered as a drop-down's
 // options; without a group the list is empty and the API is not asked;
-// a group that is no code is refused. A language tag is searched among
-// the API's tags and the workspace's, each once, named in the person's
-// language.
+// a group that is no code is refused. A group's periods are answered as
+// the numbers a period's field holds, each once, so the new run's
+// drop-down asked for again with another group gets what it sends. A
+// language tag is searched in the workspace's own list, by code or by
+// name, named in the person's language, and the API is not asked.
 func TestGroupAndLanguageLookups(t *testing.T) {
 	t.Parallel()
 	c := newLookupStub(t, lookupPermissions...)
@@ -59,19 +62,68 @@ func TestGroupAndLanguageLookups(t *testing.T) {
 	if r := b.get(c.asks(ui.LookupGroupYear, "", ui.FieldGroup, "acme; drop")); r.status != http.StatusBadRequest || r.body != "" {
 		t.Errorf("a group that is no code: got %d %q, want 400 and nothing", r.status, r.body)
 	}
+	periods := b.get(c.asks(ui.LookupGroupPeriod, "11", ui.FieldGroup, "ACME", ds.PickChoose, ds.PickRequired, ui.FieldCompany, ""))
+	status(t, "a group's periods", periods, http.StatusOK)
+	holds(t, "a group's periods", periods.body, `<option value="1">`, `<option selected value="11">`, `<option value="12">`)
+	if strings.Contains(periods.body, "2026-11") {
+		t.Errorf("a group's periods: got %s, want the periods' numbers alone, which the field holds", periods.body)
+	}
+	before = len(c.asked())
 	tags := b.get(c.asks(ui.LookupLanguageTag, "fr", ui.FieldCompany, ""))
 	status(t, "the language tags", tags, http.StatusOK)
 	holds(t, "the language tags", tags.body, `<option value="fr">fr French</option>`, `<option value="fr-CA">fr-CA Canadian French</option>`)
-	if n := strings.Count(tags.body, `value="fr-CA"`); n != 1 {
-		t.Errorf("the language tags: got fr-CA %d times, want the API's and the workspace's tag once", n)
-	}
 	if n := strings.Count(tags.body, "<option"); n > lookupMatches {
 		t.Errorf("the language tags: got %d matches, want at most %d", n, lookupMatches)
 	}
-	own := b.get(c.asks(ui.LookupLanguageTag, "tlh", ui.FieldCompany, ""))
-	holds(t, "a tag the tenant's materials carry", own.body, `<option value="tlh">tlh Klingon</option>`)
-	if got := languageTagName(context.Background(), "no tag!"); got != "no tag!" {
-		t.Errorf("a code that is no tag: got the name %q, want the code itself", got)
+	holds(t, "a tag by its name", b.get(c.asks(ui.LookupLanguageTag, "Canadian Fr", ui.FieldCompany, "")).body, `<option value="fr-CA">fr-CA Canadian French</option>`)
+	if n := len(c.asked()) - before; n != 0 {
+		t.Errorf("the language tags: got the API asked %d times, want the workspace's own list alone", n)
+	}
+	french := i18n.With(context.Background(), i18n.Locale{Tag: language.MustParse("fr-CA")})
+	list := languageTags(french)
+	if !slices.IsSortedFunc(list, func(a, b ds.Entry) int { return strings.Compare(a.Code, b.Code) }) {
+		t.Error("the language tags: got them out of their codes' order, want by code")
+	}
+	for _, e := range list {
+		if !materialLanguage.MatchString(e.Code) || e.Name == "" {
+			t.Errorf("the language tags: got %q named %q, want a tag a material takes with a name", e.Code, e.Name)
+		}
+		if e.Code == "pt-BR" && e.Name != "portugais brésilien" {
+			t.Errorf("pt-BR in French: got %q, want portugais brésilien", e.Name)
+		}
+	}
+}
+
+// TestLanguagesPicked: a material's tags are held to the workspace's
+// list, whoever asks (the list needs no permission); a tag the material
+// holds already passes as it is, though the list does not hold it; a
+// field said wrong already keeps what was said.
+func TestLanguagesPicked(t *testing.T) {
+	t.Parallel()
+	c := newLookupStub(t)
+	s, _, _ := stubStack(t, c.st)
+	typed := newMaterialTyped()
+	typed.v[ui.FieldMaterialFormLanguage] = "qq-ZZ"
+	lang := func(tag string) materialLine {
+		return materialLine{v: map[string]string{ui.FieldMaterialFormTextLang: tag}}
+	}
+	typed.texts = []materialLine{lang("fr-CA"), lang("en-Latn-CA"), lang("qq"), lang(""), lang("zz")}
+	typed.texts[4].fail(ui.FieldMaterialFormTextLang, i18n.MaterialFormLanguageInvalid)
+	s.srv.languagesPicked(context.Background(), me{}, &typed, "en-Latn-CA")
+	if got := typed.errs[ui.FieldMaterialFormLanguage].Key; got != i18n.DSPickNotListed {
+		t.Errorf("the description's language of no entry: got %q said, want %q", got, i18n.DSPickNotListed)
+	}
+	for i, want := range []i18n.Key{"", "", i18n.DSPickNotListed, "", i18n.MaterialFormLanguageInvalid} {
+		if got := typed.texts[i].errs[ui.FieldMaterialFormTextLang]; got != want {
+			t.Errorf("line %d (%s): got %q said, want %q", i+1, typed.texts[i].v[ui.FieldMaterialFormTextLang], got, want)
+		}
+	}
+	said := newMaterialTyped()
+	said.v[ui.FieldMaterialFormLanguage] = "qq-ZZ"
+	said.fail(ui.FieldMaterialFormLanguage, i18n.MaterialFormLanguageInvalid)
+	s.srv.languagesPicked(context.Background(), me{}, &said)
+	if got := said.errs[ui.FieldMaterialFormLanguage].Key; got != i18n.MaterialFormLanguageInvalid {
+		t.Errorf("a language said wrong already: got %q, want what was said kept", got)
 	}
 }
 

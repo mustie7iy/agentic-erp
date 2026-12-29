@@ -140,20 +140,20 @@ func TestIntercompanyIssueSerialsUnderTheLookupAlone(t *testing.T) {
 
 // TestReturnsReceiptSerialsUnderTheLookupAlone: a returns receipt names
 // the serial numbers of the units that came back a field a number,
-// searched in the serial numbers of the returns order's company. One
-// the list does not hold is said on its line and nothing is confirmed;
-// the button for more draws the form as sent under its key, judging
-// nothing; the numbers of the list are sent.
+// suggested from the serial numbers of the returns order's company. One
+// the list does not hold is sent as typed, with nothing asked of the
+// list: a unit the company never recorded (sold before it kept its
+// stock here) must still come back, and the API writes its number
+// (ADR-0087 As built, batch 155). The button for more draws the form as
+// sent under its key, judging nothing.
 func TestReturnsReceiptSerialsUnderTheLookupAlone(t *testing.T) {
 	t.Parallel()
 	rs, b, token := newReturnsStub(t, append([]string{permLookupCodes}, returnsPerms...)...)
 	asked := kindsAsked(t, rs.st) // the stub lists SN-1 and SN-2
 	action := rs.confirmedPath + "/" + ui.ReturnsReceipts
 	page := b.get(rs.confirmedPath)
-	company := field(formTo(page.page(t), action), "legal_entity_id")
-	if company != rs.company.String() {
-		t.Fatalf("the form's company: got %q, want the order's, %s", company, rs.company)
-	}
+	company := rs.company.String()
+	holds(t, "the receipt's form", page.page(t).mainText(), "or type the whole number of a unit the list does not hold")
 	wantPicks(t, "the receipt's form", page.body, map[string][]string{"returns-receive-serials-1-1": {`data-erp-pick="search"`,
 		`hx-get="/lookups/serial-number?legal_entity_id=` + company + `"`, `name="serial_numbers_1"`}})
 	var got sentCall
@@ -162,7 +162,7 @@ func TestReturnsReceiptSerialsUnderTheLookupAlone(t *testing.T) {
 		"created_at":"2026-11-21T00:00:00Z","created_by":"`+rs.receipt.String()+`"}`)
 	key := uuid.NewString()
 	form := func(change url.Values) url.Values {
-		v := url.Values{"csrf_token": {token}, ui.FieldIdempotency: {key}, ui.FieldCompany: {company}, ui.FieldDate: {"2026-11-21"}, ui.FieldRetItem: {"1"},
+		v := url.Values{"csrf_token": {token}, ui.FieldIdempotency: {key}, ui.FieldDate: {"2026-11-21"}, ui.FieldRetItem: {"1"},
 			ui.FieldRetUnit: {"KG"}, ui.FieldRetQuantity: {"2"}, ui.FieldRetLocation: {rs.location.String()}, ui.FieldRetBatch: {""},
 			ui.FieldRetDelivery: {rs.delivery.String()}}
 		for k, val := range change {
@@ -171,23 +171,20 @@ func TestReturnsReceiptSerialsUnderTheLookupAlone(t *testing.T) {
 		return v
 	}
 	asked()
-	r := b.do(http.MethodPost, action, form(url.Values{ui.SerialField(1): {"SN-1", "sn-9"}}))
-	status(t, "a number the list does not hold", r, http.StatusUnprocessableEntity)
-	holds(t, "a number the list does not hold", r.page(t).mainText(), lrepNotListed)
-	holds(t, "a number the list does not hold", r.body, `value="SN-9"`, `id="returns-receive-serials-1-2-error"`, `value="`+key+`"`)
-	if list := asked(); got.body != "" || fmt.Sprint(list) != fmt.Sprint([]string{"serial_number|" + company, "serial_number|" + company}) {
-		t.Errorf("a number the list does not hold: got %s sent and the lists %v asked, want nothing sent and the company's serial numbers", got.body, list)
-	}
-	r = b.do(http.MethodPost, action, form(url.Values{"op": {"add"}, ui.FieldDate: {""}, ui.FieldRetQuantity: {""}, ui.SerialField(1): {"SN-1"}}))
+	r := b.do(http.MethodPost, action, form(url.Values{"op": {"add"}, ui.FieldDate: {""}, ui.FieldRetQuantity: {""}, ui.SerialField(1): {"SN-1"}}))
 	status(t, "more asked for", r, http.StatusOK)
 	text := r.page(t).mainText()
 	if n := strings.Count(r.body, `name="serial_numbers_1"`); n != 6 || got.body != "" || strings.Contains(text, "Enter a quantity") || strings.Contains(text, lrepNotListed) {
 		t.Errorf("more asked for: got %d lines and %s sent, want 6 lines, nothing sent and nothing judged", n, got.body)
 	}
 	holds(t, "more asked for", r.body, `value="SN-1"`, `value="`+key+`"`)
-	status(t, "a receipt", b.do(http.MethodPost, action, form(url.Values{ui.SerialField(1): {"sn-1", "", "SN-2"}})), http.StatusSeeOther)
-	if want := `"serial_numbers":["SN-1","SN-2"]`; !strings.Contains(got.body, want) || got.key != key {
-		t.Errorf("a receipt: got %s sent under %q, want %s in it under the form's key", got.body, got.key, want)
+	asked()
+	status(t, "a receipt", b.do(http.MethodPost, action, form(url.Values{ui.SerialField(1): {"sn-1", "", "SN-OLD-9"}})), http.StatusSeeOther)
+	if want := `"serial_numbers":["SN-1","SN-OLD-9"]`; !strings.Contains(got.body, want) || got.key != key {
+		t.Errorf("a receipt with a number the list does not hold: got %s sent under %q, want %s in it under the form's key", got.body, got.key, want)
+	}
+	if list := asked(); len(list) != 0 {
+		t.Errorf("a receipt: got the lists %v asked, want none: its serial numbers are not held to the list", list)
 	}
 }
 

@@ -12,13 +12,13 @@ import (
 const (
 	LookupItemKey         = "item-key"            // the item keys in use: the materials' numbers, the catalog's and the price records' keys
 	LookupGroupYear       = "group-fiscal-year"   // a consolidation group's fiscal years (its parent's), asked with the group
-	LookupGroupPeriod     = "group-fiscal-period" // a group's regular periods, coded year and period (2026-03), asked with the group
+	LookupGroupPeriod     = "group-fiscal-period" // the numbers of a group's regular periods (3), asked with the group
 	LookupGroupAccount    = "group-account"       // the accounts of the tenant's group chart
 	LookupMetric          = "analytics-metric"    // the metrics of the analytics model whose data the person may read
 	LookupAssetClass      = "asset-class"         // the tenant's asset classes
 	LookupNumberRangeType = "number-range-type"   // the document types number ranges exist for
 	LookupTaxScheme       = "tax-number-scheme"   // the tax number schemes the tenant's partners hold: suggestions, never a closed list
-	LookupLanguageTag     = "language-tag"        // the language tags a material's texts take, named in the person's language
+	LookupLanguageTag     = "language-tag"        // the language tags a material's texts take, the workspace's own list, named in the person's language
 	LookupModelAlias      = "model-alias"         // the model aliases an agent may run on
 )
 

@@ -11829,6 +11829,7 @@
   "stockorder.batch": "Poste %d (%s) : lot",
   "serials.title": "Numéros de série",
   "serials.hint": "Pour un poste d'un article géré par numéros de série : un numéro par unité, un numéro par ligne. Tapez le début d'un numéro et choisissez-le dans la liste. Laissez vides les lignes de tout autre poste.",
+  "serials.hint.open": "Pour un poste d'un article géré par numéros de série : un numéro par unité, un numéro par ligne. Tapez le début d'un numéro et choisissez-le dans la liste, ou tapez le numéro complet d'une unité absente de la liste (vendue avant que son numéro soit enregistré ici). Laissez vides les lignes de tout autre poste.",
   "serials.item": "Poste",
   "serials.number": "Numéro de série",
   "serials.line": "Poste %d (%s), numéro %d",

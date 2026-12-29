@@ -224,7 +224,11 @@ func (s *Server) materialFormSave(w http.ResponseWriter, r *http.Request, p *per
 	}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	t.check(loc, true)
-	if s.languagesPicked(ctx, m, &t); !t.sound() {
+	held := make([]string, 0, len(mt.Descriptions))
+	for _, d := range mt.Descriptions {
+		held = append(held, d.Language)
+	}
+	if s.languagesPicked(ctx, m, &t, held...); !t.sound() {
 		t.pad()
 		s.showMaterialEdit(w, r, p, m, mt, http.StatusUnprocessableEntity, t)
 		return
