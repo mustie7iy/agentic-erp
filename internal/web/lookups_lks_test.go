@@ -70,6 +70,9 @@ func TestGroupAndLanguageLookups(t *testing.T) {
 	}
 	own := b.get(c.asks(ui.LookupLanguageTag, "tlh", ui.FieldCompany, ""))
 	holds(t, "a tag the tenant's materials carry", own.body, `<option value="tlh">tlh Klingon</option>`)
+	if got := languageTagName(context.Background(), "no tag!"); got != "no tag!" {
+		t.Errorf("a code that is no tag: got the name %q, want the code itself", got)
+	}
 }
 
 // TestKeysPicked: an item key is held to the list of the keys in use

@@ -399,6 +399,12 @@ func TestQuotationFormPickLists(t *testing.T) {
 		status(t, name, r, http.StatusUnprocessableEntity)
 		holds(t, name, r.page(t).mainText(), notListed)
 	}
+	// A key that is wrong already (too long) is said so once, and not looked up.
+	long := b.do(http.MethodPost, "/quotations/new", quotationLineForm(token, company, url.Values{"item_key": {strings.Repeat("K", maxItemKey+1)}}))
+	status(t, "an item key too long", long, http.StatusUnprocessableEntity)
+	if strings.Contains(long.page(t).mainText(), notListed) {
+		t.Error("an item key too long: got it held to the list as well, want its own error alone")
+	}
 	if got.body != "" || own() != 0 {
 		t.Errorf("a field that is wrong: got %q sent and the records read %d times, want neither", got.body, own())
 	}
