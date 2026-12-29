@@ -10006,7 +10006,7 @@
   "records.partner.section.hint": "For a business partner: its number. A partner's hold needs access to every company.",
   "records.partner": "Business partner number",
   "records.partner.hint": "As it is shown on the partner, for example BP10000042.",
-  "records.partner.pick_hint": "Type the start of its number or of its name and choose it from the list.",
+  "records.partner.pick_hint": "Type the start of its number or of its name and choose it from the list. A partner the list no longer offers is entered by its whole number.",
   "records.partner.needed": "Enter the business partner's number",
   "records.partner.unknown": "No business partner you may see has this number",
   "records.partner.refused": "The business partner could not be looked up",

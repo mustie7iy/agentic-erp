@@ -193,9 +193,10 @@ func (s *Server) leaseLessor(ctx context.Context, m me, company uuid.UUID, t *le
 
 // leaseCenter is the id of the company's cost center picked by its code,
 // the contract's own when unchanged: found in the company's pick list
-// by a person who reads it (pickedFinder), else typed and looked up
-// (the internal orders' lookup, intorders_new.go); a code that is no
-// entry, or a lookup that failed, is said on the field.
+// by a person who reads it, else typed and looked up (the internal
+// orders' intOrderPickedCenter, intorders_new.go: one rule for both
+// forms); a code that is no entry, or a lookup that failed, is said on
+// the field.
 func (s *Server) leaseCenter(ctx context.Context, m me, company uuid.UUID, t *leaseTyped, held leaseHeld) uuid.UUID {
 	code := t.values[ui.FieldLeaseCenter]
 	switch code {
@@ -205,15 +206,8 @@ func (s *Server) leaseCenter(ctx context.Context, m me, company uuid.UUID, t *le
 	case held.center:
 		return held.centerID
 	}
-	if find, picks := s.pickedFinder(ctx, m, ui.LookupCostCenter, company); picks {
-		id, _, why := find(code)
-		if why != "" {
-			t.wrong(ui.FieldLeaseCenter, why)
-		}
-		return id
-	}
 	errs := map[string]i18n.Key{}
-	id := s.intOrderCenterOf(ctx, company, t.values[ui.FieldLeaseCenter], errs)
+	id := s.intOrderPickedCenter(ctx, m, company, code, errs)
 	if k := errs[ui.FieldIntOrderCenter]; k != "" {
 		t.wrong(ui.FieldLeaseCenter, k)
 	}

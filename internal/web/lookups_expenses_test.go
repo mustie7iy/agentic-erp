@@ -201,3 +201,50 @@ func TestExpenseFormsSendWhatWasPicked(t *testing.T) {
 		t.Errorf("a field that is wrong: got %s sent, want nothing sent", got.body)
 	}
 }
+
+// TestExpenseEmployeeFormPicks: the form that names an employee searches
+// the employees of the company chosen, and sends the one picked found in
+// that list by a person who holds the lookup's permissions and may not
+// read suppliers, whose own list is never asked; a number that is no
+// entry of the list is said so and nothing is sent.
+func TestExpenseEmployeeFormPicks(t *testing.T) {
+	t.Parallel()
+	c := newPayablesStub(permAssignEmployees, permReadCompanies, permLookupCodes, permLookupParties)
+	lists := newLookupStub(t)
+	employee, person := uuid.New(), uuid.New()
+	lists.lists["employee"] = []gen.LookupEntry{{Code: "BP100001", Name: "Acme Supplies", ID: gen.NewOptUUID(employee)}}
+	c.st.routes["GET /v1/lookups/"] = lists.serve()
+	c.st.routes["GET /v1/principals"] = peopleOf(t, map[string]uuid.UUID{"Sam Sales": person})
+	var own atomic.Int32
+	c.st.routes["GET /v1/business-partners"] = func(w http.ResponseWriter, r *http.Request) {
+		own.Add(1)
+		answer(403, problemJSON(403, "identity.permission_missing"))(w, r)
+	}
+	var got sentCall
+	c.st.routes["POST /v1/expense-employees"] = receive(&got, 201, expEmployeeJSON(uuid.New(), c.company, "active", ""))
+	_, b, token := stubStack(t, c.st)
+	page := b.get(ui.NewExpEmployeePath)
+	status(t, "the form", page, http.StatusOK)
+	wantPicks(t, "the form", page.body, map[string][]string{
+		"expense-employee-employee": {`data-erp-pick="search"`, `hx-get="/lookups/employee"`, `hx-include="#expense-employee-company"`}})
+	key := formValues(page.page(t).form(ui.NewExpEmployeePath)).Get(ui.FieldIdempotency)
+	form := func(number string) url.Values {
+		return url.Values{"csrf_token": {token}, ui.FieldIdempotency: {key}, ui.FieldCompany: {c.company.String()}, ui.FieldExpPerson: {person.String()},
+			ui.FieldExpEmployee: {number}}
+	}
+	unlisted := b.do(http.MethodPost, ui.NewExpEmployeePath, form("BP9"))
+	status(t, "a number the list does not hold", unlisted, http.StatusUnprocessableEntity)
+	holds(t, "a number the list does not hold", unlisted.page(t).mainText(), "Choose an entry from the list.")
+	if got.body != "" {
+		t.Errorf("a number the list does not hold: got %s sent, want nothing", got.body)
+	}
+	named := b.do(http.MethodPost, ui.NewExpEmployeePath, form("bp100001"))
+	status(t, "an employee picked", named, http.StatusSeeOther)
+	holds(t, "an employee picked", got.body, `"employee_id":"`+employee.String()+`"`)
+	if !c.st.queried("q", "bp100001") || !c.st.queried("legal_entity_id", c.company.String()) {
+		t.Errorf("got no list asked with the form's company, want the company's employees")
+	}
+	if n := own.Load(); n != 0 {
+		t.Errorf("got the suppliers read %d times, want none: the lookup finds who was picked", n)
+	}
+}

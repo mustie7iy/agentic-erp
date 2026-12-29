@@ -16,17 +16,27 @@ import (
 // The guard of the pick lists (product owner 2026-12-27: "User is not
 // expected to type fixed fields"; ADR-0087). A field that holds the code
 // of something the company keeps a list of is a pick list (ds.Pick), not
-// a field to type the code in from memory. The fields typed when the
-// rule was made are listed in testdata/typed_fields.txt; the list only
-// shrinks, a screen at a time, and no new field joins it.
+// a field to type the code in from memory. The roll-out is closed
+// (batch 154, the plan's step 3): testdata/typed_fields.txt holds the
+// agreed exceptions alone, each under the reason it stays typed, and a
+// typed field of a known kind that is not one of them fails the test
+// outright. The list only shrinks; no field joins it.
 
-// typedFieldsFile lists the typed fields still to convert: a line a
-// field, the form, the field's name and its kind, tab-separated.
+// typedFieldsFile lists the agreed exceptions: a line a field, the
+// form, the field's name and its kind, tab-separated, in groups that
+// each open with the reason ("# ...") their fields stay typed.
 const typedFieldsFile = "testdata/typed_fields.txt"
 
-// typedFieldsCeiling is how many fields the list held when it was last
-// shortened. Lower it with the list; it is never raised.
-const typedFieldsCeiling = 32
+// typedFieldsCeiling is how many exceptions the list holds, exactly.
+// Lower it with the list; it is never raised.
+const typedFieldsCeiling = 30
+
+// otherMeaning are the fields whose name is a known kind's on other
+// forms and means something else on theirs, so they are no typed field
+// of that kind: a control's sign-off is for a control period, written
+// as the control's frequency has it (2026-12, 2026-Q4, 2026), which is
+// no fiscal period of a company and has no list.
+var otherMeaning = map[string]bool{"grccontrol-sign-off-form\tperiod": true}
 
 // pickKinds is the kind of list behind a field, by the field's name (a
 // numbered line's without its number). A name that means a list on one
@@ -172,7 +182,8 @@ func pickField(n *html.Node) (key string, pick, counted bool) {
 	_, fixed := attr(n, "readonly")
 	typ := attrValue(n, "type")
 	text := n.Data == "input" && (typ == "" || typ == "text") && !fixed
-	return formOf(n) + "\t" + name + "\t" + kind, pick, known && (pick || text)
+	form := formOf(n)
+	return form + "\t" + name + "\t" + kind, pick, known && !otherMeaning[form+"\t"+name] && (pick || text)
 }
 
 // attrValue is the element's attribute, empty without it.
@@ -181,39 +192,55 @@ func attrValue(n *html.Node, key string) string {
 	return v
 }
 
-// listedTyped are the lines of the list of typed fields.
-func listedTyped(t *testing.T) map[string]bool {
+// listedTyped are the lines of the list of typed fields, and those of
+// them that stand in a group without a reason: a group is the lines up
+// to an empty one, and opens with its reason, a line that starts "#".
+func listedTyped(t *testing.T) (listed map[string]bool, unreasoned []string) {
 	t.Helper()
 	f, err := os.Open(typedFieldsFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close() //nolint:errcheck // read only: nothing to lose at close
-	out := map[string]bool{}
+	listed = map[string]bool{}
+	reasoned := false
 	lines := bufio.NewScanner(f)
 	for lines.Scan() {
-		if line := lines.Text(); line != "" && !strings.HasPrefix(line, "#") {
-			out[line] = true
+		switch line := lines.Text(); {
+		case line == "":
+			reasoned = false
+		case strings.HasPrefix(line, "#"):
+			reasoned = true
+		default:
+			listed[line] = true
+			if !reasoned {
+				unreasoned = append(unreasoned, line)
+			}
 		}
 	}
 	if err := lines.Err(); err != nil {
 		t.Fatal(err)
 	}
-	return out
+	return listed, unreasoned
 }
 
 // TestFixedFieldsArePickLists: no component draws a plain typed field
-// for the code of a known list unless the field is one of those typed
-// when the rule was made; a listed field that is a pick list now, or is
-// gone, leaves the list; and the list never grows.
+// for the code of a known list unless the field is one of the agreed
+// exceptions; an exception that is a pick list now, or is gone, leaves
+// the list; every exception stands under its reason; and the list holds
+// exactly as many as the ceiling says, which is never raised.
 func TestFixedFieldsArePickLists(t *testing.T) {
 	t.Parallel()
-	listed, drawn := listedTyped(t), typedFields(t)
+	listed, unreasoned := listedTyped(t)
+	drawn := typedFields(t)
 	var problems []string
 	for key, typed := range drawn {
 		if typed && !listed[key] {
-			problems = append(problems, "a typed field of a known list, make it a pick list (ds.Pick): "+strings.ReplaceAll(key, "\t", " "))
+			problems = append(problems, "a typed field of a known list, make it a pick list (ds.Pick); the exceptions are closed: "+strings.ReplaceAll(key, "\t", " "))
 		}
+	}
+	for _, line := range unreasoned {
+		problems = append(problems, "an exception without its reason, put it in a group that opens with one (# ...): "+strings.ReplaceAll(line, "\t", " "))
 	}
 	for key := range listed {
 		if !drawn[key] {
@@ -224,11 +251,8 @@ func TestFixedFieldsArePickLists(t *testing.T) {
 	for _, p := range problems {
 		t.Error(p)
 	}
-	if len(listed) > typedFieldsCeiling {
-		t.Errorf("%s: got %d fields, want at most %d: the list only shrinks", typedFieldsFile, len(listed), typedFieldsCeiling)
-	}
-	if len(listed) < typedFieldsCeiling && len(problems) == 0 {
-		t.Errorf("typedFieldsCeiling: got %d, want %d, the fields left in %s", typedFieldsCeiling, len(listed), typedFieldsFile)
+	if len(listed) != typedFieldsCeiling {
+		t.Errorf("%s: got %d fields, want %d, typedFieldsCeiling: the list only shrinks, and the ceiling with it", typedFieldsFile, len(listed), typedFieldsCeiling)
 	}
 	for _, converted := range []string{"expense\temployee\t" + LookupEmployee, "expense\tcurrency\t" + LookupCurrency,
 		"expense\texp_currency\t" + LookupCurrency, "expense\texp_center\t" + LookupCostCenter} {

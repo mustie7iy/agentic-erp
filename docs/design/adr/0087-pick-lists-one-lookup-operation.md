@@ -490,3 +490,120 @@ A screens-only change: no contract, API, migration or session change.
   materials, an RFQ's invited suppliers, the mass price change's item
   keys) and the order form's contract and contract item (document
   references, §6).
+
+## As built (batch 154: Controlling, Administration, assets, leases, revenue and Analytics, lanes lc, la and las; the roll-out closed)
+
+A screens-only change: no contract, API, migration or session change.
+95 fields became pick lists (Controlling 48, Administration 16, assets,
+leases, revenue and Analytics 30, and at integration the employee on the
+expense employees' assignment form); one field left the guard (below);
+30 are still typed, the agreed exceptions
+(`internal/web/ui/testdata/typed_fields.txt`).
+
+- **What is a list now.** Controlling: an allocation cycle's account,
+  sender and receivers, a key figure's unit, the allocations' and the
+  settlements' fiscal year and period, a plan's batch, copy and file
+  forms and the plan lines' filters (year, period, cost center, profit
+  center, account), an internal order's cost center, order type, budget
+  years and the order a budget moves to, the orders' filter by type, a
+  cost center's category, the Controlling reports' year, periods, account
+  and customer. Administration: a permission on a role's grant, on a
+  segregation-of-duties rule and on a control's link, a new company's
+  country and local currency, an org unit's region (the company's tax
+  jurisdictions), an agent's budget currency, a legal hold's and an
+  archiving run's fiscal year and a hold's partner, the number ranges'
+  and the country packs' filters, and on the form that asks an agent for
+  a run its company, role, plan category, customer and material. Assets,
+  leases, revenue and Analytics: an asset by its number (the list's
+  filter, an acquisition, a retirement's and a transfer's asset and
+  receiver), an acquisition's offset account and currency, a new asset's
+  and a transfer's cost and profit center, an asset's views' and its
+  change's year and period, the depreciation, lease and revenue
+  recognition runs' year and period, a lease's lessor and cost center and
+  the leases' filter by lessor, a metric watcher's plan category and
+  currency, the explorer's fiscal year.
+- **Kinds added to the workspace's sources**, each one the API served
+  already: `permission`, `legal_entity`, `role`, `asset`, `plan_category`,
+  `internal_order`, `internal_order_type`, `cost_center_category`. Two
+  lanes had a constant each for `plan_category`; one is kept
+  (`ui.LookupPlanVersion`), as one `yearFilter`.
+- **The order a budget moves to may be one not released** (lane lc,
+  kept: an agreed exception to "no inactive entries on forms"). The
+  API's list flags an internal order `inactive` unless it is released,
+  and the order a budget moves to need not be released: the transfer
+  form's receiving order is searched and found as a filter's is
+  (`soughtIn`, `intOrderByCode`), so it offers and takes an order of any
+  status. The API judges the transfer.
+- **A legal hold's partner may be one the list leaves out** (decided at
+  integration: an agreed exception to "a picker is never a free-text
+  box"). The API's list of business partners leaves out a partner whose
+  personal data is blocked and flags one that is not active; a hold is
+  placed on exactly such partners, and it is what keeps a blocked
+  partner's records from the deletion run. Lane la's picker refused them.
+  A number that is no entry of the list is taken when the partners' own
+  read (`listBusinessPartners` by number, under the person's own
+  permission) has a partner under exactly that number
+  (`recordsPartnerKept`); the start of a number, a name or a number of
+  no partner is refused as on every picker. A person who holds the
+  lookup's permissions and may not read partners cannot name such a
+  partner: the durable form is a flag on the kind that includes them,
+  a contract change.
+- **The employee on the expense employees' assignment form is a list**
+  (integration; the kind existed and the form was in no lane): searched
+  in the form's company and found there as on the expense report
+  (`expEmployee`).
+- **A control's sign-off period left the guard.** It is a control
+  period, written as the control's frequency has it (`2026-12`,
+  `2026-Q4`, `2026`), not a company's fiscal period; the guard knew it
+  by the name `period` alone. It is named in the guard's `otherMeaning`
+  and is not counted as typed.
+- **An agent run's parameters are the tenant's lists.** The form names
+  its company by code, not by the id a company's list is read with, so
+  its customer and material are searched tenant-wide, and its plant,
+  whose list is a company's, stays typed (outside the guard's list: the
+  form draws its parameters by name).
+- **A lease's correction sends back what the contract holds**: a lessor
+  or a cost center left unchanged is sent by the contract's own id,
+  whatever its list says of it today (a lessor since blocked does not
+  stop a correction of the cost center).
+- **Step 3: the guard is closed.** `TestFixedFieldsArePickLists` refuses
+  a typed field of a known kind that is not one of the exceptions
+  listed; the list holds exactly `typedFieldsCeiling` fields (30), which
+  is never raised; and every exception stands in a group that opens with
+  the reason it stays typed.
+- **The fields left typed across the product, and what each needs:**
+  1. Item keys, 8 fields (the catalog's, the contract's, the RFQ's, the
+     sales order's and its price form's, the quotation's, the sales
+     prices' filter and the plan/actual report's filter): a kind of the
+     item keys in use.
+  2. Serial numbers, 4 fields (a purchase order's issue, a return's
+     receipt, a stock transport order's goods issue and receipt): the
+     kind `serial_number` exists; the field holds several numbers and
+     would have to repeat.
+  3. An allocation cycle's basis accounts, 1 field: the kind `account`
+     exists; the field holds several accounts and would have to repeat.
+  4. The consolidation's fiscal year and period, 5 fields: the fiscal
+     kinds are a company's; a kind of a group's years and periods.
+  5. The consolidation's group account, 1 field: a kind of a group's
+     chart.
+  6. An analytics metric, 4 fields (the explorer, the forecast, the
+     metric watchers' filter and form): chosen from the governed model
+     where the person may read it, typed otherwise; a kind of metrics
+     under the lookup's permissions.
+  7. The asset history sheet's asset class, 1 field: a kind of asset
+     classes.
+  8. The number ranges' filter by document type, 1 field: a kind of the
+     document types number ranges exist for (`journal_document_type`
+     lists a journal entry's alone).
+  9. A partner's tax number scheme, 2 fields: a list of schemes, which
+     exists nowhere in the backend.
+  10. A material's two language tags with a region, 2 fields: a kind of
+      language tags.
+  11. An agent's model alias on the user form, 1 field: a kind of the
+      models an agent may run on.
+  Outside the guard's list, as before: the document references (§6),
+  the codes held several in one text area (batch 153), the movement
+  reasons of every movement type (a movement type parameter on the
+  kind), and an agent run's plant.
+- **Not done, and still the tracker's:** the crawl and the walk through
+  the portal with the product owner that close the roll-out's leaf.

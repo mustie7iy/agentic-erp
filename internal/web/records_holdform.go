@@ -78,6 +78,31 @@ func (s *Server) recordsForm(ctx context.Context, m me, p *person, t recordsType
 		Partners: s.lookupOf(m, ui.LookupPartner)}
 }
 
+// recordsPartnerKept is the partner the pick list leaves out, by its
+// number as the partners' own read has it (ADR-0087 As built, batch
+// 154, an agreed exception to the picker's rule). The API's list of
+// business partners holds no partner whose personal data is blocked,
+// and marks one blocked for posting as no longer chosen anew; a legal
+// hold is placed on exactly such partners (it keeps their records from
+// the deletion run), and the form resolved them by number before the
+// lists. Only the whole number of a partner the person may read is
+// taken: anything else stays "Choose an entry from the list.". A read
+// refused or failed finds none (logged).
+func (s *Server) recordsPartnerKept(ctx context.Context, number string) (uuid.UUID, bool) {
+	res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Number: gen.NewOptString(number)})
+	page, ok := res.(*gen.BusinessPartnerPage)
+	if !ok {
+		s.warnUnread(ctx, "web: a legal hold's partner outside the pick list could not be looked up", "listBusinessPartners", res, err)
+		return uuid.Nil, false
+	}
+	for _, b := range page.Items {
+		if b.Number == number {
+			return b.ID, true
+		}
+	}
+	return uuid.Nil, false
+}
+
 // recordsHoldMay is who the person is, and whether they may place a hold:
 // a person who may not gets the page saying so (403).
 func (s *Server) recordsHoldMay(w http.ResponseWriter, r *http.Request, p *person) (me, bool) {
@@ -176,9 +201,11 @@ func (t *recordsTyped) holdBody() (gen.LegalHoldCreate, int) {
 
 // recordsPartner is the business partner of the number, and 0: the one
 // picked from the partners' list, found there under the lookup's
-// permissions by a person who reads it (pickedFinder: a number that is
-// no entry of the list says so, 422, and nothing is sent); for a person
-// who does not, the partner of the number typed by the partners' own
+// permissions by a person who reads it (pickedFinder), or, for a number
+// that is no entry of the list, the partner the partners' own read has
+// under exactly that number (recordsPartnerKept); a number neither
+// finds says so, 422, and nothing is sent. For a person who does not
+// read the list, the partner of the number typed by the partners' own
 // read; or the status the form is drawn again with: 422 for no partner
 // of that number among those the person may read, the lookup's
 // refusal's otherwise (t says why). ok is false when the answer was written
@@ -187,6 +214,9 @@ func (s *Server) recordsPartner(w http.ResponseWriter, r *http.Request, p *perso
 	number := t.values[ui.FieldRecordsPartner]
 	if find, picks := s.pickedFinder(r.Context(), m, ui.LookupPartner, uuid.Nil); picks {
 		id, found, why := find(number)
+		if !found && why == i18n.DSPickNotListed {
+			id, found = s.recordsPartnerKept(r.Context(), number)
+		}
 		if !found {
 			t.errs[ui.FieldRecordsPartner] = why
 			return uuid.Nil, http.StatusUnprocessableEntity, true

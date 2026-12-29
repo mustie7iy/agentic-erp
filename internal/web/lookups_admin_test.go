@@ -257,6 +257,36 @@ func TestRecordsPagesPick(t *testing.T) {
 	holds(t, "a run started", sent.last().body, `"fiscal_year":2025`)
 }
 
+// TestLegalHoldTakesAPartnerOffTheList: the partners' pick list leaves
+// out a partner whose personal data is blocked, the very partner a hold
+// is placed on, so a number that is no entry of the list is still taken
+// when the partners' own read has a partner under exactly that number
+// (ADR-0087 As built, batch 154); the start of a number is not one, and
+// nothing is sent for it.
+func TestLegalHoldTakesAPartnerOffTheList(t *testing.T) {
+	t.Parallel()
+	id, listed, blocked := newRecordsIDs(), uuid.New(), uuid.New()
+	sent := &hookSent{}
+	st := recordsStubs(t, id, sent)
+	st.routes["GET /v1/me"] = answer(200, materialMeJSON(id.me, picking(recordsAll...)...))
+	st.routes["GET /v1/business-partners"] = answer(200, `{"items":[`+strings.Replace(customerJSON(blocked), "C0001", "BP9", 1)+`]}`)
+	_, b, token := stubStack(t, st)
+	st.offer(t, map[string]uuid.UUID{"business_partner BP100": listed})
+	post := func(partner string) response {
+		return hookPostAs(b, token, ui.NewLegalHoldPath, url.Values{ui.FieldIdempotency: {uuid.NewString()}, ui.FieldRecordsScope: {"business_partner"},
+			ui.FieldRecordsPartner: {partner}, ui.FieldRecordsReason: {"Dispute"}})
+	}
+	part := post("BP")
+	status(t, "the start of a number", part, http.StatusUnprocessableEntity)
+	holds(t, "the start of a number", part.page(t).mainText(), "Choose an entry from the list.")
+	if got := sent.last(); got.path != "" {
+		t.Errorf("the start of a number: got %s written, want nothing sent", got.path)
+	}
+	placed := post("BP9")
+	status(t, "a partner the list leaves out", placed, http.StatusSeeOther)
+	holds(t, "a partner the list leaves out", sent.last().body, `"partner_id":"`+blocked.String()+`"`)
+}
+
 // TestNumberingFiltersPick: the number ranges are filtered by a fiscal
 // year chosen from the company's, and the country packs by a country
 // chosen from the workspace's, which anyone is offered.

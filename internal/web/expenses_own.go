@@ -44,7 +44,7 @@ var (
 	opMyExpenses     = []Operation{opMe, opCompanies, {ID: "listMyExpenseReports", HiddenBy: permSubmitExpenses}}
 	opMyExpenseNew   = []Operation{opMe, opCompanies, opPickList}
 	opExpEmployees   = []Operation{opMe, opCompanies, {ID: "listExpenseEmployees", HiddenBy: permReadExpenses}}
-	opExpEmployeeNew = []Operation{opMe, opCompanies, {ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier}
+	opExpEmployeeNew = []Operation{opMe, opCompanies, {ID: "listPrincipals", HiddenBy: permReadAccess}, opNames, opSupplier, opPickList}
 )
 
 // expOwnScreens are the operations each route calls.
@@ -283,9 +283,10 @@ func (s *Server) newExpEmployee(w http.ResponseWriter, r *http.Request, p *perso
 }
 
 // showExpEmployeeForm renders the form with status: the companies, the
-// people and the suppliers it suggests, what was typed, what is wrong
-// with it and the API's refusal; to a person who may not assign
-// employees it says so (403) and reads nothing more.
+// people, the employees' pick list (the suppliers suggested instead to
+// a person who may not read it), what was typed, what is wrong with it
+// and the API's refusal; to a person who may not assign employees it
+// says so (403) and reads nothing more.
 func (s *Server) showExpEmployeeForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, values map[string]string,
 	errs map[string]ui.FormSaid, refused *ui.Refusal) {
 	shell := s.page(i18n.ExpEmployeeNewTitle, ui.ExpensesPath, p, m)
@@ -297,9 +298,12 @@ func (s *Server) showExpEmployeeForm(w http.ResponseWriter, r *http.Request, p *
 	if values[ui.FieldCompany] == "" {
 		values[ui.FieldCompany] = datedCompany("", companyOptions(s.companies(ctx, m), ""))
 	}
-	s.render(w, r, status, ui.NewExpEmployee(shell, ui.ExpEmployeeForm{CSRF: p.CSRF, Key: uuid.NewString(),
-		Companies: companyOptions(s.companies(ctx, m), values[ui.FieldCompany]), People: s.peopleChoices(ctx, p, m), Employees: s.supplierSuggestions(ctx, m),
-		Values: values, Errors: errs, Refusal: refused}))
+	f := ui.ExpEmployeeForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(ctx, m), values[ui.FieldCompany]),
+		People: s.peopleChoices(ctx, p, m), Employee: s.lookupOf(m, ui.LookupEmployee), Values: values, Errors: errs, Refusal: refused}
+	if !searches(f.Employee) {
+		f.Employees = s.supplierSuggestions(ctx, m)
+	}
+	s.render(w, r, status, ui.NewExpEmployee(shell, f))
 }
 
 // createExpEmployee names the person the employee in the company: wrong,
@@ -333,7 +337,7 @@ func (s *Server) createExpEmployee(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	if values[ui.FieldExpEmployee] == "" {
 		errs[ui.FieldExpEmployee] = ui.FormSaid{Key: i18n.ExpEmployeeNeeded}
-	} else if id, why := s.typedSupplier(r.Context(), values[ui.FieldExpEmployee]); why != "" {
+	} else if id, why := s.expEmployee(r.Context(), m, body.LegalEntityID, values[ui.FieldExpEmployee]); why != "" {
 		errs[ui.FieldExpEmployee] = ui.FormSaid{Key: why}
 	} else {
 		body.EmployeeID = id

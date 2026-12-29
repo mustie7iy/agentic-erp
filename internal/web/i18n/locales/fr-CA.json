@@ -10006,7 +10006,7 @@
   "records.partner.section.hint": "Pour un partenaire : son numéro. Suspendre un partenaire exige l'accès à toutes les sociétés.",
   "records.partner": "Numéro du partenaire",
   "records.partner.hint": "Tel qu'il figure sur le partenaire, par exemple BP10000042.",
-  "records.partner.pick_hint": "Tapez le début de son numéro ou de son nom et choisissez-le dans la liste.",
+  "records.partner.pick_hint": "Tapez le début de son numéro ou de son nom et choisissez-le dans la liste. Un partenaire que la liste ne propose plus se saisit par son numéro complet.",
   "records.partner.needed": "Saisissez le numéro du partenaire",
   "records.partner.unknown": "Aucun partenaire que vous pouvez voir n'a ce numéro",
   "records.partner.refused": "Le partenaire n'a pas pu être recherché",
