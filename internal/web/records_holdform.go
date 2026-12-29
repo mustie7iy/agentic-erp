@@ -70,12 +70,16 @@ func (t *recordsTyped) refused(prob gen.Problem, fields map[string]string) {
 
 // recordsForm is the typed form as its page draws it, with its lists
 // (ADR-0087): the fiscal years of the company chosen (none before one
-// is: the list is asked for again when the company changes) and the
+// is: the list is asked for again when the company changes; a company
+// chosen that has no fiscal year leaves the year typed) and the
 // business partners a hold's partner is searched in.
 func (s *Server) recordsForm(ctx context.Context, m me, p *person, t recordsTyped, key string, companies []ui.Option) ui.RecordsForm {
+	years := s.lookupList(ctx, m, ui.LookupFiscalYear, uuidOr(t.values[ui.FieldCompany]))
+	if uuidOr(t.values[ui.FieldCompany]) != uuid.Nil {
+		years = listedOrTyped(years)
+	}
 	return ui.RecordsForm{CSRF: p.CSRF, Key: key, Companies: companies, Values: t.values, Errors: t.errs, Refusal: t.refusal,
-		Years:    s.lookupList(ctx, m, ui.LookupFiscalYear, uuidOr(t.values[ui.FieldCompany])),
-		Partners: s.lookupOf(m, ui.LookupPartner)}
+		Years: years, Partners: s.lookupOf(m, ui.LookupPartner)}
 }
 
 // recordsPartnerKept is the partner the pick list leaves out, by its

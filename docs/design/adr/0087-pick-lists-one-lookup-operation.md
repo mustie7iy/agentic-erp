@@ -605,5 +605,14 @@ expense employees' assignment form); one field left the guard (below);
   the codes held several in one text area (batch 153), the movement
   reasons of every movement type (a movement type parameter on the
   kind), and an agent run's plant.
+- **A list that holds nothing leaves its field typed** (review of the
+  batch): a new org unit's region in a company whose tax codes name no
+  jurisdiction, and a hold's and an archiving run's fiscal year in a
+  company without one, are typed as before the lists, as the change
+  form's region already was (`listedOrTyped`); a drop-down of nothing
+  could name no value.
+- **A period's drop-down offers closed periods too.** The workspace's
+  period numbers drop the API's flag (`periodNumbers`, since batch 152),
+  as a fiscal year's does; the API refuses a posting in a closed period.
 - **Not done, and still the tracker's:** the crawl and the walk through
   the portal with the product owner that close the roll-out's leaf.

@@ -165,6 +165,11 @@ func TestCompanyAndUnitFormsPick(t *testing.T) {
 	if got := controlOf(t, none.body, "orgunit-region"); !strings.Contains(got, `<input`) || strings.Contains(got, "data-erp-pick") {
 		t.Errorf("a company without jurisdictions: got %s, want the region typed", got)
 	}
+	fresh := b.get(ui.NewOrgUnitPath + "?" + ui.FieldCompany + "=" + company)
+	status(t, "a new unit in a company without jurisdictions", fresh, http.StatusOK)
+	if got := controlOf(t, fresh.body, "orgunit-new-region"); !strings.Contains(got, `<input`) || strings.Contains(got, "data-erp-pick") {
+		t.Errorf("a new unit in a company without jurisdictions: got %s, want the region typed", got)
+	}
 }
 
 // TestUserFormPicksItsCurrency: an agent's budget is in a currency
@@ -255,6 +260,15 @@ func TestRecordsPagesPick(t *testing.T) {
 	started := post(ui.NewArchivingRunPath, map[string]string{ui.FieldCompany: co, ui.FieldRecordsKind: "journal_entry", ui.FieldYear: "2025"})
 	status(t, "a run started", started, http.StatusSeeOther)
 	holds(t, "a run started", sent.last().body, `"fiscal_year":2025`)
+
+	st.mu.Lock()
+	st.routes["GET /v1/lookups/"] = answer(200, `{"items":[]}`)
+	st.mu.Unlock()
+	none := b.get(ui.NewArchivingRunPath + "?" + ui.FieldCompany + "=" + co)
+	status(t, "a company without fiscal years", none, http.StatusOK)
+	if got := controlOf(t, none.body, "records-run-year"); !strings.Contains(got, `<input`) || strings.Contains(got, "data-erp-pick") {
+		t.Errorf("a company without fiscal years: got %s, want the year typed", got)
+	}
 }
 
 // TestLegalHoldTakesAPartnerOffTheList: the partners' pick list leaves

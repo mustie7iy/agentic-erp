@@ -84,7 +84,7 @@ func (s *Server) orgUnitNew(w http.ResponseWriter, r *http.Request, p *person) {
 	if f.Values[ui.FieldCompany] == "" && len(f.Companies) == 1 {
 		f.Values[ui.FieldCompany], f.Companies[0].Selected = f.Companies[0].Value, true
 	}
-	f.Regions = s.lookupList(r.Context(), m, ui.LookupTaxJurisdiction, uuidOr(f.Values[ui.FieldCompany]))
+	f.Regions = s.orgUnitRegions(r.Context(), m, f.Values[ui.FieldCompany])
 	s.render(w, r, http.StatusOK, ui.NewOrgUnit(s.page(i18n.OrgUnitNew, ui.OrgUnitsPath, p, m), f))
 }
 
@@ -110,7 +110,7 @@ func (s *Server) orgUnitCreate(w http.ResponseWriter, r *http.Request, p *person
 		f.Values[name] = strings.ToUpper(f.Values[name])
 	}
 	s.orgUnitNewChoices(ctx, m, &f)
-	f.Regions = s.lookupList(ctx, m, ui.LookupTaxJurisdiction, uuidOr(f.Values[ui.FieldCompany]))
+	f.Regions = s.orgUnitRegions(ctx, m, f.Values[ui.FieldCompany])
 	shell := s.page(i18n.OrgUnitNew, ui.OrgUnitsPath, p, m)
 	body := orgUnitNewBody(&f)
 	if body == nil {
@@ -174,6 +174,18 @@ func (s *Server) orgUnitEditOpen(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	m, ok := s.whoami(w, r, p)
 	return id, m, ok && !s.orgUnitBarred(w, r, p, m, orgUnitPath(id))
+}
+
+// orgUnitRegions are the regions a new unit's is chosen from: the tax
+// jurisdictions of the company chosen, asked for again when it changes.
+// A company chosen whose tax codes name none leaves the region typed,
+// as the change form does: a drop-down of nothing could name no region.
+func (s *Server) orgUnitRegions(ctx context.Context, m me, company string) ui.Lookup {
+	l := s.lookupList(ctx, m, ui.LookupTaxJurisdiction, uuidOr(company))
+	if uuidOr(company) == uuid.Nil {
+		return l
+	}
+	return listedOrTyped(l)
 }
 
 // orgUnitChangeOf is the change form of the unit at the ETag with its
