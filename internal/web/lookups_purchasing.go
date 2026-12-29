@@ -63,6 +63,17 @@ func (s *Server) supplierNumber(ctx context.Context, m me, company, id uuid.UUID
 	return id.String()
 }
 
+// pickedAccounts are a company's accounts as a send finds them by
+// number: for a person who reads the accounts' pick list, the list's
+// entries still chosen anew and its finder (pickedCodes), so that what
+// the picker offered is held to the picker's rule whatever the chart's
+// own page holds (an account blocked for posting in the company is on
+// that page and is no entry to choose); for anyone else the chart's
+// page and the accounts' own finder, as before the lists.
+func (s *Server) pickedAccounts(ctx context.Context, m me, company uuid.UUID, chart book) (book, finder) {
+	return s.pickedCodes(ctx, m, ui.LookupAccount, company, func() (book, finder) { return chart, s.accountFinder(ctx, company) })
+}
+
 // accountNumbers name a company's accounts by their ids as a form shows
 // a document's: by the number the chart's page holds, else, for a person
 // who reads the accounts' pick list, the number its first page holds

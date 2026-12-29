@@ -459,21 +459,16 @@ func (l *orderLine) finish(seen map[uuid.UUID]gen.Material) {
 // neither answer. A person who reads a kind's pick list is offered it by
 // the form, and what was picked is found in that list, under the
 // lookup's permissions, whatever read of the records the person lacks
-// (pickedFinder, formCenters; ADR-0087); anyone else's codes are found
+// (pickedAccounts, formCenters; ADR-0087); anyone else's codes are found
 // by the records' own lists, as before.
 func (s *Server) accountsAndCenters(ctx context.Context, m me, lk *lookups, company uuid.UUID, chart book, accounts, centers []string) (gotAccounts,
 	gotCenters map[string]found) {
-	find := s.accountFinder(ctx, company)
-	if picked, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company); picks {
-		// The chart of a person who may not list the accounts is empty,
-		// not the whole chart: a number is then found through the list.
-		find, chart.more = picked, chart.more || !m.may(permReadAccounts)
-	}
-	gotAccounts = lk.lookUp(accounts, chart, i18n.EntryAccountUnknown, find)
+	known, find := s.pickedAccounts(ctx, m, company, chart)
+	gotAccounts = lk.lookUp(accounts, known, i18n.EntryAccountUnknown, find)
 	if !slices.ContainsFunc(centers, func(c string) bool { return c != "" }) {
 		return gotAccounts, nil
 	}
-	known, find := s.pickedCodes(ctx, m, ui.LookupCostCenter, company, func() (book, finder) { return s.costCenters(ctx, company) })
+	known, find = s.pickedCodes(ctx, m, ui.LookupCostCenter, company, func() (book, finder) { return s.costCenters(ctx, company) })
 	return gotAccounts, lk.lookUp(centers, known, i18n.EntryCostCenterUnknown, find)
 }
 

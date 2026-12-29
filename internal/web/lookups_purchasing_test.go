@@ -179,6 +179,36 @@ func TestOrderFormPickLists(t *testing.T) {
 		"line-1-item_account": search("account?legal_entity_id=" + company)})
 }
 
+// TestOrderFormAccountIsThePickLists: a buyer who reads the accounts
+// too is held to the picker's rule all the same: an account the chart's
+// own page holds but the pick list flags as no longer chosen (blocked
+// for posting in the company) is refused on its field and nothing is
+// sent.
+func TestOrderFormAccountIsThePickLists(t *testing.T) {
+	t.Parallel()
+	o := newOrderStub(t, append([]string{permCreateOrders, permReadOrders, permReadCompanies, permReadAccounts}, lookupPermissions...)...)
+	p := newPurchasingPicks()
+	lists := p.lists()
+	blocked := withID("520000", "Blocked for posting", uuid.New())
+	blocked.Inactive = gen.NewOptBool(true)
+	lists["account"] = append(lists["account"], blocked)
+	pickLists(t, o.stubbed, lists)
+	var got sentCall
+	o.routes["POST /v1/purchase-orders"] = receive(&got, 201, marshalled(t, ptr(o.order("draft", stubItem(o.center)))))
+	_, b, token := stubStack(t, o.stubbed)
+	company := o.company.String()
+	header := map[string]string{ui.FieldCompany: company, ui.FieldFilledFor: company, ui.FieldSupplier: "BP100001", ui.FieldPOOrderDate: "2026-03-10",
+		ui.FieldCurrency: "EUR", ui.FieldPOPurchasingOrg: "PO01"}
+	line := orderLineTyped{ui.FieldPOMaterial: "M-100", ui.FieldPOQuantity: "10", ui.FieldPOUnit: "EA", ui.FieldPOPrice: "12.00", ui.FieldPOAccount: "520000",
+		ui.FieldPOCostCenter: "SALES", ui.FieldPOTaxCode: "P1", ui.FieldPOPlant: "P100", ui.FieldPOLocation: "P100/FG01"}
+	r := b.do(http.MethodPost, ui.NewPurchaseOrderPath, orderSent(token, header, line))
+	status(t, "an account no longer chosen", r, http.StatusUnprocessableEntity)
+	holds(t, "an account no longer chosen", r.page(t).mainText(), "Choose an entry from the list.")
+	if got.body != "" {
+		t.Errorf("got %s sent, want nothing sent", got.body)
+	}
+}
+
 // TestRequisitionAndContractPickLists: the requisition's and the
 // contract's forms offer their supplier, searched in the form's company,
 // their currency and their lines' units, accounts and cost centers from

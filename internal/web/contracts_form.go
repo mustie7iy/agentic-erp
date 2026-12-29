@@ -312,12 +312,8 @@ func (s *Server) contractLookUp(ctx context.Context, m me, t *contractTyped, bod
 // field's error.
 func (s *Server) contractAccounts(ctx context.Context, m me, t *contractTyped, company uuid.UUID, left int) ([]gen.ContractItem, bool) {
 	ch := s.chartOf(ctx, m, company)
-	known, find, refused := book{ids: ch.byNumber, more: ch.more}, s.accountFinder(ctx, company), !m.may(permReadAccounts)
-	if picked, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company); picks {
-		// The chart of a person who may not list the accounts is empty,
-		// not the whole chart: a number is then found through the list.
-		known.more, find, refused = known.more || refused, picked, false
-	}
+	known, find := s.pickedAccounts(ctx, m, company, book{ids: ch.byNumber, more: ch.more})
+	refused := !m.may(permReadAccounts) && !lookupSources[ui.LookupAccount].readable(m)
 	numbers := make([]string, len(t.items))
 	for i, it := range t.items {
 		numbers[i] = it.values[ui.FieldItemAccount]

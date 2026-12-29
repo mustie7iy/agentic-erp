@@ -247,12 +247,7 @@ func (s *Server) resolveRfq(ctx context.Context, m me, t *rfqSent, body *gen.Rfq
 		codes = append(codes, l.account)
 	}
 	ch, ok := s.chartOf(ctx, m, body.LegalEntityID), true
-	known, find := book{ids: ch.byNumber, more: ch.more}, s.accountFinder(ctx, body.LegalEntityID)
-	if picked, picks := s.pickedFinder(ctx, m, ui.LookupAccount, body.LegalEntityID); picks {
-		// The chart of a person who may not list the accounts is empty,
-		// not the whole chart: a number is then found through the list.
-		known.more, find = known.more || !m.may(permReadAccounts), picked
-	}
+	known, find := s.pickedAccounts(ctx, m, body.LegalEntityID, book{ids: ch.byNumber, more: ch.more})
 	accounts := lk.lookUp(codes, known, i18n.EntryAccountUnknown, find)
 	unit := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
 	for i := range t.lines {
