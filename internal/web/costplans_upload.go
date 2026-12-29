@@ -80,9 +80,11 @@ func (s *Server) showCostPlanUpload(w http.ResponseWriter, r *http.Request, p *p
 	f := ui.CostPlanUploadForm{CSRF: p.CSRF, Key: keptOrNew(t.sentKey), BatchKey: t.key, Versions: costPlanOptions(s.costPlanVersions(ctx, m), t.version, ""),
 		Companies: companyOptions(s.companies(ctx, m), t.company), Errors: t.errs, Again: t.sent && t.errs[ui.FieldFile] == (ui.FormSaid{}),
 		Refusal: t.refusal, Rows: t.rows, Year: t.year}
-	if company := defaultCompany(t.company, recentCompany(r), f.Companies); f.Year == "" && company != "" {
+	company := defaultCompany(t.company, recentCompany(r), f.Companies)
+	if f.Year == "" && company != "" {
 		f.Year = s.year(ctx, m, company)
 	}
+	f.Years = s.fiscalYears(ctx, m, company, nil)
 	s.render(w, r, status, ui.CostPlanUploadPage(s.page(i18n.CostPlanUploadTitle, ui.PlanLinesPath, p, m), f))
 }
 

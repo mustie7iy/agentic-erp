@@ -146,6 +146,7 @@ type SettleForm struct {
 	CSRF, ETag, Key        string
 	Year, Period           string
 	YearError, PeriodError i18n.Key
+	Picks                  PeriodPicks
 	Refusal                *Refusal
 	Barred                 bool
 }
@@ -261,6 +262,7 @@ type SettleRunForm struct {
 	Companies                            []Option
 	Company, Year, Period                string
 	CompanyError, YearError, PeriodError i18n.Key
+	Picks                                PeriodPicks
 	Preview                              *SettlePreview
 	Refusal                              *Refusal
 	Barred                               bool

@@ -118,6 +118,7 @@ func (s *Server) showCenterVerb(w http.ResponseWriter, r *http.Request, p *perso
 		Errors: d.errs, Refusal: d.refusal}
 	if verb == ui.CenterMove {
 		f.Profits = s.centerProfitOptions(r.Context(), c.LegalEntityID, d.values[ui.FieldProfitCenter])
+		f.Categories = s.lookupList(r.Context(), m, ui.LookupCostCenterCategory, uuid.Nil)
 	}
 	s.render(w, r, status, ui.CostCenterRequest(s.page(i18n.CenterOne, ui.CostCentersPath, p, m), f))
 }
@@ -145,6 +146,7 @@ func (s *Server) centerVerbSend(verb string) func(http.ResponseWriter, *http.Req
 		d := readPartnerDraft(r.PostForm, centerVerbFields[verb])
 		d.check()
 		centerAtLeastOne(verb, &d)
+		s.centerCategoryListed(r.Context(), m, &d)
 		if !d.valid() {
 			s.showCenterVerb(w, r, p, m, http.StatusUnprocessableEntity, verb, c, tag, key, d)
 			return

@@ -43,7 +43,7 @@ var (
 	opCenterPage    = []Operation{opMe, opCenter, {ID: "listCostCenterPaths", HiddenBy: permReadCenters},
 		{ID: "listCenterChanges", HiddenBy: permReadCenters}, opCompanies, opCenterProfits}
 	opCenterForm = []Operation{opMe, opCompanies, opToday, {ID: "listHierarchies", HiddenBy: permReadCenters},
-		{ID: "getHierarchy", HiddenBy: permReadCenters}, opCenterProfits}
+		{ID: "getHierarchy", HiddenBy: permReadCenters}, opCenterProfits, opPickList}
 	opCenterVerbs = map[string]Operation{
 		ui.CenterEdit:   {ID: "updateCostCenter", HiddenBy: permChangeCenters},
 		ui.CenterRedate: {ID: "redateCostCenter", HiddenBy: permChangeCenters},
@@ -54,7 +54,7 @@ var (
 		ui.CenterEdit:   {opMe, opCenter},
 		ui.CenterRedate: {opMe, opCenter},
 		ui.CenterLock:   {opMe, opCenter, opToday},
-		ui.CenterMove:   {opMe, opCenter, opToday, opCenterProfits},
+		ui.CenterMove:   {opMe, opCenter, opToday, opCenterProfits, opPickList},
 	}
 )
 

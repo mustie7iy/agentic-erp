@@ -136,6 +136,10 @@ var lookupSources = map[string]lookupSource{
 	// categories (the agent runs' planning version too).
 	ui.LookupFixedAsset:  {kind: "asset", company: true},
 	ui.LookupPlanVersion: {kind: "plan_category"},
+	// The Controlling screens' kinds (lane lc, ui/lookups_lc.go).
+	ui.LookupInternalOrder:      {kind: "internal_order", company: true},
+	ui.LookupInternalOrderType:  {kind: "internal_order_type", company: true},
+	ui.LookupCostCenterCategory: {kind: "cost_center_category"},
 }
 
 // lookupKinds are the kinds the table holds.

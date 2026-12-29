@@ -60,9 +60,9 @@ var (
 	opSettleOrder     = Operation{ID: "getInternalOrder", HiddenBy: permReadIntOrders}
 	opSettleRun       = Operation{ID: "getInternalOrderSettlementRun", HiddenBy: permReadIntOrders}
 	opSettleOrderPage = []Operation{opMe, opSettleOrder, {ID: "listInternalOrderSettlements", HiddenBy: permReadIntOrders}, opNames}
-	opSettleFormPage  = []Operation{opMe, opSettleOrder, opToday}
+	opSettleFormPage  = []Operation{opMe, opSettleOrder, opToday, opPickList}
 	opSettleRunList   = []Operation{opMe, {ID: "listInternalOrderSettlementRuns", HiddenBy: permReadIntOrders}, opCompanies, opNames}
-	opSettleRunNew    = []Operation{opMe, opCompanies, opToday, {ID: "previewInternalOrderSettlementRun", HiddenBy: permReadIntOrders}}
+	opSettleRunNew    = []Operation{opMe, opCompanies, opToday, {ID: "previewInternalOrderSettlementRun", HiddenBy: permReadIntOrders}, opPickList}
 	opSettleRunPage   = []Operation{opMe, opSettleRun, {ID: "listInternalOrderSettlementRunOrders", HiddenBy: permReadIntOrders}, opNames}
 )
 

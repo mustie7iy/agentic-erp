@@ -71,6 +71,10 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"segment":               {entry("S1", "Retail")},
 		"business_partner":      {entry("BP100", "Acme Supplies"), entry("BP400", "Globex")},
 		"tax_authority":         {entry("CRA", "CRA"), entry("FTA", "FTA")},
+		// The Controlling screens' kinds (lane lc, lookups_controlling.go).
+		"internal_order":       {entry("IO-1", "Trade fair"), entry("IO-2", "Roof repair")},
+		"internal_order_type":  {entry("INV", "Investment"), entry("OVH", "Overhead")},
+		"cost_center_category": {entry("ADMIN", "Administration"), entry("PROD", "Production")},
 		// The Stock and supply screens' kinds (lookups_stock.go).
 		"material_group":   {entry("BOLTS", "Bolts"), entry("NUTS", "Nuts")},
 		"plant_status":     {entry("NP", "Not for purchase")},

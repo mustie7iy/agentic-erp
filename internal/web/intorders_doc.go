@@ -83,6 +83,7 @@ func (s *Server) showIntOrder(w http.ResponseWriter, r *http.Request, p *person,
 	}
 	op := intOrderPageOf(o, m, p, tag)
 	op.Done, op.Refusal = intOrderDone[r.URL.Query().Get("done")], refused
+	op.Years = s.fiscalYears(r.Context(), m, o.LegalEntityID.String(), nil)
 	if s.intOrderBudgetOf(w, r, p, m, id, &op) && s.intOrderRuleOf(w, r, p, m, id, &op) && s.intOrderBalancesOf(w, r, p, m, id, &op) &&
 		s.intOrderChangesOf(w, r, p, m, id, &op) {
 		s.render(w, r, status, ui.IntOrder(s.page(i18n.IntOrderDocTitle, ui.InternalOrdersPath, p, m), op))

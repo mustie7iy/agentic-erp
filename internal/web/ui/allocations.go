@@ -161,6 +161,7 @@ type AllocCyclePage struct {
 type AllocRunList struct {
 	Companies    []Option
 	Year, Period string
+	Picks        PeriodPicks
 	Cycle        string
 	Reversed     string
 	Tabs         []StatusTab
@@ -212,6 +213,7 @@ type AllocRunForm struct {
 	Sender                  string
 	Values                  map[string]string
 	Errors                  map[string]FormSaid
+	Period                  PeriodPicks
 	Refusal                 *Refusal
 }
 
@@ -240,7 +242,16 @@ type AllocCycleForm struct {
 	Lines                          []AllocFormLine
 	LinesError                     i18n.Key
 	Centers, Accounts, KeyFigures  []Option
+	Picks                          AllocPicks
 	Refusal                        *Refusal
+}
+
+// AllocPicks are the pick lists of a form of the lane (ADR-0087): the
+// company's cost centers and accounts, each searched in the company
+// (Company, its id: the form has no field that chooses it).
+type AllocPicks struct {
+	Company           string
+	Centers, Accounts Lookup
 }
 
 // CanAdd reports whether the form takes another line.
@@ -276,6 +287,7 @@ type AllocKeyPage struct {
 	ID, Code, Name, Unit, Company string
 	Year, Period                  string
 	YearError, PeriodError        i18n.Key
+	Picks                         PeriodPicks
 	Asked                         bool
 	Values                        []AllocKeyValue
 	Total                         string
@@ -294,6 +306,7 @@ type AllocKeyForm struct {
 	Companies []Option
 	Values    map[string]string
 	Errors    map[string]FormSaid
+	Units     Lookup
 	Refusal   *Refusal
 }
 
@@ -311,6 +324,8 @@ type AllocPostForm struct {
 	Lines              []AllocFormLine
 	LinesError         i18n.Key
 	Centers            []Option
+	Picks              AllocPicks
+	Period             PeriodPicks
 	Refusal            *Refusal
 }
 

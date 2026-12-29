@@ -64,14 +64,20 @@ func costPlanLineFilters(f CostPlanFilters) ds.FilterBar {
 			Label: ds.M(i18n.CostPlanVersion), Options: append([]ds.Option{{Label: ds.M(i18n.CostPlanVersionAll)}}, options(f.Versions)...)},
 			f.Errors[FieldPlanVersion]))
 	}
-	typed := func(id, name string, label, hint i18n.Key, value string) ds.Field {
-		return msgError(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(hint), Value: value, Code: true,
-			Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}, f.Errors[name])
+	// Each code is searched in the company's pick list, asked with the
+	// bar's own choice of company, else with the page's company.
+	company, of := "", f.Picks.Company
+	if f.Companies != nil {
+		company, of = "#costplan-lines-company", ""
+	}
+	typed := func(id, name string, label, hint i18n.Key, value string, l Lookup) ds.Field {
+		return barSearch(msgError(ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(hint), Value: value, Code: true,
+			Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}, f.Errors[name]), l, company, of)
 	}
 	bar.Fields = append(bar.Fields,
-		typed("costplan-lines-cost", FieldCostPlanCostCenter, i18n.CostPlanCostCenter, i18n.CostPlanCostCenterHint, f.CostCenter),
-		typed("costplan-lines-profit", FieldCostPlanProfitCenter, i18n.CostPlanProfitCenter, i18n.CostPlanProfitCenterHint, f.ProfitCenter),
-		typed("costplan-lines-account", FieldCostPlanAccount, i18n.CostPlanAccount, i18n.CostPlanAccountHint, f.Account))
+		typed("costplan-lines-cost", FieldCostPlanCostCenter, i18n.CostPlanCostCenter, i18n.CostPlanCostCenterHint, f.CostCenter, f.Picks.Centers),
+		typed("costplan-lines-profit", FieldCostPlanProfitCenter, i18n.CostPlanProfitCenter, i18n.CostPlanProfitCenterHint, f.ProfitCenter, f.Picks.Profits),
+		typed("costplan-lines-account", FieldCostPlanAccount, i18n.CostPlanAccount, i18n.CostPlanAccountHint, f.Account, f.Picks.Accounts))
 	if f.Batch != "" {
 		bar.Hidden = []ds.Hidden{{Name: FieldCostPlanBatch, Value: f.Batch}}
 	}
@@ -101,8 +107,8 @@ func costPlanUploadPage(f CostPlanUploadForm) templ.Component {
 			Options: options(f.Versions)},
 		{Kind: ds.SelectField, ID: "costplan-upload-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany), Required: true,
 			Options: options(f.Companies)},
-		{ID: "costplan-upload-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Required: true, Code: true,
-			Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}},
+		picked(ds.Field{ID: "costplan-upload-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Required: true, Code: true,
+			Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}}, f.Years.Choose(f.Year, false, "#costplan-upload-company")),
 	})
 	file := ds.File(ds.Field{ID: "costplan-upload-file", Name: FieldFile, Label: ds.M(i18n.CostPlanUploadFile), Help: ds.M(i18n.CostPlanUploadFileHint),
 		Required: true, Wide: true}, ".csv,text/csv")

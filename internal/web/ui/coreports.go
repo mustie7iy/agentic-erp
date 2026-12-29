@@ -96,6 +96,7 @@ type CoReportFilters struct {
 	CustomerError i18n.Key
 	ItemKeys      bool // an item key is offered
 	ItemKey       string
+	Picks         CoReportPicks
 	Keep          url.Values
 }
 
@@ -163,12 +164,17 @@ func coReportNotice(st CoReportState) templ.Component {
 // the periods, then those of the page's further filters it offers.
 func coReportFilterBar(f CoReportFilters) ds.FilterBar {
 	bar := ds.FilterBar{Action: f.Action, Clear: f.Action}
+	// The lists are the company's: asked with the bar's choice of it, or,
+	// where the companies could not be listed, with the report's own.
+	company, of := "", f.Picks.Company
 	if f.Companies != nil {
 		bar.Fields = append(bar.Fields, reportSelect("co-company", FieldCompany, i18n.FilterCompany, f.Companies, ""))
+		company, of = "#co-company", ""
 	}
-	bar.Fields = append(bar.Fields, reportField("co-year", FieldYear, i18n.CoReportYear, "", f.Year, f.YearError),
-		reportField("co-from", FieldPeriodFrom, i18n.CoReportPeriodFrom, i18n.CoReportPeriodHint, f.From, f.FromError),
-		reportField("co-to", FieldPeriodTo, i18n.CoReportPeriodTo, "", f.To, f.ToError))
+	bar.Fields = append(bar.Fields,
+		filtered(reportField("co-year", FieldYear, i18n.CoReportYear, "", f.Year, f.YearError), f.Picks.Period.Years.Choose(f.Year, false, company)),
+		f.Picks.Period.periodFilter(reportField("co-from", FieldPeriodFrom, i18n.CoReportPeriodFrom, i18n.CoReportPeriodHint, f.From, f.FromError), f.From),
+		f.Picks.Period.periodFilter(reportField("co-to", FieldPeriodTo, i18n.CoReportPeriodTo, "", f.To, f.ToError), f.To))
 	if f.Versions != nil {
 		bar.Fields = append(bar.Fields, reportSelect("co-version", FieldPlanVersion, i18n.CoReportVersion, f.Versions, ""))
 	}
@@ -177,12 +183,12 @@ func coReportFilterBar(f CoReportFilters) ds.FilterBar {
 	}
 	bar.Fields = append(bar.Fields, coReportCenterFields(f)...)
 	if f.Accounts {
-		bar.Fields = append(bar.Fields, reportField("co-account", FieldCoReportAccount, i18n.CoReportAccount, i18n.CoReportAccountHint, f.Account,
-			f.AccountError))
+		bar.Fields = append(bar.Fields, barSearch(reportField("co-account", FieldCoReportAccount, i18n.CoReportAccount, i18n.CoReportAccountHint,
+			f.Account, f.AccountError), f.Picks.Accounts, company, of))
 	}
 	if f.Customers {
-		bar.Fields = append(bar.Fields, reportField("co-customer", FieldCoReportCustomer, i18n.CoReportCustomer, i18n.CoReportCustomerHint, f.Customer,
-			f.CustomerError))
+		bar.Fields = append(bar.Fields, barSearch(reportField("co-customer", FieldCoReportCustomer, i18n.CoReportCustomer, i18n.CoReportCustomerHint,
+			f.Customer, f.CustomerError), f.Picks.Customers, company, of))
 	}
 	if f.ItemKeys {
 		bar.Fields = append(bar.Fields, reportField("co-itemkey", FieldCoReportItemKey, i18n.CoReportItemKey, i18n.CoReportSegItemKeyHint, f.ItemKey, ""))

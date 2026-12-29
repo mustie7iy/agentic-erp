@@ -116,8 +116,10 @@ func centerMoveFields(f CenterRequestForm) []ds.Field {
 	return []ds.Field{
 		{Kind: ds.DateField, ID: "center-from", Name: FieldCenterFrom, Label: ds.M(i18n.CenterMoveFrom), Required: true},
 		centerProfitField(f.Profits, keep, i18n.CenterMoveProfitHint),
-		{ID: "center-category", Name: FieldCenterCategory, Label: ds.M(i18n.CenterCategory), Help: ds.M(i18n.CenterMoveCategoryHint), Code: true,
-			Optional: true, Attrs: templ.Attributes{"autocomplete": "off"}},
+		// The hint says what an empty choice means, and stays.
+		listedField(ds.Field{ID: "center-category", Name: FieldCenterCategory, Label: ds.M(i18n.CenterCategory), Help: ds.M(i18n.CenterMoveCategoryHint),
+			Code: true, Optional: true, Attrs: templ.Attributes{"autocomplete": "off"}},
+			f.Categories.Choose(f.Values[FieldCenterCategory], true, "")),
 		centerReasonField(),
 	}
 }

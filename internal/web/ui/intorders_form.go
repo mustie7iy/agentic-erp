@@ -38,10 +38,11 @@ func newIntOrderPage(f IntOrderNew) templ.Component {
 		Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.IntOrderCompanyChoose)}}, options(f.Companies)...)},
 		{ID: "intorder-new-name", Name: FieldIntOrderName, Label: ds.M(i18n.IntOrderName), Required: true, Wide: true,
 			Attrs: templ.Attributes{"maxlength": "100"}},
-		{ID: "intorder-new-center", Name: FieldIntOrderCenter, Label: ds.M(i18n.IntOrderCenter), Help: ds.M(i18n.IntOrderCenterHint), Required: true,
-			Code: true, Attrs: templ.Attributes{"translate": "no"}},
-		{ID: "intorder-new-type", Name: FieldIntOrderType, Label: ds.M(i18n.IntOrderType), Help: ds.M(i18n.IntOrderTypeHint), Optional: true,
-			Code: true, Attrs: templ.Attributes{"translate": "no"}},
+		searchedIn(ds.Field{ID: "intorder-new-center", Name: FieldIntOrderCenter, Label: ds.M(i18n.IntOrderCenter), Help: ds.M(i18n.IntOrderCenterHint),
+			Required: true, Code: true, Attrs: templ.Attributes{"translate": "no"}}, f.Picks.Centers, "#intorder-new-company", ""),
+		listedField(ds.Field{ID: "intorder-new-type", Name: FieldIntOrderType, Label: ds.M(i18n.IntOrderType), Help: ds.M(i18n.IntOrderTypeHint),
+			Optional: true, Code: true, Attrs: templ.Attributes{"translate": "no"}},
+			f.Picks.Types.Choose(f.Values[FieldIntOrderType], true, "#intorder-new-company")),
 		{ID: "intorder-new-code", Name: FieldIntOrderCode, Label: ds.M(i18n.IntOrderCode), Help: ds.M(i18n.IntOrderCodeHint), Optional: true,
 			Code: true, Attrs: templ.Attributes{"translate": "no"}}}
 	form := ds.Form{ID: "intorder-new", Action: NewInternalOrderPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
@@ -59,7 +60,7 @@ func intOrderTyped(fields []ds.Field, values map[string]string, errs map[string]
 	var wrong []ds.Link
 	for i := range fields {
 		fd := &fields[i]
-		if fd.Kind != ds.SelectField {
+		if fd.Kind != ds.SelectField { // a pick list's drop-down holds its value already, and takes it as well
 			fd.Value = values[fd.Name]
 		}
 		*fd = msgError(*fd, errs[fd.Name])
@@ -125,10 +126,12 @@ func intOrderAmount(f IntOrderForm, label, help i18n.Key) ds.Field {
 		Required: true}
 }
 
-// intOrderYearField is the fiscal year a change of a year's budget is in.
-func intOrderYearField(help i18n.Key) ds.Field {
-	return ds.Field{ID: "intorder-budget-year", Name: FieldIntOrderYear, Label: ds.M(i18n.IntOrderYear), Help: ds.M(help), Optional: true, Code: true,
-		Attrs: templ.Attributes{"inputmode": "numeric"}}
+// intOrderYearField is the fiscal year a change of a year's budget is
+// in, one of the order's company's; its hint says what a year means
+// here, and stays.
+func intOrderYearField(f IntOrderForm, help i18n.Key) ds.Field {
+	return listedField(ds.Field{ID: "intorder-budget-year", Name: FieldIntOrderYear, Label: ds.M(i18n.IntOrderYear), Help: ds.M(help), Optional: true,
+		Code: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.Picks.Years.Choose(f.Values[FieldIntOrderYear], true, ""))
 }
 
 // intOrderTextField is a change's text.
@@ -161,9 +164,12 @@ func intOrderYearLines(f IntOrderForm) ds.EditLines {
 	}
 	for i, l := range f.Lines {
 		n := strconv.Itoa(i + 1)
-		lines.Lines = append(lines.Lines, ds.EditLine{Head: ds.M(i18n.IntOrderYearLine, n), Cells: []ds.EditCell{
-			{ID: "intorder-year-" + n, Name: IntOrderLineField(FieldIntOrderLineYear, i+1), Value: l.Year, Error: keyMsg(l.YearError), Code: true,
-				Attrs: templ.Attributes{"inputmode": "numeric"}},
+		year := ds.EditCell{ID: "intorder-year-" + n, Name: IntOrderLineField(FieldIntOrderLineYear, i+1), Value: l.Year, Error: keyMsg(l.YearError),
+			Code: true, Pick: f.Picks.Years.Choose(l.Year, true, "")}
+		if year.Pick == nil || year.Pick.Unread {
+			year.Attrs = templ.Attributes{"inputmode": "numeric"}
+		}
+		lines.Lines = append(lines.Lines, ds.EditLine{Head: ds.M(i18n.IntOrderYearLine, n), Cells: []ds.EditCell{year,
 			{ID: "intorder-sum-" + n, Name: IntOrderLineField(FieldIntOrderLineSum, i+1), Value: l.Amount, Error: keyMsg(l.AmountError), Numeric: true,
 				Attrs: templ.Attributes{"inputmode": "decimal"}}}})
 	}
@@ -180,7 +186,7 @@ func IntOrderChangeBudget(s Shell, f IntOrderForm) templ.Component {
 		fields: []ds.Field{{Kind: ds.SelectField, ID: "intorder-kind", Name: FieldIntOrderKind, Label: ds.M(i18n.IntOrderKind), Required: true,
 			Options: []ds.Option{{Value: IntOrderSupplement, Label: ds.M(i18n.IntOrderKindSupplement), Selected: kind != IntOrderReturn},
 				{Value: IntOrderReturn, Label: ds.M(i18n.IntOrderKindReturn), Selected: kind == IntOrderReturn}}},
-			intOrderAmount(f, i18n.IntOrderChange, i18n.IntOrderChangeHint), intOrderYearField(i18n.IntOrderChangeYearHint), intOrderTextField()}}))
+			intOrderAmount(f, i18n.IntOrderChange, i18n.IntOrderChangeHint), intOrderYearField(f, i18n.IntOrderChangeYearHint), intOrderTextField()}}))
 }
 
 // IntOrderTransferBudget is the form that transfers some of the order's
@@ -189,9 +195,9 @@ func IntOrderChangeBudget(s Shell, f IntOrderForm) templ.Component {
 func IntOrderTransferBudget(s Shell, f IntOrderForm) templ.Component {
 	return Screen(s, intOrderFormPage(f, intOrderFormSpec{title: i18n.IntOrderTransferBudget, lead: i18n.IntOrderTransferLead,
 		submit: i18n.IntOrderTransferButton, barred: i18n.IntOrderBarredBudget,
-		fields: []ds.Field{{ID: "intorder-target", Name: FieldIntOrderTarget, Label: ds.M(i18n.IntOrderTarget), Help: ds.M(i18n.IntOrderTargetHint),
-			Required: true, Code: true, Attrs: templ.Attributes{"translate": "no"}},
-			intOrderAmount(f, i18n.IntOrderChange, i18n.IntOrderTransferHint), intOrderYearField(i18n.IntOrderTransferYearHint), intOrderTextField()}}))
+		fields: []ds.Field{soughtIn(ds.Field{ID: "intorder-target", Name: FieldIntOrderTarget, Label: ds.M(i18n.IntOrderTarget),
+			Help: ds.M(i18n.IntOrderTargetHint), Required: true, Code: true, Attrs: templ.Attributes{"translate": "no"}}, f.Picks.Orders, f.Picks.Company),
+			intOrderAmount(f, i18n.IntOrderChange, i18n.IntOrderTransferHint), intOrderYearField(f, i18n.IntOrderTransferYearHint), intOrderTextField()}}))
 }
 
 // IntOrderSetRule is the form that sets the order's settlement rule
@@ -201,6 +207,7 @@ func IntOrderTransferBudget(s Shell, f IntOrderForm) templ.Component {
 func IntOrderSetRule(s Shell, f IntOrderForm) templ.Component {
 	return Screen(s, intOrderFormPage(f, intOrderFormSpec{title: i18n.IntOrderSetRule, lead: i18n.IntOrderSetRuleLead, submit: i18n.IntOrderSetRuleButton,
 		barred: i18n.IntOrderBarredRule,
-		fields: []ds.Field{{ID: "intorder-receiver", Name: FieldIntOrderCenter, Label: ds.M(i18n.IntOrderReceiver), Help: ds.M(i18n.IntOrderReceiverHint),
-			Required: true, Code: true, Attrs: templ.Attributes{"translate": "no"}}}}))
+		fields: []ds.Field{searchedIn(ds.Field{ID: "intorder-receiver", Name: FieldIntOrderCenter, Label: ds.M(i18n.IntOrderReceiver),
+			Help: ds.M(i18n.IntOrderReceiverHint), Required: true, Code: true, Attrs: templ.Attributes{"translate": "no"}}, f.Picks.Centers, "",
+			f.Picks.Company)}}))
 }

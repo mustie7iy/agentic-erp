@@ -130,6 +130,7 @@ type CostPlanFilters struct {
 	Year, CostCenter, ProfitCenter string
 	Account, Batch                 string
 	Errors                         map[string]i18n.Key
+	Picks                          CostPlanPicks
 }
 
 // CostPlanLines is the plan lines' list: its filters, a page of lines and
@@ -207,6 +208,7 @@ type CostPlanCopyForm struct {
 	Targets, Companies []Option
 	Values             map[string]string
 	Errors             map[string]FormSaid
+	Years              Lookup
 	Refusal            *Refusal
 	Replace            bool
 	Barred, NoTarget   bool
@@ -239,6 +241,7 @@ type CostPlanBatchForm struct {
 	LinesError                     i18n.Key
 	CanAdd                         bool
 	Accounts, Centers              []Option
+	Picks                          CostPlanPicks
 	Refusal                        *Refusal
 	Barred, NoCompany              bool
 }
@@ -258,6 +261,7 @@ type CostPlanUploadForm struct {
 	CSRF, Key, BatchKey string
 	Companies, Versions []Option
 	Year                string
+	Years               Lookup
 	Errors              map[string]FormSaid
 	Again               bool
 	Refusal             *Refusal

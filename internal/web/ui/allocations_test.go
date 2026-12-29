@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"net/url"
 	"strings"
 	"testing"
@@ -15,7 +16,8 @@ import (
 // TestComponentsRender runs every write's error path.
 func allocComponents() map[string]templ.Component {
 	r := refusal()
-	return map[string]templ.Component{
+	out := lcPickComponents() // the lane's forms and filters with their pick lists (lookups_lc_test.go)
+	maps.Copy(out, map[string]templ.Component{
 		"AllocCycles":              AllocCycles(signedIn(), allocCycleList(true)),
 		"alloc cycles plain":       allocCyclesPage(allocCycleList(false)),
 		"alloc cycles invalid":     allocCyclesPage(AllocCycleList{Invalid: true}),
@@ -50,7 +52,8 @@ func allocComponents() map[string]templ.Component {
 		"AllocPostFormPage":        AllocPostFormPage(signedIn(), allocPostForm(true)),
 		"alloc post form plain":    allocPostFormPage(allocPostForm(false)),
 		"alloc post form barred":   allocPostFormPage(AllocPostForm{Barred: true}),
-	}
+	})
+	return out
 }
 
 // allocCycleList is the list: two rows with a next page, the senders and
