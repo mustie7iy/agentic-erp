@@ -23,7 +23,8 @@ func NewFixedAsset(s Shell, f FixedAssetNew) templ.Component {
 }
 
 // newFixedAssetPage fills the page: no form for a person who may not
-// create assets.
+// create assets. The cost center and the profit center are picked from
+// the chosen company's.
 func newFixedAssetPage(f FixedAssetNew) templ.Component {
 	header := ds.PageHeader{
 		Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.FixedAssetTitle), Href: FixedAssetsPath}, {Label: ds.M(i18n.FixedAssetNew)}},
@@ -31,6 +32,9 @@ func newFixedAssetPage(f FixedAssetNew) templ.Component {
 	}
 	if f.Barred {
 		return barredPage(header, i18n.FixedAssetBarredTitle, i18n.FixedAssetBarred)
+	}
+	center := func(field ds.Field, l Lookup, pick i18n.Key) ds.Field {
+		return picked(rehinted(field, l, pick), l.Search("#fixedasset-new-company"))
 	}
 	fields, wrong := saidWrong(f.Values, f.Errors, []ds.Field{
 		{Kind: ds.SelectField, ID: "fixedasset-new-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany), Required: true,
@@ -40,10 +44,10 @@ func newFixedAssetPage(f FixedAssetNew) templ.Component {
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.FixedAssetClassChoose)}}, options(f.Classes)...)},
 		{ID: "fixedasset-new-description", Name: FieldFixedAssetDescription, Label: ds.M(i18n.FixedAssetDescription), Required: true, Wide: true,
 			Attrs: templ.Attributes{"maxlength": "200"}},
-		{ID: "fixedasset-new-center", Name: FieldFixedAssetCenter, Label: ds.M(i18n.FixedAssetCenter), Help: ds.M(i18n.FixedAssetCenterHint),
-			Optional: true, Code: true},
-		{ID: "fixedasset-new-profit", Name: FieldFixedAssetProfit, Label: ds.M(i18n.FixedAssetProfit), Help: ds.M(i18n.FixedAssetProfitHint),
-			Optional: true, Code: true}})
+		center(ds.Field{ID: "fixedasset-new-center", Name: FieldFixedAssetCenter, Label: ds.M(i18n.FixedAssetCenter),
+			Help: ds.M(i18n.FixedAssetCenterHint), Optional: true, Code: true}, f.Centers, i18n.FixedAssetCenterPick),
+		center(ds.Field{ID: "fixedasset-new-profit", Name: FieldFixedAssetProfit, Label: ds.M(i18n.FixedAssetProfit),
+			Help: ds.M(i18n.FixedAssetProfitHint), Optional: true, Code: true}, f.Profits, i18n.FixedAssetProfitPick)})
 	form := ds.Form{ID: "fixedasset-new", Action: NewFixedAssetPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Errors:   fixedAssetErrors(wrong),
 		Sections: []ds.Section{{Title: ds.M(i18n.FixedAssetWhat), Fields: fields}},
@@ -95,7 +99,7 @@ func changeFixedAssetPage(f FixedAssetChange) templ.Component {
 			Optional: true}})
 	sections := []ds.Section{{Title: ds.M(i18n.FixedAssetWhat), Fields: asset}}
 	for i, l := range f.Ledgers {
-		fields, more := saidWrong(f.Values, f.Errors, fixedAssetLedgerFields(f.Values, i+1, l))
+		fields, more := saidWrong(f.Values, f.Errors, fixedAssetLedgerFields(f.Values, i+1, l, f.Fiscal))
 		help := ds.M(i18n.FixedAssetLedgerOpen)
 		if l.Booked != "" {
 			help = ds.M(i18n.FixedAssetLedgerBooked, l.Booked)
@@ -111,11 +115,12 @@ func changeFixedAssetPage(f FixedAssetChange) templ.Component {
 // fixedAssetLedgerFields are a ledger's fields on the change form, its
 // n-th: the method, the useful life, the declining factor, the residual
 // value in its currency, and the fiscal year and period a change in
-// estimate applies from.
-func fixedAssetLedgerFields(values map[string]string, n int, l FixedAssetLedger) []ds.Field {
+// estimate applies from, each chosen from the company's.
+func fixedAssetLedgerFields(values map[string]string, n int, l FixedAssetLedger, fiscal FiscalPicks) []ds.Field {
 	id := func(name string) string { return "fixedasset-" + name + FixedAssetLineField("", n) }
 	method := values[FixedAssetLineField(FieldFixedAssetMethod, n)]
 	numeric := templ.Attributes{"inputmode": "numeric"}
+	fromYear, fromPeriod := FixedAssetLineField(FieldFixedAssetFromYear, n), FixedAssetLineField(FieldFixedAssetFromPeriod, n)
 	return []ds.Field{
 		{Kind: ds.SelectField, ID: id("method-"), Name: FixedAssetLineField(FieldFixedAssetMethod, n), Label: ds.M(i18n.FixedAssetMethod), Required: true,
 			Options: []ds.Option{{Value: FixedAssetStraightLine, Label: ds.M(i18n.FixedAssetStraightLine), Selected: method == FixedAssetStraightLine},
@@ -125,8 +130,8 @@ func fixedAssetLedgerFields(values map[string]string, n int, l FixedAssetLedger)
 			Optional: true, Code: true, Attrs: templ.Attributes{"inputmode": "decimal"}},
 		{Kind: ds.AmountField, ID: id("residual-"), Name: FixedAssetLineField(FieldFixedAssetResidual, n), Label: ds.M(i18n.FixedAssetResidual),
 			Unit: l.Currency, Required: true},
-		{ID: id("from-year-"), Name: FixedAssetLineField(FieldFixedAssetFromYear, n), Label: ds.M(i18n.FixedAssetFromYear),
-			Help: ds.M(i18n.FixedAssetFromHint), Optional: true, Code: true, Attrs: numeric},
-		{ID: id("from-period-"), Name: FixedAssetLineField(FieldFixedAssetFromPeriod, n), Label: ds.M(i18n.FixedAssetFromPeriod), Optional: true,
-			Code: true, Attrs: numeric}}
+		listedField(ds.Field{ID: id("from-year-"), Name: fromYear, Label: ds.M(i18n.FixedAssetFromYear), Help: ds.M(i18n.FixedAssetFromHint),
+			Optional: true, Code: true, Attrs: numeric}, fiscal.Years.Choose(values[fromYear], true, "")),
+		listedField(ds.Field{ID: id("from-period-"), Name: fromPeriod, Label: ds.M(i18n.FixedAssetFromPeriod), Optional: true, Code: true,
+			Attrs: numeric}, fiscal.Periods.Choose(values[fromPeriod], true, ""))}
 }

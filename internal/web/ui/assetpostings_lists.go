@@ -118,8 +118,8 @@ func assetPostClearingFilters(l AssetPostClearingList) ds.FilterBar {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: "assetpost-clearing-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany),
 			Options: options(l.Companies)})
 	}
-	bar.Fields = append(bar.Fields, msgError(ds.Field{ID: "assetpost-clearing-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Value: l.Year,
-		Attrs: templ.Attributes{"inputmode": "numeric"}}, l.YearErr))
+	bar.Fields = append(bar.Fields, yearFilter(msgError(ds.Field{ID: "assetpost-clearing-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Value: l.Year,
+		Attrs: templ.Attributes{"inputmode": "numeric"}}, l.YearErr), l.Years, "", "#assetpost-clearing-company"))
 	return bar
 }
 

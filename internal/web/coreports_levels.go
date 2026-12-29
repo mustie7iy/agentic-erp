@@ -33,9 +33,9 @@ func (s *Server) coLevelsRoutes(route func(string, http.HandlerFunc)) {
 // coLevelsScreens are the operations of the two layouts' pages.
 var coLevelsScreens = map[string][]Operation{
 	"GET " + ui.SegmentLevelsPath: {opMe, opCompanies, opToday, opSupplier,
-		{ID: "getSegmentMarginLevelReport", HiddenBy: permCoReportProfitability}},
+		{ID: "getSegmentMarginLevelReport", HiddenBy: permCoReportProfitability}, opPickList},
 	"GET " + ui.NodeLevelsPath: {opMe, opCompanies, opToday, opCoReportHierarchies,
-		{ID: "getHierarchyMarginLevelReport", HiddenBy: permCoReportMargin}},
+		{ID: "getHierarchyMarginLevelReport", HiddenBy: permCoReportMargin}, opPickList},
 }
 
 // coSegmentLevels is the margin by levels per profitability segment: the

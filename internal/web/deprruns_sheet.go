@@ -32,9 +32,11 @@ type deprRunSheetQuery struct {
 	values       url.Values
 }
 
-// deprRunSheetFilters reads a report's filters from the address into f:
-// what is wrong with them is said on f; ok is false then, or when no
-// company is chosen yet (nothing is read).
+// deprRunSheetFilters reads a report's filters from the address into f,
+// with the fiscal years its year is chosen from (the company's, or
+// those of the companies offered): what is wrong with them is said on
+// f; ok is false then, or when no company is chosen yet (nothing is
+// read).
 func (s *Server) deprRunSheetFilters(ctx context.Context, m me, q url.Values, recent string, f *ui.DeprRunSheetFilters) (deprRunSheetQuery, bool) {
 	companies := s.companies(ctx, m)
 	f.Companies = companyOptions(companies, q.Get(ui.FieldCompany))
@@ -44,6 +46,7 @@ func (s *Server) deprRunSheetFilters(ctx context.Context, m me, q url.Values, re
 	if f.GroupBy != "asset" {
 		f.GroupBy = "class"
 	}
+	f.Years = s.fiscalYears(ctx, m, f.Company, f.Companies)
 	if f.Company == "" {
 		return deprRunSheetQuery{}, false
 	}

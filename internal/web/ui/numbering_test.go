@@ -17,6 +17,8 @@ func numberingComponents() map[string]templ.Component {
 		"NumberRanges":            NumberRanges(signedIn(), numberingRangeList()),
 		"ranges invalid":          NumberRanges(signedIn(), NumberingRangeList{Invalid: true, DocTypeError: i18n.NumberingDocTypeInvalid}),
 		"ranges refused":          NumberRanges(signedIn(), NumberingRangeList{Refusal: &r}),
+		"ranges picked":           NumberRanges(signedIn(), laRangesPicked()),
+		"packs picked":            CountryPacks(signedIn(), NumberingPackList{Country: "AE", Countries: laCountries}),
 		"NumberRange":             NumberRange(signedIn(), numberingRangePage(true)),
 		"range plain":             NumberRange(signedIn(), numberingRangePage(false)),
 		"ConfigVersions":          ConfigVersions(signedIn(), numberingVersionList()),

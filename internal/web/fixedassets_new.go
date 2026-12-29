@@ -37,8 +37,9 @@ func (s *Server) fixedAssetNewBarred(w http.ResponseWriter, r *http.Request, p *
 	return true
 }
 
-// fixedAssetChoices are the form's companies and the classes of the
-// chosen one (every class before one is chosen).
+// fixedAssetChoices are the form's companies, the classes of the chosen
+// one (every class before one is chosen) and its centers' pick lists,
+// searched as the person types.
 func (s *Server) fixedAssetChoices(ctx context.Context, m me, f *ui.FixedAssetNew) {
 	company := f.Values[ui.FieldCompany]
 	f.Companies = companyOptions(s.companies(ctx, m), company)
@@ -47,6 +48,7 @@ func (s *Server) fixedAssetChoices(ctx context.Context, m me, f *ui.FixedAssetNe
 		chosen = gen.OptUUID{}
 	}
 	f.Classes = s.fixedAssetClasses(ctx, chosen, f.Values[ui.FieldFixedAssetClass])
+	f.Centers, f.Profits = s.lookupOf(m, ui.LookupCostCenter), s.lookupOf(m, ui.LookupProfitCenter)
 }
 
 // fixedAssetNew is the form, its company the one the address names, else
@@ -90,7 +92,7 @@ func (s *Server) fixedAssetCreate(w http.ResponseWriter, r *http.Request, p *per
 	}
 	s.fixedAssetChoices(ctx, m, &f)
 	shell := s.page(i18n.FixedAssetNew, ui.FixedAssetsPath, p, m)
-	body := s.fixedAssetNewBody(ctx, &f)
+	body := s.fixedAssetNewBody(ctx, m, &f)
 	if body == nil {
 		s.render(w, r, http.StatusUnprocessableEntity, ui.NewFixedAsset(shell, f))
 		return
@@ -111,7 +113,7 @@ func (s *Server) fixedAssetCreate(w http.ResponseWriter, r *http.Request, p *per
 // fixedAssetNewBody checks what was sent and looks the centers up in the
 // company: the asset to create, or nil with what is wrong said on the
 // form.
-func (s *Server) fixedAssetNewBody(ctx context.Context, f *ui.FixedAssetNew) *gen.AssetCreate {
+func (s *Server) fixedAssetNewBody(ctx context.Context, m me, f *ui.FixedAssetNew) *gen.AssetCreate {
 	v := f.Values
 	body := gen.AssetCreate{ClassCode: v[ui.FieldFixedAssetClass], Description: v[ui.FieldFixedAssetDescription]}
 	company, err := uuid.Parse(v[ui.FieldCompany])
@@ -130,8 +132,8 @@ func (s *Server) fixedAssetNewBody(ctx context.Context, f *ui.FixedAssetNew) *ge
 		f.Errors[ui.FieldFixedAssetDescription] = ui.FormSaid{Key: i18n.FixedAssetDescriptionNeeded}
 	}
 	if err == nil {
-		body.CostCenterID = s.fixedAssetCenterOf(ctx, company, v[ui.FieldFixedAssetCenter], false, f.Errors)
-		body.ProfitCenterID = s.fixedAssetCenterOf(ctx, company, v[ui.FieldFixedAssetProfit], true, f.Errors)
+		body.CostCenterID = s.fixedAssetCenterOf(ctx, m, company, v[ui.FieldFixedAssetCenter], false, f.Errors)
+		body.ProfitCenterID = s.fixedAssetCenterOf(ctx, m, company, v[ui.FieldFixedAssetProfit], true, f.Errors)
 	}
 	if len(f.Errors) > 0 {
 		return nil
@@ -140,23 +142,25 @@ func (s *Server) fixedAssetNewBody(ctx context.Context, f *ui.FixedAssetNew) *ge
 }
 
 // fixedAssetCenterOf is the id of the company's cost center (or, with
-// profit, profit center) of the code typed: none for no code; a code
-// none has, or a lookup that failed, is said on its field.
-func (s *Server) fixedAssetCenterOf(ctx context.Context, company uuid.UUID, code string, profit bool, errs map[string]ui.FormSaid) gen.OptUUID {
+// profit, profit center) of the code picked: none for no code; a code
+// that is no entry of the company's pick list (pickedOr), or, typed by
+// a person who may not read that list, one none has, or a lookup that
+// failed, is said on its field.
+func (s *Server) fixedAssetCenterOf(ctx context.Context, m me, company uuid.UUID, code string, profit bool, errs map[string]ui.FormSaid) gen.OptUUID {
 	if code == "" {
 		return gen.OptUUID{}
 	}
-	field, unknown := ui.FieldFixedAssetCenter, i18n.FixedAssetCenterUnknown
+	field, unknown, kind := ui.FieldFixedAssetCenter, i18n.FixedAssetCenterUnknown, ui.LookupCostCenter
 	find := finderOf(s, ctx, "cost center", func(code string) (any, error) {
 		return s.API.ListCostCenters(ctx, gen.ListCostCentersParams{LegalEntityID: gen.NewOptUUID(company), Code: gen.NewOptString(code)})
 	}, costCenterItems, func(c gen.CostCenter) uuid.UUID { return c.ID })
 	if profit {
-		field, unknown = ui.FieldFixedAssetProfit, i18n.FixedAssetProfitUnknown
+		field, unknown, kind = ui.FieldFixedAssetProfit, i18n.FixedAssetProfitUnknown, ui.LookupProfitCenter
 		find = finderOf(s, ctx, "profit center", func(code string) (any, error) {
 			return s.API.ListProfitCenters(ctx, gen.ListProfitCentersParams{LegalEntityID: gen.NewOptUUID(company), Code: gen.NewOptString(code)})
 		}, profitCenterItems, profitCenterID)
 	}
-	id, known, why := find(code)
+	id, known, why := s.pickedOr(ctx, m, kind, company, find)(code)
 	switch {
 	case why != "":
 		errs[field] = ui.FormSaid{Key: why}

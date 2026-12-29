@@ -57,11 +57,11 @@ var (
 		ui.CostPlanLock:   {ID: "lockPlanCategory", HiddenBy: permCostPlanLock, HumanOnly: true},
 		ui.CostPlanUnlock: {ID: "unlockPlanCategory", HiddenBy: permCostPlanLock, HumanOnly: true},
 	}
-	opCostPlanDocument  = []Operation{opMe, opCostPlanVersion, opCompanies, opToday, opCostPlanLines}
-	opCostPlanCopyForm  = []Operation{opMe, opCostPlanVersion, opCostPlanVersions, opCompanies, opToday}
+	opCostPlanDocument  = []Operation{opMe, opCostPlanVersion, opCompanies, opToday, opCostPlanLines, opPickList}
+	opCostPlanCopyForm  = []Operation{opMe, opCostPlanVersion, opCostPlanVersions, opCompanies, opToday, opPickList}
 	opCostPlanBatchForm = []Operation{opMe, opCompanies, opToday, opCostPlanVersions, opAccounts,
-		{ID: "listCostCenters", HiddenBy: permReadCenters}}
-	opCostPlanUploadForm = []Operation{opMe, opCompanies, opToday, opCostPlanVersions}
+		{ID: "listCostCenters", HiddenBy: permReadCenters}, opPickList}
+	opCostPlanUploadForm = []Operation{opMe, opCompanies, opToday, opCostPlanVersions, opPickList}
 	// opCostPlanLookups turn the codes a filter or a line names into their
 	// ids: accounts by number, cost and profit centers by code.
 	opCostPlanLookups = []Operation{{ID: "listAccounts", Lookup: true}, {ID: "listCostCenters", Lookup: true},
@@ -98,7 +98,7 @@ var costPlanScreens = func() map[string][]Operation {
 		"GET /plan-categories/{id}/copy": opCostPlanCopyForm,
 		"POST /plan-categories/{id}/copy": slices.Concat([]Operation{{ID: "copyPlanCategory", HiddenBy: permCostPlanWrite, HumanOnly: true}},
 			opCostPlanCopyForm),
-		"GET /plan-lines":     slices.Concat([]Operation{opMe, opCompanies, opToday, opCostPlanVersions, opCostPlanLines}, opCostPlanLookups),
+		"GET /plan-lines":     slices.Concat([]Operation{opMe, opCompanies, opToday, opCostPlanVersions, opCostPlanLines, opPickList}, opCostPlanLookups),
 		"GET /plan-lines/new": opCostPlanBatchForm,
 		"POST /plan-lines/new": slices.Concat([]Operation{{ID: "applyPlanBatch", HiddenBy: permCostPlanWrite, HumanOnly: true}}, opCostPlanBatchForm,
 			opCostPlanLookups),
@@ -204,6 +204,7 @@ func (s *Server) costPlanScope(ctx context.Context, m me, q url.Values, recent s
 	if sc.year, why = fiscalYear(f.Year); why != "" {
 		f.Errors[ui.FieldYear] = why
 	}
+	f.Picks = s.costPlanPicks(ctx, m, sc.company, false)
 	sc.filters = f
 	return sc
 }

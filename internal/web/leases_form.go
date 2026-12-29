@@ -146,31 +146,68 @@ func (t *leaseTyped) rate() string {
 	return rate
 }
 
-// leaseLessor is the id of the lessor typed by its number; a number no
-// supplier has, or a lookup refused or failed, is said on the field.
-func (s *Server) leaseLessor(ctx context.Context, t *leaseTyped) uuid.UUID {
-	number := t.values[ui.FieldLeaseLessor]
-	if number == "" {
-		t.wrong(ui.FieldLeaseLessor, i18n.LeaseLessorNeeded)
-		return uuid.Nil
+// leaseLessorNamed is the lessor a form or the list's filter names by
+// its number, or why there is none: the one picked from the suppliers
+// set up in the company (uuid.Nil: the tenant's), found there under the
+// lookup's permissions by a person who reads that list (pickedBy: a
+// form refuses a supplier no longer chosen anew, which a filter still
+// finds); for a person who does not, the supplier with the number by
+// the partners' own read (supplierOf), as before the lists.
+func (s *Server) leaseLessorNamed(ctx context.Context, m me, company uuid.UUID, number string, filter bool) (uuid.UUID, i18n.Key) {
+	if find, picks := s.pickedBy(ctx, m, ui.LookupSupplier, company, filter); picks {
+		id, _, why := find(number)
+		return id, why
 	}
 	id, _, why := s.supplierOf(ctx, number)
+	return id, why
+}
+
+// leaseHeld is the contract a correction changes, as its form names its
+// lessor and its cost center: what the form holds unchanged is sent
+// back as the contract holds it, whatever its list says of it today (a
+// lessor since blocked does not stop a correction of the cost center).
+type leaseHeld struct {
+	lessor, center     string
+	lessorID, centerID uuid.UUID
+}
+
+// leaseLessor is the id of the lessor picked by its number in the
+// company (leaseLessorNamed), the contract's own when unchanged; a
+// number that is no entry of the list, or a lookup refused or failed,
+// is said on the field.
+func (s *Server) leaseLessor(ctx context.Context, m me, company uuid.UUID, t *leaseTyped, held leaseHeld) uuid.UUID {
+	number := t.values[ui.FieldLeaseLessor]
+	switch number {
+	case "":
+		t.wrong(ui.FieldLeaseLessor, i18n.LeaseLessorNeeded)
+		return uuid.Nil
+	case held.lessor:
+		return held.lessorID
+	}
+	id, why := s.leaseLessorNamed(ctx, m, company, number, false)
 	if why != "" {
 		t.wrong(ui.FieldLeaseLessor, why)
 	}
 	return id
 }
 
-// leaseCenter is the id of the company's cost center typed by its code
-// (the internal orders' lookup, intorders_new.go); a code none has, or a
-// lookup that failed, is said on the field.
-func (s *Server) leaseCenter(ctx context.Context, company uuid.UUID, t *leaseTyped) uuid.UUID {
-	if t.values[ui.FieldLeaseCenter] == "" {
+// leaseCenter is the id of the company's cost center picked by its code,
+// the contract's own when unchanged: found in the company's pick list
+// by a person who reads it, else typed and looked up (the internal
+// orders' intOrderPickedCenter, intorders_new.go: one rule for both
+// forms); a code that is no entry, or a lookup that failed, is said on
+// the field.
+func (s *Server) leaseCenter(ctx context.Context, m me, company uuid.UUID, t *leaseTyped, held leaseHeld) uuid.UUID {
+	code := t.values[ui.FieldLeaseCenter]
+	switch code {
+	case "":
 		t.wrong(ui.FieldLeaseCenter, i18n.LeaseCenterNeeded)
 		return uuid.Nil
+	case held.center:
+		return held.centerID
 	}
 	errs := map[string]i18n.Key{}
-	id := s.intOrderCenterOf(ctx, company, t.values[ui.FieldLeaseCenter], errs)
+	id := s.intOrderPickedCenter(ctx, m, company, code, errs)
 	if k := errs[ui.FieldIntOrderCenter]; k != "" {
 		t.wrong(ui.FieldLeaseCenter, k)
 	}
@@ -188,13 +225,14 @@ func (s *Server) leaseFormBarred(w http.ResponseWriter, r *http.Request, p *pers
 	return true
 }
 
-// renderLeaseForm renders a lease form's page with status.
+// renderLeaseForm renders a lease form's page with status, its lessor
+// and its cost center searched in their pick lists.
 func (s *Server) renderLeaseForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.LeaseForm) {
 	title := i18n.LeaseNew
 	if f.Edit {
 		title = i18n.LeaseEditTitle
 	}
-	f.CSRF = p.CSRF
+	f.CSRF, f.Lessors, f.Centers = p.CSRF, s.lookupOf(m, ui.LookupSupplier), s.lookupOf(m, ui.LookupCostCenter)
 	s.render(w, r, status, ui.LeaseFormPage(s.page(title, ui.LeasesPath, p, m), f))
 }
 
@@ -242,7 +280,7 @@ func (s *Server) leaseCreate(w http.ResponseWriter, r *http.Request, p *person) 
 	entities := s.entities(ctx, m)
 	t := leaseTypedOf(r, leaseNewFields)
 	f := leaseNewForm(entities, key, t.values)
-	body := s.leaseCreateBody(ctx, &t, entities)
+	body := s.leaseCreateBody(ctx, m, &t, entities)
 	if body == nil {
 		f.Errors = t.errs
 		s.renderLeaseForm(w, r, p, m, http.StatusUnprocessableEntity, f)
@@ -264,7 +302,7 @@ func (s *Server) leaseCreate(w http.ResponseWriter, r *http.Request, p *person) 
 // leaseCreateBody checks what was sent and looks the lessor and the cost
 // center up in the company: the contract to create, or nil with what is
 // wrong said.
-func (s *Server) leaseCreateBody(ctx context.Context, t *leaseTyped, entities map[uuid.UUID]gen.LegalEntity) *gen.LeaseContractCreate {
+func (s *Server) leaseCreateBody(ctx context.Context, m me, t *leaseTyped, entities map[uuid.UUID]gen.LegalEntity) *gen.LeaseContractCreate {
 	company, err := uuid.Parse(t.values[ui.FieldCompany])
 	e, known := entities[company]
 	switch {
@@ -274,10 +312,10 @@ func (s *Server) leaseCreateBody(ctx context.Context, t *leaseTyped, entities ma
 		t.wrong(ui.FieldCompany, i18n.LeaseCompanyUnknown)
 	}
 	terms := t.terms(e.LocalCurrency)
-	body := gen.LeaseContractCreate{LegalEntityID: company, LessorID: s.leaseLessor(ctx, t), CommencementDate: terms.start, TermMonths: terms.term,
+	body := gen.LeaseContractCreate{LegalEntityID: company, LessorID: s.leaseLessor(ctx, m, company, t, leaseHeld{}), CommencementDate: terms.start, TermMonths: terms.term,
 		PaymentAmount: terms.amount, PaymentFrequency: terms.frequency, PaymentTiming: terms.timing, AnnualDiscountRatePercent: terms.rate}
 	if known {
-		body.CostCenterID = s.leaseCenter(ctx, company, t)
+		body.CostCenterID = s.leaseCenter(ctx, m, company, t, leaseHeld{})
 	} else if t.values[ui.FieldLeaseCenter] == "" {
 		t.wrong(ui.FieldLeaseCenter, i18n.LeaseCenterNeeded)
 	}
@@ -302,7 +340,7 @@ func (s *Server) leaseRead(w http.ResponseWriter, r *http.Request, p *person, m 
 func leaseEditFormOf(c gen.LeaseContract, tag, key string, values map[string]string) ui.LeaseForm {
 	id := c.ID.String()
 	return ui.LeaseForm{Edit: true, Active: c.Status != "draft", Number: c.DocumentNumber, Back: ui.LeasePath(id), Action: ui.LeasePart(id, ui.LeaseEdit),
-		ETag: tag, Key: key, Currency: c.Currency, Values: values}
+		ETag: tag, Key: key, Currency: c.Currency, Values: values, Company: c.LegalEntityID.String()}
 }
 
 // leaseValuesOf are the contract's fields as the form holds them, in the
@@ -359,7 +397,7 @@ func (s *Server) leaseCorrect(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	t := leaseTypedOf(r, fields)
 	f := leaseEditFormOf(c, ifMatch, key, t.values)
-	body := s.leaseUpdateBody(ctx, &t, c)
+	body := s.leaseUpdateBody(ctx, m, &t, c)
 	if body == nil {
 		f.Errors = t.errs
 		s.renderLeaseForm(w, r, p, m, http.StatusUnprocessableEntity, f)
@@ -380,8 +418,9 @@ func (s *Server) leaseCorrect(w http.ResponseWriter, r *http.Request, p *person)
 // leaseUpdateBody checks what was sent: a draft's every field, an active
 // contract's lessor and cost center with the reason it needs; the
 // correction, or nil with what is wrong said.
-func (s *Server) leaseUpdateBody(ctx context.Context, t *leaseTyped, c gen.LeaseContract) *gen.LeaseContractUpdate {
-	body := gen.LeaseContractUpdate{LessorID: gen.NewOptUUID(s.leaseLessor(ctx, t)), Reason: optional(t.values[ui.FieldLeaseReason])}
+func (s *Server) leaseUpdateBody(ctx context.Context, m me, t *leaseTyped, c gen.LeaseContract) *gen.LeaseContractUpdate {
+	held := leaseHeld{lessor: c.LessorNumber, center: c.CostCenterCode, lessorID: c.LessorID, centerID: c.CostCenterID}
+	body := gen.LeaseContractUpdate{LessorID: gen.NewOptUUID(s.leaseLessor(ctx, m, c.LegalEntityID, t, held)), Reason: optional(t.values[ui.FieldLeaseReason])}
 	if c.Status == "draft" {
 		terms := t.terms(c.Currency)
 		body.CommencementDate, body.TermMonths = gen.NewOptDate(terms.start), gen.NewOptInt32(terms.term)
@@ -390,7 +429,7 @@ func (s *Server) leaseUpdateBody(ctx context.Context, t *leaseTyped, c gen.Lease
 	} else if t.values[ui.FieldLeaseReason] == "" {
 		t.wrong(ui.FieldLeaseReason, i18n.LeaseReasonNeeded)
 	}
-	body.CostCenterID = gen.NewOptUUID(s.leaseCenter(ctx, c.LegalEntityID, t))
+	body.CostCenterID = gen.NewOptUUID(s.leaseCenter(ctx, m, c.LegalEntityID, t, held))
 	if len(t.errs) > 0 {
 		return nil
 	}

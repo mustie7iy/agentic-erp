@@ -143,14 +143,16 @@ type AccessRoleForm struct {
 }
 
 // AccessRoleGrantForm grants a role a permission: the role by code and
-// name, the codes suggested (the role's own and those the workspace's
-// screens name: not the API's catalog, which no operation lists), what
+// name, the API's catalog of permissions as the person may read it
+// (Permissions), the codes suggested to a person who may not (the role's
+// own and those the workspace's screens name: not the catalog), what
 // was typed, what is wrong with it, whether it came back filled in after a
 // step-up sign-in (Kept), and the API's refusal.
 type AccessRoleGrantForm struct {
 	Barred, Kept   bool
 	ID, Code, Name string
 	CSRF, Key      string
+	Permissions    Lookup
 	Suggested      []string
 	Values         map[string]string
 	Errors         map[string]i18n.Key
@@ -212,15 +214,17 @@ type SodRuleEnd struct {
 	Error                       i18n.Key
 }
 
-// SodRuleForm is a new rule's form: the codes suggested, what was typed,
+// SodRuleForm is a new rule's form: the catalog of permissions as the
+// person may read it, the codes suggested to one who may not, what was typed,
 // what is wrong with it, whether it came back filled in after a step-up
 // sign-in (Kept), and the API's refusal; Barred: no form.
 type SodRuleForm struct {
-	Barred    bool
-	Kept      bool
-	CSRF, Key string
-	Suggested []string
-	Values    map[string]string
-	Errors    map[string]i18n.Key
-	Refusal   *Refusal
+	Barred      bool
+	Kept        bool
+	CSRF, Key   string
+	Permissions Lookup
+	Suggested   []string
+	Values      map[string]string
+	Errors      map[string]i18n.Key
+	Refusal     *Refusal
 }

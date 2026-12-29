@@ -109,6 +109,7 @@ type IntOrderList struct {
 	Tabs      []StatusTab
 	Companies []Option
 	Centers   []Option
+	Types     Lookup
 	Filters   IntOrderFilters
 	Rows      []IntOrderRow
 	More, New string
@@ -196,6 +197,7 @@ type IntOrderPage struct {
 	Receiver                          string
 	RuleError                         *Refusal
 	Path, Year                        string
+	Years                             Lookup
 	YearError                         i18n.Key
 	Balances                          []IntOrderBalance
 	Totals                            []Money
@@ -229,6 +231,7 @@ type IntOrderForm struct {
 	Values                  map[string]string
 	Errors                  map[string]i18n.Key
 	Lines                   []IntOrderYearLine
+	Picks                   IntOrderPicks
 	Refusal                 *Refusal
 	Barred                  bool
 }
@@ -240,6 +243,7 @@ type IntOrderForm struct {
 type IntOrderNew struct {
 	CSRF, Key string
 	Companies []Option
+	Picks     IntOrderPicks
 	Values    map[string]string
 	Errors    map[string]i18n.Key
 	Refusal   *Refusal

@@ -76,7 +76,7 @@ func archivingRunFilters(l ArchivingRunList) ds.FilterBar {
 	}
 	year := recordsYearField("runs-year")
 	year.Value = l.Filters.Year
-	bar.Fields = append(bar.Fields, year)
+	bar.Fields = append(bar.Fields, yearFilter(year, l.Years, i18n.InvoicesStatusAll, ""))
 	return bar
 }
 
@@ -193,7 +193,8 @@ func archivingRunFormPage(f RecordsForm) templ.Component {
 	kind := ds.Field{Kind: ds.SelectField, ID: "records-run-kind", Name: FieldRecordsKind, Label: ds.M(i18n.RecordsKind),
 		Options: choices("", RecordsRunKinds, f.Values[FieldRecordsKind])}
 	sections := []ds.Section{{Help: ds.M(i18n.RecordsRunNewHelp),
-		Fields: []ds.Field{recordsCompanyField("records-run-company", f), kind, recordsYearField("records-run-year")}}}
+		Fields: []ds.Field{recordsCompanyField("records-run-company", f), kind,
+			yearChoice(recordsYearField("records-run-year"), f.Years, f.Values[FieldYear], "#records-run-company")}}}
 	recordsSaid(sections, f)
 	form := ds.Form{ID: "records-run-form", Action: NewArchivingRunPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: sections, Errors: centerErrors(sections, f.Errors),

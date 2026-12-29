@@ -48,7 +48,7 @@ func (s *Server) recordsRunNew(w http.ResponseWriter, r *http.Request, p *person
 	t := recordsTyped{values: map[string]string{ui.FieldRecordsKind: "journal_entry", ui.FieldYear: q.Get(ui.FieldYear),
 		ui.FieldCompany: defaultCompany(q.Get(ui.FieldCompany), recentCompany(r), companies)}}
 	s.render(w, r, http.StatusOK, ui.ArchivingRunFormPage(s.page(i18n.RecordsRunNewTitle, ui.ArchivingRunsPath, p, m),
-		t.form(p, uuid.NewString(), companies)))
+		s.recordsForm(r.Context(), m, p, t, uuid.NewString(), companies)))
 }
 
 // recordsRunCreate starts the run: queued or found, the person goes to
@@ -73,7 +73,7 @@ func (s *Server) recordsRunCreate(w http.ResponseWriter, r *http.Request, p *per
 		t.errs[ui.FieldRecordsKind] = i18n.RecordsKindNeeded
 	}
 	if len(t.errs) > 0 {
-		s.render(w, r, http.StatusUnprocessableEntity, ui.ArchivingRunFormPage(shell, t.form(p, key, companies)))
+		s.render(w, r, http.StatusUnprocessableEntity, ui.ArchivingRunFormPage(shell, s.recordsForm(ctx, m, p, t, key, companies)))
 		return
 	}
 	res, err := s.API.CreateArchivingRun(ctx, &gen.ArchivingRunCreate{LegalEntityID: company, DocumentKind: t.values[ui.FieldRecordsKind],
@@ -92,7 +92,7 @@ func (s *Server) recordsRunCreate(w http.ResponseWriter, r *http.Request, p *per
 			t.errs[ui.FieldYear] = field
 		}
 		t.refusal = explainIn(i18n.RecordsProblems, i18n.RecordsRunNewRefused, prob, m)
-		s.render(w, r, int(prob.Status), ui.ArchivingRunFormPage(shell, t.form(p, keptOrNew(""), companies)))
+		s.render(w, r, int(prob.Status), ui.ArchivingRunFormPage(shell, s.recordsForm(ctx, m, p, t, keptOrNew(""), companies)))
 	}
 }
 

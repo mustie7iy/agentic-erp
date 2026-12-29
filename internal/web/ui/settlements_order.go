@@ -113,8 +113,8 @@ func settleFormPage(f SettleForm) templ.Component {
 	if f.Refusal != nil {
 		notice = RefusalMessage(*f.Refusal)
 	}
-	year := msgError(settleYearField("settle-year", f.Year), f.YearError)
-	period := msgError(settlePeriodField("settle-period", f.Period), f.PeriodError)
+	year := msgError(settleYearField("settle-year", f.Year, f.Picks, ""), f.YearError)
+	period := msgError(settlePeriodField("settle-period", f.Period, f.Picks), f.PeriodError)
 	form := ds.Form{ID: "settle-form", Action: IntOrderSettlePath(f.Order.ID), CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key),
 		Sections: []ds.Section{{Help: ds.M(i18n.SettleFormHelp), Fields: []ds.Field{year, period}}},
 		Actions: ds.Group(ds.Button{Label: ds.M(i18n.SettleSubmit), Kind: ds.DangerKind, Submit: true, Attrs: templ.Attributes{"id": "settle-submit"}},
@@ -124,15 +124,18 @@ func settleFormPage(f SettleForm) templ.Component {
 }
 
 // settleYearField and settlePeriodField are the fiscal year and the
-// period a settlement or a run settles up to.
-func settleYearField(id, value string) ds.Field {
-	return ds.Field{ID: id, Name: FieldYear, Label: ds.M(i18n.SettleYear), Help: ds.M(i18n.SettleYearHint), Value: value, Required: true,
-		Attrs: templ.Attributes{"inputmode": "numeric"}}
+// period a settlement or a run settles up to, chosen from the company's
+// (the year's list asked for again when the company's field, a selector,
+// changes; "" on a form of one order). The period's hint says what the
+// period means, and stays.
+func settleYearField(id, value string, picks PeriodPicks, company string) ds.Field {
+	return picks.year(ds.Field{ID: id, Name: FieldYear, Label: ds.M(i18n.SettleYear), Help: ds.M(i18n.SettleYearHint), Value: value, Required: true,
+		Attrs: templ.Attributes{"inputmode": "numeric"}}, value, company)
 }
 
-func settlePeriodField(id, value string) ds.Field {
-	return ds.Field{ID: id, Name: FieldPeriod, Label: ds.M(i18n.SettlePeriod), Help: ds.M(i18n.SettlePeriodHint), Value: value, Required: true,
-		Attrs: templ.Attributes{"inputmode": "numeric"}}
+func settlePeriodField(id, value string, picks PeriodPicks) ds.Field {
+	return listedField(ds.Field{ID: id, Name: FieldPeriod, Label: ds.M(i18n.SettlePeriod), Help: ds.M(i18n.SettlePeriodHint), Value: value,
+		Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, picks.Periods.Choose(value, false, ""))
 }
 
 // settleErrors is a form's summary of the fields in error, each linked;

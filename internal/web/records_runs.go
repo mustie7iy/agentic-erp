@@ -51,6 +51,7 @@ func (s *Server) recordsRunList(w http.ResponseWriter, r *http.Request, p *perso
 	f := ui.ArchivingRunFilters{Company: q.Get(ui.FieldCompany), Year: q.Get(ui.FieldYear), Status: q.Get(ui.FieldStatus)}
 	l := ui.ArchivingRunList{Filters: f, Companies: companyOptions(s.companies(r.Context(), m), f.Company),
 		Tabs: recordsTabs(ui.ArchivingRunsFor, q, recordsRunTabs)}
+	l.Years = s.fiscalYears(r.Context(), m, f.Company, l.Companies)
 	if m.may(permRecordsArchive) {
 		l.New = ui.NewArchivingRunPath
 	}

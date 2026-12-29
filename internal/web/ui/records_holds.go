@@ -90,7 +90,7 @@ func legalHoldFilters(l LegalHoldList) ds.FilterBar {
 	}
 	year := recordsYearField("holds-year")
 	year.Value = l.Filters.Year
-	bar.Fields = append(bar.Fields, year)
+	bar.Fields = append(bar.Fields, yearFilter(year, l.Years, i18n.InvoicesStatusAll, ""))
 	return bar
 }
 
@@ -147,8 +147,9 @@ func legalHoldRelease(r LegalHoldRelease) ds.ActionForm {
 }
 
 // LegalHoldFormPage is the form that places a legal hold
-// (createLegalHold): of a company's fiscal year or of a business partner
-// typed by its number, with the reason. A person who may not place one
+// (createLegalHold): of a company's fiscal year, chosen from the
+// company's, or of a business partner searched by its number or name,
+// with the reason. A person who may not place one
 // gets the page saying so.
 func LegalHoldFormPage(s Shell, f RecordsForm) templ.Component {
 	return Screen(s, legalHoldFormPage(f))
@@ -163,9 +164,10 @@ func legalHoldFormPage(f RecordsForm) templ.Component {
 	}
 	scope := ds.Field{Kind: ds.SelectField, ID: "records-hold-scope", Name: FieldRecordsScope, Label: ds.M(i18n.RecordsScope),
 		Help: ds.M(i18n.RecordsScopeHint), Required: true, Options: choices("", RecordsScopes, f.Values[FieldRecordsScope])}
-	year := []ds.Field{recordsCompanyField("records-hold-company", f), recordsYearField("records-hold-year")}
-	partner := []ds.Field{{ID: "records-hold-partner", Name: FieldRecordsPartner, Label: ds.M(i18n.RecordsPartner), Help: ds.M(i18n.RecordsPartnerHint),
-		Code: true}}
+	year := []ds.Field{recordsCompanyField("records-hold-company", f),
+		yearChoice(recordsYearField("records-hold-year"), f.Years, f.Values[FieldYear], "#records-hold-company")}
+	partner := []ds.Field{searchField(ds.Field{ID: "records-hold-partner", Name: FieldRecordsPartner, Label: ds.M(i18n.RecordsPartner),
+		Help: ds.M(i18n.RecordsPartnerHint), Code: true}, f.Partners, i18n.RecordsPartnerPickHint)}
 	reason := []ds.Field{{Kind: ds.TextAreaField, ID: "records-hold-reason", Name: FieldRecordsReason, Label: ds.M(i18n.RecordsReason),
 		Help: ds.M(i18n.RecordsReasonHint), Required: true, Wide: true}}
 	sections := []ds.Section{{Fields: []ds.Field{scope}}, {Title: ds.M(i18n.RecordsScopeYear), Help: ds.M(i18n.RecordsYearSectionHint), Fields: year},
@@ -191,7 +193,8 @@ func recordsCompanyField(id string, f RecordsForm) ds.Field {
 	return ds.Field{Kind: ds.SelectField, ID: id, Name: FieldCompany, Label: ds.M(i18n.FilterCompany), Options: opts}
 }
 
-// recordsYearField is a form's fiscal year, typed.
+// recordsYearField is a fiscal year's field as it is typed; a form and a
+// filter bar give it the list of the years (yearChoice, yearFilter).
 func recordsYearField(id string) ds.Field {
 	return ds.Field{ID: id, Name: FieldYear, Label: ds.M(i18n.RecordsYear), Help: ds.M(i18n.RecordsYearHint),
 		Attrs: templ.Attributes{"inputmode": "numeric", "maxlength": "4"}}

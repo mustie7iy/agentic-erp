@@ -84,6 +84,7 @@ func (s *Server) orgUnitNew(w http.ResponseWriter, r *http.Request, p *person) {
 	if f.Values[ui.FieldCompany] == "" && len(f.Companies) == 1 {
 		f.Values[ui.FieldCompany], f.Companies[0].Selected = f.Companies[0].Value, true
 	}
+	f.Regions = s.orgUnitRegions(r.Context(), m, f.Values[ui.FieldCompany])
 	s.render(w, r, http.StatusOK, ui.NewOrgUnit(s.page(i18n.OrgUnitNew, ui.OrgUnitsPath, p, m), f))
 }
 
@@ -109,6 +110,7 @@ func (s *Server) orgUnitCreate(w http.ResponseWriter, r *http.Request, p *person
 		f.Values[name] = strings.ToUpper(f.Values[name])
 	}
 	s.orgUnitNewChoices(ctx, m, &f)
+	f.Regions = s.orgUnitRegions(ctx, m, f.Values[ui.FieldCompany])
 	shell := s.page(i18n.OrgUnitNew, ui.OrgUnitsPath, p, m)
 	body := orgUnitNewBody(&f)
 	if body == nil {
@@ -174,13 +176,27 @@ func (s *Server) orgUnitEditOpen(w http.ResponseWriter, r *http.Request, p *pers
 	return id, m, ok && !s.orgUnitBarred(w, r, p, m, orgUnitPath(id))
 }
 
+// orgUnitRegions are the regions a new unit's is chosen from: the tax
+// jurisdictions of the company chosen, asked for again when it changes.
+// A company chosen whose tax codes name none leaves the region typed,
+// as the change form does: a drop-down of nothing could name no region.
+func (s *Server) orgUnitRegions(ctx context.Context, m me, company string) ui.Lookup {
+	l := s.lookupList(ctx, m, ui.LookupTaxJurisdiction, uuidOr(company))
+	if uuidOr(company) == uuid.Nil {
+		return l
+	}
+	return listedOrTyped(l)
+}
+
 // orgUnitChangeOf is the change form of the unit at the ETag with its
 // key (a new one for ""), its parents its company's other units.
-func (s *Server) orgUnitChangeOf(ctx context.Context, u gen.OrgUnit, p *person, tag, key string, values map[string]string) ui.OrgUnitForm {
+func (s *Server) orgUnitChangeOf(ctx context.Context, m me, u gen.OrgUnit, p *person, tag, key string, values map[string]string) ui.OrgUnitForm {
 	f := ui.OrgUnitForm{Unit: orgUnitPath(u.ID), Code: u.Code, Action: ui.OrgUnitPart(u.ID.String(), ui.OrgUnitEdit), CSRF: p.CSRF, ETag: tag,
 		Key: keptOrNew(key), Values: values, Errors: map[string]ui.FormSaid{}}
 	units, _ := s.orgUnitsOf(ctx, u.LegalEntityID) // why not is logged; the form then offers no parent
 	f.Parents = orgUnitParents(units, nil, u.ID, values[ui.FieldOrgUnitParent], false)
+	// A company whose tax codes name no jurisdiction leaves the region typed.
+	f.Regions = listedOrTyped(s.lookupList(ctx, m, ui.LookupTaxJurisdiction, u.LegalEntityID))
 	return f
 }
 
@@ -203,7 +219,7 @@ func (s *Server) orgUnitEdit(w http.ResponseWriter, r *http.Request, p *person) 
 	if !ok {
 		return
 	}
-	f := s.orgUnitChangeOf(r.Context(), u, p, tag, "", orgUnitAsIs(u))
+	f := s.orgUnitChangeOf(r.Context(), m, u, p, tag, "", orgUnitAsIs(u))
 	s.render(w, r, http.StatusOK, ui.ChangeOrgUnit(s.page(i18n.OrgUnitEditTitle, ui.OrgUnitsPath, p, m), f))
 }
 
@@ -239,7 +255,7 @@ func (s *Server) orgUnitSaveSend(w http.ResponseWriter, r *http.Request, p *pers
 		typed[name] = strings.TrimSpace(r.PostForm.Get(name))
 	}
 	typed[ui.FieldOrgUnitRegion] = strings.ToUpper(typed[ui.FieldOrgUnitRegion])
-	f := s.orgUnitChangeOf(ctx, u, p, ifMatch, key, typed)
+	f := s.orgUnitChangeOf(ctx, m, u, p, ifMatch, key, typed)
 	body := orgUnitPatch(u, &f)
 	if body == nil {
 		s.render(w, r, http.StatusUnprocessableEntity, ui.ChangeOrgUnit(shell, f))
@@ -258,7 +274,7 @@ func (s *Server) orgUnitSaveSend(w http.ResponseWriter, r *http.Request, p *pers
 	if !ok {
 		return
 	}
-	again := s.orgUnitChangeOf(ctx, now, p, tag, "", typed)
+	again := s.orgUnitChangeOf(ctx, m, now, p, tag, "", typed)
 	again.Refusal = explainIn(i18n.OrgUnitProblems, i18n.OrgUnitChangeRefused, prob, m)
 	s.render(w, r, int(prob.Status), ui.ChangeOrgUnit(shell, again))
 }

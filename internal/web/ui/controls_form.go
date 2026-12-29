@@ -210,8 +210,9 @@ func grcControlOwnerNote(r *Refusal) templ.Component {
 }
 
 // GrcControlLinkPage links a control to what enforces it in the product
-// (createControlLink): a permission of the catalog, typed with
-// suggestions that are not the API's catalog; one of the tenant's
+// (createControlLink): a permission searched in the API's catalog
+// (typed, with suggestions that are not the catalog, by a person who may
+// not read it); one of the tenant's
 // segregation-of-duties rules; or a path of the configuration that the
 // active version has a value at. Only the chosen kind's field is sent.
 // A person who may not write the library gets the page saying so.
@@ -235,15 +236,16 @@ func grcControlLinkPage(f GrcControlLinkForm) templ.Component {
 	}
 	fields := []ds.Field{
 		grcControlSelect("grccontrol-kind", FieldGrcControlKind, i18n.GrcControlLinkKind, GrcControlKinds, f.Values, f.Errors),
-		centerSaid(f.Values, f.Errors, ds.Field{ID: "grccontrol-permission", Name: FieldGrcControlPerm, Label: ds.M(i18n.GrcControlKindPermission),
+		searchField(centerSaid(f.Values, f.Errors, ds.Field{ID: "grccontrol-permission", Name: FieldGrcControlPerm, Label: ds.M(i18n.GrcControlKindPermission),
 			Help: ds.M(i18n.GrcControlPermHint), Code: true, Optional: true, Attrs: templ.Attributes{"list": GrcControlPermSuggests, "autocomplete": "off"}}),
+			f.Permissions, i18n.GrcControlPermPickHint),
 		msgError(rule, f.Errors[FieldGrcControlRule]),
 		centerSaid(f.Values, f.Errors, ds.Field{ID: "grccontrol-path", Name: FieldGrcControlPath, Label: ds.M(i18n.GrcControlKindPath),
 			Help: ds.M(i18n.GrcControlPathHint), Code: true, Optional: true, Attrs: templ.Attributes{"autocomplete": "off"}}),
 	}
 	form := grcControlFormBody("grccontrol-link-form", GrcControlLinkPath(f.ID), f.CSRF, []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}, fields,
 		f.Errors, i18n.GrcControlLinkSave, GrcControlPath(f.ID))
-	form.Body = accessRoleSuggestionsOf(GrcControlPermSuggests, f.Suggested)
+	form.Body = suggestionsUnless(f.Permissions, accessRoleSuggestionsOf(GrcControlPermSuggests, f.Suggested))
 	return ds.FormPage{Header: header, Notice: accessRoleRefusal(f.Refusal), Form: form}
 }
 

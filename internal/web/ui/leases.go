@@ -122,6 +122,7 @@ type LeaseRow struct {
 // for a person who may enter one, the runs and the split, and a filter
 // that is not valid or the API's refusal.
 type LeaseList struct {
+	Lessors          Lookup // the suppliers the lessor's filter searches, the chosen company's
 	Tabs             []StatusTab
 	Companies        []Option
 	Company, Status  string
@@ -143,6 +144,8 @@ type LeaseList struct {
 // and the API's refusal. Barred: the person may not use the form, and
 // gets none.
 type LeaseForm struct {
+	Lessors, Centers        Lookup // the company's suppliers and cost centers, each searched
+	Company                 string // a correction's contract's company, by its id: its lists are searched in it
 	Edit, Active            bool
 	Number, Back            string
 	Action, CSRF, ETag, Key string
@@ -256,6 +259,7 @@ type LeaseRunList struct {
 // what is wrong with each, the form's idempotency key and the API's
 // refusal. Barred: the person may not run, and gets no form.
 type LeaseRunForm struct {
+	Picks                   FiscalPicks // the years and the regular periods to choose from
 	CSRF, Key               string
 	Companies               []Option
 	Company, Year, Period   string

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -85,7 +86,7 @@ func (s *Server) userNew(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	f := ui.UserForm{Action: ui.NewUserPath, Back: ui.UsersPath, CSRF: p.CSRF, Key: uuid.NewString(),
-		Values: map[string]string{ui.FieldUserKind: ui.UserKinds[0]}}
+		Values: map[string]string{ui.FieldUserKind: ui.UserKinds[0]}, Currencies: s.lookupList(r.Context(), m, ui.LookupCurrency, uuid.Nil)}
 	s.render(w, r, http.StatusOK, ui.UserFormPage(s.page(i18n.UserNewTitle, ui.UsersPath, p, m), f))
 }
 
@@ -102,7 +103,8 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	ctx := r.Context()
-	f := ui.UserForm{Action: ui.NewUserPath, Back: ui.UsersPath, CSRF: p.CSRF, Key: key, Values: userTyped(r.PostForm)}
+	f := ui.UserForm{Action: ui.NewUserPath, Back: ui.UsersPath, CSRF: p.CSRF, Key: key, Values: userTyped(r.PostForm),
+		Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)}
 	errs := map[string]ui.FormSaid{}
 	body := &gen.PrincipalCreate{Kind: f.Values[ui.FieldUserKind], DisplayName: f.Values[ui.FieldUserName],
 		AllCompanies: gen.NewOptBool(f.Values[ui.FieldUserAll] == "true")}
@@ -231,8 +233,18 @@ func (s *Server) userEdit(w http.ResponseWriter, r *http.Request, p *person) {
 	v := got.Response
 	f := ui.UserForm{Edit: true, Action: ui.UserEditPath(id.String()), Back: ui.UserPath(id.String()), CSRF: p.CSRF,
 		ETag: got.ETag.Or(etag.Format(v.Version)), Key: uuid.NewString(), Name: v.DisplayName, Kind: v.Kind,
-		Values: userValuesOf(v, localeOf(r.Context()))}
+		Values: userValuesOf(v, localeOf(r.Context())), Currencies: s.userCurrencies(r.Context(), m, v.Kind)}
 	s.render(w, r, http.StatusOK, ui.UserFormPage(s.page(i18n.UserEditTitle, ui.UsersPath, p, m), f))
+}
+
+// userCurrencies are the currencies the change form of a principal of
+// the kind chooses an agent's budget in (ADR-0087): read for an agent
+// alone, whose profile the form shows.
+func (s *Server) userCurrencies(ctx context.Context, m me, kind string) ui.Lookup {
+	if kind != "agent" {
+		return s.lookupOf(m, ui.LookupCurrency)
+	}
+	return s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil)
 }
 
 // userValuesOf is the principal as the change's form shows it.
@@ -272,6 +284,7 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request, p *person) {
 	ctx := r.Context()
 	f := ui.UserForm{Edit: true, Action: ui.UserEditPath(id.String()), Back: ui.UserPath(id.String()), CSRF: p.CSRF, ETag: ifMatch, Key: key,
 		Name: r.PostForm.Get(ui.FieldUserName), Kind: r.PostForm.Get(ui.FieldUserKind), Values: userTyped(r.PostForm)}
+	f.Currencies = s.userCurrencies(ctx, m, f.Kind)
 	errs := map[string]ui.FormSaid{}
 	body := &gen.PrincipalUpdate{DisplayName: gen.NewOptString(f.Values[ui.FieldUserName]),
 		AllCompanies: gen.NewOptBool(f.Values[ui.FieldUserAll] == "true")}

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
@@ -67,7 +69,7 @@ func (s *Server) exploreRoutes(route func(string, http.HandlerFunc)) {
 // pattern; operations.go's Screens takes them in, and
 // TestScreensAgainstTheContract holds them to the contract.
 var exploreScreens = map[string][]Operation{
-	"GET " + ui.ExplorePath:          {opMe, opMetricModel, opCompanies, opSpendQuery},
+	"GET " + ui.ExplorePath:          {opMe, opMetricModel, opCompanies, opSpendQuery, opPickList},
 	"GET " + ui.ExploreDocumentsPath: {opMe, opExploreDrill},
 	"GET " + ui.ExploreForecastPath:  {opMe, opMetricModel, opCompanies, opExploreForecast},
 	"GET " + ui.ProcessMapsPath:      {opMe, opCompanies, opToday, opExploreMap},
@@ -76,11 +78,27 @@ var exploreScreens = map[string][]Operation{
 
 // exploreChoices are what the explorer's and the forecast's forms offer:
 // the model's metrics and dimensions and the companies by code, as the
-// metric watchers' form reads them.
-func (s *Server) exploreChoices(ctx context.Context, m me) ui.ExploreChoices {
+// metric watchers' form reads them, with the companies read, by id.
+func (s *Server) exploreChoices(ctx context.Context, m me) (ui.ExploreChoices, map[uuid.UUID]gen.LegalEntity) {
 	var f ui.MetricWatcherForm
-	s.metricChoices(ctx, m, &f)
-	return ui.ExploreChoices{Metrics: f.Metrics, Dimensions: f.Dimensions, Companies: f.Companies}
+	entities := s.metricChoices(ctx, m, &f)
+	return ui.ExploreChoices{Metrics: f.Metrics, Dimensions: f.Dimensions, Companies: f.Companies}, entities
+}
+
+// exploreYears are the fiscal years the explorer's year is chosen from
+// (fiscalYears): those of the company the query names by its code, else
+// of every company offered, each year once.
+func (s *Server) exploreYears(ctx context.Context, m me, entities map[uuid.UUID]gen.LegalEntity, code string) ui.Lookup {
+	var every []ui.Option
+	for id, e := range entities {
+		if e.Code == code {
+			return s.fiscalYears(ctx, m, id.String(), nil)
+		}
+		if code == "" {
+			every = append(every, ui.Option{Value: id.String()})
+		}
+	}
+	return s.fiscalYears(ctx, m, "", every)
 }
 
 // exploreAsk is the explorer's query as its address asks it: the metric,

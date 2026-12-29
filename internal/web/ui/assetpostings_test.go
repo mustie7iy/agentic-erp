@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -14,7 +15,8 @@ import (
 // TestComponentsRender runs every write's error path.
 func assetPostComponents() map[string]templ.Component {
 	r := refusal()
-	return map[string]templ.Component{
+	out := lasPickComponents() // the lane's forms and filters with their pick lists (lookups_las_test.go)
+	maps.Copy(out, map[string]templ.Component{
 		"AssetPostAcquisitions":      AssetPostAcquisitions(signedIn(), assetPostAcqListOf(true)),
 		"assetpost acq list plain":   AssetPostAcquisitions(signedIn(), AssetPostAcqList{}),
 		"assetpost acq list invalid": AssetPostAcquisitions(signedIn(), AssetPostAcqList{Invalid: true}),
@@ -36,7 +38,8 @@ func assetPostComponents() map[string]templ.Component {
 		"assetpost imp form barred":  AssetPostImpFormPage(signedIn(), AssetPostImpForm{Barred: true}),
 		"assetpost acq form bare":    AssetPostAcqFormPage(signedIn(), AssetPostAcqForm{}),
 		"assetpost clearing used up": AssetPostClearing(signedIn(), AssetPostClearingList{Rows: []AssetPostClearingRow{{Posted: day, Line: 1}}}),
-	}
+	})
+	return out
 }
 
 // assetPostMachine is the milling machine of company 2000.

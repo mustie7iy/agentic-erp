@@ -47,8 +47,8 @@ func costPlanCopyFields(f CostPlanCopyForm) []ds.Field {
 		{Kind: ds.SelectField, ID: "costplan-copy-target", Name: FieldCostPlanTarget, Label: ds.M(i18n.CostPlanTarget), Help: ds.M(i18n.CostPlanTargetHint),
 			Required: true, Options: options(f.Targets)},
 		{Kind: ds.SelectField, ID: "costplan-copy-company", Name: FieldCompany, Label: ds.M(i18n.FilterCompany), Required: true, Options: options(f.Companies)},
-		{ID: "costplan-copy-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Required: true, Code: true,
-			Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}},
+		picked(ds.Field{ID: "costplan-copy-year", Name: FieldYear, Label: ds.M(i18n.CostPlanYear), Required: true, Code: true,
+			Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}}, f.Years.Choose(f.Values[FieldYear], false, "#costplan-copy-company")),
 		{ID: "costplan-copy-percentage", Name: FieldCostPlanPercentage, Label: ds.M(i18n.CostPlanPercentage), Help: ds.M(i18n.CostPlanPercentageHint),
 			Required: true, Unit: "%", Attrs: templ.Attributes{"inputmode": "decimal", "autocomplete": "off"}},
 	})

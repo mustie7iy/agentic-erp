@@ -63,8 +63,9 @@ func centerForm(f CenterForm) ds.Form {
 				Wide: true}),
 		}},
 		{Title: ds.M(i18n.CenterPeriodSection), Help: ds.M(i18n.CenterPeriodHelp), Fields: []ds.Field{
-			said(ds.Field{ID: "center-category", Name: FieldCenterCategory, Label: ds.M(i18n.CenterCategory), Help: ds.M(i18n.CenterCategoryHint), Code: true,
-				Required: true, Attrs: templ.Attributes{"autocomplete": "off"}}),
+			picked(said(ds.Field{ID: "center-category", Name: FieldCenterCategory, Label: ds.M(i18n.CenterCategory), Help: ds.M(i18n.CenterCategoryHint),
+				Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off"}}),
+				f.Categories.Choose(f.Values[FieldCenterCategory], false, "")),
 			said(centerProfitField(f.Profits, []ds.Option{{Label: ds.M(i18n.CenterProfitNone)}}, i18n.CenterProfitHint)),
 			said(ds.Field{Kind: ds.DateField, ID: "center-from", Name: FieldCenterFrom, Label: ds.M(i18n.CenterFrom), Required: true}),
 			said(ds.Field{Kind: ds.DateField, ID: "center-to", Name: FieldCenterTo, Label: ds.M(i18n.CenterTo), Help: ds.M(i18n.CenterToHint), Optional: true}),

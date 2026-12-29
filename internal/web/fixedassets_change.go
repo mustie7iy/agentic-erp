@@ -64,7 +64,7 @@ func (s *Server) fixedAssetEdit(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
 	f := fixedAssetChangeOf(a, p, tag, "")
-	f.Values = fixedAssetAsIs(loc, a)
+	f.Values, f.Fiscal = fixedAssetAsIs(loc, a), s.fiscalPicks(r.Context(), m, a.LegalEntityID.String(), nil)
 	s.render(w, r, http.StatusOK, ui.ChangeFixedAsset(s.page(i18n.FixedAssetEditTitle, ui.FixedAssetsPath, p, m), f))
 }
 
@@ -142,6 +142,7 @@ func (s *Server) fixedAssetSend(w http.ResponseWriter, r *http.Request, p *perso
 	f := fixedAssetChangeOf(a, p, ifMatch, key)
 	body := fixedAssetPatch(loc, r, a, &f)
 	if body == nil {
+		f.Fiscal = s.fiscalPicks(r.Context(), m, a.LegalEntityID.String(), nil)
 		s.render(w, r, http.StatusUnprocessableEntity, ui.ChangeFixedAsset(shell, f))
 		return
 	}
@@ -160,6 +161,7 @@ func (s *Server) fixedAssetSend(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	again := fixedAssetChangeOf(now, p, tag, "")
 	again.Values, again.Refusal = f.Values, explainIn(i18n.FixedAssetProblems, i18n.FixedAssetChangeRefused, prob, m)
+	again.Fiscal = s.fiscalPicks(r.Context(), m, now.LegalEntityID.String(), nil)
 	s.render(w, r, int(prob.Status), ui.ChangeFixedAsset(shell, again))
 }
 

@@ -8,8 +8,8 @@ import (
 )
 
 // SodRuleFormPage is a new segregation-of-duties rule's form
-// (createSodRule): its two permissions, typed with the same suggestions
-// as a grant's, why holding both is a conflict, and its validity. A
+// (createSodRule): its two permissions, each searched in the API's
+// catalog as a grant's is, why holding both is a conflict, and its validity. A
 // person who may not manage access gets the page saying so.
 func SodRuleFormPage(s Shell, f SodRuleForm) templ.Component { return Screen(s, sodRuleFormPage(f)) }
 
@@ -21,8 +21,8 @@ func sodRuleFormPage(f SodRuleForm) templ.Component {
 		return barredPage(header, i18n.AccessRoleBarredTitle, i18n.AccessRoleBarred)
 	}
 	fields := []ds.Field{
-		accessRolePermField("sodrule-a", FieldSodRuleA, i18n.SodRuleA),
-		accessRolePermField("sodrule-b", FieldSodRuleB, i18n.SodRuleB),
+		accessRolePermField("sodrule-a", FieldSodRuleA, i18n.SodRuleA, f.Permissions),
+		accessRolePermField("sodrule-b", FieldSodRuleB, i18n.SodRuleB, f.Permissions),
 		{Kind: ds.TextAreaField, ID: "sodrule-why", Name: FieldAccessRoleText, Label: ds.M(i18n.SodRuleWhy), Help: ds.M(i18n.SodRuleWhyHint),
 			Required: true, Wide: true},
 		{Kind: ds.DateField, ID: "sodrule-from", Name: FieldValidFrom, Label: ds.M(i18n.AccessRoleFrom), Help: ds.M(i18n.AccessRoleFromHint), Optional: true},
@@ -33,7 +33,8 @@ func sodRuleFormPage(f SodRuleForm) templ.Component {
 	}
 	sections := []ds.Section{{Fields: fields}}
 	form := ds.Form{ID: "sodrule-form", Action: NewSodRulePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
-		Sections: sections, Errors: centerErrors(sections, f.Errors), Body: accessRoleSuggestions(f.Suggested),
+		Sections: sections, Errors: centerErrors(sections, f.Errors),
+		Body:    suggestionsUnless(f.Permissions, accessRoleSuggestions(f.Suggested)),
 		Actions: formActions(i18n.SodRuleSave, "sodrule-save", i18n.SodRuleBack, SodRulesPath)}
 	return ds.FormPage{Header: header, Notice: keptNotice(f.Kept, "sodrule-kept", accessRoleRefusal(f.Refusal)), Form: form}
 }

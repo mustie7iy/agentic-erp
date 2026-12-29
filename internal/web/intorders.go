@@ -66,26 +66,26 @@ var intOrderScreens = func() map[string][]Operation {
 	budget := Operation{ID: "getInternalOrderBudget", HiddenBy: permReadIntOrders}
 	rule := Operation{ID: "getInternalOrderSettlementRule", HiddenBy: permReadIntOrders}
 	page := []Operation{opMe, {ID: "getInternalOrder", HiddenBy: permReadIntOrders}, budget, rule,
-		{ID: "listInternalOrderBalances", HiddenBy: permReadIntOrders}, {ID: "listInternalOrderBudgetChanges", HiddenBy: permReadIntOrders}}
+		{ID: "listInternalOrderBalances", HiddenBy: permReadIntOrders}, {ID: "listInternalOrderBudgetChanges", HiddenBy: permReadIntOrders}, opPickList}
 	centers := Operation{ID: "listCostCenters", Lookup: true}
 	order := ui.InternalOrdersPath + "/{id}/"
 	return map[string][]Operation{
 		"GET " + ui.InternalOrdersPath: {opMe, {ID: "listInternalOrders", HiddenBy: permReadIntOrders}, opCompanies,
-			{ID: "listCostCenters", HiddenBy: permReadCenters}},
-		"GET " + ui.NewInternalOrderPath:          {opMe, opCompanies},
-		"POST " + ui.NewInternalOrderPath:         {write("createInternalOrder", permIntOrderWrite), opMe, opCompanies, centers},
+			{ID: "listCostCenters", HiddenBy: permReadCenters}, opPickList},
+		"GET " + ui.NewInternalOrderPath:          {opMe, opCompanies, opPickList},
+		"POST " + ui.NewInternalOrderPath:         {write("createInternalOrder", permIntOrderWrite), opMe, opCompanies, centers, opPickList},
 		"GET " + ui.InternalOrdersPath + "/{id}":  page,
 		"POST " + order + ui.IntOrderRelease:      append([]Operation{write("releaseInternalOrder", permIntOrderRelease)}, page...),
 		"POST " + order + ui.IntOrderClose:        append([]Operation{write("closeInternalOrder", permSettlePost)}, page...),
-		"GET " + order + ui.IntOrderBudget:        {opMe, budget},
-		"POST " + order + ui.IntOrderBudget:       {write("updateInternalOrderBudget", permIntOrderBudget), opMe, budget},
-		"GET " + order + ui.IntOrderBudgetChange:  {opMe, budget},
-		"POST " + order + ui.IntOrderBudgetChange: {write("createInternalOrderBudgetChange", permIntOrderBudget), opMe, budget},
-		"GET " + order + ui.IntOrderTransfer:      {opMe, budget},
+		"GET " + order + ui.IntOrderBudget:        {opMe, budget, opPickList},
+		"POST " + order + ui.IntOrderBudget:       {write("updateInternalOrderBudget", permIntOrderBudget), opMe, budget, opPickList},
+		"GET " + order + ui.IntOrderBudgetChange:  {opMe, budget, opPickList},
+		"POST " + order + ui.IntOrderBudgetChange: {write("createInternalOrderBudgetChange", permIntOrderBudget), opMe, budget, opPickList},
+		"GET " + order + ui.IntOrderTransfer:      {opMe, budget, opPickList},
 		"POST " + order + ui.IntOrderTransfer: {write("createInternalOrderBudgetTransfer", permIntOrderBudget), opMe, budget,
-			{ID: "listInternalOrders", Lookup: true}},
+			{ID: "listInternalOrders", Lookup: true}, opPickList},
 		"GET " + order + ui.IntOrderRule:  {opMe, rule},
-		"POST " + order + ui.IntOrderRule: {write("updateInternalOrderSettlementRule", permIntOrderWrite), opMe, rule, centers},
+		"POST " + order + ui.IntOrderRule: {write("updateInternalOrderSettlementRule", permIntOrderWrite), opMe, rule, centers, opPickList},
 	}
 }()
 
@@ -145,6 +145,7 @@ func (s *Server) intOrderList(w http.ResponseWriter, r *http.Request, p *person)
 		Code: strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldIntOrderCode))), Type: strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldIntOrderType)))}
 	companies := s.companies(ctx, m)
 	l := ui.IntOrderList{Filters: f, Companies: companyOptions(companies, f.Company), Tabs: intOrderTabsOf(q, f.Status)}
+	l.Types = s.listAmong(ctx, m, ui.LookupInternalOrderType, f.Company, l.Companies)
 	if m.may(permIntOrderWrite) {
 		l.New = ui.NewInternalOrderPath
 	}

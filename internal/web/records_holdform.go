@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -67,9 +68,43 @@ func (t *recordsTyped) refused(prob gen.Problem, fields map[string]string) {
 	}
 }
 
-// form is the typed form as its page draws it.
-func (t recordsTyped) form(p *person, key string, companies []ui.Option) ui.RecordsForm {
-	return ui.RecordsForm{CSRF: p.CSRF, Key: key, Companies: companies, Values: t.values, Errors: t.errs, Refusal: t.refusal}
+// recordsForm is the typed form as its page draws it, with its lists
+// (ADR-0087): the fiscal years of the company chosen (none before one
+// is: the list is asked for again when the company changes; a company
+// chosen that has no fiscal year leaves the year typed) and the
+// business partners a hold's partner is searched in.
+func (s *Server) recordsForm(ctx context.Context, m me, p *person, t recordsTyped, key string, companies []ui.Option) ui.RecordsForm {
+	years := s.lookupList(ctx, m, ui.LookupFiscalYear, uuidOr(t.values[ui.FieldCompany]))
+	if uuidOr(t.values[ui.FieldCompany]) != uuid.Nil {
+		years = listedOrTyped(years)
+	}
+	return ui.RecordsForm{CSRF: p.CSRF, Key: key, Companies: companies, Values: t.values, Errors: t.errs, Refusal: t.refusal,
+		Years: years, Partners: s.lookupOf(m, ui.LookupPartner)}
+}
+
+// recordsPartnerKept is the partner the pick list leaves out, by its
+// number as the partners' own read has it (ADR-0087 As built, batch
+// 154, an agreed exception to the picker's rule). The API's list of
+// business partners holds no partner whose personal data is blocked,
+// and marks one blocked for posting as no longer chosen anew; a legal
+// hold is placed on exactly such partners (it keeps their records from
+// the deletion run), and the form resolved them by number before the
+// lists. Only the whole number of a partner the person may read is
+// taken: anything else stays "Choose an entry from the list.". A read
+// refused or failed finds none (logged).
+func (s *Server) recordsPartnerKept(ctx context.Context, number string) (uuid.UUID, bool) {
+	res, err := s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Number: gen.NewOptString(number)})
+	page, ok := res.(*gen.BusinessPartnerPage)
+	if !ok {
+		s.warnUnread(ctx, "web: a legal hold's partner outside the pick list could not be looked up", "listBusinessPartners", res, err)
+		return uuid.Nil, false
+	}
+	for _, b := range page.Items {
+		if b.Number == number {
+			return b.ID, true
+		}
+	}
+	return uuid.Nil, false
 }
 
 // recordsHoldMay is who the person is, and whether they may place a hold:
@@ -98,7 +133,7 @@ func (s *Server) recordsHoldNew(w http.ResponseWriter, r *http.Request, p *perso
 	if t.values[ui.FieldRecordsScope] == "" {
 		t.values[ui.FieldRecordsScope] = "fiscal_year"
 	}
-	s.render(w, r, http.StatusOK, ui.LegalHoldFormPage(s.page(i18n.RecordsHoldNewTitle, ui.LegalHoldsPath, p, m), t.form(p, uuid.NewString(), companies)))
+	s.render(w, r, http.StatusOK, ui.LegalHoldFormPage(s.page(i18n.RecordsHoldNewTitle, ui.LegalHoldsPath, p, m), s.recordsForm(r.Context(), m, p, t, uuid.NewString(), companies)))
 }
 
 // recordsHoldCreate places the hold: done, the person goes to its page;
@@ -127,7 +162,7 @@ func (s *Server) recordsHoldCreate(w http.ResponseWriter, r *http.Request, p *pe
 	}
 	if status != 0 {
 		// Nothing was sent under the key (a lookup is a read): it is kept.
-		s.render(w, r, status, ui.LegalHoldFormPage(s.page(i18n.RecordsHoldNewTitle, ui.LegalHoldsPath, p, m), t.form(p, keptOrNew(key), companies)))
+		s.render(w, r, status, ui.LegalHoldFormPage(s.page(i18n.RecordsHoldNewTitle, ui.LegalHoldsPath, p, m), s.recordsForm(ctx, m, p, t, keptOrNew(key), companies)))
 		return
 	}
 	res, err := s.API.CreateLegalHold(ctx, &body, gen.CreateLegalHoldParams{IdempotencyKey: key})
@@ -139,7 +174,7 @@ func (s *Server) recordsHoldCreate(w http.ResponseWriter, r *http.Request, p *pe
 		t.refused(prob, recordsHoldFields)
 		t.refusal = explainIn(i18n.RecordsProblems, i18n.RecordsHoldNewRefused, prob, m)
 		s.render(w, r, int(prob.Status), ui.LegalHoldFormPage(s.page(i18n.RecordsHoldNewTitle, ui.LegalHoldsPath, p, m),
-			t.form(p, keptOrNew(""), companies)))
+			s.recordsForm(ctx, m, p, t, keptOrNew(""), companies)))
 	}
 }
 
@@ -168,13 +203,30 @@ func (t *recordsTyped) holdBody() (gen.LegalHoldCreate, int) {
 	return body, 0
 }
 
-// recordsPartner is the business partner of the number typed, and 0; or
-// the status the form is drawn again with: 422 for no partner of that
-// number among those the person may read, the lookup's refusal's
-// otherwise (t says why). ok is false when the answer was written
+// recordsPartner is the business partner of the number, and 0: the one
+// picked from the partners' list, found there under the lookup's
+// permissions by a person who reads it (pickedFinder), or, for a number
+// that is no entry of the list, the partner the partners' own read has
+// under exactly that number (recordsPartnerKept); a number neither
+// finds says so, 422, and nothing is sent. For a person who does not
+// read the list, the partner of the number typed by the partners' own
+// read; or the status the form is drawn again with: 422 for no partner
+// of that number among those the person may read, the lookup's
+// refusal's otherwise (t says why). ok is false when the answer was written
 // instead (the API down).
 func (s *Server) recordsPartner(w http.ResponseWriter, r *http.Request, p *person, m me, t *recordsTyped) (uuid.UUID, int, bool) {
 	number := t.values[ui.FieldRecordsPartner]
+	if find, picks := s.pickedFinder(r.Context(), m, ui.LookupPartner, uuid.Nil); picks {
+		id, found, why := find(number)
+		if !found && why == i18n.DSPickNotListed {
+			id, found = s.recordsPartnerKept(r.Context(), number)
+		}
+		if !found {
+			t.errs[ui.FieldRecordsPartner] = why
+			return uuid.Nil, http.StatusUnprocessableEntity, true
+		}
+		return id, 0, true
+	}
 	res, err := s.API.ListBusinessPartners(r.Context(), gen.ListBusinessPartnersParams{Number: gen.NewOptString(number)})
 	page, ok := res.(*gen.BusinessPartnerPage)
 	if !ok {

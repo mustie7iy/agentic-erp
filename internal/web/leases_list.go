@@ -45,7 +45,7 @@ func (s *Server) leaseList(w http.ResponseWriter, r *http.Request, p *person) {
 	ctx, q := r.Context(), r.URL.Query()
 	l := ui.LeaseList{Company: q.Get(ui.FieldCompany), Status: q.Get(ui.FieldStatus), Lessor: strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldLeaseLessor))),
 		Split: ui.LeaseSplitFor(url.Values{ui.FieldCompany: {q.Get(ui.FieldCompany)}})}
-	l.Companies = companyOptions(s.companies(ctx, m), l.Company)
+	l.Companies, l.Lessors = companyOptions(s.companies(ctx, m), l.Company), s.lookupOf(m, ui.LookupSupplier)
 	for _, t := range leaseTabs {
 		l.Tabs = append(l.Tabs, ui.StatusTab{Label: t.label, Path: ui.LeasesFor(with(q, ui.FieldStatus, t.status)), Current: t.status == l.Status})
 	}
@@ -61,7 +61,7 @@ func (s *Server) leaseList(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	if l.Lessor != "" {
-		lessor, _, why := s.supplierOf(ctx, l.Lessor)
+		lessor, why := s.leaseLessorNamed(ctx, m, params.LegalEntityID.Value, l.Lessor, true) // the zero id without a company: the tenant's suppliers
 		if why != "" {
 			l.LessorError = why
 			s.render(w, r, http.StatusOK, ui.Leases(s.page(i18n.LeaseNav, ui.LeasesPath, p, m), l))

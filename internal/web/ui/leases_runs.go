@@ -83,6 +83,7 @@ func leaseRunFormPage(f LeaseRunForm) templ.Component {
 	if f.Refusal != nil {
 		p.Notice = RefusalMessage(*f.Refusal)
 	}
+	year, period = yearChosen(year, f.Picks.Years, "#lease-run-company"), periodChosen(period, f.Picks.Periods)
 	p.Body = ds.Card{Body: ds.ActionForm{ID: "lease-run-form", Action: NewLeaseRunPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Title: ds.M(i18n.LeaseRunPostsTitle), Help: ds.M(i18n.LeaseRunPostsHint), Fields: []ds.Field{company, year, period},
 		Submit: ds.Button{Label: ds.M(i18n.LeaseRunButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "lease-run-button"}}}}

@@ -176,8 +176,8 @@ func intOrderRule(op IntOrderPage) templ.Component {
 // plain GET form), and its costs by account and period with the year's
 // totals; the API's refusal in their place.
 func intOrderActual(op IntOrderPage) templ.Component {
-	year := msgError(ds.Field{ID: "intorder-year", Name: FieldYear, Label: ds.M(i18n.IntOrderYear), Value: op.Year, Code: true,
-		Attrs: templ.Attributes{"inputmode": "numeric"}}, op.YearError)
+	year := msgError(picked(ds.Field{ID: "intorder-year", Name: FieldYear, Label: ds.M(i18n.IntOrderYear), Value: op.Year, Code: true,
+		Attrs: templ.Attributes{"inputmode": "numeric"}}, op.Years.Choose(op.Year, false, "")), op.YearError)
 	form := ds.Form{ID: "intorder-year-form", Action: op.Path, Get: true, Sections: []ds.Section{{Fields: []ds.Field{year}}},
 		Actions: ds.Button{Label: ds.M(i18n.IntOrderYearShow), Submit: true}}
 	switch {

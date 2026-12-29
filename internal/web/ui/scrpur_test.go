@@ -98,6 +98,12 @@ func expOwnComponents() map[string]templ.Component {
 	out["ExpEmployee form"] = NewExpEmployee(signedIn(), ef)
 	ef.Errors = nil
 	out["ExpEmployee form clean"] = NewExpEmployee(signedIn(), ef)
+	// The employee searched in the company's pick list (ADR-0087), and typed
+	// with the hint by a person who may not read it.
+	ef.Employee = listedOf(LookupEmployee)
+	out["ExpEmployee form picked"] = NewExpEmployee(signedIn(), ef)
+	ef.Employee = unreadOf(LookupEmployee)
+	out["ExpEmployee form unread"] = NewExpEmployee(signedIn(), ef)
 	out["ExpEmployee barred"] = NewExpEmployee(signedIn(), ExpEmployeeForm{Barred: true})
 	return out
 }

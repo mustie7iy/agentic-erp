@@ -75,10 +75,10 @@ func allocKeyDocumentPage(kp AllocKeyPage) ds.DocumentPage {
 // allocPeriodFilter asks for the period whose values are shown.
 func allocPeriodFilter(kp AllocKeyPage) ds.FilterBar {
 	return ds.FilterBar{Action: KeyFigurePath(kp.ID), Fields: []ds.Field{
-		msgError(ds.Field{ID: "alloc-key-year", Name: FieldYear, Label: ds.M(i18n.AllocYear), Value: kp.Year, Attrs: templ.Attributes{"inputmode": "numeric"}},
-			kp.YearError),
-		msgError(ds.Field{ID: "alloc-key-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Value: kp.Period,
-			Attrs: templ.Attributes{"inputmode": "numeric"}}, kp.PeriodError),
+		kp.Picks.yearFilter(msgError(ds.Field{ID: "alloc-key-year", Name: FieldYear, Label: ds.M(i18n.AllocYear), Value: kp.Year,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, kp.YearError), kp.Year),
+		kp.Picks.periodFilter(msgError(ds.Field{ID: "alloc-key-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Value: kp.Period,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, kp.PeriodError), kp.Period),
 	}}
 }
 
@@ -120,8 +120,8 @@ func allocKeyFormPage(f AllocKeyForm) ds.DocumentPage {
 		{ID: "alloc-key-code", Name: FieldAllocCode, Label: ds.M(i18n.AllocCode), Help: ds.M(i18n.AllocCodeHint), Code: true, Required: true,
 			Attrs: templ.Attributes{"autocomplete": "off"}},
 		{ID: "alloc-key-name", Name: FieldAllocName, Label: ds.M(i18n.AllocName), Required: true},
-		{ID: "alloc-key-unit", Name: FieldAllocUnit, Label: ds.M(i18n.AllocUnit), Help: ds.M(i18n.AllocUnitHint), Code: true, Required: true,
-			Attrs: templ.Attributes{"autocomplete": "off"}},
+		picked(ds.Field{ID: "alloc-key-unit", Name: FieldAllocUnit, Label: ds.M(i18n.AllocUnit), Help: ds.M(i18n.AllocUnitHint), Code: true, Required: true,
+			Attrs: templ.Attributes{"autocomplete": "off"}}, f.Units.Choose(f.Values[FieldAllocUnit], false, "")),
 	}
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	form := ds.Form{ID: "alloc-key-form", Action: NewKeyFigurePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
@@ -156,11 +156,7 @@ func allocPostFormPage(f AllocPostForm) templ.Component {
 		return barredPage(header, i18n.AllocPostBarredTitle, i18n.AllocPostBarred)
 	}
 	header.Facts = ds.Facts{Items: []ds.Fact{{Label: ds.M(i18n.AllocUnit), Value: code(f.Unit)}}}
-	fields := []ds.Field{
-		{ID: "alloc-post-year", Name: FieldYear, Label: ds.M(i18n.AllocYear), Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}},
-		{ID: "alloc-post-period", Name: FieldPeriod, Label: ds.M(i18n.AllocPeriod), Help: ds.M(i18n.AllocPeriodHint), Required: true,
-			Attrs: templ.Attributes{"inputmode": "numeric"}},
-	}
+	fields := allocPeriodFields("alloc-post", f.Values, f.Period)
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	buttons := []templ.Component{ds.Button{Label: ds.M(i18n.AllocPostButton), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "alloc-post-send"}}}
@@ -169,8 +165,8 @@ func allocPostFormPage(f AllocPostForm) templ.Component {
 	}
 	form := ds.Form{ID: "alloc-post-form", Action: f.Action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.AllocPostSection), Help: ds.M(i18n.AllocPostHelp, f.Unit), Fields: fields}},
-		Body: ds.Group(formSuggestions(allocCentersList, f.Centers),
-			allocLines("alloc-post-lines", i18n.AllocValuesTitle, ds.M(i18n.AllocValuesHint, f.Unit), f.LinesError, allocPostFieldsOf, f.Lines)),
+		Body: ds.Group(allocSuggestions(allocCentersList, f.Centers, f.Picks.Centers),
+			allocLines("alloc-post-lines", i18n.AllocValuesTitle, ds.M(i18n.AllocValuesHint, f.Unit), f.LinesError, allocPostFieldsOf, f.Lines, f.Picks)),
 		Actions: ds.Region{Row: true, Body: ds.Group(append(buttons, ds.Button{Label: ds.M(i18n.AllocCancel), Kind: ds.Subtle, Href: f.KeyPath})...)}}
 	if len(wrong) > 0 || f.LinesError != "" {
 		form.Errors = &ds.Message{ID: "alloc-post-errors", Title: ds.M(i18n.AllocFormErrors), Items: wrong}

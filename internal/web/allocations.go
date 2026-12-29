@@ -56,11 +56,11 @@ var (
 	opAllocCenterFind  = Operation{ID: "listCostCenters", Lookup: true}
 	opAllocAccountFind = Operation{ID: "listAccounts", Lookup: true}
 
-	opAllocCycleForm = []Operation{opMe, opCompanies, opAllocCenters, opAccounts, opAllocKeys}
-	opAllocRunForm   = []Operation{opMe, opAllocCycle, opToday}
+	opAllocCycleForm = []Operation{opMe, opCompanies, opAllocCenters, opAccounts, opAllocKeys, opPickList}
+	opAllocRunForm   = []Operation{opMe, opAllocCycle, opToday, opPickList}
 	opAllocRunPage   = []Operation{opMe, opAllocRun, opAllocCycle, opNames}
-	opAllocKeyForm   = []Operation{opMe, opCompanies}
-	opAllocPostForm  = []Operation{opMe, opAllocKey, opAllocCenters, opToday}
+	opAllocKeyForm   = []Operation{opMe, opCompanies, opPickList}
+	opAllocPostForm  = []Operation{opMe, opAllocKey, opAllocCenters, opToday, opPickList}
 )
 
 // allocationRoutes routes the lane's pages; routes.go's screenRoutes calls it.
@@ -94,7 +94,7 @@ var allocScreens = map[string][]Operation{
 	"GET /allocation-cycles/{id}/run": opAllocRunForm,
 	"POST /allocation-cycles/{id}/run": slices.Concat([]Operation{{ID: "runAllocationCycle", HiddenBy: permAllocRun, HumanOnly: true}},
 		opAllocRunForm),
-	"GET /allocation-runs":      {opMe, opAllocRuns, opCompanies},
+	"GET /allocation-runs":      {opMe, opAllocRuns, opCompanies, opPickList},
 	"GET /allocation-runs/{id}": opAllocRunPage,
 	"POST /allocation-runs/{id}/reverse": slices.Concat([]Operation{{ID: "reverseAllocationRun", HiddenBy: permAllocRun, HumanOnly: true}},
 		opAllocRunPage),
@@ -102,7 +102,7 @@ var allocScreens = map[string][]Operation{
 	"GET /key-figures/new": opAllocKeyForm,
 	"POST /key-figures/new": slices.Concat([]Operation{{ID: "createStatisticalKeyFigure", HiddenBy: permAllocKeyWrite, HumanOnly: true}},
 		opAllocKeyForm),
-	"GET /key-figures/{id}":      {opMe, opAllocKey, {ID: "listStatisticalKeyFigureValues", HiddenBy: permAllocKeyRead}, opCompanies, opToday},
+	"GET /key-figures/{id}":      {opMe, opAllocKey, {ID: "listStatisticalKeyFigureValues", HiddenBy: permAllocKeyRead}, opCompanies, opToday, opPickList},
 	"GET /key-figures/{id}/post": opAllocPostForm,
 	"POST /key-figures/{id}/post": slices.Concat([]Operation{{ID: "createStatisticalKeyFigurePosting", HiddenBy: permAllocKeyWrite, HumanOnly: true}},
 		opAllocPostForm, []Operation{opAllocCenterFind}),

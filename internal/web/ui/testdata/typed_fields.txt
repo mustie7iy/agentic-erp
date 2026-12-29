@@ -1,128 +1,56 @@
-# The fields of a known list still typed (TestFixedFieldsArePickLists): form, field, kind.
-# This list only shrinks: convert a field to a pick list (ds.Pick) and take its line out.
--	fiscal_year	fiscal-period
--	period_from	fiscal-period
--	period_to	fiscal-period
-/allocation-runs	fiscal_year	fiscal-period
-/allocation-runs	period	fiscal-period
-/analytics	fiscal_year	fiscal-period
-/analytics	metric	analytics-metric
-/analytics/forecast	metric	analytics-metric
-/archiving-runs	fiscal_year	fiscal-period
-/asset-clearing-items	fiscal_year	fiscal-period
-/asset-history-sheet	class	asset-class
-/asset-history-sheet	fiscal_year	fiscal-period
-/asset-order-expenses	fiscal_year	fiscal-period
+# The agreed exceptions of the pick lists (TestFixedFieldsArePickLists; ADR-0087 As built, batch 154):
+# the fields of a known kind that stay typed: form, field, kind, tab-separated.
+# The roll-out is closed: this list only shrinks, and no field joins it.
+# A group is the lines up to an empty one and opens with the reason its fields stay typed.
+
+# An item key: the API has no list of the item keys in use (a kind of them would be needed).
+/plan-actual	item_key	item-key
+/sales-prices	item_key	item-key
+catalog-form	item_key	item-key
+contract-form	item_key	item-key
+orderentry	item_key	item-key
+orderentry-price	item_key	item-key
+quotation-form	item_key	item-key
+rfq-form	item_key	item-key
+
+# Several serial numbers in one field: the kind serial_number exists, the field would have to repeat, one number a field.
+po-issue	serial_numbers	batch-serial
+returns-receive	serial_numbers	batch-serial
+stockorder-goods-issue	serial_numbers	batch-serial
+stockorder-goods-receipt	serial_numbers	batch-serial
+
+# Several accounts in one field (an allocation cycle's basis accounts): the kind account exists, the field would have to repeat.
+alloc-cycle-form	basis_accounts	account
+
+# A consolidation group's fiscal year and period: the fiscal kinds are a company's, a group has none.
 /consolidation	fiscal_year	fiscal-period
 /consolidation	period	fiscal-period
 /consolidation/asset-history	fiscal_year	fiscal-period
 /consolidation/new	fiscal_year	fiscal-period
 /consolidation/new	period	fiscal-period
+
+# A group account: the API has no list of a group's chart.
 /consolidation/r1	group_account	group-account
-/country-packs	country	country
-/depreciation-runs	fiscal_year	fiscal-period
-/fixed-assets	asset_number	fixed-asset
-/internal-orders	order_type	internal-order-type
-/key-figures/	fiscal_year	fiscal-period
-/key-figures/	period	fiscal-period
-/key-figures/1	fiscal_year	fiscal-period
-/key-figures/1	period	fiscal-period
-/leases	lessor	supplier
-/legal-holds	fiscal_year	fiscal-period
+
+# A metric of the analytics model: chosen from the model where the person may read it; the lookup has no kind of metrics.
+/analytics	metric	analytics-metric
+/analytics/forecast	metric	analytics-metric
 /metric-watchers	metric	analytics-metric
+metric-form	metric	analytics-metric
+
+# An asset class in the asset history sheet's filter: the lookup has no kind of asset classes.
+/asset-history-sheet	class	asset-class
+
+# A number range's document type: any text names one; the kind journal_document_type lists a journal entry's types alone.
 /number-ranges	document_type	document-type
-/number-ranges	fiscal_year	fiscal-period
-/plan-actual	account	account
-/plan-actual	customer	customer
-/plan-actual	fiscal_year	fiscal-period
-/plan-actual	item_key	item-key
-/plan-actual	period_from	fiscal-period
-/plan-actual	period_to	fiscal-period
-/plan-categories/	fiscal_year	fiscal-period
-/plan-categories/1	fiscal_year	fiscal-period
-/plan-lines	account	account
-/plan-lines	cost_center	cost-center
-/plan-lines	fiscal_year	fiscal-period
-/plan-lines	profit_center	profit-center
-/sales-prices	item_key	item-key
-accessrole-grant-form	permission_code	permission
-alloc-cycle-form	assessment_account	account
-alloc-cycle-form	basis_accounts	account
-alloc-cycle-form	receiver	cost-center
-alloc-cycle-form	sender	cost-center
-alloc-key-form	unit	unit
-alloc-post-form	cost_center	cost-center
-alloc-post-form	fiscal_year	fiscal-period
-alloc-post-form	period	fiscal-period
-alloc-run	fiscal_year	fiscal-period
-alloc-run	period	fiscal-period
-assetpost-acq-form	asset_number	fixed-asset
-assetpost-acq-form	currency	currency
-assetpost-acq-form	offset_account	account
-assetpost-imp-form	currency	currency
-assetret-choose	asset_number	fixed-asset
-assetret-form	cost_center	cost-center
-assetret-form	profit_center	profit-center
-assetret-form	to_asset_number	fixed-asset
-catalog-form	item_key	item-key
-company-new	country_code	country
-company-new	local_currency	currency
-contract-form	item_key	item-key
-costplan-batch-form	fiscal_year	fiscal-period
-costplan-batch-form	line_account	account
-costplan-batch-form	line_cost_center	cost-center
-costplan-batch-form	line_period	fiscal-period
-costplan-batch-form	line_profit_center	profit-center
-costplan-copy-form	fiscal_year	fiscal-period
-costplan-upload-form	fiscal_year	fiscal-period
+
+# A tax number's scheme: no list of schemes exists anywhere in the backend.
 customer-form	tax_scheme	tax-number-scheme
-deprrun-ask	fiscal_year	fiscal-period
-deprrun-ask	period	fiscal-period
-expense-employee	employee	employee
-fixedasset-form	from_period	fiscal-period
-fixedasset-form	from_year	fiscal-period
-fixedasset-new	cost_center	cost-center
-fixedasset-new	profit_center	profit-center
-fixedasset-view-form	fiscal_year	fiscal-period
-grccontrol-link-form	permission_code	permission
-grccontrol-sign-off-form	period	fiscal-period
-intorder-form	budget_year	fiscal-period
-intorder-form	cost_center	cost-center
-intorder-form	receiving_order	internal-order
-intorder-form	year	fiscal-period
-intorder-new	cost_center	cost-center
-intorder-new	order_type	internal-order-type
-intorder-year-form	fiscal_year	fiscal-period
-lease-form	cost_center	cost-center
-lease-form	lessor	supplier
-lease-run-form	fiscal_year	fiscal-period
-lease-run-form	period	fiscal-period
+supplier-form	tax_scheme	tax-number-scheme
+
+# A language tag with a region on a material's texts: the shipped list of languages has none (a kind of language tags would be needed).
 materialform	description_language	language
 materialform	text_language	language
-metric-form	currency	currency
-metric-form	metric	analytics-metric
-metric-form	plan_category	plan-version
-orderentry	item_key	item-key
-orderentry-price	item_key	item-key
-orgunit-form	region	tax-jurisdiction
-orgunit-new	region	tax-jurisdiction
-po-issue	serial_numbers	batch-serial
-quotation-form	item_key	item-key
-records-hold-form	fiscal_year	fiscal-period
-records-hold-form	partner_number	partner
-records-run-form	fiscal_year	fiscal-period
-returns-receive	serial_numbers	batch-serial
-revrec-run-form	fiscal_year	fiscal-period
-revrec-run-form	period	fiscal-period
-rfq-form	item_key	item-key
-settle-form	fiscal_year	fiscal-period
-settle-form	period	fiscal-period
-settle-run-ask	fiscal_year	fiscal-period
-settle-run-ask	period	fiscal-period
-sodrule-form	permission_a	permission
-sodrule-form	permission_b	permission
-stockorder-goods-issue	serial_numbers	batch-serial
-stockorder-goods-receipt	serial_numbers	batch-serial
-supplier-form	tax_scheme	tax-number-scheme
-user-form	budget_currency	currency
+
+# An agent's model alias: the lookup has no kind of the models an agent may run on.
 user-form	model	model-alias

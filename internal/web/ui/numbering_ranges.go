@@ -44,8 +44,8 @@ func numberingRangeFilters(l NumberingRangeList) ds.FilterBar {
 	bar.Fields = append(bar.Fields,
 		msgError(ds.Field{ID: "ranges-type", Name: FieldNumberingDocType, Label: ds.M(i18n.NumberingDocType), Help: ds.M(i18n.NumberingDocTypeHint),
 			Value: l.DocType, Code: true, Attrs: templ.Attributes{"translate": "no", "maxlength": "40"}}, l.DocTypeError),
-		msgError(ds.Field{ID: "ranges-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint), Value: l.Year,
-			Attrs: templ.Attributes{"inputmode": "numeric"}}, l.YearError))
+		yearFilter(msgError(ds.Field{ID: "ranges-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.PeriodYearHint), Value: l.Year,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, l.YearError), l.Years, i18n.InvoicesStatusAll, ""))
 	return bar
 }
 

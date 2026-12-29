@@ -54,7 +54,8 @@ func intOrderFilters(l IntOrderList) ds.FilterBar {
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.IntOrderCenterAll)}}, options(l.Centers)...)})
 	}
 	bar.Fields = append(bar.Fields, ds.Field{ID: "intorder-code", Name: FieldIntOrderCode, Label: ds.M(i18n.IntOrderCode), Value: f.Code, Code: true},
-		ds.Field{ID: "intorder-type", Name: FieldIntOrderType, Label: ds.M(i18n.IntOrderType), Value: f.Type, Code: true})
+		filtered(ds.Field{ID: "intorder-type", Name: FieldIntOrderType, Label: ds.M(i18n.IntOrderType), Value: f.Type, Code: true},
+			l.Types.Filter(f.Type, i18n.InvoicesStatusAll)))
 	return bar
 }
 

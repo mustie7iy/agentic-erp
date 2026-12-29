@@ -42,13 +42,14 @@ func assetPostDates(id string) []ds.Field {
 }
 
 // assetPostMoney is an amount and its currency, the amount required or
-// not.
-func assetPostMoney(id string, required bool, help i18n.Key) []ds.Field {
+// not; the currency is chosen from the currencies' list, the one the
+// form holds (currency) chosen.
+func assetPostMoney(id string, required bool, help i18n.Key, currencies Lookup, currency string) []ds.Field {
 	return []ds.Field{
 		{Kind: ds.AmountField, ID: id + "-amount", Name: FieldAssetPostAmount, Label: ds.M(i18n.AssetPostAmount), Help: ds.M(help), Required: required,
 			Optional: !required, Attrs: templ.Attributes{"inputmode": "decimal"}},
-		{ID: id + "-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Code: true, Required: required, Optional: !required,
-			Attrs: templ.Attributes{"autocomplete": "off"}},
+		currencyChosen(ds.Field{ID: id + "-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Code: true, Required: required,
+			Optional: !required, Attrs: templ.Attributes{"autocomplete": "off"}}, currencies, currency),
 	}
 }
 
@@ -63,24 +64,31 @@ func AssetPostAcqFormPage(s Shell, f AssetPostAcqForm) templ.Component {
 	return Screen(s, ds.FormPage{Header: header, Notice: assetPostNotice(f.Refusal), Form: assetPostAcqForm(f)})
 }
 
-// assetPostAcqForm is the acquisition's form: from a line, the asset by
-// its number in a company unless it was chosen, the amount optional; or,
-// against an offset account, the account and the amount required.
+// assetPostAcqCompany is the acquisition form's choice of company, by
+// its selector: the asset's and the list an asset is searched in.
+const assetPostAcqCompany = "#assetpost-acq-company"
+
+// assetPostAcqForm is the acquisition's form: from a line, the asset
+// picked from the company's assets unless it was chosen, the amount
+// optional; or, against an offset account, the account picked from the
+// asset's company's and the amount required.
 func assetPostAcqForm(f AssetPostAcqForm) ds.Form {
 	var fields []ds.Field
 	if f.Asset == nil {
 		fields = append(fields, ds.Field{Kind: ds.SelectField, ID: "assetpost-acq-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany),
 			Options: options(f.Companies)},
-			ds.Field{ID: "assetpost-acq-asset", Name: FieldAssetPostNumber, Label: ds.M(i18n.AssetPostAssetNumber), Help: ds.M(i18n.AssetPostAssetNumberHint),
-				Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off"}})
+			picked(ds.Field{ID: "assetpost-acq-asset", Name: FieldAssetPostNumber, Label: ds.M(i18n.AssetPostAssetNumber),
+				Help: ds.M(i18n.AssetPostAssetNumberHint), Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off"}},
+				f.Picks.Assets.Search(assetPostAcqCompany)))
 	}
 	help, amountHelp := i18n.AssetPostFromLineHelp, i18n.AssetPostAmountLineHint
 	if f.Source == "" {
 		help, amountHelp = i18n.AssetPostOffsetHelp, i18n.AssetPostAmountOffsetHint
-		fields = append(fields, ds.Field{ID: "assetpost-acq-offset", Name: FieldAssetPostOffset, Label: ds.M(i18n.AssetPostOffsetAccount),
-			Help: ds.M(i18n.AssetPostOffsetHint), Code: true, Required: true, Attrs: typed(assetPostAccounts)})
+		fields = append(fields, searchOf(rehinted(ds.Field{ID: "assetpost-acq-offset", Name: FieldAssetPostOffset, Label: ds.M(i18n.AssetPostOffsetAccount),
+			Help: ds.M(i18n.AssetPostOffsetHint), Code: true, Required: true, Attrs: typed(assetPostAccounts)}, f.Picks.Accounts, i18n.AssetPostOffsetPick),
+			f.Picks.Accounts, "", f.Picks.Company))
 	}
-	fields = append(fields, assetPostMoney("assetpost-acq", f.Source == "", amountHelp)...)
+	fields = append(fields, assetPostMoney("assetpost-acq", f.Source == "", amountHelp, f.Picks.Currencies, f.Values[FieldCurrency])...)
 	fields = append(fields, assetPostDates("assetpost-acq")...)
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	hidden := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}, {Name: FieldSource, Value: f.Source}}
@@ -140,7 +148,7 @@ func AssetPostImpFormPage(s Shell, f AssetPostImpForm) templ.Component {
 		{Kind: ds.SelectField, ID: "assetpost-imp-ledger", Name: FieldLedger, Label: ds.M(i18n.AssetPostLedger), Help: ds.M(i18n.AssetPostLedgerHint),
 			Options: options(f.Ledgers)},
 	}
-	fields = append(fields, assetPostMoney("assetpost-imp", true, i18n.AssetPostImpAmountHint)...)
+	fields = append(fields, assetPostMoney("assetpost-imp", true, i18n.AssetPostImpAmountHint, f.Currencies, f.Values[FieldCurrency])...)
 	fields = append(fields, assetPostDates("assetpost-imp")...)
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	for i := range fields {

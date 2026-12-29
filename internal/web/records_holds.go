@@ -37,6 +37,7 @@ func (s *Server) recordsHoldList(w http.ResponseWriter, r *http.Request, p *pers
 		Status: q.Get(ui.FieldStatus)}
 	companies := s.companies(r.Context(), m)
 	l := ui.LegalHoldList{Filters: f, Companies: companyOptions(companies, f.Company), Tabs: recordsTabs(ui.LegalHoldsFor, q, recordsHoldTabs)}
+	l.Years = s.fiscalYears(r.Context(), m, f.Company, l.Companies)
 	if m.may(permRecordsHold) {
 		l.New = ui.NewLegalHoldPath
 	}

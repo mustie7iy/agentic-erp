@@ -20,6 +20,7 @@ type ExploreQuery struct {
 	Dimensions []string // the dimensions chosen, in order, at most ExploreDimensions
 	Company    string   // a company's code; "": every company the person may read
 	Year       string
+	Years      Lookup // the fiscal years to choose from: the company's, or those of the companies offered
 	YearError  i18n.Key
 	Desc       bool
 	Invalid    bool
@@ -127,8 +128,8 @@ func exploreBar(e ExploreQuery) ds.FilterBar {
 	}
 	bar.Fields = append(bar.Fields,
 		exploreChoice("explore-company", FieldExploreCompany, i18n.ExploreCompany, c.Companies, e.Company, i18n.ExploreEveryCompany),
-		msgError(ds.Field{ID: "explore-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.ExploreYearHint), Value: e.Year,
-			Attrs: templ.Attributes{"inputmode": "numeric"}}, e.YearError),
+		yearFilter(msgError(ds.Field{ID: "explore-year", Name: FieldYear, Label: ds.M(i18n.PeriodYear), Help: ds.M(i18n.ExploreYearHint), Value: e.Year,
+			Attrs: templ.Attributes{"inputmode": "numeric"}}, e.YearError), e.Years, i18n.ExploreEveryYear, ""),
 		ds.Field{Kind: ds.CheckboxField, ID: "explore-desc", Name: FieldExploreDesc, Value: "true", Label: ds.M(i18n.ExploreDesc), Checked: e.Desc})
 	return bar
 }

@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/mustie7iy/agentic-erp/api/gen"
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
@@ -34,7 +36,8 @@ func (s *Server) numberingPacks(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	q := r.URL.Query()
-	l := ui.NumberingPackList{Country: strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldNumberingCountry)))}
+	l := ui.NumberingPackList{Country: strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldNumberingCountry))),
+		Countries: s.lookupList(r.Context(), m, ui.LookupCountry, uuid.Nil)}
 	params := gen.ListCountryPacksParams{PageSize: gen.NewOptInt32(numberingPageSize)}
 	setString(&params.PageToken, q.Get(ui.FieldPage))
 	setString(&params.Country, l.Country)

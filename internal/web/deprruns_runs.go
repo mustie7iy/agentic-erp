@@ -63,6 +63,7 @@ func (s *Server) deprRunList(w http.ResponseWriter, r *http.Request, p *person) 
 		Status: q.Get(ui.FieldStatus)}
 	f.Companies = companyOptions(s.companies(ctx, m), f.Company)
 	f.Ledgers = ledgerOptions(s.ledgers(ctx, m), f.Ledger)
+	f.Years = s.fiscalYears(ctx, m, f.Company, f.Companies)
 	l := ui.DeprRunList{Tabs: deprRunStatusTabs(q)}
 	if m.may(permDeprRunStart) {
 		l.New = ui.NewDepreciationRunFor(url.Values{ui.FieldCompany: {f.Company}, ui.FieldLedger: {f.Ledger}})

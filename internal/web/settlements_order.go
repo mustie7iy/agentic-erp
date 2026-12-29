@@ -203,6 +203,7 @@ func (s *Server) settleNew(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	f := ui.SettleForm{Order: settleOrderOf(order), CSRF: p.CSRF, ETag: tag, Key: uuid.NewString(), Year: s.year(r.Context(), m, order.LegalEntityID.String())}
+	f.Picks = s.periodPicks(r.Context(), m, order.LegalEntityID.String(), "", nil)
 	s.render(w, r, http.StatusOK, ui.SettleFormPage(s.page(i18n.SettleFormTitle, ui.InternalOrdersPath, p, m), f))
 }
 
@@ -257,7 +258,7 @@ func (s *Server) showSettleForm(w http.ResponseWriter, r *http.Request, p *perso
 	if !ok {
 		return
 	}
-	f.Order = settleOrderOf(order)
+	f.Order, f.Picks = settleOrderOf(order), s.periodPicks(r.Context(), m, order.LegalEntityID.String(), "", nil)
 	if f.ETag == "" {
 		f.ETag = tag
 	}

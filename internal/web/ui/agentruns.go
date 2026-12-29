@@ -163,11 +163,15 @@ type AgentRunChoice struct {
 
 // AgentRunField is one field of an agent's parameters: its name (the
 // form's, FieldAgentRunParam and the parameter's), its kind, its words,
-// its help and whether the agent needs it.
+// its help and whether the agent needs it; and, for a parameter picked
+// from a list (ADR-0087), the list as the person may read it, a
+// drop-down's entries read (Choose) or a long list searched.
 type AgentRunField struct {
 	Name, Kind  string
 	Label, Help i18n.Key
 	Required    bool
+	List        Lookup
+	Choose      bool
 }
 
 // AgentRunForm is the form that asks for a run. A person who may not ask

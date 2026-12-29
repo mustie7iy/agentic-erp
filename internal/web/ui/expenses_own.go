@@ -129,14 +129,17 @@ func expEmployeesTable(l ExpEmployeeList) ds.Table {
 }
 
 // ExpEmployeeForm is the form that names an employee
-// (createExpenseEmployee): the companies, the people and the suppliers
-// it suggests, what was typed, what is wrong with it and the API's
-// refusal. Barred is the page of a person who may not assign employees.
+// (createExpenseEmployee): the companies and the people it offers, the
+// employees' pick list, searched in the company chosen (ADR-0087; the
+// suppliers it suggests to a person who may not read that list), what
+// was typed, what is wrong with it and the API's refusal. Barred is the
+// page of a person who may not assign employees.
 type ExpEmployeeForm struct {
 	Barred            bool
 	CSRF, Key         string
 	Companies, People []Option
 	Employees         []Option
+	Employee          Lookup
 	Values            map[string]string
 	Errors            map[string]FormSaid
 	Refusal           *Refusal
@@ -159,13 +162,13 @@ func NewExpEmployee(s Shell, f ExpEmployeeForm) templ.Component {
 			Options: append([]ds.Option{{Value: "", Label: ds.M(i18n.ScrChooseCompany)}}, options(f.Companies)...)},
 		{Kind: ds.SelectField, ID: expEmployeeFormID + "-person", Name: FieldExpPerson, Label: ds.M(i18n.ExpEmployeePerson),
 			Help: ds.M(i18n.ExpEmployeePersonHint), Required: true, Options: people},
-		{ID: expEmployeeFormID + "-employee", Name: FieldExpEmployee, Label: ds.M(i18n.ExpEmployee), Help: ds.M(i18n.ExpEmployeeHint), Required: true, Code: true,
-			Attrs: typed(expenseEmployees)},
+		offered(ds.Field{ID: expEmployeeFormID + "-employee", Name: FieldExpEmployee, Label: ds.M(i18n.ExpEmployee), Help: ds.M(i18n.ExpEmployeeHint),
+			Required: true, Code: true, Attrs: typed(expenseEmployees)}, f.Employee.Search("#"+expEmployeeFormID+"-company")),
 	}
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
 	form := ds.Form{ID: expEmployeeFormID, Action: NewExpEmployeePath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ExpEmployeeWho), Fields: fields}},
-		Body:     ds.Suggestions{ID: expenseEmployees, Options: options(f.Employees)},
+		Body:     suggestionsUnless(f.Employee, ds.Suggestions{ID: expenseEmployees, Options: options(f.Employees)}),
 		Actions: ds.Group(ds.Button{Label: ds.M(i18n.ExpEmployeeNameButton), Kind: ds.Primary, Submit: true,
 			Attrs: templ.Attributes{"id": expEmployeeFormID + "-submit"}}, ds.Button{Label: ds.M(i18n.ExpEmployeeBack), Href: ExpEmployeesPath, Kind: ds.Subtle})}
 	if len(wrong) > 0 {

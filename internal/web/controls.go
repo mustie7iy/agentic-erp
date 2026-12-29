@@ -101,7 +101,7 @@ var grcControlScreens = map[string][]Operation{
 	"POST /controls/{id}/sign-offs/new":                slices.Concat([]Operation{grcControlSigned("createControlSignOff")}, opGrcControlOne),
 	"POST /controls/{id}/sign-offs/{signoff}/withdraw": slices.Concat([]Operation{grcControlSigned("withdrawControlSignOff")}, opGrcControlPage),
 	"GET /controls/{id}/links/new":                     opGrcControlLinkForm,
-	"POST /controls/{id}/links/new":                    slices.Concat([]Operation{grcControlWrite("createControlLink")}, opGrcControlLinkForm),
+	"POST /controls/{id}/links/new":                    slices.Concat([]Operation{grcControlWrite("createControlLink"), opPickList}, opGrcControlLinkForm),
 	"POST /controls/{id}/links/{link}/remove":          slices.Concat([]Operation{grcControlWrite("removeControlLink")}, opGrcControlMatrixed),
 	"GET /control-matrix":                              opGrcControlMatrixed,
 }

@@ -186,6 +186,7 @@ type CenterForm struct {
 	Company, CompanyName string
 	Companies            []Option
 	Profits, Nodes       []Option
+	Categories           Lookup
 	Values               map[string]string
 	Errors               map[string]i18n.Key
 	Refusal              *Refusal
@@ -202,6 +203,7 @@ type CenterRequestForm struct {
 	Verb, ID, Code, Name string
 	CSRF, ETag, Key      string
 	Profits              []Option
+	Categories           Lookup
 	Values               map[string]string
 	Errors               map[string]i18n.Key
 	Refusal              *Refusal

@@ -237,8 +237,8 @@ type GrcControlSignOffForm struct {
 }
 
 // GrcControlLinkForm links a control to what enforces it: the control,
-// the permission codes suggested (not the API's catalog, which no
-// operation lists), the tenant's segregation-of-duties rules to choose
+// the API's catalog of permissions as the person may read it, the
+// permission codes suggested to one who may not (not the catalog), the tenant's segregation-of-duties rules to choose
 // from (nil when they could not be read: the rule's id is typed), what
 // was typed, what is wrong with it and the API's refusal; Barred: no
 // form.
@@ -246,6 +246,7 @@ type GrcControlLinkForm struct {
 	Barred              bool
 	ID, Code, Objective string
 	CSRF, Key           string
+	Permissions         Lookup
 	Suggested           []string
 	Rules               []Option
 	Values              map[string]string

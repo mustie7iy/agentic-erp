@@ -14,7 +14,8 @@ import (
 
 // The form that posts a key figure's values for a period
 // (createStatisticalKeyFigurePosting; ADR-0064 As built T60j, SAP KB31N):
-// each line a cost center, typed by its code, and its value in the key
+// each line a cost center, picked from the company's (ADR-0087; typed by
+// its code by a person who may not read the list), and its value in the key
 // figure's unit, which adds to what was posted before (a negative value
 // corrects an earlier one). A posting is never changed, so the form sends
 // an idempotency key it carries: a resubmitted form replays the first
@@ -69,7 +70,7 @@ func (s *Server) allocPostNew(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	t := allocPostTyped{key: uuid.NewString(), v: map[string]string{ui.FieldYear: s.year(r.Context(), m, k.LegalEntityID.String())},
 		lines: allocPad(nil, blankAllocLines)}
-	centers, _ := s.costCenters(r.Context(), k.LegalEntityID)
+	centers, _ := s.allocCenters(r.Context(), m, k.LegalEntityID)
 	s.showAllocPost(w, r, p, m, http.StatusOK, k, t, centers, nil)
 }
 
@@ -79,7 +80,8 @@ func (s *Server) showAllocPost(w http.ResponseWriter, r *http.Request, p *person
 	centers book, refused *ui.Refusal) {
 	f := ui.AllocPostForm{Action: ui.KeyFigurePostPath(k.ID.String()), CSRF: p.CSRF, Key: t.key, KeyFigure: k.Code, KeyPath: ui.KeyFigurePath(k.ID.String()),
 		Name: k.Name, Unit: k.Unit, Values: t.v, Errors: t.errs, Lines: allocFormLines(t.lines), LinesError: t.linesErr,
-		Centers: allocCodeOptions(centers), Refusal: refused}
+		Centers: allocCodeOptions(centers), Picks: s.allocPicks(m, k.LegalEntityID),
+		Period: s.periodPicks(r.Context(), m, k.LegalEntityID.String(), "", nil), Refusal: refused}
 	s.render(w, r, status, ui.AllocPostFormPage(s.page(i18n.AllocPostTitle, ui.KeyFiguresPath, p, m), f))
 }
 
@@ -108,7 +110,7 @@ func (s *Server) allocPostSend(w http.ResponseWriter, r *http.Request, p *person
 	for _, name := range []string{ui.FieldYear, ui.FieldPeriod} {
 		t.v[name] = strings.TrimSpace(r.PostForm.Get(name))
 	}
-	centers, find := s.costCenters(ctx, k.LegalEntityID)
+	centers, find := s.allocCenters(ctx, m, k.LegalEntityID)
 	if t.op == ui.OpAdd {
 		t.lines = allocAddLine(t.lines)
 		s.showAllocPost(w, r, p, m, http.StatusOK, k, t, centers, nil)

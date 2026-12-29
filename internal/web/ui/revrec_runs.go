@@ -144,7 +144,8 @@ func RevRecRunFormPage(s Shell, f RevRecRunForm) templ.Component {
 }
 
 // revRecRunFormPage fills the form: the company, the fiscal year and the
-// period, what the run posts, and its one danger button.
+// period, both chosen from the company's, what the run posts, and its
+// one danger button.
 func revRecRunFormPage(f RevRecRunForm) templ.Component {
 	title := ds.M(i18n.RevRecRunNew)
 	header := ds.PageHeader{Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.RevRecNavRuns), Href: RevenueRunsPath}, {Label: title}}, Title: title,
@@ -155,10 +156,10 @@ func revRecRunFormPage(f RevRecRunForm) templ.Component {
 	fields := []ds.Field{
 		msgError(ds.Field{Kind: ds.SelectField, ID: "revrec-run-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Required: true,
 			Options: options(append([]Option{{Text: ""}}, f.Companies...))}, f.CompanyError),
-		msgError(ds.Field{ID: "revrec-run-year", Name: FieldYear, Label: ds.M(i18n.RevRecYear), Help: ds.M(i18n.RevRecYearHint), Value: f.Year, Required: true,
-			Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError),
-		msgError(ds.Field{ID: "revrec-run-period", Name: FieldPeriod, Label: ds.M(i18n.RevRecPeriod), Help: ds.M(i18n.RevRecPeriodHint), Value: f.Period,
-			Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.PeriodError),
+		yearChosen(msgError(ds.Field{ID: "revrec-run-year", Name: FieldYear, Label: ds.M(i18n.RevRecYear), Help: ds.M(i18n.RevRecYearHint), Value: f.Year,
+			Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.YearError), f.Picks.Years, "#revrec-run-company"),
+		periodChosen(msgError(ds.Field{ID: "revrec-run-period", Name: FieldPeriod, Label: ds.M(i18n.RevRecPeriod), Help: ds.M(i18n.RevRecPeriodHint),
+			Value: f.Period, Required: true, Attrs: templ.Attributes{"inputmode": "numeric"}}, f.PeriodError), f.Picks.Periods),
 	}
 	form := ds.Form{ID: "revrec-run-form", Action: NewRevenueRunPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Errors:   settleErrors("revrec-run-errors", fields),

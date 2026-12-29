@@ -120,6 +120,7 @@ func (s *Server) allocKeyDocument(w http.ResponseWriter, r *http.Request, p *per
 	} else if !s.allocKeyValues(w, r, p, m, k, &kp, &status) {
 		return
 	}
+	kp.Picks = s.periodPicks(r.Context(), m, k.LegalEntityID.String(), kp.Year, nil)
 	s.render(w, r, status, ui.AllocKeyDocument(s.page(i18n.AllocKeyOne, ui.KeyFiguresPath, p, m), kp))
 }
 
@@ -184,6 +185,7 @@ func (s *Server) allocKeyNew(w http.ResponseWriter, r *http.Request, p *person) 
 func (s *Server) showAllocKeyForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, f ui.AllocKeyForm) {
 	f.CSRF = p.CSRF
 	_, f.Companies = s.allocCompanies(r, m, f.Values[ui.FieldCompany])
+	f.Units = s.lookupList(r.Context(), m, ui.LookupUnit, uuid.Nil)
 	s.render(w, r, status, ui.AllocKeyFormPage(s.page(i18n.AllocKeyNew, ui.KeyFiguresPath, p, m), f))
 }
 
@@ -205,6 +207,12 @@ func (s *Server) allocKeyCreate(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	f.Values[ui.FieldAllocCode], f.Values[ui.FieldAllocUnit] = strings.ToUpper(f.Values[ui.FieldAllocCode]), strings.ToUpper(f.Values[ui.FieldAllocUnit])
 	body, errs := allocKeyBody(f.Values)
+	if _, bad := errs[ui.FieldAllocUnit]; !bad {
+		// A unit chosen from the list is one of its entries (pickedCode).
+		if why := s.pickedCode(r.Context(), m, ui.LookupUnit, uuid.Nil, f.Values[ui.FieldAllocUnit], false); why != "" {
+			errs[ui.FieldAllocUnit] = ui.FormSaid{Key: why}
+		}
+	}
 	if len(errs) > 0 {
 		f.Errors = errs
 		s.showAllocKeyForm(w, r, p, m, http.StatusUnprocessableEntity, f)

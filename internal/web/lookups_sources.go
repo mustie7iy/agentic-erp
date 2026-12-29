@@ -126,6 +126,20 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupPriceGroup:    {kind: "price_group"},
 	ui.LookupConditionType: {kind: "condition_type"},
 	ui.LookupDeliveryBlock: {kind: "delivery_block"},
+	// The Administration screens' kinds (lane la, ui/lookups_la.go), each
+	// the tenant's.
+	ui.LookupPermission:  {kind: "permission"},
+	ui.LookupCompanyCode: {kind: "legal_entity"},
+	ui.LookupAccessRole:  {kind: "role"},
+	// The assets' and the analytics' screens' kinds (lane las,
+	// ui/lookups_las.go): a company's fixed assets, the tenant's plan
+	// categories (the agent runs' planning version too).
+	ui.LookupFixedAsset:  {kind: "asset", company: true},
+	ui.LookupPlanVersion: {kind: "plan_category"},
+	// The Controlling screens' kinds (lane lc, ui/lookups_lc.go).
+	ui.LookupInternalOrder:      {kind: "internal_order", company: true},
+	ui.LookupInternalOrderType:  {kind: "internal_order_type", company: true},
+	ui.LookupCostCenterCategory: {kind: "cost_center_category"},
 }
 
 // lookupKinds are the kinds the table holds.

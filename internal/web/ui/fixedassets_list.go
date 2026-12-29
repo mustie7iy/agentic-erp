@@ -39,7 +39,8 @@ func fixedAssetsPage(l FixedAssetList) ds.ListPage {
 
 // fixedAssetFilters are the list's filters, a plain GET form keeping the
 // status: the company and the class (each not offered when they could
-// not be listed), the chosen company's cost centers, and a number.
+// not be listed), the chosen company's cost centers, and a number,
+// searched among the chosen company's assets.
 func fixedAssetFilters(l FixedAssetList) ds.FilterBar {
 	f := l.Filters
 	bar := ds.FilterBar{Action: FixedAssetsPath, Hidden: []ds.Hidden{{Name: FieldStatus, Value: f.Status}}}
@@ -55,8 +56,8 @@ func fixedAssetFilters(l FixedAssetList) ds.FilterBar {
 	choose("fixedasset-company", FieldCompany, i18n.FilterCompany, i18n.FilterCompanyAll, l.Companies)
 	choose("fixedasset-class", FieldFixedAssetClass, i18n.FixedAssetClass, i18n.FixedAssetClassAll, l.Classes)
 	choose("fixedasset-center", FieldCostCenter, i18n.FixedAssetCenter, i18n.FixedAssetCenterAll, l.Centers)
-	bar.Fields = append(bar.Fields, ds.Field{ID: "fixedasset-number", Name: FieldFixedAssetNumber, Label: ds.M(i18n.FixedAssetNumber), Value: f.Number,
-		Code: true})
+	bar.Fields = append(bar.Fields, filtered(ds.Field{ID: "fixedasset-number", Name: FieldFixedAssetNumber, Label: ds.M(i18n.FixedAssetNumber),
+		Value: f.Number, Code: true}, l.Assets.Search("#fixedasset-company")))
 	return bar
 }
 

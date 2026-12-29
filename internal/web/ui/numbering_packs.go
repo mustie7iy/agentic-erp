@@ -20,8 +20,9 @@ func CountryPacks(s Shell, l NumberingPackList) templ.Component {
 func numberingPacksPage(l NumberingPackList) ds.ListPage {
 	p := ds.ListPage{Header: ds.PageHeader{Title: ds.M(i18n.NumberingPacksTitle), Sub: ds.M(i18n.NumberingPacksLead)},
 		Filters: ds.FilterBar{Action: CountryPacksPath, Clear: CountryPacksPath, Fields: []ds.Field{
-			msgError(ds.Field{ID: "packs-country", Name: FieldNumberingCountry, Label: ds.M(i18n.NumberingCountry), Help: ds.M(i18n.NumberingCountryHint),
-				Value: l.Country, Code: true, Attrs: templ.Attributes{"translate": "no", "maxlength": "2", "autocomplete": "off"}}, l.CountryError)}}}
+			filtered(msgError(ds.Field{ID: "packs-country", Name: FieldNumberingCountry, Label: ds.M(i18n.NumberingCountry), Help: ds.M(i18n.NumberingCountryHint),
+				Value: l.Country, Code: true, Attrs: templ.Attributes{"translate": "no", "maxlength": "2", "autocomplete": "off"}}, l.CountryError),
+				l.Countries.Filter(l.Country, i18n.InvoicesStatusAll))}}}
 	switch {
 	case l.Invalid:
 		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.NumberingPacksRefused), Body: ds.M(i18n.FilterInvalid)}

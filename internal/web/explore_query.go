@@ -21,8 +21,9 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request, p *person) {
 		return
 	}
 	a, bad := exploreAskOf(r.URL.Query())
-	e := ui.ExploreQuery{Choices: s.exploreChoices(r.Context(), m), Metric: a.metric, Dimensions: a.dims, Company: a.company, Year: a.year,
-		YearError: bad, Desc: a.desc}
+	choices, entities := s.exploreChoices(r.Context(), m)
+	e := ui.ExploreQuery{Choices: choices, Metric: a.metric, Dimensions: a.dims, Company: a.company, Year: a.year,
+		Years: s.exploreYears(r.Context(), m, entities, a.company), YearError: bad, Desc: a.desc}
 	status := http.StatusOK
 	switch {
 	case a.metric == "":

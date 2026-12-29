@@ -138,6 +138,7 @@ func (s *Server) showCostPlanBatch(w http.ResponseWriter, r *http.Request, p *pe
 			t.chart = &ch
 		}
 		f.Accounts, f.Centers = t.chart.options(), s.costPlanCenters(ctx, m, id)
+		f.Picks = s.costPlanPicks(ctx, m, f.Company, true)
 		if len(t.lines) == 0 {
 			t.lines = make([]costPlanLine, 1)
 		}
@@ -265,7 +266,9 @@ func (l *costPlanLine) check(loc i18n.Locale, currency string) {
 }
 
 // costPlanResolve turns the lines' account numbers and center codes into
-// their ids in the body: the accounts from the company's chart, those
+// their ids in the body: found in the company's pick lists by a person
+// who reads them (pickedCodes: what the form offered is found under the
+// lookup's permissions); else the accounts from the company's chart, those
 // its page does not hold looked up one by one, the centers from a page of
 // the company's (at most maxCodeLookups codes a send by themselves). What
 // cannot be told is its line's error; it reports whether all could.
@@ -282,14 +285,16 @@ func (s *Server) costPlanResolve(ctx context.Context, m me, company uuid.UUID, t
 		return out
 	}
 	lk := &lookups{left: maxCodeLookups}
-	found := map[string]map[string]found{ui.FieldCostPlanLineAccount: lk.lookUp(codes(ui.FieldCostPlanLineAccount),
-		book{ids: ch.byNumber, more: ch.more || !m.may(permReadAccounts)}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))}
+	accounts, findAccount := s.pickedOf(ctx, m, ui.LookupAccount, company, book{ids: ch.byNumber, more: ch.more || !m.may(permReadAccounts)},
+		s.accountFinder(ctx, company))
+	found := map[string]map[string]found{ui.FieldCostPlanLineAccount: lk.lookUp(codes(ui.FieldCostPlanLineAccount), accounts, i18n.EntryAccountUnknown,
+		findAccount)}
 	if c := codes(ui.FieldCostPlanLineCost); len(c) > 0 {
-		b, f := s.costCenters(ctx, company)
+		b, f := s.allocCenters(ctx, m, company)
 		found[ui.FieldCostPlanLineCost] = lk.lookUp(c, b, i18n.EntryCostCenterUnknown, f)
 	}
 	if c := codes(ui.FieldCostPlanLineProfit); len(c) > 0 {
-		b, f := s.profitCenters(ctx, company)
+		b, f := s.pickedCodes(ctx, m, ui.LookupProfitCenter, company, func() (book, finder) { return s.profitCenters(ctx, company) })
 		found[ui.FieldCostPlanLineProfit] = lk.lookUp(c, b, i18n.EntryProfitCenterUnknown, f)
 	}
 	well := true

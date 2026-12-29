@@ -67,7 +67,7 @@ var (
 	opRevRecDocPage      = []Operation{opMe, opRevRecContract, {ID: "getRevenueSchedule", HiddenBy: permRevRecRead}, opNames}
 	opRevRecEditPage     = []Operation{opMe, opRevRecContract}
 	opRevRecRunListPage  = []Operation{opMe, {ID: "listRevenueRecognitionRuns", HiddenBy: permRevRecRead}, opCompanies, opNames}
-	opRevRecRunFormPage  = []Operation{opMe, opCompanies, opToday}
+	opRevRecRunFormPage  = []Operation{opMe, opCompanies, opToday, opPickList}
 	opRevRecRunPage      = []Operation{opMe, {ID: "getRevenueRecognitionRun", HiddenBy: permRevRecRead}, opNames}
 	opRevRecCreate       = Operation{ID: "createRevenueContract", HiddenBy: permWriteRevenue, HumanOnly: true}
 	opRevRecUpdate       = Operation{ID: "updateRevenueContract", HiddenBy: permWriteRevenue, HumanOnly: true}

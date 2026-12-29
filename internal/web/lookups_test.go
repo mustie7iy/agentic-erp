@@ -71,6 +71,10 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"segment":               {entry("S1", "Retail")},
 		"business_partner":      {entry("BP100", "Acme Supplies"), entry("BP400", "Globex")},
 		"tax_authority":         {entry("CRA", "CRA"), entry("FTA", "FTA")},
+		// The Controlling screens' kinds (lane lc, lookups_controlling.go).
+		"internal_order":       {entry("IO-1", "Trade fair"), entry("IO-2", "Roof repair")},
+		"internal_order_type":  {entry("INV", "Investment"), entry("OVH", "Overhead")},
+		"cost_center_category": {entry("ADMIN", "Administration"), entry("PROD", "Production")},
 		// The Stock and supply screens' kinds (lookups_stock.go).
 		"material_group":   {entry("BOLTS", "Bolts"), entry("NUTS", "Nuts")},
 		"plant_status":     {entry("NP", "Not for purchase")},
@@ -84,6 +88,15 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"price_group":    {entry("RETAIL", "Retail"), entry("WHOLESALE", "Wholesale")},
 		"condition_type": {entry("PR00", "Price"), entry("ZD01", "Customer discount")},
 		"delivery_block": {entry("CREDIT", "Credit check"), entry("QA", "Quality hold")},
+		// The Administration screens' kinds (lane la).
+		"permission": {entry("ledger.entry.read", "Read journal entries"), entry("payables.invoice.post", "Post supplier invoices"),
+			entry("payments.run.release", "Release payment runs")},
+		"legal_entity": {entry("1000", "Acme GmbH"), entry("2000", "Acme LLC")},
+		"role":         {entry("AP_CLERK", "Payables clerk")},
+		// The assets', leases' and analytics' screens' kinds (lane las); the
+		// plan categories are the agent runs' planning versions too (la).
+		"asset":         {entry("100001", "CNC milling machine"), entry("7", "Hydraulic press"), entry("8", "Second press")},
+		"plan_category": {entry("BUDGET", "Budget"), entry("FC1", "Forecast"), entry("PLAN", "Annual plan")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),

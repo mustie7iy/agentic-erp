@@ -27,8 +27,8 @@ func (s *Server) coSegmentRoutes(route func(string, http.HandlerFunc)) {
 // customer typed by its number, and the report.
 var coSegmentScreens = map[string][]Operation{
 	"GET " + ui.SegmentMarginPath: {opMe, opCompanies, opToday, opSupplier,
-		{ID: "getSegmentMarginReport", HiddenBy: permCoReportProfitability}},
-	"GET " + ui.MarginLevelsPath: {opMe, opCompanies, opToday, {ID: "getMarginLevelReport", HiddenBy: permCoReportMargin}},
+		{ID: "getSegmentMarginReport", HiddenBy: permCoReportProfitability}, opPickList},
+	"GET " + ui.MarginLevelsPath: {opMe, opCompanies, opToday, {ID: "getMarginLevelReport", HiddenBy: permCoReportMargin}, opPickList},
 }
 
 // coReportSegments is the contribution margin by segment, of every

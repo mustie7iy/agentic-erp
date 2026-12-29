@@ -94,6 +94,7 @@ func (s *Server) showCostPlanCopy(w http.ResponseWriter, r *http.Request, p *per
 	if t.values[ui.FieldYear] == "" && t.values[ui.FieldCompany] != "" {
 		t.values[ui.FieldYear] = s.year(ctx, m, t.values[ui.FieldCompany])
 	}
+	f.Years = s.fiscalYears(ctx, m, t.values[ui.FieldCompany], nil)
 	f.NoTarget = len(f.Targets) == 0
 	s.render(w, r, status, ui.CostPlanCopyPage(s.page(i18n.CostPlanCopyTitle, ui.PlanCategoriesPath, p, m), f))
 }
