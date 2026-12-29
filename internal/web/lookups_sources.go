@@ -3,8 +3,10 @@ package web
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"iter"
 	"maps"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -52,10 +54,15 @@ var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, L
 // lookupSource is a kind's source: the API's kind (kind), whether its
 // entries name persons or trading partners (party) and whether the list
 // is a company's (company); or the list the workspace ships (shipped).
+// closed is a kind whose entries the API flags inactive for another
+// reason than being retired, which a form still chooses: a fiscal year
+// with no open period is the year a year-end close and a carry-forward
+// are started for (ADR-0087 As built, batch 153).
 type lookupSource struct {
 	kind    string
 	party   bool
 	company bool
+	closed  bool
 	shipped func(context.Context) []ds.Entry
 }
 
@@ -100,12 +107,25 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupCreditNoteReason: {kind: "credit_note_reason"},
 	// The ledger and close screens' kinds (lookups_ledger.go). A partner
 	// is any business partner, by number, whatever its role.
-	ui.LookupFiscalYear:   {kind: "fiscal_year", company: true},
+	ui.LookupFiscalYear:   {kind: "fiscal_year", company: true, closed: true},
 	ui.LookupFiscalPeriod: {kind: "fiscal_period", company: true},
 	ui.LookupDocumentType: {kind: "journal_document_type", company: true},
 	ui.LookupSegment:      {kind: "segment"},
 	ui.LookupPartner:      {kind: "business_partner", party: true},
 	ui.LookupTaxAuthority: {kind: "tax_authority"},
+	// The Stock and supply screens' kinds (lane lst, lookups_stock.go).
+	ui.LookupMaterialGroup:   {kind: "material_group"},
+	ui.LookupPlantStatus:     {kind: "plant_status"},
+	ui.LookupValuationClass:  {kind: "valuation_class", company: true},
+	ui.LookupMovementReason:  {kind: "movement_reason"},
+	ui.LookupShortfallReason: {kind: "shortfall_reason"},
+	// The purchasing screens' kinds (lane lp, ui/lookups_lp.go).
+	ui.LookupPurchasingOrg: {kind: "purchasing_org", company: true},
+	ui.LookupBatch:         {kind: "batch"},
+	// The sales screens' kinds (lane ls), each the tenant's.
+	ui.LookupPriceGroup:    {kind: "price_group"},
+	ui.LookupConditionType: {kind: "condition_type"},
+	ui.LookupDeliveryBlock: {kind: "delivery_block"},
 }
 
 // lookupKinds are the kinds the table holds.
@@ -113,8 +133,11 @@ func lookupKinds() iter.Seq[string] { return maps.Keys(lookupSources) }
 
 // lookupRead reads a kind's entries from the API's lookup, which
 // searches and orders them itself: a search's first lookupMatches
-// matches, or a drop-down's whole list, one page of lookupPageSize. read
-// is false when the list could not be read, which the log says.
+// matches, or a drop-down's whole list, one page of lookupPageSize. An
+// entry no longer chosen anew keeps its flag (ds.Entry.Inactive), by
+// which a form's drop-down leaves it out and a filter's keeps it; a
+// kind's that a form still chooses (closed) does not. read is false
+// when the list could not be read, which the log says.
 func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQuery) (entries []ds.Entry, read bool) {
 	params := gen.ListLookupEntriesParams{Kind: src.kind, PageSize: gen.NewOptInt32(lookupMatches)}
 	if asked.company != uuid.Nil {
@@ -134,7 +157,7 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	}
 	entries = make([]ds.Entry, 0, len(page.Items))
 	for _, e := range page.Items {
-		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name})
+		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name, Inactive: e.Inactive.Or(false) && !src.closed})
 	}
 	if asked.all && page.NextPageToken.Set {
 		s.Log.WarnContext(ctx, "web: a pick list is longer than a drop-down shows", "kind", src.kind, "shown", len(entries))
@@ -230,6 +253,10 @@ func (s *Server) pickedBy(ctx context.Context, m me, kind string, company uuid.U
 		return nil, false
 	}
 	return func(code string) (uuid.UUID, bool, i18n.Key) {
+		if id, err := uuid.Parse(code); err == nil {
+			why := s.pickedID(ctx, m, kind, company, id, filter)
+			return id, why == "", why
+		}
 		e, _, why := s.pickedEntry(ctx, m, kind, company, code, filter)
 		switch {
 		case why != "":
@@ -239,4 +266,53 @@ func (s *Server) pickedBy(ctx context.Context, m me, kind string, company uuid.U
 		}
 		return e.ID.Value, true, ""
 	}, true
+}
+
+// An id in a picker's field (product owner 2026-12-28: a picker is
+// never a free-text box; ADR-0087 As built, batch 153). A form shows an
+// id where it could not name what a document holds (an entry past the
+// list's first page, or one the company's list no longer holds), and
+// sends it back as it is. So an id is taken on a form only when the
+// document the form changes names it (withHeld), or when it is the id
+// of an entry of the kind's list, read with the form's company, that is
+// still chosen anew; any other id is refused as a code of no entry is.
+// A filter takes an id as it is: a link names what it filters by so,
+// and a filter sends nothing.
+
+// heldKey is the context's key of the ids a form's document names.
+type heldKey struct{}
+
+// anID finds the ids in a document's JSON.
+var anID = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
+
+// withHeld is the context of a send that changes doc, the document as
+// the API gave it (a pointer: the generated types encode as one): every id the document names is one its form may
+// send back as it is (pickedID).
+func withHeld(ctx context.Context, doc json.Marshaler) context.Context {
+	raw, err := doc.MarshalJSON()
+	if err != nil {
+		return ctx // a document that does not encode names no id: its form's ids are held to the lists
+	}
+	held := map[uuid.UUID]bool{}
+	for _, text := range anID.FindAll(raw, -1) {
+		if id, err := uuid.ParseBytes(text); err == nil {
+			held[id] = true
+		}
+	}
+	return context.WithValue(ctx, heldKey{}, held)
+}
+
+// pickedID holds an id a picker's field was sent with to the picker's
+// rule, for a person who reads the kind's list: "" for a filter's, for
+// one the form's document names and for the id of an entry of the list
+// still chosen anew (its first page, read with the form's company);
+// else the picker's sentence.
+func (s *Server) pickedID(ctx context.Context, m me, kind string, company, id uuid.UUID, filter bool) i18n.Key {
+	if held, _ := ctx.Value(heldKey{}).(map[uuid.UUID]bool); filter || held[id] {
+		return ""
+	}
+	if e, listed := s.pickedNames(ctx, m, kind, company)[id]; listed && !e.Inactive.Or(false) {
+		return ""
+	}
+	return i18n.DSPickNotListed
 }

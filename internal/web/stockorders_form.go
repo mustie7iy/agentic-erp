@@ -78,17 +78,11 @@ func (s *Server) showStockOrderForm(w http.ResponseWriter, r *http.Request, p *p
 	}
 	f := ui.StockOrderForm{From: t.from, To: t.to, FromError: t.fromErr, ToError: t.toErr, LinesError: t.linesErr, CSRF: p.CSRF, Key: uuid.NewString(),
 		Refusal: refused}
-	for _, mt := range s.materials(r.Context(), m) {
-		f.Materials = append(f.Materials, option(mt.Number, mt.Description))
-	}
-	for _, u := range orgs.units {
-		switch u.Kind {
-		case "plant":
-			f.Plants = append(f.Plants, option(u.Code, u.Name))
-		case "storage_location":
-			f.Locations = append(f.Locations, option(u.Code, u.Name))
-		}
-	}
+	// The pick lists (ADR-0087): the plants and their storage locations
+	// from the units read (plantLists), the units read for their list,
+	// the materials asked for as the person types.
+	f.Picks = ui.StockOrderPicks{Materials: s.lookupOf(m, ui.LookupMaterial), Units: s.lookupList(r.Context(), m, ui.LookupUnit, uuid.Nil)}
+	f.Picks.Plants, f.Picks.Locations = plantLists(orgs)
 	for i := range t.lines {
 		f.Lines = append(f.Lines, ui.StockOrderLine{No: i + 1, Values: t.lines[i], Errors: t.errs[i]})
 	}
@@ -161,10 +155,12 @@ func (t *stockOrderTyped) check(loc i18n.Locale) map[int]gen.Quantity {
 }
 
 // resolve looks up what the form names: the two plants by their codes,
-// each line's material by its number (its base unit where the line names
-// no unit) and its storage locations under their plants; what is not
-// known is said on its field. It answers the order as it is sent.
-func (s *Server) resolveStockOrder(r *http.Request, t *stockOrderTyped, orgs movementOrgs, quantities map[int]gen.Quantity) *gen.StockTransportOrderCreate {
+// each line's material by its number (picked from the materials' list
+// by a person who reads it, orderMaterials; its base unit where the
+// line names no unit) and its storage locations under their plants
+// (locationOf); what is not known is said on its field. It answers the
+// order as it is sent.
+func (s *Server) resolveStockOrder(r *http.Request, m me, t *stockOrderTyped, orgs movementOrgs, quantities map[int]gen.Quantity) *gen.StockTransportOrderCreate {
 	from, why := orgs.plant(t.from)
 	t.fromErr = why
 	to, why := orgs.plant(t.to)
@@ -175,7 +171,7 @@ func (s *Server) resolveStockOrder(r *http.Request, t *stockOrderTyped, orgs mov
 		numbers = append(numbers, t.lines[i][ui.FieldStockMaterial])
 	}
 	lk := &lookups{left: maxCodeLookups}
-	materials := lk.lookUp(numbers, book{more: true}, i18n.MovementMaterialUnknown, s.materialFinder(r.Context(), seen))
+	materials := lk.lookUp(numbers, book{more: true}, i18n.MovementMaterialUnknown, s.orderMaterials(r.Context(), m, seen))
 	body := &gen.StockTransportOrderCreate{SupplyingPlantID: from.ID, ReceivingPlantID: to.ID}
 	for i := range t.lines {
 		q, sent := quantities[i]
@@ -188,14 +184,17 @@ func (s *Server) resolveStockOrder(r *http.Request, t *stockOrderTyped, orgs mov
 			t.fail(i, ui.FieldStockMaterial, f.err)
 		} else if item.MaterialID = f.id; q.Unit == "" {
 			v[ui.FieldItemUnit], item.Quantity.Unit = seen[f.id].BaseUnit, seen[f.id].BaseUnit
+			if item.Quantity.Unit == "" { // picked by a person who reads the list and not the material, whose base unit it does not hold
+				t.fail(i, ui.FieldItemUnit, i18n.EntryUnitNeeded)
+			}
 		}
 		if t.fromErr == "" {
-			if item.SupplyingStorageLocationID, why = orgs.location(from.ID, v[ui.FieldStockFromLocation]); why != "" {
+			if item.SupplyingStorageLocationID, why = orgs.locationOf(from, v[ui.FieldStockFromLocation]); why != "" {
 				t.fail(i, ui.FieldStockFromLocation, why)
 			}
 		}
 		if t.toErr == "" {
-			if item.ReceivingStorageLocationID, why = orgs.location(to.ID, v[ui.FieldStockToLocation]); why != "" {
+			if item.ReceivingStorageLocationID, why = orgs.locationOf(to, v[ui.FieldStockToLocation]); why != "" {
 				t.fail(i, ui.FieldStockToLocation, why)
 			}
 		}
@@ -228,7 +227,7 @@ func (s *Server) createStockOrder(w http.ResponseWriter, r *http.Request, p *per
 	quantities := t.check(loc)
 	var body *gen.StockTransportOrderCreate
 	if !t.wrong() {
-		body = s.resolveStockOrder(r, &t, orgs, quantities)
+		body = s.resolveStockOrder(r, m, &t, orgs, quantities)
 	}
 	if t.wrong() {
 		s.showStockOrderForm(w, r, p, m, http.StatusUnprocessableEntity, t, orgs, nil)

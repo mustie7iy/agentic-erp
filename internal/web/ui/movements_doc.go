@@ -119,8 +119,8 @@ func movementReason(reason string) templ.Component {
 // the danger kind, and its help says what it posts.
 func movementReverseForm(f MovementReverseForm) ds.ActionForm {
 	return ds.ActionForm{ID: "movement-reverse", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Help: ds.M(i18n.MovementReverseHint),
-		Fields: []ds.Field{msgError(ds.Field{ID: "movement-reverse-reason", Name: FieldMovementReason, Label: ds.M(i18n.MovementReverseReason),
+		Fields: []ds.Field{picked(msgError(ds.Field{ID: "movement-reverse-reason", Name: FieldMovementReason, Label: ds.M(i18n.MovementReverseReason),
 			Help: ds.M(i18n.MovementReverseReasonHint), Value: f.Reason, Code: true, Optional: true,
-			Attrs: templ.Attributes{"autocomplete": "off", "translate": "no"}}, f.ReasonError)},
+			Attrs: templ.Attributes{"autocomplete": "off", "translate": "no"}}, f.ReasonError), f.Reasons.Choose(f.Reason, true, ""))},
 		Submit: ds.Button{Label: ds.M(i18n.MovementReverseButton), Kind: ds.DangerKind, Attrs: templ.Attributes{"id": "movement-reverse-button"}}}
 }

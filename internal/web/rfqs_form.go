@@ -203,10 +203,13 @@ func (s *Server) showRfqForm(w http.ResponseWriter, r *http.Request, p *person, 
 	ctx := r.Context()
 	f := ui.RfqForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: companyOptions(s.companies(ctx, m), t.company), Requisition: t.requisition,
 		Currency: t.currency, Due: t.due, Suppliers: t.suppliers, Wrong: t.wrong, CanAdd: len(t.lines) < maxRfqLines, Errors: t.errs, Refusal: refused}
+	defaultCompany(t.company, recentCompany(r), f.Companies)
 	if t.requisition == "" {
-		if company, err := uuid.Parse(defaultCompany(t.company, recentCompany(r), f.Companies)); err == nil {
-			f.Accounts = s.chartOf(ctx, m, company).options()
-		}
+		// The pick lists of a request with its own items (ADR-0087): the
+		// currencies and the units read, the accounts asked for as the
+		// person types.
+		f.Picks = ui.RfqPicks{Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
+			Accounts: s.lookupOf(m, ui.LookupAccount)}
 		for _, l := range t.lines {
 			f.Lines = append(f.Lines, ui.RfqLine{No: l.no, Key: l.key, Description: l.description, Quantity: l.quantity, Unit: l.unit, Account: l.account,
 				Delivery: l.delivery, Errors: l.errs})
@@ -216,9 +219,12 @@ func (s *Server) showRfqForm(w http.ResponseWriter, r *http.Request, p *person, 
 }
 
 // resolveRfq looks up the suppliers the form names by number and, for a
-// request with its own items, their accounts in the company's chart, and
-// sets the request's suppliers and items, or says on the form what is not
-// known. It reports whether the request can be sent.
+// request with its own items, their accounts in the company's chart
+// (through the accounts' pick list for a person who reads it,
+// pickedFinder), and sets the request's suppliers and items, or says on
+// the form what is not known; an item's unit, picked from the column's
+// list, is held to the picker's rule (pickedOnce). It reports whether
+// the request can be sent.
 func (s *Server) resolveRfq(ctx context.Context, m me, t *rfqSent, body *gen.RfqCreate) bool {
 	lk := &lookups{left: maxCodeLookups}
 	numbers := t.numbers()
@@ -241,16 +247,22 @@ func (s *Server) resolveRfq(ctx context.Context, m me, t *rfqSent, body *gen.Rfq
 		codes = append(codes, l.account)
 	}
 	ch, ok := s.chartOf(ctx, m, body.LegalEntityID), true
-	accounts := lk.lookUp(codes, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, body.LegalEntityID))
+	known, find := s.pickedAccounts(ctx, m, body.LegalEntityID, book{ids: ch.byNumber, more: ch.more})
+	accounts := lk.lookUp(codes, known, i18n.EntryAccountUnknown, find)
+	unit := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
 	for i := range t.lines {
 		l := &t.lines[i]
 		if l.blank() {
 			continue
 		}
+		if why := unit(l.unit); why != "" {
+			l.fail(ui.FieldItemUnit, why)
+			ok = false
+		}
 		if f := accounts[l.account]; f.err != "" {
 			l.fail(ui.FieldItemAccount, f.err)
 			ok = false
-		} else {
+		} else if len(l.errs) == 0 {
 			l.sent.AccountID = f.id
 			body.Items = append(body.Items, l.sent)
 		}

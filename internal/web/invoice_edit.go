@@ -827,8 +827,8 @@ type invoiceSent struct {
 // as the invoice has them now, without the person's changes to them, and
 // nothing is sent.
 func (s *Server) sendInvoice(w http.ResponseWriter, r *http.Request, p *person, m me, inv gen.SupplierInvoice, tag, key string, sent invoiceSent) {
-	ctx := r.Context()
-	loc, _ := i18n.From(ctx) // every request has its locale (localized)
+	ctx := withHeld(r.Context(), &inv) // an id the invoice names is sent back as it is (pickedID)
+	loc, _ := i18n.From(ctx)           // every request has its locale (localized)
 	codes := s.invoiceCodes(ctx, m, inv.LegalEntityID)
 	t, taken := rebase(sent.typed, sent.opened, invoiceTypedOf(inv, tag, loc, codes))
 	if taken == linesLost {

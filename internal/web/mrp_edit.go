@@ -62,8 +62,8 @@ func (s *Server) mrpPlanEdit(w http.ResponseWriter, r *http.Request, p *person) 
 func (s *Server) showMrpPlanEdit(w http.ResponseWriter, r *http.Request, p *person, m me, plan gen.MaterialPlan, status int, t mrpTyped) {
 	f := ui.MrpPlanForm{Edit: true, Action: ui.MaterialPlanEditPath(plan.ID.String()), Back: mrpPlanPath(plan.ID), CSRF: p.CSRF, Key: uuid.NewString(),
 		ETag: t.ifMatch, Material: plan.MaterialNumber, Plant: plan.PlantCode + " " + plan.PlantName, Values: t.values, Errors: t.errs,
-		Refusal: t.refusal, Unchanged: t.unchanged}
-	if m.may(permReadAccounts) {
+		Refusal: t.refusal, Unchanged: t.unchanged, AccountList: s.lookupOf(m, ui.LookupAccount), Company: plan.LegalEntityID.String()}
+	if !searches(f.AccountList) && m.may(permReadAccounts) {
 		f.Accounts = s.chartOf(r.Context(), m, plan.LegalEntityID).options()
 	}
 	s.render(w, r, status, ui.MrpPlanFormPage(s.page(i18n.MrpPlanEditTitle, ui.MaterialPlansPath, p, m), f))

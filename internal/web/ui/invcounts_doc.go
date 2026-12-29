@@ -162,7 +162,7 @@ func invCountEntryForm(f InvCountEntry) ds.Form {
 			{ID: "invcount-quantity-" + no, Name: InvCountField(FieldInvCountQuantity, l.No), Value: l.Quantity, Error: keyMsg(l.QuantityError),
 				Numeric: true, Attrs: templ.Attributes{"inputmode": "decimal"}},
 			{ID: "invcount-reason-" + no, Name: InvCountField(FieldInvCountItemWhy, l.No), Value: l.Reason, Error: keyMsg(l.ReasonError), Code: true,
-				Attrs: templ.Attributes{"translate": "no"}}}})
+				Attrs: templ.Attributes{"translate": "no"}, Pick: f.Reasons.Choose(l.Reason, true, "")}}})
 	}
 	form := ds.Form{ID: "invcount-enter", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Body: lines,
 		Actions: ds.Button{Label: ds.M(i18n.InvCountEnterButton), Kind: ds.Primary, Submit: true}}

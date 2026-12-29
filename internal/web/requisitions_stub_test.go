@@ -387,8 +387,8 @@ func TestNewRequisitionStubbed(t *testing.T) {
 	if got := field(f, "currency"); got != "EUR" {
 		t.Errorf("the currency: got %q, want the company's", got)
 	}
-	if !strings.Contains(r.body, `<option value="520000"`) {
-		t.Error("the accounts suggested: got none, want the chart's")
+	if strings.Contains(r.body, `list="requisition-accounts"`) {
+		t.Error("the form of a person who reads no list: got the accounts suggested, want the typed field alone (ADR-0087)")
 	}
 	for name, tc := range map[string]struct {
 		perms []string

@@ -734,7 +734,7 @@ func (s *Server) saveEntry(w http.ResponseWriter, r *http.Request, p *person) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
+	ctx := withHeld(r.Context(), &pe) // an id the parked entry names is sent back as it is (pickedID)
 	ch := s.formChart(ctx, m, pe.LegalEntityID)
 	if t.op == ui.OpAdd || r.Header.Get("HX-Request") == "true" {
 		t.edited(t.op == ui.OpAdd, removed)

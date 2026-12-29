@@ -32,14 +32,16 @@ type POIssueLine struct {
 	No                          int32
 	Description, Quantity, Unit string
 	Location, Batch, Serials    string
-	LocationError               i18n.Key
+	LocationError, BatchError   i18n.Key
 }
 
 // POIssueForm is the form of the goods issue at the order's version,
-// with the supplying plant's storage locations it suggests.
+// with its pick lists (lookups.go, ADR-0087): the supplying plant's
+// storage locations, each by its own code, and the batch numbers
+// searched.
 type POIssueForm struct {
 	Action, CSRF, ETag, Key string
-	Locations               []Option
+	Locations, Batches      Lookup
 }
 
 // POIssuePage is the page (getPurchaseOrder): the order, its supplying
@@ -89,28 +91,27 @@ func poIssuePage(ip POIssuePage) ds.DocumentPage {
 	}
 	body := []templ.Component{ds.Card{Title: ds.M(i18n.StockOrderItemsTitle), Body: items}}
 	if f := ip.Form; f != nil {
-		body = append(body, ds.Card{Body: poIssueForm(*f, ip.Lines)}, ds.Suggestions{ID: poIssueLocations, Options: options(f.Locations)})
+		body = append(body, ds.Card{Body: poIssueForm(*f, ip.Lines)})
 	}
 	page.Body = ds.Group(body...)
 	return page
 }
 
-// poIssueLocations is the id of the form's suggestions.
-const poIssueLocations = "po-issue-locations"
-
 // poIssueForm is the form: a real form posting the CSRF token, the
 // order's ETag as If-Match and its own idempotency key, with each item's
-// storage location, batch and serial numbers in the order's item order.
+// storage location from the supplying plant's list, its batch searched
+// among the batch numbers and its serial numbers, in the order's item
+// order.
 func poIssueForm(f POIssueForm, lines []POIssueLine) ds.ActionForm {
 	form := ds.ActionForm{ID: "po-issue", Action: f.Action, CSRF: f.CSRF, Hidden: sentHidden(f.ETag, f.Key), Title: ds.M(i18n.POIssueFormTitle),
 		Help: ds.M(i18n.POIssueFormHint), Submit: ds.Button{Label: ds.M(i18n.StockOrderIssueButton), Kind: ds.Primary, Attrs: templ.Attributes{"id": "po-issue-button"}}}
 	for _, l := range lines {
 		no := strconv.FormatInt(int64(l.No), 10)
 		form.Fields = append(form.Fields,
-			msgError(ds.Field{ID: "po-issue-location-" + no, Name: FieldIssueLocation, Label: ds.M(i18n.POIssueLocation, l.No, l.Description), Value: l.Location,
-				Required: true, Code: true, Attrs: typed(poIssueLocations)}, l.LocationError),
-			ds.Field{ID: "po-issue-batch-" + no, Name: FieldStockOrderBatch, Label: ds.M(i18n.StockOrderBatch, l.No, l.Description), Value: l.Batch, Optional: true,
-				Code: true, Attrs: typed("")},
+			picked(msgError(ds.Field{ID: "po-issue-location-" + no, Name: FieldIssueLocation, Label: ds.M(i18n.POIssueLocation, l.No, l.Description), Value: l.Location,
+				Required: true, Code: true, Attrs: typed("")}, l.LocationError), f.Locations.Choose(l.Location, false, "")),
+			msgError(ds.Field{ID: "po-issue-batch-" + no, Name: FieldStockOrderBatch, Label: ds.M(i18n.StockOrderBatch, l.No, l.Description), Value: l.Batch, Optional: true,
+				Code: true, Attrs: typed(""), Pick: f.Batches.Search("")}, l.BatchError),
 			ds.Field{ID: "po-issue-serials-" + no, Name: FieldStockOrderSerials, Label: ds.M(i18n.StockOrderSerials, l.No, l.Description),
 				Help: ds.M(i18n.StockOrderSerialsHint), Value: l.Serials, Optional: true, Code: true, Attrs: typed("")})
 	}

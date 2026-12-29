@@ -87,7 +87,54 @@ type POChangeForm struct {
 	Errors                  map[string]i18n.Key
 	Items, Added            []POChangeLine
 	ItemsError              i18n.Key
+	Picks                   POChangePicks
 	Refusal                 *Refusal
+}
+
+// POChangePicks are the form's pick lists (lookups.go, ADR-0087), all of
+// the order's company (Company, its id): the payment terms listed, the
+// company's tax codes of purchases and the units lists the lines'
+// columns share, its accounts and cost centers searched.
+type POChangePicks struct {
+	Company                                   string
+	Terms, TaxCodes, Units, Accounts, Centers Lookup
+}
+
+// The ids of the lists the lines' columns share, each drawn once.
+const (
+	poChangeTaxCodes = "pochange-tax-codes"
+	poChangeUnits    = "pochange-units"
+)
+
+// lists are the lists the lines' columns share, for a person who reads
+// them.
+func (p POChangePicks) lists() []templ.Component {
+	var out []templ.Component
+	if p.TaxCodes.searched() {
+		out = append(out, p.TaxCodes.SharedList(poChangeTaxCodes))
+	}
+	if p.Units.searched() {
+		out = append(out, p.Units.SharedList(poChangeUnits))
+	}
+	return out
+}
+
+// pick is the pick list of a line's field: an item's and an added
+// item's tax code and an added item's unit from the column's list, an
+// added item's account and cost center searched among the company's;
+// none for a text, a quantity, a price or a date.
+func (p POChangePicks) pick(name string) *ds.Pick {
+	switch name {
+	case FieldPOChangeTaxCode, POChangeAdded + FieldPOChangeTaxCode:
+		return p.TaxCodes.Shared(poChangeTaxCodes)
+	case FieldPOChangeUnit:
+		return p.Units.Shared(poChangeUnits)
+	case FieldPOChangeAccount:
+		return searchIn(p.Accounts, p.Company)
+	case FieldPOChangeCostCenter:
+		return searchIn(p.Centers, p.Company)
+	}
+	return nil
 }
 
 // backText names the page the form leads back to: a draft's page, or
@@ -139,10 +186,10 @@ func poChangeForm(f POChangeForm, back ds.Button) ds.Form {
 				Help: ds.M(i18n.POChangeReasonHint), Value: f.Reason, Required: true, Wide: true}),
 			field(ds.Field{Kind: ds.DateField, ID: "pochange-order-date", Name: FieldPOChangeOrderDate, Label: ds.M(i18n.POChangeOrderDate),
 				Help: ds.M(i18n.POChangeOrderDateHint), Value: f.OrderDate, Optional: true}),
-			field(ds.Field{ID: "pochange-term", Name: FieldPOChangeTerm, Label: ds.M(i18n.POChangeTerm), Help: ds.M(i18n.POChangeTermHint), Value: f.Term,
-				Code: true, Optional: true}),
+			picked(field(ds.Field{ID: "pochange-term", Name: FieldPOChangeTerm, Label: ds.M(i18n.POChangeTerm), Help: ds.M(i18n.POChangeTermHint), Value: f.Term,
+				Code: true, Optional: true}), f.Picks.Terms.Choose(f.Term, true, "")),
 		}}},
-		Body: ds.Group(poChangeLines(f), poChangeAdded(f)),
+		Body: ds.Group(append(f.Picks.lists(), poChangeLines(f), poChangeAdded(f))...),
 		Actions: ds.Group(ds.Button{Label: ds.M(send), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "pochange-send"}},
 			back)}
 }
@@ -185,12 +232,13 @@ func poChangeNumeric(name string) bool {
 // short, its line's number and its field's place (a form of an order's
 // items is a page that grows with them, ADR-0052 §10): the form itself
 // tells the browser to complete nothing, and an input's value is no
-// text a browser translates.
-func poChangeCells(table string, fields []string, l POChangeLine) []ds.EditCell {
+// text a browser translates. A field that names a code takes its pick
+// list (POChangePicks).
+func poChangeCells(p POChangePicks, table string, fields []string, l POChangeLine) []ds.EditCell {
 	cells := make([]ds.EditCell, 0, len(fields)+1)
 	for i, name := range fields {
 		cell := ds.EditCell{ID: POChangeCellID(table, l.No, i), Name: name, Value: l.Values[name], Numeric: poChangeNumeric(name),
-			Code: !poChangeNumeric(name) && poChangeBase(name) != FieldPOChangeDescription}
+			Code: !poChangeNumeric(name) && poChangeBase(name) != FieldPOChangeDescription, Pick: p.pick(name)}
 		if cell.Numeric {
 			cell.Attrs = templ.Attributes{"inputmode": "decimal"}
 		}
@@ -238,7 +286,7 @@ func poChangeLines(f POChangeForm) ds.EditLines {
 		lines.Error = ds.M(f.ItemsError)
 	}
 	for _, l := range f.Items {
-		cells := append(poChangeCells(POChangeItems, POChangeItemFields, l), ds.EditCell{ID: POChangeCellID(POChangeItems, l.No, len(POChangeItemFields)),
+		cells := append(poChangeCells(f.Picks, POChangeItems, POChangeItemFields, l), ds.EditCell{ID: POChangeCellID(POChangeItems, l.No, len(POChangeItemFields)),
 			Name: FieldPOChangeRemove, Value: strconv.Itoa(l.No), Check: true})
 		if l.Remove {
 			cells[len(cells)-1].Attrs = templ.Attributes{"checked": true}
@@ -254,7 +302,7 @@ func poChangeAdded(f POChangeForm) ds.EditLines {
 	lines := ds.EditLines{ID: POChangeAdds, Title: ds.M(i18n.POChangeAddTitle), Help: ds.M(i18n.POChangeAddHint, f.Currency),
 		Columns: poChangeColumns(POChangeAddFields, false)}
 	for _, l := range f.Added {
-		lines.Lines = append(lines.Lines, ds.EditLine{Head: ds.M(i18n.POChangeAddHead, l.No), Cells: poChangeCells(POChangeAdds, POChangeAddFields, l),
+		lines.Lines = append(lines.Lines, ds.EditLine{Head: ds.M(i18n.POChangeAddHead, l.No), Cells: poChangeCells(f.Picks, POChangeAdds, POChangeAddFields, l),
 			Notes: poChangeNotes(l)})
 	}
 	return lines

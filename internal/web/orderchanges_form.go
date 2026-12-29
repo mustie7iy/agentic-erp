@@ -298,15 +298,33 @@ func (t *changeTyped) valid() bool {
 }
 
 // resolveAdded looks up the account each added item names by its number
-// and its cost center by its code, in the order's company (listAccounts,
-// listCostCenters: lookups, entry_lookup.go), and sets the ids on the
-// items sent, or says on the line what is not known. It reports whether
-// every added item can be sent.
-func (s *Server) resolveAdded(ctx context.Context, company uuid.UUID, t *changeTyped, sent *changeSent) bool {
-	if len(t.added) == 0 {
-		return true
-	}
+// and its cost center by its code, in the order's company (through
+// their pick lists for a person who reads them, else listAccounts and
+// listCostCenters: accountsAndCenters), and sets the ids on the items
+// sent, or says on the line what is not known. The tax code of every
+// item and the unit of an added one, picked from the lists drawn for
+// their columns, are held to the picker's rule first (pickedOnce). It
+// reports whether every item can be sent.
+func (s *Server) resolveAdded(ctx context.Context, m me, company uuid.UUID, t *changeTyped, sent *changeSent) bool {
 	lk := &lookups{left: maxCodeLookups}
+	taxCode, unit := s.pickedOnce(ctx, m, ui.LookupInputTaxCode, company, &lk.left), s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left)
+	listed := func(l *changeLine, field string, rule func(string) i18n.Key) {
+		if why := rule(strings.ToUpper(strings.TrimSpace(l.values[field]))); why != "" {
+			l.fail(field, why)
+		}
+	}
+	for i := range t.items {
+		if !t.items[i].remove {
+			listed(&t.items[i], ui.FieldPOChangeTaxCode, taxCode)
+		}
+	}
+	for i := range t.added {
+		listed(&t.added[i], ui.POChangeAdded+ui.FieldPOChangeTaxCode, taxCode)
+		listed(&t.added[i], ui.FieldPOChangeUnit, unit)
+	}
+	if len(t.added) == 0 {
+		return t.valid()
+	}
 	code := func(field string) func(changeLine) string {
 		return func(l changeLine) string { return strings.ToUpper(strings.TrimSpace(l.values[field])) }
 	}
@@ -318,7 +336,7 @@ func (s *Server) resolveAdded(ctx context.Context, company uuid.UUID, t *changeT
 		}
 		return out
 	}
-	accounts, centers := s.accountsAndCenters(ctx, lk, company, book{more: true}, codes(account), codes(center))
+	accounts, centers := s.accountsAndCenters(ctx, m, lk, company, book{more: true}, codes(account), codes(center))
 	first := len(sent.items) - len(t.added)
 	for i := range t.added {
 		l, it := &t.added[i], &sent.items[first+i]
@@ -461,7 +479,18 @@ func (s *Server) showChangeForm(w http.ResponseWriter, r *http.Request, p *perso
 	f.Action, f.CSRF, f.Key, f.ETag, f.Currency = c.action(), p.CSRF, uuid.NewString(), c.etag, c.po.Currency
 	f.Reason, f.OrderDate, f.Term, f.Errors, f.ItemsError, f.Refusal = t.reason, t.orderDate, t.term, t.errs, t.itemsErr, refused
 	f.Items, f.Added = changeLines(t.items, units), changeLines(added, nil)
+	f.Picks = s.changePicks(r.Context(), m, c.po.LegalEntityID)
 	s.render(w, r, status, ui.POChangeFormPage(s.page(c.title(), ui.PurchaseOrdersPath, p, m), f))
+}
+
+// changePicks are the form's pick lists (ADR-0087), all of the order's
+// company: the payment terms, the company's tax codes of purchases and
+// the units read for their lists, its accounts and cost centers asked
+// for as the person types.
+func (s *Server) changePicks(ctx context.Context, m me, company uuid.UUID) ui.POChangePicks {
+	return ui.POChangePicks{Company: company.String(), Terms: s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil),
+		TaxCodes: s.lookupList(ctx, m, ui.LookupInputTaxCode, company), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
+		Accounts: s.lookupOf(m, ui.LookupAccount), Centers: s.lookupOf(m, ui.LookupCostCenter)}
 }
 
 // changeFormIDs are the order's id and, for a draft's form, the
@@ -575,7 +604,7 @@ func (s *Server) sendChangeForm(w http.ResponseWriter, r *http.Request, p *perso
 	}
 	loc, _ := i18n.From(r.Context()) // every request has its locale (localized)
 	sent, valid := t.check(loc, c.po.Currency, c.base)
-	if !valid || !s.resolveAdded(r.Context(), c.po.LegalEntityID, &t, &sent) {
+	if !valid || !s.resolveAdded(r.Context(), m, c.po.LegalEntityID, &t, &sent) {
 		s.showChangeForm(w, r, p, m, c, http.StatusUnprocessableEntity, t, nil)
 		return
 	}

@@ -187,7 +187,8 @@ func (s *Server) showSalesPrice(w http.ResponseWriter, r *http.Request, p *perso
 		}
 	}
 	f := ui.SalesPriceForm{CSRF: p.CSRF, Key: uuid.NewString(), Companies: options, FilledFor: t.filledFor, Values: t.v, Errors: t.errs,
-		Refusal: t.refusal, Changed: t.changed}
+		Refusal: t.refusal, Changed: t.changed, Customers: s.lookupOf(m, ui.LookupCustomer),
+		Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil)}
 	if t.filledFor != "" {
 		f.Suggest = ui.OrderEntrySuggestionsFor(t.filledFor)
 	}
@@ -253,13 +254,20 @@ func (t *salesPriceTyped) check(loc i18n.Locale) {
 	}
 }
 
-// resolve looks the customer up, when one is typed.
-func (t *salesPriceTyped) resolve(ctx context.Context, s *Server) {
+// resolve holds the unit and the currency chosen to the picker's rule
+// (pickedCode, ADR-0087), each said on its field when it is no entry of
+// its list, and looks the customer up in the company, when one is given.
+func (t *salesPriceTyped) resolve(ctx context.Context, s *Server, m me) {
+	for field, kind := range map[string]string{ui.FieldOrderEntryUnit: ui.LookupUnit, ui.FieldCurrency: ui.LookupCurrency} {
+		if why := s.pickedCode(ctx, m, kind, uuid.Nil, t.v[field], false); why != "" {
+			t.fail(field, ui.FormSaid{Key: why})
+		}
+	}
 	typed := t.v[ui.FieldOrderEntryCustomer]
 	if typed == "" {
 		return
 	}
-	id, why := s.typedCustomer(ctx, typed)
+	id, why := s.salesCustomer(ctx, m, uuidOr(t.v[ui.FieldCompany]), typed, false)
 	if why != "" {
 		t.fail(ui.FieldOrderEntryCustomer, ui.FormSaid{Key: why})
 	}
@@ -315,7 +323,7 @@ func (s *Server) salesPriceCreate(w http.ResponseWriter, r *http.Request, p *per
 	ctx := r.Context()
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	if t.check(loc); len(t.errs) == 0 {
-		t.resolve(ctx, s)
+		t.resolve(ctx, s, m)
 	}
 	if len(t.errs) > 0 {
 		s.showSalesPrice(w, r, p, m, http.StatusUnprocessableEntity, t)

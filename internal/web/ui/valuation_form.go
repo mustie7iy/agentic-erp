@@ -47,8 +47,8 @@ func valuationPlantChoice(f ValuationForm) ds.Form {
 	return ds.Form{ID: "valuation-plant", Action: NewValuationPath, Get: true,
 		Sections: []ds.Section{{Help: ds.M(i18n.ValuationChooseHelp), Fields: []ds.Field{
 			{Kind: ds.SelectField, ID: "valuation-plant-choice", Name: FieldPlant, Label: ds.M(i18n.ValuationPlant), Required: true, Options: options(f.Plants)},
-			{ID: "valuation-plant-material", Name: FieldMaterial, Label: ds.M(i18n.ValuationMaterial), Help: ds.M(i18n.ValuationMaterialHint),
-				Value: f.Values[FieldMaterial], Code: true, Optional: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}},
+			materialSearch(ds.Field{ID: "valuation-plant-material", Name: FieldMaterial, Label: ds.M(i18n.ValuationMaterial), Help: ds.M(i18n.ValuationMaterialHint),
+				Value: f.Values[FieldMaterial], Code: true, Optional: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}, f.Materials),
 		}}},
 		Actions: ds.Button{Label: ds.M(i18n.ValuationChooseSubmit), Kind: ds.Primary, Submit: true}}
 }
@@ -58,10 +58,10 @@ func valuationPlantChoice(f ValuationForm) ds.Form {
 // first, and its one primary button.
 func valuationForm(f ValuationForm) ds.Form {
 	fields := []ds.Field{
-		{ID: "valuation-material", Name: FieldMaterial, Label: ds.M(i18n.ValuationMaterial), Help: ds.M(i18n.ValuationMaterialHint), Code: true,
-			Required: true, Attrs: templ.Attributes{"autocomplete": "off"}},
+		materialSearch(ds.Field{ID: "valuation-material", Name: FieldMaterial, Label: ds.M(i18n.ValuationMaterial), Help: ds.M(i18n.ValuationMaterialHint),
+			Code: true, Required: true, Attrs: templ.Attributes{"autocomplete": "off"}}, f.Materials),
 		{ID: "valuation-class", Name: FieldValuationClass, Label: ds.M(i18n.ValuationClassLabel), Help: ds.M(i18n.ValuationClassNewHint), Code: true,
-			Required: true, Attrs: templ.Attributes{"autocomplete": "off"}},
+			Required: true, Attrs: templ.Attributes{"autocomplete": "off"}, Pick: f.Classes.Choose(f.Values[FieldValuationClass], false, "")},
 		{Kind: ds.SelectField, ID: "valuation-control", Name: FieldValuationControl, Label: ds.M(i18n.ValuationControl),
 			Help: ds.M(i18n.ValuationControlHint), Required: true, Options: valuationControls(f.Values[FieldValuationControl])},
 		{Kind: ds.AmountField, ID: "valuation-price", Name: FieldValuationPrice, Label: ds.M(i18n.ValuationPriceLabel), Help: ds.M(i18n.ValuationPriceNewHint),

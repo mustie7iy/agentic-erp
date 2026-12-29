@@ -36,7 +36,7 @@ var opPOIssue = []Operation{opMe, opReadOrder, opMovementOrgs}
 var poIssueScreens = map[string][]Operation{
 	"GET /purchasing/orders/{id}/intercompany-goods-issue": opPOIssue,
 	"POST /purchasing/orders/{id}/intercompany-goods-issue": append([]Operation{{ID: "postIntercompanyGoodsIssue", HiddenBy: permPostStockOrders,
-		HumanOnly: true}}, opPOIssue...),
+		HumanOnly: true}, opPickList}, opPOIssue...),
 }
 
 // poIssueTyped is the form as typed, by the order's item numbers, and
@@ -98,12 +98,11 @@ func (s *Server) showPOIssue(w http.ResponseWriter, r *http.Request, p *person, 
 		ip.Lines = append(ip.Lines, line)
 	}
 	if poIssuable(po) && m.may(permPostStockOrders) {
-		ip.Form = &ui.POIssueForm{Action: ui.PurchaseOrderIssuePath(po.ID.String()), CSRF: p.CSRF, ETag: tag, Key: uuid.NewString()}
-		for _, u := range orgs.units {
-			if u.Kind == "storage_location" && u.ParentID.Or(uuid.Nil) == po.SupplyingPlantID.Value {
-				ip.Form.Locations = append(ip.Form.Locations, option(u.Code, u.Name))
-			}
-		}
+		// The pick lists (ADR-0087): the supplying plant's storage
+		// locations from the units read, the batch numbers asked for as
+		// the person types.
+		ip.Form = &ui.POIssueForm{Action: ui.PurchaseOrderIssuePath(po.ID.String()), CSRF: p.CSRF, ETag: tag, Key: uuid.NewString(),
+			Locations: locationsUnder(orgs, po.SupplyingPlantID.Value), Batches: s.lookupOf(m, ui.LookupBatch)}
 	}
 	s.render(w, r, status, ui.POIssue(s.page(i18n.POIssueTitle, ui.PurchaseOrdersPath, p, m), ip))
 }
@@ -111,9 +110,11 @@ func (s *Server) showPOIssue(w http.ResponseWriter, r *http.Request, p *person, 
 // poIssueRead is the form as posted, by the order's items: each item's
 // storage location looked up under the supplying plant (needed; unknown
 // said on its field), its batch and its serial numbers, separated by
-// commas, spaces or lines. It answers the items as they are sent and
-// whether every storage location is known.
-func poIssueRead(r *http.Request, po gen.PurchaseOrder, orgs movementOrgs) (poIssueTyped, []gen.IntercompanyGoodsIssueItemsItem, bool) {
+// commas, spaces or lines; its batch, picked from the batch numbers'
+// list, is held to the picker's rule (batch: pickedOnce). It answers
+// the items as they are sent and whether every storage location and
+// batch is known.
+func poIssueRead(r *http.Request, po gen.PurchaseOrder, orgs movementOrgs, batch func(string) i18n.Key) (poIssueTyped, []gen.IntercompanyGoodsIssueItemsItem, bool) {
 	t, valid := poIssueTyped{lines: map[int32]ui.POIssueLine{}}, true
 	var items []gen.IntercompanyGoodsIssueItemsItem
 	locations, batches, serials := r.PostForm[ui.FieldIssueLocation], r.PostForm[ui.FieldStockOrderBatch], r.PostForm[ui.FieldStockOrderSerials]
@@ -132,7 +133,8 @@ func poIssueRead(r *http.Request, po gen.PurchaseOrder, orgs movementOrgs) (poIs
 		} else {
 			item.StorageLocationID, line.LocationError = orgs.location(po.SupplyingPlantID.Value, line.Location)
 		}
-		valid = valid && line.LocationError == ""
+		line.BatchError = batch(line.Batch)
+		valid = valid && line.LocationError == "" && line.BatchError == ""
 		t.lines[no] = line
 		items = append(items, item)
 	}
@@ -167,7 +169,8 @@ func (s *Server) poIssuePost(w http.ResponseWriter, r *http.Request, p *person) 
 		s.showPOIssue(w, r, p, m, po, tag, http.StatusConflict, poIssueTyped{}, orgs, nil)
 		return
 	}
-	t, items, valid := poIssueRead(r, po, orgs)
+	left := maxCodeLookups
+	t, items, valid := poIssueRead(r, po, orgs, s.pickedOnce(r.Context(), m, ui.LookupBatch, uuid.Nil, &left))
 	if !valid {
 		s.showPOIssue(w, r, p, m, po, tag, http.StatusUnprocessableEntity, t, orgs, nil)
 		return

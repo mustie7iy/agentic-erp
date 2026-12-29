@@ -414,3 +414,79 @@ programme (a document search is another component).
   no kind), the employee on the expense employees' assignment form (the
   kind exists; the form was in no lane), and the document references
   (out of the programme, §6).
+
+## As built (batch 153: Stock and supply, Purchasing and Sales, lanes lst, lp and ls)
+
+A screens-only change: no contract, API, migration or session change.
+116 fields became pick lists (Stock and supply 35, Purchasing 50, Sales
+31); 126 are still typed (`internal/web/ui/testdata/typed_fields.txt`).
+
+- **An entry no longer chosen anew is left out of a form's lists**
+  (decided at integration). The workspace's read of a list dropped the
+  API's `inactive` flag, so drop-downs offered retired units and
+  reasons. The flag is now kept (`ds.Entry.Inactive`): a form's
+  drop-down and a column's list leave such an entry out, and keep the
+  one the field holds, shown as its own option; a filter's drop-down
+  keeps every entry (`ds.Choose`, `ds.Among`, `Lookup.Filter`). The same
+  holds for a search: a form's picker says it is a form's (`form=1`,
+  `ds.PickForm`) and is answered the entries still chosen; a filter's
+  picker (`ds.Pick.Filter`, set by `inBar` and `Lookup.Among`) leaves
+  the flag out and is answered every entry. What a form sends is still
+  refused by `pickedEntry` either way.
+- **A fiscal year without an open period is still chosen** (decided at
+  integration). The API flags such a year `inactive`, and it is the year
+  a year-end close and a carry-forward are started for; the workspace
+  does not treat the flag of `fiscal_year` as "retired"
+  (`lookupSource.closed`).
+- **An id in a picker's field is held to the picker's rule** (product
+  owner 2026-12-28: a picker is never a free-text box). A form shows an
+  id where it could not name what a document holds, and sends it back.
+  On a form an id is taken when the document the form changes names it
+  (`withHeld`, set by the sends of an order's, a requisition's and a
+  contract's draft, an invoice's change and a parked entry's change), or
+  when it is the id of an entry of the kind's list, read with the form's
+  company, that is still chosen anew (`pickedID`, the list's first
+  page); any other id is refused with "Choose an entry from the list."
+  and nothing is sent. A filter takes an id as it is: links name what
+  they filter by so, and a filter sends nothing. A person who may not
+  read the list sends an id as before. In a form's lines the id is
+  judged by the code's finder within the send's twenty lookups
+  (`lookups.named`); past them an id is refused as one code too many,
+  where it was taken before.
+- **A draft names its supplier from the company's list** for a person
+  who reads the pick list and not the suppliers: the API expands a
+  supplier only under the suppliers' own read, so an order's and a
+  requisition's draft showed the supplier's id, which the picker then
+  refused, and a contract's draft showed none (`supplierNumber`). A
+  draft's cost center no longer chosen is shown by its code.
+- **Accounts on the purchasing and sales forms are found in the pick
+  list** for a person who reads it, whatever the chart's own page holds
+  (`pickedAccounts`, `pickedOf`, both `pickedCodes`): an account blocked
+  for posting in the company is on the chart's page and is no entry to
+  choose.
+- **The mass price change selects among what exists**: its condition
+  type, price group and customer are a filter's lists and offer the
+  entries no longer chosen anew (lane ls's judgement, kept).
+- **A movement's reasons are every movement type's.** The API's kind
+  `movement_reason` answers each code once, with no movement type, so
+  the movement form's list cannot be narrowed to its type without a
+  contract change (a movement type parameter on the kind). The API
+  refuses a reason of another type.
+- **Party pickers are a company's** on every form that has one
+  (supplier, customer, bill-to, payer): searched and found with the
+  form's company. Consequence, for the product owner: the API's list of
+  a company holds only the partners set up in it, so a customer without
+  company data, which the API accepts on a quotation, on a price record
+  and as a bill-to party, is neither offered nor accepted there.
+- **Left typed in the three modules:** item keys (seven fields: the
+  catalog's, the contract's, the RFQ's, the sales order's, the price
+  form's, the quotation's and the sales prices' filter; a kind of the
+  item keys in use would be needed), serial numbers (four fields that
+  hold several codes at once: the kind `serial_number` exists, the
+  field would have to repeat), the material form's two language tags
+  with a region (the shipped list of languages has none; a kind of
+  language tags would be needed), and outside the guard's list the
+  codes held several in one text area (a count's and a mass change's
+  materials, an RFQ's invited suppliers, the mass price change's item
+  keys) and the order form's contract and contract item (document
+  references, §6).

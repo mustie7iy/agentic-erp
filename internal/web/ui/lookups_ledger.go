@@ -32,13 +32,14 @@ const (
 
 // Filter is the drop-down of a filter that holds value: the entries
 // read for the page, after the empty choice, which is every entry
-// (all). A filter's list is the one of the page as it was asked for: it
-// is read again with the filter, not when another field changes.
+// (all), one no longer chosen anew among them, since what exists may
+// still name it. A filter's list is the one of the page as it was asked
+// for: it is read again with the filter, not when another field changes.
 func (l Lookup) Filter(value string, all i18n.Key) *ds.Pick {
 	if pick, held := l.typed(); held {
 		return pick
 	}
-	options := ds.Choose(l.Entries, value, true) // an optional field's list starts with its empty choice
+	options := ds.Among(l.Entries, value, true) // an optional field's list starts with its empty choice
 	options[0].Label = ds.M(all)
 	return &ds.Pick{Options: options}
 }
@@ -49,20 +50,24 @@ func (l Lookup) Filter(value string, all i18n.Key) *ds.Pick {
 // a hint of several lines in a narrow field breaks
 // (TestFilterBarsInTheBrowser), and a filter left empty refuses nothing.
 func filtered(f ds.Field, pick *ds.Pick) ds.Field {
-	if inBar(pick) == nil {
+	bar := inBar(pick) // a filter's: its search offers what is no longer chosen anew too
+	if bar == nil {
 		return f
 	}
-	return picked(f, pick)
+	return picked(f, bar)
 }
 
 // inBar is a pick list as a filter bar's field takes it, filtered's
 // rule for a bar that sets its fields' lists itself: none for a person
-// who may not read the list, whose field stays as it was.
+// who may not read the list, whose field stays as it was. Its search is
+// a filter's (ds.Pick.Filter).
 func inBar(pick *ds.Pick) *ds.Pick {
-	if pick != nil && pick.Unread {
+	if pick == nil || pick.Unread {
 		return nil
 	}
-	return pick
+	among := *pick
+	among.Filter = true // a filter's search offers what is no longer chosen anew too
+	return &among
 }
 
 // searched reports whether the kind's field is a search of its list: the

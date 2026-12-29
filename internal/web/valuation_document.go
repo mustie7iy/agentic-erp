@@ -100,6 +100,9 @@ func (s *Server) showValuation(w http.ResponseWriter, r *http.Request, p *person
 	vp := valuationPage(v, m)
 	vp.Done, vp.Refusal = valuationDone[r.URL.Query().Get("done")], refused
 	valuationForms(&vp, v, p, m, tag, t)
+	if vp.ClassForm != nil {
+		vp.ClassForm.Classes = listedOrTyped(s.lookupList(r.Context(), m, ui.LookupValuationClass, v.LegalEntityID))
+	}
 	var by []uuid.UUID
 	if c, ok := v.LastPriceChange.Get(); ok {
 		by = append(by, c.CreatedBy)

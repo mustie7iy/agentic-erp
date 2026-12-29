@@ -4,6 +4,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -44,11 +45,14 @@ const permMovementPost = "inventory.movement.post"
 var (
 	opMovementOrgs = Operation{ID: "listOrgUnits", HiddenBy: permReadCompanies}
 	opMovements    = []Operation{opMe, {ID: "listMaterialDocuments", HiddenBy: permReadStock}, opMovementOrgs,
-		{ID: "listMaterials", HiddenBy: permReadMaterials}}
-	opMovement     = []Operation{opMe, {ID: "getMaterialDocument", HiddenBy: permReadStock}, opNames}
+		{ID: "listMaterials", HiddenBy: permReadMaterials}, opPickList}
+	opMovement     = []Operation{opMe, {ID: "getMaterialDocument", HiddenBy: permReadStock}, opNames, opPickList}
 	opMovementForm = []Operation{opMe, opMovementOrgs, {ID: "listMaterials", HiddenBy: permReadMaterials},
 		{ID: "listUnitsOfMeasure", HiddenBy: permReadMaterials}, {ID: "listCostCenters", HiddenBy: permReadCenters}}
 	opMovementSends = []Operation{{ID: "listMaterials", Lookup: true}, {ID: "listCostCenters", Lookup: true}}
+	// A form that picks (movements_picked.go) reads its companies and its
+	// pick lists in place of the suggestions' four reads.
+	opMovementPicks = []Operation{opCompanies, opPickList}
 )
 
 // movementScreens are the operations each of the lane's routes calls, by its
@@ -56,9 +60,9 @@ var (
 // TestScreensAgainstTheContract holds them to the contract.
 var movementScreens = map[string][]Operation{
 	"GET " + ui.MovementsPath:   opMovements,
-	"GET " + ui.NewMovementPath: opMovementForm,
-	"POST " + ui.NewMovementPath: append(append([]Operation{{ID: "createMaterialDocument", HiddenBy: permMovementPost, HumanOnly: true}},
-		opMovementForm...), opMovementSends...),
+	"GET " + ui.NewMovementPath: append(slices.Clone(opMovementForm), opMovementPicks...),
+	"POST " + ui.NewMovementPath: slices.Concat([]Operation{{ID: "createMaterialDocument", HiddenBy: permMovementPost, HumanOnly: true}},
+		opMovementForm, opMovementSends, opMovementPicks),
 	"GET " + ui.MovementsPath + "/{id}": opMovement,
 	"POST " + ui.MovementsPath + "/{id}/" + ui.MovementReverse: append([]Operation{{ID: "reverseMaterialDocument", HiddenBy: permMovementPost,
 		HumanOnly: true}}, opMovement...),
@@ -139,6 +143,7 @@ func (s *Server) movementList(w http.ResponseWriter, r *http.Request, p *person)
 		Type: q.Get(ui.MovementType), Reason: strings.ToUpper(strings.TrimSpace(q.Get(ui.FieldMovementReason)))}}
 	f := &l.Filters
 	f.Plants, f.Types = s.plantOptions(ctx, m, f.Plant), choices(movementNames, f.Type)
+	f.Materials, f.Reasons = s.lookupOf(m, ui.LookupMaterial), s.lookupList(ctx, m, ui.LookupMovementReason, uuid.Nil)
 	if m.may(permMovementPost) {
 		l.New = ui.NewMovementPath
 	}
@@ -162,11 +167,7 @@ func (s *Server) movementMaterial(r *http.Request, m me, f *ui.MovementFilters, 
 	if f.Material == "" {
 		return http.StatusOK
 	}
-	if !m.may(permReadMaterials) {
-		f.MaterialError = i18n.EntryLookupRefused
-		return http.StatusUnprocessableEntity
-	}
-	id, known, why := s.materialFinder(r.Context(), map[uuid.UUID]gen.Material{})(f.Material)
+	id, known, why := s.pickedMaterial(r.Context(), m, f.Material, true)
 	switch {
 	case why != "":
 		f.MaterialError = why

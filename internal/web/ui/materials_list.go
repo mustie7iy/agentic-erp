@@ -16,6 +16,8 @@ type MaterialFilters struct {
 	Status, Number, Group, Gtin string
 	Plants                      []Option
 	Types                       []LabelOption
+	Materials, Groups           Lookup // the pick lists the number is searched in and the group chosen from
+	NumberError                 i18n.Key
 }
 
 // MaterialRow is a material of the list as the API gives it: its plants
@@ -63,7 +65,7 @@ func materialsPage(l MaterialList) ds.ListPage {
 		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.MaterialRefused), Body: ds.M(i18n.MaterialFilterInvalid)}
 	case l.Refusal != nil:
 		p.Notice = RefusalMessage(*l.Refusal)
-	default:
+	case l.Filters.NumberError == "": // a number that is no entry of the list is said on its filter, and nothing is listed
 		p.Table = materialsTable(l)
 	}
 	return p
@@ -82,9 +84,10 @@ func materialFilters(f MaterialFilters) ds.FilterBar {
 	bar.Fields = append(bar.Fields,
 		ds.Field{Kind: ds.SelectField, ID: "materials-type", Name: FieldMaterialType, Label: ds.M(i18n.MaterialType),
 			Options: labelOptions(i18n.MaterialTypeAll, f.Types)},
-		ds.Field{ID: "materials-group", Name: FieldMaterialGroup, Label: ds.M(i18n.MaterialGroup), Value: f.Group, Code: true},
-		ds.Field{ID: "materials-number", Name: FieldMaterial, Label: ds.M(i18n.MaterialNumberFilter), Help: ds.M(i18n.MaterialNumberHint),
-			Value: f.Number, Code: true},
+		filtered(ds.Field{ID: "materials-group", Name: FieldMaterialGroup, Label: ds.M(i18n.MaterialGroup), Value: f.Group, Code: true},
+			f.Groups.Filter(f.Group, i18n.InvoicesStatusAll)),
+		materialFilter(msgError(ds.Field{ID: "materials-number", Name: FieldMaterial, Label: ds.M(i18n.MaterialNumberFilter),
+			Help: ds.M(i18n.MaterialNumberHint), Value: f.Number, Code: true}, f.NumberError), f.Materials),
 		ds.Field{ID: "materials-gtin", Name: FieldMaterialGtin, Label: ds.M(i18n.MaterialGtin), Value: f.Gtin, Code: true,
 			Attrs: templ.Attributes{"inputmode": "numeric"}})
 	return bar

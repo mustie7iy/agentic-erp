@@ -89,11 +89,7 @@ func poFormOf(f POForm) ds.Form {
 		body = append(body, ds.Message{ID: "poform-requisition", Body: ds.M(i18n.POFormFromRequisition),
 			Items: []ds.Link{{Label: ds.M(i18n.POFormRequisitionLink), Href: RequisitionPath(f.Requisition)}}})
 	}
-	body = append(body, formSuggestions(poAccounts, f.Accounts))
-	if f.Suggest != "" {
-		body = append(body, ds.Live{Get: f.Suggest})
-	}
-	body = append(body, poFormLines(f))
+	body = append(body, f.Picks.lists(), poFormLines(f))
 	return ds.Form{ID: "poform", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Title: ds.M(i18n.POFormHeaderTitle), Fields: poHeaderFields(f)},
 			{Title: ds.M(i18n.POFormDefaultsTitle), Help: ds.M(i18n.POFormDefaultsHint), Fields: poDefaultFields(f)}},
@@ -101,8 +97,9 @@ func poFormOf(f POForm) ds.Form {
 }
 
 // poHeaderFields are the order's header: a new order's company, its
-// supplier, date, currency, payment terms, purchasing organization and
-// contract. What the person typed is data, never translated.
+// supplier searched among the company's, its date, its currency, payment
+// terms and purchasing organization from their lists, and its contract.
+// What the person typed is data, never translated.
 func poHeaderFields(f POForm) []ds.Field {
 	var fields []ds.Field
 	if !f.Edit {
@@ -110,20 +107,23 @@ func poHeaderFields(f POForm) []ds.Field {
 			Options: options(f.Companies), Attrs: templ.Attributes{"hx-post": string(templ.URL(f.Action)), "hx-trigger": "change",
 				"hx-target": "#poform", "hx-swap": "outerHTML", "hx-vals": `{"` + FieldOp + `":"` + OpCompany + `"}`}}))
 	}
-	currencyHelp := ds.M(i18n.POFormCurrencyHint)
+	p, v := f.Picks, f.Values
+	currency := picked(poField(f, ds.Field{ID: "poform-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: ds.M(i18n.POFormCurrencyHint), Code: true}),
+		p.Currency.Choose(v[FieldCurrency], false, ""))
 	if f.Local != "" {
-		currencyHelp = ds.M(i18n.POFormCurrencyOf, f.Local)
+		// What the company's currency is says nothing of how a code is
+		// typed: a drop-down keeps it.
+		currency.Help = ds.M(i18n.POFormCurrencyOf, f.Local)
 	}
-	supplier := templ.Attributes{"list": poSuppliers, "autocomplete": "off"}
 	return append(fields,
-		poField(f, ds.Field{ID: "poform-supplier", Name: FieldSupplier, Label: ds.M(i18n.POFormSupplier), Help: ds.M(i18n.POFormSupplierHint), Code: true,
-			Attrs: supplier}),
+		picked(poField(f, ds.Field{ID: "poform-supplier", Name: FieldSupplier, Label: ds.M(i18n.POFormSupplier), Help: ds.M(i18n.POFormSupplierHint), Code: true,
+			Attrs: templ.Attributes{"autocomplete": "off"}}), companySearch(p.Supplier, poCompany, p.Company)),
 		poField(f, ds.Field{Kind: ds.DateField, ID: "poform-date", Name: FieldPOOrderDate, Label: ds.M(i18n.POFormOrderDate)}),
-		poField(f, ds.Field{ID: "poform-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: currencyHelp, Code: true}),
-		poField(f, ds.Field{ID: "poform-term", Name: FieldPOPaymentTerm, Label: ds.M(i18n.POFormPaymentTerm), Help: ds.M(i18n.POFormPaymentTermHint),
-			Code: true, Optional: true}),
-		poField(f, ds.Field{ID: "poform-org", Name: FieldPOPurchasingOrg, Label: ds.M(i18n.POFormPurchasingOrg), Code: true, Optional: true,
-			Attrs: templ.Attributes{"list": poOrgs, "autocomplete": "off"}}),
+		currency,
+		picked(poField(f, ds.Field{ID: "poform-term", Name: FieldPOPaymentTerm, Label: ds.M(i18n.POFormPaymentTerm), Help: ds.M(i18n.POFormPaymentTermHint),
+			Code: true, Optional: true}), p.Terms.Choose(v[FieldPOPaymentTerm], true, "")),
+		picked(poField(f, ds.Field{ID: "poform-org", Name: FieldPOPurchasingOrg, Label: ds.M(i18n.POFormPurchasingOrg), Code: true, Optional: true,
+			Attrs: templ.Attributes{"autocomplete": "off"}}), p.Orgs.Choose(v[FieldPOPurchasingOrg], true, "")),
 		poField(f, ds.Field{ID: "poform-contract", Name: FieldPOContract, Label: ds.M(i18n.POFormContract), Help: ds.M(i18n.POFormContractHint),
 			Code: true, Optional: true, Attrs: templ.Attributes{"autocomplete": "off"}}))
 }
@@ -141,10 +141,7 @@ func poDefaultFields(f POForm) []ds.Field {
 		if fd.Date {
 			field.Kind = ds.DateField
 		}
-		if fd.List != "" {
-			field.Attrs["list"] = fd.List
-		}
-		fields = append(fields, poField(f, field))
+		fields = append(fields, picked(poField(f, field), f.Picks.byDefault(fd.Name, f.Values[field.Name])))
 	}
 	return fields
 }
@@ -186,14 +183,6 @@ func formSuggestions(id string, list []Option) ds.Suggestions {
 	return s
 }
 
-// POFormSuggestions are the suggestions a company's lists give, as their
-// own address answers them: the lists alone, which take the asking
-// part's place.
-func POFormSuggestions(l POFormLists) templ.Component {
-	return ds.Group(formSuggestions(poSuppliers, l.Suppliers), formSuggestions(poMaterials, l.Materials), formSuggestions(poCenters, l.Centers),
-		formSuggestions(poUnits, l.Units), formSuggestions(poPlants, l.Plants), formSuggestions(poLocations, l.Locations), formSuggestions(poOrgs, l.Orgs))
-}
-
 // poFormLines are the form's lines: a table of inputs, a line a row,
 // each with its errors, what the API refused of it, and its box to leave
 // it out when the form is next sent.
@@ -205,19 +194,17 @@ func poFormLines(f POForm) ds.EditLines {
 	lines := ds.EditLines{ID: "poform-lines", Title: ds.M(i18n.EntryLinesTitle), Help: ds.M(i18n.POFormLinesHint), Error: keyMsg(f.LinesError),
 		Columns: append(cols, ds.Column{Label: ds.M(i18n.EntryLineRemove)})}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, poFormLine(l))
+		lines.Lines = append(lines.Lines, poFormLine(f.Picks, l))
 	}
 	return lines
 }
 
 // poFormLine is one line of the form.
-func poFormLine(l POFormLine) ds.EditLine {
+func poFormLine(p POFormPicks, l POFormLine) ds.EditLine {
 	line := ds.EditLine{Head: ds.M(i18n.EntryLineHeading, l.No)}
 	for i, fd := range POFormLineFields {
 		attrs := templ.Attributes{"translate": "no", "autocomplete": "off"}
 		switch {
-		case fd.List != "":
-			attrs["list"] = fd.List
 		case fd.Numeric:
 			attrs["inputmode"] = "decimal"
 		case fd.Date:
@@ -227,7 +214,7 @@ func poFormLine(l POFormLine) ds.EditLine {
 			attrs["autofocus"] = true
 		}
 		line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, fd.Name), Name: fd.Name, Value: l.Values[fd.Name], Numeric: fd.Numeric,
-			Code: !fd.Numeric && !fd.Text && !fd.Date, Error: keyMsg(l.Errors[fd.Name]), Attrs: attrs})
+			Code: !fd.Numeric && !fd.Text && !fd.Date, Error: keyMsg(l.Errors[fd.Name]), Attrs: attrs, Pick: p.line(fd.Name)})
 	}
 	line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, FieldLineRemove), Name: FieldLineRemove, Value: strconv.Itoa(l.No), Check: true})
 	for _, rf := range l.Refused {

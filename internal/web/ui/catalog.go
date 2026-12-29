@@ -237,20 +237,24 @@ func catalogDecisions(ip CatalogItemPage) templ.Component {
 }
 
 // CatalogForm is the form of a new catalog item (createCatalogItem): the
-// companies and the suppliers it suggests, what was typed by its fields'
-// names and what is wrong with each, and the API's refusal. Barred: the
-// person may not manage the catalog and gets no form.
+// companies, the pick lists of its fields (lookups.go, ADR-0087: the
+// suppliers of the company searched, the units and the currencies
+// listed), what was typed by its fields' names and what is wrong with
+// each, and the API's refusal. Barred: the person may not manage the
+// catalog and gets no form.
 type CatalogForm struct {
-	Barred               bool
-	Companies, Suppliers []Option
-	Values               map[string]string
-	Errors               map[string]i18n.Key
-	CSRF, Key            string
-	Refusal              *Refusal
+	Barred                    bool
+	Companies                 []Option
+	Supplier, Units, Currency Lookup
+	Values                    map[string]string
+	Errors                    map[string]i18n.Key
+	CSRF, Key                 string
+	Refusal                   *Refusal
 }
 
-// catalogSuppliers is the id of the suppliers the form suggests.
-const catalogSuppliers = "catalog-suppliers"
+// catalogCompany is the selector of the form's company, which the
+// suppliers' search is asked with.
+const catalogCompany = "#catalog-form-company"
 
 // NewCatalogItem is the form, on the form template.
 func NewCatalogItem(s Shell, f CatalogForm) templ.Component { return Screen(s, catalogFormPage(f)) }
@@ -262,26 +266,26 @@ func catalogFormPage(f CatalogForm) templ.Component {
 	if f.Barred {
 		return barredPage(header, i18n.CatalogBarredTitle, i18n.CatalogBarred)
 	}
-	field := func(fd ds.Field, list string) ds.Field {
-		fd.Value, fd.Attrs = f.Values[fd.Name], typed(list)
-		return msgError(fd, f.Errors[fd.Name])
+	field := func(fd ds.Field, pick *ds.Pick) ds.Field {
+		fd.Value, fd.Attrs = f.Values[fd.Name], typed("")
+		return msgError(picked(fd, pick), f.Errors[fd.Name])
 	}
 	fields := []ds.Field{
 		msgError(ds.Field{Kind: ds.SelectField, ID: "catalog-form-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Options: options(f.Companies)},
 			f.Errors[FieldCompany]),
 		field(ds.Field{ID: "catalog-supplier", Name: FieldSupplier, Label: ds.M(i18n.ContractSupplier), Help: ds.M(i18n.ContractSupplierHint), Code: true,
-			Required: true}, catalogSuppliers),
-		field(ds.Field{ID: "catalog-key", Name: FieldItemKey, Label: ds.M(i18n.CatalogKey), Help: ds.M(i18n.CatalogKeyHint), Code: true, Required: true}, ""),
-		field(ds.Field{ID: "catalog-description", Name: FieldItemDescription, Label: ds.M(i18n.CatalogDescription), Required: true}, ""),
-		field(ds.Field{ID: "catalog-unit", Name: FieldItemUnit, Label: ds.M(i18n.CatalogUnit), Help: ds.M(i18n.CatalogUnitHint), Code: true, Required: true}, ""),
-		field(ds.Field{Kind: ds.AmountField, ID: "catalog-price", Name: FieldItemPrice, Label: ds.M(i18n.CatalogPrice), Required: true}, ""),
+			Required: true}, f.Supplier.Search(catalogCompany)),
+		field(ds.Field{ID: "catalog-key", Name: FieldItemKey, Label: ds.M(i18n.CatalogKey), Help: ds.M(i18n.CatalogKeyHint), Code: true, Required: true}, nil),
+		field(ds.Field{ID: "catalog-description", Name: FieldItemDescription, Label: ds.M(i18n.CatalogDescription), Required: true}, nil),
+		field(ds.Field{ID: "catalog-unit", Name: FieldItemUnit, Label: ds.M(i18n.CatalogUnit), Help: ds.M(i18n.CatalogUnitHint), Code: true, Required: true},
+			f.Units.Choose(f.Values[FieldItemUnit], false, "")),
+		field(ds.Field{Kind: ds.AmountField, ID: "catalog-price", Name: FieldItemPrice, Label: ds.M(i18n.CatalogPrice), Required: true}, nil),
 		field(ds.Field{ID: "catalog-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: ds.M(i18n.ContractCurrencyHint), Code: true,
-			Required: true}, ""),
-		field(ds.Field{ID: "catalog-per", Name: FieldItemPer, Label: ds.M(i18n.CatalogPer), Help: ds.M(i18n.CatalogPerHint), Optional: true}, ""),
+			Required: true}, f.Currency.Choose(f.Values[FieldCurrency], false, "")),
+		field(ds.Field{ID: "catalog-per", Name: FieldItemPer, Label: ds.M(i18n.CatalogPer), Help: ds.M(i18n.CatalogPerHint), Optional: true}, nil),
 	}
 	form := ds.Form{ID: "catalog-form", Action: NewCatalogItemPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.CatalogNewSection), Fields: fields}},
-		Body:     ds.Suggestions{ID: catalogSuppliers, Options: options(f.Suppliers)},
 		Actions: ds.Group(ds.Button{Label: ds.M(i18n.CatalogCreateButton), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "catalog-send-button"}},
 			ds.Button{Label: ds.M(i18n.CatalogBack), Href: CatalogPath})}
 	return ds.FormPage{Header: header, Notice: journalNotice("", "", f.Refusal), Form: form}

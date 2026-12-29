@@ -79,6 +79,9 @@ func (s *Server) showOutbound(w http.ResponseWriter, r *http.Request, p *person,
 	}
 	op.Done, op.Refusal = outboundDone[r.URL.Query().Get("done")], refused
 	op.Actions = outboundActions(d, p, m, tag, t)
+	if a := op.Actions.CloseShort; a != nil {
+		a.Reasons = listedOrTyped(s.lookupList(r.Context(), m, ui.LookupShortfallReason, uuid.Nil))
+	}
 	for i, pi := range d.PartialGoodsIssues {
 		if !pi.ReversalDate.Set && !d.ProofOfDelivery.Set && m.may(permPostOutbound) {
 			op.Partials[i].Reverse = outboundForm(d, p, tag, ui.OutboundReversePartial, t)

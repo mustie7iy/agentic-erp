@@ -41,13 +41,13 @@ const (
 // The lane's reads, a page's at most six (ADR-0052 §10): the list names
 // its companies and its page's suppliers; a contract's page names its
 // company, its supplier and its items' accounts and reads a page of its
-// schedule; the form suggests suppliers and the company's accounts, and
-// sending it looks the supplier and accounts beyond the chart's page up
-// by number.
+// schedule; the form offers its pick lists (the suppliers, the accounts,
+// the currencies and the units, ADR-0087), and sending it looks the
+// supplier and accounts beyond the chart's page up by number.
 var (
 	opContracts    = []Operation{opMe, opCompanies, {ID: "listContracts", HiddenBy: permReadContracts}, opSupplier}
 	opContract     = []Operation{opMe, {ID: "getContract", HiddenBy: permReadContracts}, opCompanies, opSupplier, opAccounts, {ID: "listScheduleLines", HiddenBy: permReadContracts}}
-	opContractForm = []Operation{opMe, opCompanies, opSupplier, opAccounts}
+	opContractForm = []Operation{opMe, opCompanies, opPickList}
 )
 
 // contractScreens are the operations each of the lane's routes calls, by its

@@ -57,7 +57,7 @@ var (
 	opOutbound       = Operation{ID: "getOutboundDelivery", HiddenBy: permReadShipping}
 	opOutboundStock  = Operation{ID: "listStock", HiddenBy: permReadStock}
 	opOutboundOrders = Operation{ID: "listSalesOrders", Lookup: true}
-	opOutboundDoc    = []Operation{opMe, opOutbound, opOutboundStock}
+	opOutboundDoc    = []Operation{opMe, opOutbound, opOutboundStock, opPickList}
 	opOutboundPart   = []Operation{opMe, opOutbound}
 	opOutboundForm   = []Operation{opMe, opSalesOrder, {ID: "listOrgUnits", Lookup: true}, opOutboundStock, opOutboundOrders}
 )

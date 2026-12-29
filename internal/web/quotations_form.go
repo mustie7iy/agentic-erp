@@ -144,29 +144,65 @@ func filled(lines []quotationLine) []quotationLine {
 	return slices.DeleteFunc(slices.Clone(lines), quotationLine.blank)
 }
 
-// checkLines checks the lines and looks their accounts up in the
-// company's chart (the page read, then one call a number the page does
-// not hold, within the lookups left), setting each line's account id; it
-// reports whether every line can be sent.
-func (s *Server) checkLines(ctx context.Context, loc i18n.Locale, company uuid.UUID, currency string, ch chart, lk *lookups, lines []quotationLine) bool {
+// checkLines checks the lines and looks their accounts up: picked from
+// the accounts' list, through the API's lookup under its permissions
+// (pickedOf, ADR-0087); typed by a person who may not read that list, in
+// the company's chart (the page read, then one call a number the page
+// does not hold), within the lookups left. It sets each line's account
+// id, holds the units, tax codes and jurisdictions chosen to their lists
+// (quotationCodesListed), and reports whether every line can be sent.
+func (s *Server) checkLines(ctx context.Context, m me, company uuid.UUID, currency string, lk *lookups, lines []quotationLine) bool {
 	for i := range lines {
-		lines[i].check(loc, currency)
+		lines[i].check(localeOf(ctx), currency)
 	}
 	var numbers []string
 	for _, l := range lines {
 		numbers = append(numbers, l.account)
 	}
-	got := lk.lookUp(numbers, book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
-	ok := true
+	ch := s.chartOf(ctx, m, company)
+	known, find := s.pickedOf(ctx, m, ui.LookupAccount, company, book{ids: ch.byNumber, more: ch.more}, s.accountFinder(ctx, company))
+	got := lk.lookUp(numbers, known, i18n.EntryAccountUnknown, find)
 	for i := range lines {
 		if f := got[lines[i].account]; f.err != "" && lines[i].account != "" {
 			lines[i].fail(ui.FieldItemAccount, f.err)
 		} else {
 			lines[i].sent.AccountID = f.id
 		}
+	}
+	s.quotationCodesListed(ctx, m, company, lk, lines)
+	ok := true
+	for i := range lines {
 		ok = ok && len(lines[i].errs) == 0
 	}
 	return ok
+}
+
+// quotationCodesListed says on each line's unit, tax code and
+// jurisdiction, where nothing else is wrong with the field, that the
+// code is no entry of its list (codesListed).
+func (s *Server) quotationCodesListed(ctx context.Context, m me, company uuid.UUID, lk *lookups, lines []quotationLine) {
+	for _, c := range []struct {
+		field, kind string
+		of          uuid.UUID
+		code        func(quotationLine) string
+	}{
+		{ui.FieldItemUnit, ui.LookupUnit, uuid.Nil, func(l quotationLine) string { return l.unit }},
+		{ui.FieldItemTaxCode, ui.LookupOutputTaxCode, company, func(l quotationLine) string { return l.taxCode }},
+		{ui.FieldItemArea, ui.LookupTaxJurisdiction, company, func(l quotationLine) string { return l.area }},
+	} {
+		var codes []string
+		for _, l := range lines {
+			if l.errs[c.field] == "" {
+				codes = append(codes, c.code(l))
+			}
+		}
+		why := s.codesListed(ctx, m, c.kind, c.of, lk, codes)
+		for i := range lines {
+			if k := why[c.code(lines[i])]; k != "" && lines[i].errs[c.field] == "" {
+				lines[i].fail(c.field, k)
+			}
+		}
+	}
 }
 
 // markItems records on the lines sent the fields the API's problem names
@@ -233,7 +269,9 @@ func (s *Server) newQuotation(w http.ResponseWriter, r *http.Request, p *person)
 }
 
 // showQuotationForm renders the form of a new quotation with status,
-// with a fresh idempotency key, what was typed and the API's refusal;
+// with a fresh idempotency key, its fields' pick lists (the customers
+// and the chart suggested only to a person who may not read their
+// lists), what was typed and the API's refusal;
 // fresh, its currency and validity the company's defaults. A person who
 // may not write quotations gets no form, and nothing is read.
 func (s *Server) showQuotationForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t quotationTyped, fresh bool) {
@@ -252,17 +290,34 @@ func (s *Server) showQuotationForm(w http.ResponseWriter, r *http.Request, p *pe
 	t.company = defaultCompany(t.company, recentCompany(r), companies)
 	f := ui.QuotationForm{Action: ui.NewQuotationPath, CSRF: p.CSRF, Key: uuid.NewString(), Back: ui.QuotationsPath, Companies: companies,
 		Customer: t.customer, Currency: t.currency, ValidUntil: t.validUntil, Errors: t.errs, Lines: linesView(t.lines), LinesError: t.linesErr,
-		Refusal: t.refusal, Customers: s.customerOptions(ctx, m)}
-	if company, err := uuid.Parse(t.company); err == nil {
+		Refusal: t.refusal}
+	company, err := uuid.Parse(t.company)
+	f.Picks = s.quotationPicks(ctx, m, company)
+	if f.Picks.Customers.Unread {
+		f.Customers = s.customerOptions(ctx, m)
+	}
+	if err == nil {
 		if e, ok := entities[company]; ok && fresh {
 			f.Currency = e.LocalCurrency
 		}
 		if day, err := time.Parse(time.DateOnly, s.today(ctx, m, t.company)); err == nil && fresh {
 			f.ValidUntil = day.AddDate(0, 0, quotationValidity).Format(time.DateOnly)
 		}
-		f.Accounts = s.chartOf(ctx, m, company).options()
+		if f.Picks.Accounts.Unread {
+			f.Accounts = s.chartOf(ctx, m, company).options()
+		}
 	}
 	s.render(w, r, status, ui.QuotationFormPage(shell, f))
+}
+
+// quotationPicks are the form's pick lists in the company (uuid.Nil:
+// none chosen, whose lists are empty): the customers and the accounts
+// searched as the person types, the currencies, the units, the company's
+// tax codes of sales and the jurisdictions they levy read for the form.
+func (s *Server) quotationPicks(ctx context.Context, m me, company uuid.UUID) ui.QuotationPicks {
+	return ui.QuotationPicks{Customers: s.lookupOf(m, ui.LookupCustomer), Accounts: s.lookupOf(m, ui.LookupAccount),
+		Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
+		TaxCodes: s.lookupList(ctx, m, ui.LookupOutputTaxCode, company), Regions: s.lookupList(ctx, m, ui.LookupTaxJurisdiction, company)}
 }
 
 // customerOptions are a page of the customers, suggested by number on the

@@ -76,12 +76,30 @@ func requisitionForm(f RequisitionForm) ds.Form {
 	buttons = append(buttons, ds.Button{Label: ds.M(i18n.RequisitionFormBack), Href: f.Back})
 	return ds.Form{ID: "requisition-form", Action: f.Action, CSRF: f.CSRF, Hidden: hidden,
 		Sections: []ds.Section{{Title: ds.M(i18n.RequisitionHeaderTitle), Fields: requisitionHeaderFields(f)}},
-		Body:     ds.Group(requisitionAccounts(f.Accounts), requisitionLines(f)), Actions: ds.Group(buttons...)}
+		Body:     ds.Group(requisitionUnitList(f.Picks), requisitionLines(f)), Actions: ds.Group(buttons...)}
+}
+
+// The selector of a new requisition's company, which the searches of
+// the company's lists are asked with, and the id of the units the lines'
+// column offers.
+const (
+	requisitionCompany = "#requisition-company"
+	requisitionUnits   = "requisition-units"
+)
+
+// requisitionUnitList is the units' list the lines' column shares, drawn
+// once; nothing for a person who may not read it.
+func requisitionUnitList(p RequisitionPicks) templ.Component {
+	if !p.Units.searched() {
+		return ds.Group()
+	}
+	return p.Units.SharedList(requisitionUnits)
 }
 
 // requisitionHeaderFields are the requisition's header: a new one's
-// company, its currency, when it is needed and the supplier it suggests.
-// What the person typed is data, never translated.
+// company, its currency from the currencies' list, when it is needed and
+// the supplier it suggests, searched among the company's. What the
+// person typed is data, never translated.
 func requisitionHeaderFields(f RequisitionForm) []ds.Field {
 	var fields []ds.Field
 	if !f.Edit {
@@ -95,23 +113,31 @@ func requisitionHeaderFields(f RequisitionForm) []ds.Field {
 			Value: f.NeededBy, Optional: true},
 		ds.Field{ID: "requisition-supplier", Name: FieldRequisitionSupplier, Label: ds.M(i18n.RequisitionSupplier), Help: ds.M(i18n.RequisitionSupplierHint),
 			Value: f.Supplier, Code: true, Optional: true})
+	picks := map[string]*ds.Pick{FieldCurrency: f.Picks.Currency.Choose(f.Currency, false, ""),
+		FieldRequisitionSupplier: companySearch(f.Picks.Supplier, requisitionCompany, f.Picks.Company)}
 	for i := range fields {
 		fields[i] = msgError(fields[i], f.Errors[fields[i].Name])
 		if fields[i].Kind != ds.SelectField {
 			fields[i].Attrs = templ.Attributes{"translate": "no", "autocomplete": "off"}
 		}
+		fields[i] = picked(fields[i], picks[fields[i].Name])
 	}
 	return fields
 }
 
-// requisitionAccounts are the company's accounts, suggested by number on
-// a line's account.
-func requisitionAccounts(accounts []Option) ds.Suggestions {
-	s := ds.Suggestions{ID: "requisition-accounts"}
-	for _, o := range accounts {
-		s.Options = append(s.Options, ds.Option{Value: o.Value, Label: ds.Raw(o.Text)})
+// pick is the pick list of a line's field: its unit from the column's
+// list, its account and its cost center searched among the company's;
+// none for a text, a quantity or a price.
+func (p RequisitionPicks) pick(name string) *ds.Pick {
+	switch name {
+	case FieldRequisitionUnit:
+		return p.Units.Shared(requisitionUnits)
+	case FieldRequisitionAccount:
+		return companySearch(p.Accounts, requisitionCompany, p.Company)
+	case FieldRequisitionCostCenter:
+		return companySearch(p.Centers, requisitionCompany, p.Company)
 	}
-	return s
+	return nil
 }
 
 // requisitionNumeric reports whether a line's field is a quantity, a
@@ -134,7 +160,7 @@ func requisitionLines(f RequisitionForm) ds.EditLines {
 		lines.Error = ds.M(f.LinesError)
 	}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, requisitionLine(l))
+		lines.Lines = append(lines.Lines, requisitionLine(f.Picks, l))
 	}
 	return lines
 }
@@ -146,17 +172,15 @@ func requisitionLineID(no int, name string) string {
 }
 
 // requisitionLine is one line of the form.
-func requisitionLine(l RequisitionLine) ds.EditLine {
+func requisitionLine(p RequisitionPicks, l RequisitionLine) ds.EditLine {
 	line := ds.EditLine{Head: ds.M(i18n.RequisitionLineHeading, l.No)}
 	for _, fd := range requisitionFields {
 		numeric := requisitionNumeric(fd.Name)
 		cell := ds.EditCell{ID: requisitionLineID(l.No, fd.Name), Name: fd.Name, Value: l.Values[fd.Name], Numeric: numeric,
-			Code: !numeric && fd.Name != FieldRequisitionText, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}
+			Code: !numeric && fd.Name != FieldRequisitionText, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}, Pick: p.pick(fd.Name)}
 		switch {
 		case numeric:
 			cell.Attrs["inputmode"] = "decimal"
-		case fd.Name == FieldRequisitionAccount:
-			cell.Attrs["list"] = "requisition-accounts"
 		case fd.Name == FieldRequisitionText && l.Focus:
 			cell.Attrs["autofocus"] = true
 		}

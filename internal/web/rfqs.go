@@ -52,8 +52,8 @@ var (
 	opGetRfq        = Operation{ID: "getRfq", HiddenBy: permReadRfqs}
 	opRfqList       = []Operation{opMe, opCompanies, {ID: "listRfqs", HiddenBy: permReadRfqs}}
 	opRfq           = []Operation{opMe, opGetRfq, {ID: "listSupplierQuotations", HiddenBy: permReadRfqs}}
-	opRfqForm       = []Operation{opMe, opCompanies, opAccounts}
-	opRfqQuote      = []Operation{opMe, opGetRfq}
+	opRfqForm       = []Operation{opMe, opCompanies, opPickList}
+	opRfqQuote      = []Operation{opMe, opGetRfq, opPickList}
 	opRfqComparison = []Operation{opMe, {ID: "getRfqComparison", HiddenBy: permReadRfqs}, opGetRfq}
 )
 

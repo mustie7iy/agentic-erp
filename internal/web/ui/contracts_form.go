@@ -9,11 +9,12 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
-// The ids of the form's suggestions: the suppliers by number and the
-// company's accounts by number.
+// The selector of the form's company, which the suppliers' and the
+// accounts' searches are asked with, and the id of the units the items'
+// column offers.
 const (
-	contractSuppliers = "contract-suppliers"
-	contractAccounts  = "contract-accounts"
+	contractCompany = "#contract-company"
+	contractUnits   = "contract-units"
 )
 
 // NewContract is the form of a new contract or scheduling agreement
@@ -64,17 +65,17 @@ func typed(list string) templ.Attributes {
 // Enter presses in a field; the item's add is a submit too, and the
 // server draws the form again with one more item.
 func contractForm(f ContractForm) ds.Form {
-	field := func(fd ds.Field, list string) ds.Field {
-		fd.Value, fd.Attrs = f.Values[fd.Name], typed(list)
-		return msgError(fd, f.Errors[fd.Name])
+	field := func(fd ds.Field, pick *ds.Pick) ds.Field {
+		fd.Value, fd.Attrs = f.Values[fd.Name], typed("")
+		return msgError(picked(fd, pick), f.Errors[fd.Name])
 	}
 	validity := []ds.Field{
 		field(ds.Field{Kind: ds.DateField, ID: "contract-valid-from", Name: FieldValidFrom, Label: ds.M(i18n.ContractValidFrom),
-			Required: true}, ""),
+			Required: true}, nil),
 		field(ds.Field{Kind: ds.DateField, ID: "contract-valid-to", Name: FieldValidTo, Label: ds.M(i18n.ContractValidTo),
-			Required: true}, ""),
+			Required: true}, nil),
 		field(ds.Field{Kind: ds.AmountField, ID: "contract-target", Name: FieldTargetValue, Label: ds.M(i18n.ContractTarget), Help: ds.M(i18n.ContractTargetHint),
-			Required: true}, ""),
+			Required: true}, nil),
 	}
 	fields := append([]ds.Field{
 		{Kind: ds.SelectField, ID: "contract-kind", Name: FieldContractKind, Label: ds.M(i18n.ContractKind), Help: ds.M(i18n.ContractKindHint),
@@ -82,9 +83,9 @@ func contractForm(f ContractForm) ds.Form {
 		msgError(ds.Field{Kind: ds.SelectField, ID: "contract-company", Name: FieldCompany, Label: ds.M(i18n.InvoiceCompany), Options: options(f.Companies)},
 			f.Errors[FieldCompany]),
 		field(ds.Field{ID: "contract-supplier", Name: FieldSupplier, Label: ds.M(i18n.ContractSupplier), Help: ds.M(i18n.ContractSupplierHint), Code: true,
-			Required: true}, contractSuppliers),
+			Required: true}, f.Picks.Supplier.Search(contractCompany)),
 		field(ds.Field{ID: "contract-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: ds.M(i18n.ContractCurrencyHint), Code: true,
-			Required: true}, ""),
+			Required: true}, f.Picks.Currency.Choose(f.Values[FieldCurrency], false, "")),
 	}, validity...)
 	form := ds.Form{ID: "contract-form", Action: NewContractPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}}
 	send := i18n.ContractCreateButton
@@ -104,8 +105,10 @@ func contractForm(f ContractForm) ds.Form {
 		actions = append(actions, ds.Button{Label: ds.M(i18n.ContractBack), Href: e.Back})
 	}
 	form.Sections = []ds.Section{{Title: ds.M(i18n.ContractHeaderTitle), Fields: fields}}
-	form.Body = ds.Group(ds.Suggestions{ID: contractSuppliers, Options: options(f.Suppliers)}, ds.Suggestions{ID: contractAccounts, Options: options(f.Accounts)},
-		contractLines(f))
+	form.Body = contractLines(f)
+	if f.Picks.Units.searched() {
+		form.Body = ds.Group(f.Picks.Units.SharedList(contractUnits), contractLines(f))
+	}
 	form.Actions = ds.Group(actions...)
 	return form
 }
@@ -128,14 +131,15 @@ func contractLines(f ContractForm) ds.EditLines {
 	lines := ds.EditLines{ID: "contract-items", Title: ds.M(i18n.ContractItemsTitle), Help: ds.M(i18n.ContractItemsHint), Error: keyMsg(f.LinesError),
 		Columns: append(cols, ds.Column{Label: ds.M(i18n.ContractItemRemove)})}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, contractLine(l))
+		lines.Lines = append(lines.Lines, contractLine(f.Picks, l))
 	}
 	return lines
 }
 
 // contractLine is one item of the form. The price is typed as an amount,
-// the account by its number with the company's accounts suggested.
-func contractLine(l ContractLine) ds.EditLine {
+// the unit picked from the column's list and the account searched among
+// the company's.
+func contractLine(p ContractPicks, l ContractLine) ds.EditLine {
 	no := strconv.Itoa(l.No)
 	line := ds.EditLine{Head: ds.M(i18n.ContractItemHeading, l.No)}
 	for _, name := range ContractItemFields {
@@ -143,7 +147,9 @@ func contractLine(l ContractLine) ds.EditLine {
 			Code: name == FieldItemKey || name == FieldItemUnit || name == FieldItemAccount, Error: keyMsg(l.Errors[name]), Attrs: typed("")}
 		switch name {
 		case FieldItemAccount:
-			cell.Attrs = typed(contractAccounts)
+			cell.Pick = companySearch(p.Accounts, contractCompany, p.Company)
+		case FieldItemUnit:
+			cell.Pick = p.Units.Shared(contractUnits)
 		case FieldItemPrice:
 			cell.Attrs["inputmode"] = "decimal"
 		case FieldItemPer:

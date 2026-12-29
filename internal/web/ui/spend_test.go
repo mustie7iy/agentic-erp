@@ -9,6 +9,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
 // spendComponents are the lane spend's screens and their parts, with the
@@ -44,7 +45,8 @@ func spendFigures(full bool) SpendPage {
 	lineage := SpendLineage{Source: Label{Key: i18n.SpendSourceDatabase}, AsOf: day, DataThrough: "2026-10-21",
 		Definitions: []SpendDefinition{{Label: "Spend", Description: "Net amount of the items of posted supplier invoices."}}}
 	if !full {
-		return SpendPage{Filters: SpendFilters{Companies: []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}}, Year: "2026"},
+		return SpendPage{Filters: SpendFilters{Companies: []Option{{Value: "c1", Text: "Acme GmbH", Selected: true}}, Year: "2026",
+			Years: listedOf(LookupFiscalYear, ds.Entry{Code: "2026"}, ds.Entry{Code: "2025"})},
 			Figures: &SpendFigures{Lineage: lineage, Totals: []SpendTotal{{Currency: "EUR", Spend: spendEUR("300.00"), Under: spendEUR("100.00"), Of: spendEUR("200.00")}},
 				Vendors: []SpendVendor{{Number: "BP100057", Name: "Tyrell Office Supply", Currency: "EUR", Spend: spendEUR("300.00"), Under: spendEUR("100.00"), Of: spendEUR("200.00")}},
 				Months:  []SpendMonth{{Year: "2026", Month: "3", Currency: "EUR", Spend: spendEUR("300.00"), Under: spendEUR("100.00")}}}}
@@ -82,7 +84,7 @@ func delivery(full bool) DeliveryPage {
 		{Number: "BP3", Name: "New", Receipts: 1, Observed: 1, Last: day, History: Label{Raw: "probation"}}}
 	perf.Totals = DeliveryTotals{Receipts: 6, Dated: 4, OnTime: 3, Percent: &pct, Planned: &planned, Observed: &observed}
 	return DeliveryPage{Filters: DeliveryFilters{Plants: []Option{{Value: "p1", Text: "P100 Toronto plant", Selected: true}},
-		Materials: []Option{{Value: "M-100", Text: "M-100 Copy paper"}}, Material: "M-100", From: "2025-10-23", To: "2026-10-22"}, Performance: perf}
+		Materials: []Option{{Value: "M-100", Text: "M-100 Copy paper"}}, MaterialList: listedOf(LookupMaterial), Material: "M-100", From: "2025-10-23", To: "2026-10-22"}, Performance: perf}
 }
 
 // deliveryMany is the performance of 21 suppliers, one more than the
@@ -127,7 +129,7 @@ func TestSpendScreens(t *testing.T) {
 		"spend year": {spendPage(SpendPage{Filters: SpendFilters{Year: "x", YearError: i18n.PeriodYearInvalid}}),
 			[]string{"Enter the fiscal year as four digits, for example 2026."}, nil},
 		"delivery": {deliveryPage(delivery(true)), []string{"P100", "Toronto plant", "M-100", "Copy paper", `href="/suppliers/s1"`, "75%", "Measured", "Thin history",
-			"probation", "All suppliers", "Thin &amp; Sons", `list="delivery-materials"`, `<option value="M-100"`, "Receipts for a measured history",
+			"probation", "All suppliers", "Thin &amp; Sons", `hx-get="/lookups/material"`, `<option value="M-100"`, "Receipts for a measured history",
 			"Lead time against plan", `aria-label="BP100057 Tyrell Office Supply: Observed lead time in days 6 · Planned lead time in days 5"`,
 			`aria-label="BP2 Thin &amp; Sons: Observed lead time in days 2"`}, nil},
 		"delivery many": {deliveryPage(deliveryMany()), []string{"The first 20 suppliers of the table", `aria-label="BP20 S: Observed lead time in days 3"`,

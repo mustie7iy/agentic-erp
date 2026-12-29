@@ -229,14 +229,22 @@ type ContractForm struct {
 	Companies  []Option
 	Values     map[string]string
 	Errors     map[string]i18n.Key
-	Suppliers  []Option
-	Accounts   []Option
+	Picks      ContractPicks
 	Lines      []ContractLine
 	LinesError i18n.Key
 	CanAdd     bool
 	CSRF       string
 	Key        string
 	Refusal    *Refusal
+}
+
+// ContractPicks are the form's pick lists (lookups.go, ADR-0087): the
+// suppliers of the company and its accounts searched, the currencies
+// listed, the units a list the items' column shares. Company is the
+// draft's company, by its id, on a change, whose form has no field of it.
+type ContractPicks struct {
+	Company                             string
+	Supplier, Currency, Units, Accounts Lookup
 }
 
 // ContractDraft is the draft a contract form changes: where the form

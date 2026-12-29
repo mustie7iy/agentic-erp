@@ -487,7 +487,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 915 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 914 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/recent/remove`, and 1 more |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/recent/remove`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -640,7 +640,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 86 more |
+| `listAccounts` | List accounts | `GET /accounts`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 83 more |
 | `getAccount` | Get an account | `GET /accounts/{id}` |
 | `listBalanceCarryForwards` | List balance carry-forward runs | `GET /carry-forwards`, `POST /carry-forwards/run` |
 | `runBalanceCarryForward` | Carry a fiscal year's balances forward | `POST /carry-forwards/run` |
@@ -653,7 +653,7 @@ An operation without a screen is in one of four categories:
 | `createClearing` | Clear open items | `POST /clearings/new` |
 | `getClearing` | Get a clearing | `GET /clearings/{id}` |
 | `listCostCenterBalances` | List cost center balances | `GET /center-balances` |
-| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 49 more |
+| `listCostCenters` | List cost centers | `GET /allocation-cycles`, `GET /allocation-cycles/new`, `POST /allocation-cycles/new`, and 48 more |
 | `createCostCenter` | Request a new cost center | `POST /cost-centers/new` |
 | `getCostCenter` | Get a cost center | `GET /center-changes/{id}`, `GET /cost-centers/{id}`, `GET /cost-centers/{id}/edit`, and 7 more |
 | `updateCostCenter` | Update the texts of a cost center | `POST /cost-centers/{id}/edit` |
@@ -738,11 +738,11 @@ An operation without a screen is in one of four categories:
 | `listMaterialMassChanges` | List material mass changes | `GET /material-mass-changes` |
 | `createMaterialMassChange` | Change many materials at once | `POST /material-mass-changes/new` |
 | `getMaterialMassChange` | Get a material mass change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
-| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 22 more |
+| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 20 more |
 | `createMaterial` | Create a material | `POST /materials/new` |
 | `getMaterial` | Get a material | `GET /materials/{id}`, `GET /materials/{id}/edit`, `POST /materials/{id}/edit` |
 | `updateMaterial` | Request a change of a material | `POST /materials/{id}/edit` |
-| `listUnitsOfMeasure` | List the units of measure | `GET /materials/new`, `POST /materials/new`, `GET /materials/{id}/edit`, and 5 more |
+| `listUnitsOfMeasure` | List the units of measure | `GET /materials/new`, `POST /materials/new`, `GET /materials/{id}/edit`, and 4 more |
 
 ### Without a screen (4)
 
@@ -779,7 +779,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 74 more |
+| `listBusinessPartners` | List business partners | `GET /clearings/new`, `POST /clearings/new`, `POST /collector-assignments/new`, and 71 more |
 | `createBusinessPartner` | Request a new business partner | `POST /customers/new`, `POST /suppliers/new` |
 | `getBusinessPartner` | Get a business partner | `GET /customers/{id}`, `GET /customers/{id}/personal-data`, `POST /customers/{id}/personal-data/block`, and 15 more |
 | `listBankAccounts` | List bank accounts of a partner | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
@@ -894,7 +894,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLookupEntries` | List the entries of a pick list | `GET /accounts/{id}`, `GET /carry-forwards`, `POST /carry-forwards/run`, and 71 more |
+| `listLookupEntries` | List the entries of a pick list | `GET /accounts/{id}`, `GET /carry-forwards`, `POST /carry-forwards/run`, and 157 more |
 | `listOperations` | List operations | `GET /operations` |
 | `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `GET /operations/{id}`, and 3 more |
 | `cancelOperation` | Cancel an operation | `POST /operations/{id}/cancel`, `POST /payments/{id}/cancel` |
@@ -1201,7 +1201,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 374 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 376 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |
@@ -1209,7 +1209,7 @@ An operation without a screen is in one of four categories:
 | `activateLegalEntity` | Activate a legal entity | `POST /companies/{id}/activate` |
 | `blockLegalEntity` | Block a legal entity | `POST /companies/{id}/block` |
 | `unblockLegalEntity` | Unblock a legal entity | `POST /companies/{id}/unblock` |
-| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 49 more |
+| `listOrgUnits` | List org units | `GET /counts`, `GET /counts/due`, `GET /counts/new`, and 48 more |
 | `createOrgUnit` | Create an org unit | `POST /org-units/new` |
 | `getOrgUnit` | Get an org unit | `GET /org-units/{id}`, `POST /org-units/{id}/activate`, `POST /org-units/{id}/block`, and 4 more |
 | `updateOrgUnit` | Update an org unit | `POST /org-units/{id}/edit` |

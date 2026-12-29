@@ -106,7 +106,7 @@ func (s *Server) valuationNew(w http.ResponseWriter, r *http.Request, p *person)
 // when none of the person's is chosen, else the form of the plant in its
 // company's currency, holding what was typed.
 func (s *Server) showValuationForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t valuationEntry, place valuationPlace) {
-	f := ui.ValuationForm{CSRF: p.CSRF, Key: uuid.NewString(), Values: t.v, Errors: t.errs, Refusal: t.refusal}
+	f := ui.ValuationForm{CSRF: p.CSRF, Key: uuid.NewString(), Values: t.v, Errors: t.errs, Refusal: t.refusal, Materials: s.lookupOf(m, ui.LookupMaterial)}
 	switch {
 	case len(place.plants) == 0:
 		f.NoPlant = true
@@ -114,6 +114,7 @@ func (s *Server) showValuationForm(w http.ResponseWriter, r *http.Request, p *pe
 		f.Plants = unitOptions(place.plants, "")
 	default:
 		f.Plant, f.PlantName = place.plant.ID.String(), codeName(place.plant.Code, place.plant.Name)
+		f.Classes = listedOrTyped(s.lookupList(r.Context(), m, ui.LookupValuationClass, place.plant.LegalEntityID))
 		if c := place.company; c != nil {
 			f.Company, f.Currency = c.Code, c.LocalCurrency
 		} else {
@@ -209,7 +210,7 @@ func (s *Server) valuationCreate(w http.ResponseWriter, r *http.Request, p *pers
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	body := t.check(loc, place.plant.ID, place.company.LocalCurrency)
 	if len(t.errs) == 0 {
-		id, found, why := s.materialFinder(ctx, map[uuid.UUID]gen.Material{})(t.v[ui.FieldMaterial])
+		id, found, why := s.pickedMaterial(ctx, m, t.v[ui.FieldMaterial], false)
 		switch {
 		case why != "":
 			t.fail(ui.FieldMaterial, why)

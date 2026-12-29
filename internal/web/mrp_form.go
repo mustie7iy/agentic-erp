@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -40,6 +41,7 @@ type mrpTyped struct {
 	ifMatch   string
 	refusal   *ui.Refusal
 	unchanged bool
+	company   string // the company of the new plan's plant, once read: its accounts are the form's pick list
 }
 
 // fail records what is wrong with a field.
@@ -124,9 +126,33 @@ func (s *Server) mrpPlanNew(w http.ResponseWriter, r *http.Request, p *person) {
 // listed, the materials suggested.
 func (s *Server) showMrpPlanNew(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t mrpTyped) {
 	ctx := r.Context()
+	plants := s.plantsOf(ctx, m)
 	f := ui.MrpPlanForm{Action: ui.NewMaterialPlanPath, Back: ui.MaterialPlansPath, CSRF: p.CSRF, Key: uuid.NewString(), Values: t.values, Errors: t.errs,
-		Plants: s.plantOptions(ctx, m, t.values[ui.FieldPlant]), Materials: mrpMaterialOptions(s.materials(ctx, m)), Refusal: t.refusal}
+		Plants: unitOptions(plants, t.values[ui.FieldPlant]), Refusal: t.refusal, MaterialList: s.lookupOf(m, ui.LookupMaterial),
+		AccountList: s.lookupOf(m, ui.LookupAccount), Company: cmp.Or(t.company, mrpCompanyOf(plants, t.values[ui.FieldPlant]))}
+	if !searches(f.MaterialList) {
+		f.Materials = mrpMaterialOptions(s.materials(ctx, m))
+	}
 	s.render(w, r, status, ui.MrpPlanFormPage(s.page(i18n.MrpPlanNewTitle, ui.MaterialPlansPath, p, m), f))
+}
+
+// mrpCompanyOf is the company whose accounts a new plan's form offers
+// before its plant was read with a send: the chosen plant's, else the
+// one every plant offered belongs to; "" while the plants are several
+// companies' and none is chosen, and the account's list then waits for
+// the plant.
+func mrpCompanyOf(plants []gen.OrgUnit, chosen string) string {
+	companies := map[uuid.UUID]bool{}
+	for _, u := range plants {
+		if u.ID.String() == chosen {
+			return u.LegalEntityID.String()
+		}
+		companies[u.LegalEntityID] = true
+	}
+	if len(companies) != 1 {
+		return ""
+	}
+	return plants[0].LegalEntityID.String()
 }
 
 // mrpPlanCreate creates the plan (createMaterialPlan): done, the person
@@ -190,7 +216,7 @@ func (s *Server) mrpResolve(ctx context.Context, m me, t *mrpTyped) (plant, mate
 		t.fail(ui.FieldMaterial, i18n.MrpMaterialNeeded)
 	} else {
 		var why i18n.Key
-		if material, why = s.mrpMaterial(ctx, nil, number); why != "" {
+		if material, why = s.mrpMaterial(ctx, m, nil, number, false); why != "" {
 			t.fail(ui.FieldMaterial, why)
 		}
 	}
@@ -207,6 +233,7 @@ func (s *Server) mrpResolve(ctx context.Context, m me, t *mrpTyped) (plant, mate
 		t.fail(ui.FieldPlant, why)
 		return plant, material, account
 	}
+	t.company = unit.Response.LegalEntityID.String()
 	return plant, material, s.mrpAccount(ctx, m, t, unit.Response.LegalEntityID, "", uuid.Nil)
 }
 
@@ -215,9 +242,16 @@ func (s *Server) mrpResolve(ctx context.Context, m me, t *mrpTyped) (plant, mate
 // else what is wrong on the field.
 func (s *Server) mrpAccount(ctx context.Context, m me, t *mrpTyped, company uuid.UUID, kept string, keptID uuid.UUID) uuid.UUID {
 	number := t.values[ui.FieldMrpAccount]
+	find, picks := s.pickedFinder(ctx, m, ui.LookupAccount, company)
 	switch {
 	case number == kept:
 		return keptID
+	case picks:
+		id, _, why := find(number)
+		if why != "" {
+			t.fail(ui.FieldMrpAccount, why)
+		}
+		return id
 	case !m.may(permReadAccounts):
 		t.fail(ui.FieldMrpAccount, i18n.EntryLookupRefused)
 		return uuid.Nil

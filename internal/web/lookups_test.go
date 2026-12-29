@@ -71,6 +71,19 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"segment":               {entry("S1", "Retail")},
 		"business_partner":      {entry("BP100", "Acme Supplies"), entry("BP400", "Globex")},
 		"tax_authority":         {entry("CRA", "CRA"), entry("FTA", "FTA")},
+		// The Stock and supply screens' kinds (lookups_stock.go).
+		"material_group":   {entry("BOLTS", "Bolts"), entry("NUTS", "Nuts")},
+		"plant_status":     {entry("NP", "Not for purchase")},
+		"valuation_class":  {entry("3000", "Raw materials"), entry("7920", "Finished goods")},
+		"movement_reason":  {entry("0010", "Damaged"), entry("0020", "Wrong count")},
+		"shortfall_reason": {entry("DMG", "Damaged"), entry("OOS", "Out of stock")},
+		// The purchasing screens' kinds (lane lp).
+		"purchasing_org": {entry("PO01", "Central purchasing")},
+		"batch":          {entry("B-2026-01", "B-2026-01"), entry("B-2026-02", "B-2026-02"), entry("B-2611", "B-2611")},
+		// The sales screens' kinds (lane ls).
+		"price_group":    {entry("RETAIL", "Retail"), entry("WHOLESALE", "Wholesale")},
+		"condition_type": {entry("PR00", "Price"), entry("ZD01", "Customer discount")},
+		"delivery_block": {entry("CREDIT", "Credit check"), entry("QA", "Quality hold")},
 	}}
 	c.st = &stubbed{routes: map[string]http.HandlerFunc{
 		"GET /v1/me":       answer(200, meJSON(permissions...)),
@@ -348,6 +361,63 @@ func TestLookupLists(t *testing.T) {
 	c.st.routes["GET /v1/lookups/"] = rfqUnavailable
 	if l := s.srv.lookupList(ctx, all, ui.LookupUnit, uuid.Nil); !l.Listed || !l.Unread {
 		t.Errorf("a list that could not be read: got %+v, want it unread", l)
+	}
+}
+
+// TestLookupListsCarryInactive: an entry no longer chosen anew is read
+// with its flag, by which a form's drop-down leaves it out, keeps it
+// when the field holds it and a filter keeps it; a fiscal year without
+// an open period, which a year-end is started for, is no such entry;
+// the options a drop-down is answered when its company changes are a
+// form's; and a form's search is answered the entries still chosen,
+// a filter's every entry.
+func TestLookupListsCarryInactive(t *testing.T) {
+	t.Parallel()
+	c := newLookupStub(t, lookupPermissions...)
+	retired := func(code, name string) gen.LookupEntry {
+		return gen.LookupEntry{Code: code, Name: name, Inactive: gen.NewOptBool(true)}
+	}
+	c.lists["unit_of_measure"] = []gen.LookupEntry{entry("EA", "Each"), retired("GRO", "Gross"), entry("KG", "Kilogram")}
+	c.lists["fiscal_year"] = []gen.LookupEntry{retired("2025", "2025-01-01/2025-12-31"), entry("2026", "2026-01-01/2026-12-31")}
+	s, b, _ := stubStack(t, c.st)
+	ctx := WithToken(context.Background(), "the person's") // the stub asks for none
+	all := me{permissions: map[string]bool{permLookupCodes: true}}
+	units := s.srv.lookupList(ctx, all, ui.LookupUnit, uuid.Nil)
+	if len(units.Entries) != 3 || units.Entries[1] != (ds.Entry{Code: "GRO", Name: "Gross", Inactive: true}) || units.Entries[0].Inactive {
+		t.Fatalf("the units: got %+v, want the three, the retired one flagged", units.Entries)
+	}
+	if got := len(units.Choose("", true, "").Options); got != 3 {
+		t.Errorf("a form's drop-down: got %d options, want None and the two units still chosen", got)
+	}
+	if got := units.Choose("GRO", true, "").Options; len(got) != 4 || got[2].Value != "GRO" || !got[2].Selected {
+		t.Errorf("a form's drop-down holding the retired unit: got %+v, want it kept in its place, chosen", got)
+	}
+	if got := len(units.Filter("", i18n.InvoicesStatusAll).Options); got != 4 {
+		t.Errorf("a filter's drop-down: got %d options, want all and the three units", got)
+	}
+	if years := s.srv.lookupList(ctx, all, ui.LookupFiscalYear, c.company); len(years.Entries) != 2 || years.Entries[0].Inactive {
+		t.Errorf("the fiscal years: got %+v, want the year without an open period offered as any other", years.Entries)
+	}
+	opt := func(code, label string) string { return `<option value="` + code + `">` + label + `</option>` }
+	for name, tc := range map[string]struct {
+		held string
+		more []string
+		want string
+	}{
+		"nothing held": {"", []string{ds.PickChoose, ds.PickOptional}, `<option selected value="">None</option>` + opt("EA", "EA Each") + opt("KG", "KG Kilogram")},
+		"the retired held": {"GRO", []string{ds.PickChoose, ds.PickOptional},
+			`<option value="">None</option>` + opt("EA", "EA Each") + `<option selected value="GRO">GRO Gross</option>` + opt("KG", "KG Kilogram")},
+		"a form's search":   {"", []string{ds.PickForm, "1"}, opt("EA", "EA Each") + opt("KG", "KG Kilogram")},
+		"a filter's search": {"", nil, opt("EA", "EA Each") + opt("GRO", "GRO Gross") + opt("KG", "KG Kilogram")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := b.get(c.asks(ui.LookupUnit, tc.held, tc.more...))
+			status(t, name, r, http.StatusOK)
+			if r.body != tc.want {
+				t.Errorf("got %s, want %s", r.body, tc.want)
+			}
+		})
 	}
 }
 

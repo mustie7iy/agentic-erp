@@ -32,8 +32,8 @@ func (s *Server) contractEditRoutes(route func(string, http.HandlerFunc)) {
 }
 
 // opContractEdit are the form's reads: the draft, its company's name and
-// accounts and its supplier's name.
-var opContractEdit = []Operation{opMe, {ID: "getContract", HiddenBy: permReadContracts}, opCompanies, opSupplier, opAccounts}
+// accounts and its supplier's name, and the pick lists of its items.
+var opContractEdit = []Operation{opMe, {ID: "getContract", HiddenBy: permReadContracts}, opCompanies, opSupplier, opAccounts, opPickList}
 
 // contractEditScreens are the operations each route calls.
 var contractEditScreens = map[string][]Operation{
@@ -58,15 +58,16 @@ func (s *Server) contractEdit(w http.ResponseWriter, r *http.Request, p *person)
 
 // draftTyped is the draft as its change's form first holds it: its
 // validity, its target as a person types an amount, and its items with
-// their accounts by number (an account the chart's page does not hold is
-// left for the person to type).
-func draftTyped(c gen.Contract, ch chart, loc i18n.Locale) contractTyped {
+// their accounts by number, as the chart's page or, for a person who
+// reads it, the accounts' pick list holds them (number; an account
+// neither holds is left for the person to pick).
+func draftTyped(c gen.Contract, number func(uuid.UUID) string, loc i18n.Locale) contractTyped {
 	t := contractTyped{values: map[string]string{ui.FieldValidFrom: c.ValidFrom.Format(time.DateOnly), ui.FieldValidTo: c.ValidTo.Format(time.DateOnly),
 		ui.FieldTargetValue: loc.AmountInput(c.TargetValue.Amount)}}
 	for _, it := range c.Items {
 		t.items = append(t.items, contractItem{values: map[string]string{ui.FieldItemKey: it.MaterialKey, ui.FieldItemDescription: it.Description,
 			ui.FieldItemPrice: loc.AmountInput(it.UnitPrice.Amount), ui.FieldItemPer: strconv.FormatInt(int64(it.PriceUnit.Or(1)), 10),
-			ui.FieldItemUnit: it.UomCode, ui.FieldItemAccount: ch.byID[it.AccountID].Number}})
+			ui.FieldItemUnit: it.UomCode, ui.FieldItemAccount: number(it.AccountID)}})
 	}
 	return t
 }
@@ -106,10 +107,9 @@ func (s *Server) showContractEdit(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	ctx := r.Context()
-	ch := s.chartOf(ctx, m, c.LegalEntityID)
 	if t == nil {
 		loc, _ := i18n.From(ctx) // every request has its locale (localized)
-		fresh := draftTyped(c, ch, loc)
+		fresh := draftTyped(c, s.accountNumbers(ctx, m, c.LegalEntityID, s.chartOf(ctx, m, c.LegalEntityID)), loc)
 		t = &fresh
 	}
 	if t.ifMatch != "" {
@@ -121,7 +121,10 @@ func (s *Server) showContractEdit(w http.ResponseWriter, r *http.Request, p *per
 	edit.Number, edit.ETag, edit.Kind, edit.Currency = c.DocumentNumber, tag, labelOf(contractKinds, c.Kind), c.Currency
 	edit.Company = s.companies(ctx, m)[c.LegalEntityID]
 	edit.Supplier = supplierText(s.partnersByID(ctx, m, "a contract's supplier", []gen.OptUUID{gen.NewOptUUID(c.SupplierID)}), c.SupplierID)
-	f := ui.ContractForm{Edit: edit, Values: t.values, Errors: t.errs, Accounts: ch.options(), LinesError: t.itemsErr,
+	if e, listed := s.supplierListed(ctx, m, c.LegalEntityID, c.SupplierID); listed && edit.Supplier == "" {
+		edit.Supplier = e.Code + " " + e.Name // for a person who reads the suppliers' pick list and not the suppliers
+	}
+	f := ui.ContractForm{Edit: edit, Values: t.values, Errors: t.errs, Picks: s.contractPicks(ctx, m, c.LegalEntityID), LinesError: t.itemsErr,
 		CanAdd: len(t.items) < maxContractItems, CSRF: p.CSRF, Key: keptOrNew(key), Refusal: refused}
 	if len(t.items) == 0 {
 		t.items = make([]contractItem, 1)
@@ -185,7 +188,7 @@ func (s *Server) draftChange(r *http.Request, m me, c gen.Contract, t *contractT
 	if created == nil {
 		return nil
 	}
-	items, well := s.contractAccounts(r.Context(), m, t, c.LegalEntityID, maxCodeLookups)
+	items, well := s.contractAccounts(withHeld(r.Context(), &c), m, t, c.LegalEntityID, maxCodeLookups) // an id the draft names is sent back as it is
 	if !well {
 		return nil
 	}

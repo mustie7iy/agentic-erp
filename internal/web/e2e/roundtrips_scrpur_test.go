@@ -344,7 +344,7 @@ func TestRoundTripsOfAnIntercompanyGoodsIssue(t *testing.T) {
 			us.AccountDetermination.Inventory[i].CostOfGoodsSold = "585000"
 		}
 	}, append([]string{"tenancy.org.read", "inventory.stock.read", "procurement.stock_transport.post", "procurement.order.read", "procurement.order.create",
-		"procurement.order.release", "partner.supplier.read"}, fixture.InventoryPermissions...)...)
+		"procurement.order.release", "partner.supplier.read", "lookup.code.read"}, fixture.InventoryPermissions...)...)
 	p1, s1 := f.Plant(t, f.DE, "P1")
 	p3, s3 := f.Plant(t, f.US, "P3")
 	m, _ := f.Must(201, "POST", "/v1/materials", fmt.Sprintf(`{"legal_entity_id": %q, "description": "Widget", "base_unit": "EA", "material_type": "trading_good",
@@ -384,8 +384,11 @@ func TestRoundTripsOfAnIntercompanyGoodsIssue(t *testing.T) {
 	}
 	page := "/purchasing/orders/" + order + "/intercompany-goods-issue"
 	roundTrip(t, v, trip{route: "POST /purchasing/orders/{id}/intercompany-goods-issue", page: page, form: "po-issue",
-		wrong: map[string]string{"issue_location": "NOPE"}, field: "issue_location", right: map[string]string{"issue_location": "P3S"},
-		read: issued, want: "released issued=true", done: "The goods issue is posted: the stock is in transit to the receiving company.",
+		// The storage location is a list now and offers no wrong one: the
+		// batch, searched, is one the list does not hold.
+		wrong: map[string]string{"issue_location": "P3S", "batch_number": "NOPE"}, field: "batch_number",
+		right: map[string]string{"issue_location": "P3S", "batch_number": ""},
+		read:  issued, want: "released issued=true", done: "The goods issue is posted: the stock is in transit to the receiving company.",
 		shown: []string{"P3", "Widget"}, list: "/purchasing/orders", listed: []string{fmt.Sprint(o["document_number"])}})
 }
 

@@ -225,6 +225,7 @@ type OutboundAction struct {
 	Code, Text              string
 	CodeError, TextError    i18n.Key
 	Primary                 bool
+	Reasons                 Lookup // a short closure's: the tenant's shortfall reasons, chosen from
 }
 
 // OutboundLinesForm is a form with a line per item: the picked

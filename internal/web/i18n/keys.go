@@ -5102,6 +5102,7 @@ const (
 	StockLocationAll           Key = "stock.location.all"
 	StockMaterial              Key = "stock.material"
 	StockMaterialHint          Key = "stock.material.hint"
+	StockMaterialPickHint      Key = "stock.material.pick_hint"
 	StockMaterialUnknown       Key = "stock.material.unknown"
 	StockType                  Key = "stock.type"
 	StockTypeAll               Key = "stock.type.all"

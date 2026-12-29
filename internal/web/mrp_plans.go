@@ -47,8 +47,12 @@ func (s *Server) mrpPlanList(w http.ResponseWriter, r *http.Request, p *person) 
 	if m.may(permMrpPlanWrite) {
 		l.New = ui.NewMaterialPlanPath
 	}
-	materials := s.materials(ctx, m)
-	l.Materials = mrpMaterialOptions(materials)
+	l.MaterialList = s.lookupOf(m, ui.LookupMaterial)
+	var materials []gen.Material // suggested to a person who does not search the materials' pick list
+	if !searches(l.MaterialList) {
+		materials = s.materials(ctx, m)
+		l.Materials = mrpMaterialOptions(materials)
+	}
 	params := gen.ListMaterialPlansParams{PageSize: gen.NewOptInt32(mrpPageSize)}
 	status, valid := http.StatusOK, false
 	if params.PlantID, valid = idParam(q.Get(ui.FieldPlant)); !valid {
@@ -58,7 +62,7 @@ func (s *Server) mrpPlanList(w http.ResponseWriter, r *http.Request, p *person) 
 	}
 	if l.Material != "" {
 		var id uuid.UUID
-		if id, l.MaterialError = s.mrpMaterial(ctx, materials, l.Material); l.MaterialError != "" {
+		if id, l.MaterialError = s.mrpMaterial(ctx, m, materials, l.Material, true); l.MaterialError != "" {
 			s.render(w, r, http.StatusUnprocessableEntity, ui.MrpPlans(s.page(i18n.MrpPlansTitle, ui.MaterialPlansPath, p, m), l))
 			return
 		}
@@ -94,10 +98,17 @@ func mrpMaterialOptions(materials []gen.Material) []ui.Option {
 	return out
 }
 
-// mrpMaterial is the material of the number: one of those suggested,
-// else found by the number itself (materialFinder). Else why there is
-// none: no material has it, or the materials could not be read.
-func (s *Server) mrpMaterial(ctx context.Context, suggested []gen.Material, number string) (uuid.UUID, i18n.Key) {
+// mrpMaterial is the material of the number: the one picked from the
+// materials' list by a person who reads it (pickedEntry; a filter finds
+// a material no longer chosen anew, a form refuses it); for anyone else
+// one of those suggested, else found by the number itself
+// (materialFinder). Else why there is none: no material has it, or the
+// materials could not be read.
+func (s *Server) mrpMaterial(ctx context.Context, m me, suggested []gen.Material, number string, filter bool) (uuid.UUID, i18n.Key) {
+	if find, picks := s.pickedBy(ctx, m, ui.LookupMaterial, uuid.Nil, filter); picks {
+		id, _, why := find(number)
+		return id, why
+	}
 	for _, mt := range suggested {
 		if mt.Number == number {
 			return mt.ID, ""

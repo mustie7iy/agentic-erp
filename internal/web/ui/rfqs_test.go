@@ -87,7 +87,7 @@ func rfqFormOf(full bool) RfqForm {
 	if full {
 		r := refusal()
 		f.Requisition, f.Currency, f.Due, f.Suppliers, f.Wrong, f.CanAdd, f.Refusal = "", "EURO", "2026-13-01", "BP1\nBP9", "BP9", true, &r
-		f.Accounts = []Option{{Value: "520000", Text: "520000 Office equipment"}}
+		f.Picks = rfqPicksOf()
 		f.Errors = map[string]i18n.Key{FieldCompany: i18n.RfqCompanyNeeded, FieldCurrency: i18n.ProposeCurrencyInvalid, FieldDueDate: i18n.ActionDateInvalid,
 			FieldSuppliers: i18n.RfqSupplierUnknown, FieldRfqItemKey: i18n.RfqItemsNeeded}
 		f.Lines = []RfqLine{
@@ -101,7 +101,7 @@ func rfqFormOf(full bool) RfqForm {
 // rfqQuoteFormOf is a quotation's form for a request of two items:
 // refused, with what is wrong with every field; or fresh.
 func rfqQuoteFormOf(full bool) RfqQuoteForm {
-	f := RfqQuoteForm{Number: "RQ100000", Back: RfqPath("1"), Action: NewRfqQuotationPath("1"), CSRF: "c", Key: "k", Currency: "EUR", Items: rfqItemsOf(),
+	f := RfqQuoteForm{Currencies: lpCurrencies, Number: "RQ100000", Back: RfqPath("1"), Action: NewRfqQuotationPath("1"), CSRF: "c", Key: "k", Currency: "EUR", Items: rfqItemsOf(),
 		Suppliers: []Option{{Value: "s1", Text: "BP90000001 Tyrell Office Products"}}, Lines: []RfqPriceLine{{No: 1, Key: "CHAIR-ERGO-01"}, {No: 2, Key: "DESK-01"}}}
 	if full {
 		r := refusal()

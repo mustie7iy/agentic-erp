@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -229,7 +230,10 @@ func (s *Server) materialFinder(ctx context.Context, seen map[uuid.UUID]gen.Mate
 // resolveOrder looks up the codes the form names, in the company and its
 // chart, and sets their ids, or says on each field what is not known: the
 // supplier, the purchasing organization and the contract of the header,
-// then each line's. The org units are read once, when a field names one.
+// then each line's. What a person picked from a list they read is found
+// in that list, under the lookup's permissions (ADR-0087); the org units
+// are read once, when a field of a person who reads no list of them
+// names one.
 func (s *Server) resolveOrder(ctx context.Context, m me, company uuid.UUID, ch chart, t *orderTyped) {
 	var read *orgBook
 	orgs := func() orgBook {
@@ -240,11 +244,11 @@ func (s *Server) resolveOrder(ctx context.Context, m me, company uuid.UUID, ch c
 		return *read
 	}
 	var why i18n.Key
-	if t.supplier, why = s.typedSupplier(ctx, t.v[ui.FieldSupplier]); why != "" {
+	if t.supplier, why = s.supplierIn(ctx, m, company, t.v[ui.FieldSupplier]); why != "" {
 		t.fail(ui.FieldSupplier, why)
 	}
 	if code := t.v[ui.FieldPOPurchasingOrg]; code != "" {
-		id, why := orgs().find("purchasing_org", code, i18n.POFormOrgUnknown)
+		id, why := s.orderPlaces(ctx, m, company, orgs).org(code)
 		if why != "" {
 			t.fail(ui.FieldPOPurchasingOrg, why)
 		}
@@ -257,15 +261,105 @@ func (s *Server) resolveOrder(ctx context.Context, m me, company uuid.UUID, ch c
 		}
 		t.contract = gen.NewOptUUID(id)
 	}
-	s.resolveOrderLines(ctx, company, ch, t.lines, orgs)
+	s.resolveOrderLines(ctx, m, company, ch, t.lines, s.orderPlaces(ctx, m, company, orgs))
+}
+
+// orderPlaces find the org units an order names by their codes: its
+// purchasing organization, a line's plant and, under the plant, its
+// storage location.
+type orderPlaces struct {
+	org, plant func(code string) (uuid.UUID, i18n.Key)
+	location   func(plant uuid.UUID, plantCode, code string) (uuid.UUID, i18n.Key)
+}
+
+// orderPlaces are the company's: each kind found in its pick list by a
+// person who reads it (pickedFinder, each code read once), else among
+// the company's org units (orgs). A storage location picked is named
+// with its plant (ui.LocationCode), which is the line's plant or the
+// location is none of the plant's.
+func (s *Server) orderPlaces(ctx context.Context, m me, company uuid.UUID, orgs func() orgBook) orderPlaces {
+	p := orderPlaces{
+		org: func(code string) (uuid.UUID, i18n.Key) {
+			return orgs().find("purchasing_org", code, i18n.POFormOrgUnknown)
+		},
+		plant: func(code string) (uuid.UUID, i18n.Key) { return orgs().find("plant", code, i18n.POFormPlantUnknown) },
+		location: func(plant uuid.UUID, _, code string) (uuid.UUID, i18n.Key) {
+			return orgs().find(plant.String(), code, i18n.POFormLocationUnknown)
+		},
+	}
+	picked := func(kind string) (func(string) (uuid.UUID, i18n.Key), bool) {
+		find, picks := s.pickedFinder(ctx, m, kind, company)
+		if !picks {
+			return nil, false
+		}
+		type place struct {
+			id  uuid.UUID
+			why i18n.Key
+		}
+		read := map[string]place{}
+		return func(code string) (uuid.UUID, i18n.Key) {
+			if _, done := read[code]; !done {
+				id, _, why := find(code)
+				read[code] = place{id, why}
+			}
+			return read[code].id, read[code].why
+		}, true
+	}
+	if find, picks := picked(ui.LookupPurchasingOrg); picks {
+		p.org = find
+	}
+	if find, picks := picked(ui.LookupPlant); picks {
+		p.plant = find
+	}
+	if find, picks := picked(ui.LookupStorageLocation); picks {
+		p.location = func(_ uuid.UUID, plantCode, code string) (uuid.UUID, i18n.Key) {
+			if under, _, named := strings.Cut(code, "/"); !named || !strings.EqualFold(under, plantCode) {
+				return uuid.Nil, i18n.POFormLocationUnknown
+			}
+			return find(code)
+		}
+	}
+	return p
+}
+
+// orderMaterials finds a line's material by its number: the one picked
+// from the materials' list by a person who reads it (pickedEntry), whose
+// description fills a line that leaves it empty, and whose base unit
+// does when the person reads the materials themselves (materialFinder);
+// for anyone else the material by the materials' own read, as before.
+func (s *Server) orderMaterials(ctx context.Context, m me, seen map[uuid.UUID]gen.Material) finder {
+	own := s.materialFinder(ctx, seen)
+	if !lookupSources[ui.LookupMaterial].readable(m) {
+		return own
+	}
+	return func(number string) (uuid.UUID, bool, i18n.Key) {
+		if id, err := uuid.Parse(number); err == nil {
+			why := s.pickedID(ctx, m, ui.LookupMaterial, uuid.Nil, id, false) // an id the draft or the list holds, sent back as it is
+			return id, why == "", why
+		}
+		e, _, why := s.pickedEntry(ctx, m, ui.LookupMaterial, uuid.Nil, number, false)
+		switch {
+		case why != "":
+			return uuid.Nil, false, why
+		case !e.ID.Set:
+			return uuid.Nil, false, i18n.DSPickNotListed
+		}
+		seen[e.ID.Value] = gen.Material{ID: e.ID.Value, Number: e.Code, Description: e.Name}
+		if m.may(permReadMaterials) {
+			own(e.Code) // the material's base unit, which the list does not hold: a read that fails leaves the unit for the person to pick
+		}
+		return e.ID.Value, true, ""
+	}
 }
 
 // resolveOrderLines looks up the codes the lines name: the materials by
 // number, the accounts in the chart and the cost centers in a page of the
 // company's (read only when a line names one), each code once and at
 // most maxCodeLookups of them one by one; then each line's plant and
-// storage location, and what its material gives it.
-func (s *Server) resolveOrderLines(ctx context.Context, company uuid.UUID, ch chart, lines []orderLine, orgs func() orgBook) {
+// storage location, what its material gives it, and its unit and tax
+// code, picked from the lists drawn for their columns, held to the
+// picker's rule (pickedOnce).
+func (s *Server) resolveOrderLines(ctx context.Context, m me, company uuid.UUID, ch chart, lines []orderLine, places orderPlaces) {
 	lk := &lookups{left: maxCodeLookups}
 	seen := map[uuid.UUID]gen.Material{}
 	codes := func(field string) []string {
@@ -275,14 +369,20 @@ func (s *Server) resolveOrderLines(ctx context.Context, company uuid.UUID, ch ch
 		}
 		return out
 	}
-	materials := lk.lookUp(codes(ui.FieldPOMaterial), book{more: true}, i18n.POFormMaterialUnknown, s.materialFinder(ctx, seen))
-	accounts, centers := s.accountsAndCenters(ctx, lk, company, book{ids: ch.byNumber, more: ch.more}, codes(ui.FieldPOAccount), codes(ui.FieldPOCostCenter))
+	materials := lk.lookUp(codes(ui.FieldPOMaterial), book{more: true}, i18n.POFormMaterialUnknown, s.orderMaterials(ctx, m, seen))
+	accounts, centers := s.accountsAndCenters(ctx, m, lk, company, book{ids: ch.byNumber, more: ch.more}, codes(ui.FieldPOAccount), codes(ui.FieldPOCostCenter))
+	unit, taxCode := s.pickedOnce(ctx, m, ui.LookupUnit, uuid.Nil, &lk.left), s.pickedOnce(ctx, m, ui.LookupInputTaxCode, company, &lk.left)
 	for i := range lines {
 		lines[i].take(ui.FieldPOMaterial, materials)
 		lines[i].take(ui.FieldPOAccount, accounts)
 		lines[i].take(ui.FieldPOCostCenter, centers)
-		lines[i].place(orgs)
+		lines[i].place(places)
 		lines[i].finish(seen)
+		for field, why := range map[string]i18n.Key{ui.FieldPOUnit: unit(lines[i].v[ui.FieldPOUnit]), ui.FieldPOTaxCode: taxCode(lines[i].v[ui.FieldPOTaxCode])} {
+			if why != "" && lines[i].errs[field] == "" {
+				lines[i].fail(field, why)
+			}
+		}
 	}
 }
 
@@ -305,8 +405,8 @@ func (l *orderLine) take(field string, got map[string]found) {
 }
 
 // place sets the line's plant and, under it, its storage location, by
-// their codes among the company's org units.
-func (l *orderLine) place(orgs func() orgBook) {
+// their codes among the company's (orderPlaces).
+func (l *orderLine) place(places orderPlaces) {
 	plant, location := l.v[ui.FieldPOPlant], l.v[ui.FieldPOLocation]
 	switch {
 	case plant == "" && location == "":
@@ -315,7 +415,7 @@ func (l *orderLine) place(orgs func() orgBook) {
 		l.fail(ui.FieldPOLocation, i18n.POFormLocationNeedsPlant)
 		return
 	}
-	id, why := orgs().find("plant", plant, i18n.POFormPlantUnknown)
+	id, why := places.plant(plant)
 	if why != "" {
 		l.fail(ui.FieldPOPlant, why)
 		return
@@ -324,7 +424,7 @@ func (l *orderLine) place(orgs func() orgBook) {
 	if location == "" {
 		return
 	}
-	under, why := orgs().find(id.String(), location, i18n.POFormLocationUnknown)
+	under, why := places.location(id, plant, location)
 	if why != "" {
 		l.fail(ui.FieldPOLocation, why)
 		return
@@ -360,26 +460,28 @@ func (l *orderLine) finish(seen map[uuid.UUID]gen.Material) {
 // requisition's, an order change's added items), within the form's
 // budget of lookups: the accounts against the chart already read, the
 // cost centers read only when a line names one. A code left empty is in
-// neither answer.
-func (s *Server) accountsAndCenters(ctx context.Context, lk *lookups, company uuid.UUID, chart book, accounts, centers []string) (gotAccounts,
+// neither answer. A person who reads a kind's pick list is offered it by
+// the form, and what was picked is found in that list, under the
+// lookup's permissions, whatever read of the records the person lacks
+// (pickedAccounts, formCenters; ADR-0087); anyone else's codes are found
+// by the records' own lists, as before.
+func (s *Server) accountsAndCenters(ctx context.Context, m me, lk *lookups, company uuid.UUID, chart book, accounts, centers []string) (gotAccounts,
 	gotCenters map[string]found) {
-	gotAccounts = lk.lookUp(accounts, chart, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
+	known, find := s.pickedAccounts(ctx, m, company, chart)
+	gotAccounts = lk.lookUp(accounts, known, i18n.EntryAccountUnknown, find)
 	if !slices.ContainsFunc(centers, func(c string) bool { return c != "" }) {
 		return gotAccounts, nil
 	}
-	known, find := s.costCenters(ctx, company)
+	known, find = s.pickedCodes(ctx, m, ui.LookupCostCenter, company, func() (book, finder) { return s.costCenters(ctx, company) })
 	return gotAccounts, lk.lookUp(centers, known, i18n.EntryCostCenterUnknown, find)
 }
 
-// centerCodes are the codes of the company's cost centers by id, as a
-// page of them holds them; none when the person may not read them.
+// centerCodes are the codes of the company's cost centers by id, as
+// their pick list or a page of them holds them (formCenters); none when
+// the person may read neither.
 func (s *Server) centerCodes(ctx context.Context, m me, company uuid.UUID) map[uuid.UUID]string {
 	out := map[uuid.UUID]string{}
-	if !m.may(permReadCenters) {
-		return out
-	}
-	known, _ := s.costCenters(ctx, company)
-	for code, id := range known.ids {
+	for code, id := range s.formCenters(ctx, m, company).ids {
 		out[id] = code
 	}
 	return out
@@ -397,72 +499,52 @@ func (s *Server) materials(ctx context.Context, m me) []gen.Material {
 	return page.Items
 }
 
-// materialNumbers are the materials' numbers by id.
+// materialNumbers are the materials' numbers by id, as their pick list
+// holds them for a person who reads it (pickedNames), else as a page of
+// the materials does.
 func (s *Server) materialNumbers(ctx context.Context, m me) map[uuid.UUID]string {
 	out := map[uuid.UUID]string{}
+	for id, e := range s.pickedNames(ctx, m, ui.LookupMaterial, uuid.Nil) {
+		out[id] = e.Code
+	}
+	if len(out) > 0 {
+		return out
+	}
 	for _, mt := range s.materials(ctx, m) {
 		out[mt.ID] = mt.Number
 	}
 	return out
 }
 
-// orderFormSuggestions answers the form's suggestions alone, for the
-// company its address names: the suppliers, materials, cost centers,
-// units and org units a page of each list holds, each list only for a
-// person who may read it, and none for one who may not create orders.
-func (s *Server) orderFormSuggestions(w http.ResponseWriter, r *http.Request, p *person) {
-	m, ok := s.whoami(w, r, p)
-	if !ok {
-		return
+// purchasingOrgCode is a purchasing organization's code as an order's
+// form names it: from the company's pick list for a person who reads it,
+// else from the company's org units; its id when neither holds it.
+func (s *Server) purchasingOrgCode(ctx context.Context, m me, company, org uuid.UUID) string {
+	if e, listed := s.pickedNames(ctx, m, ui.LookupPurchasingOrg, company)[org]; listed {
+		return e.Code
 	}
-	var l ui.POFormLists
-	if company, err := uuid.Parse(r.URL.Query().Get(ui.FieldCompany)); err == nil && m.may(permCreateOrders) {
-		l = s.orderLists(r.Context(), m, company)
+	return s.orgUnits(ctx, m, company).code(org)
+}
+
+// orderPicks are the order form's pick lists in the company (ADR-0087):
+// the suppliers, the materials, the accounts and the cost centers asked
+// for as the person types; the currencies, the payment terms, the units
+// and the company's purchasing organizations, tax codes of purchases,
+// plants and storage locations read for their drop-downs and the lines'
+// columns. draft is a draft's change, whose company the form has no
+// field of.
+func (s *Server) orderPicks(ctx context.Context, m me, company uuid.UUID, draft bool) ui.POFormPicks {
+	p := ui.POFormPicks{Supplier: s.lookupOf(m, ui.LookupSupplier), Materials: s.lookupOf(m, ui.LookupMaterial),
+		Accounts: s.lookupOf(m, ui.LookupAccount), Centers: s.lookupOf(m, ui.LookupCostCenter),
+		Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Terms: s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil),
+		Orgs: s.lookupList(ctx, m, ui.LookupPurchasingOrg, company), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
+		TaxCodes: s.lookupList(ctx, m, ui.LookupInputTaxCode, company), Plants: s.lookupList(ctx, m, ui.LookupPlant, company),
+		Locations: s.lookupList(ctx, m, ui.LookupStorageLocation, company)}
+	if draft {
+		p.Company = company.String()
 	}
-	s.render(w, r, http.StatusOK, ui.POFormSuggestions(l))
+	return p
 }
 
 // option is a suggestion: a code or a number, with its name beside it.
 func option(code, name string) ui.Option { return ui.Option{Value: code, Text: code + " " + name} }
-
-// orderLists reads the company's suggestions.
-func (s *Server) orderLists(ctx context.Context, m me, company uuid.UUID) ui.POFormLists {
-	var l ui.POFormLists
-	if page, ok := listed[*gen.BusinessPartnerPage](ctx, s, m, permReadSuppliers, "listBusinessPartners", func() (any, error) {
-		return s.API.ListBusinessPartners(ctx, gen.ListBusinessPartnersParams{Role: gen.NewOptString("supplier"), PageSize: gen.NewOptInt32(maxSuggestions)})
-	}); ok {
-		for _, b := range page.Items {
-			l.Suppliers = append(l.Suppliers, option(b.Number, b.Name))
-		}
-	}
-	for _, mt := range s.materials(ctx, m) {
-		l.Materials = append(l.Materials, option(mt.Number, mt.Description))
-	}
-	if page, ok := listed[*gen.CostCenterPage](ctx, s, m, permReadCenters, "listCostCenters", func() (any, error) {
-		return s.API.ListCostCenters(ctx, gen.ListCostCentersParams{LegalEntityID: gen.NewOptUUID(company), PageSize: gen.NewOptInt32(maxSuggestions)})
-	}); ok {
-		for _, c := range page.Items {
-			l.Centers = append(l.Centers, option(c.Code, c.Name))
-		}
-	}
-	if list, ok := listed[*gen.UnitOfMeasureList](ctx, s, m, permReadMaterials, "listUnitsOfMeasure", func() (any, error) {
-		return s.API.ListUnitsOfMeasure(ctx)
-	}); ok {
-		for _, u := range list.Items {
-			if !u.Retired {
-				l.Units = append(l.Units, option(u.Code, u.Name))
-			}
-		}
-	}
-	for _, u := range s.orgUnits(ctx, m, company).units {
-		switch u.Kind {
-		case "plant":
-			l.Plants = append(l.Plants, option(u.Code, u.Name))
-		case "storage_location":
-			l.Locations = append(l.Locations, option(u.Code, u.Name))
-		case "purchasing_org":
-			l.Orgs = append(l.Orgs, option(u.Code, u.Name))
-		}
-	}
-	return l
-}

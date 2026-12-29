@@ -195,7 +195,8 @@ type lookups struct{ left int }
 
 // lookUp says what each distinct code is: its id from the book, the id
 // itself when a code is one (a parked line names its partner, and an
-// account its chart's page does not hold, by id), else found by itself
+// account its chart's page does not hold, by id) and its list does not
+// refuse it (named), else found by itself
 // while the book may hold more and the send may still look codes up.
 func (lk *lookups) lookUp(codes []string, known book, unknown i18n.Key, find finder) map[string]found {
 	out := map[string]found{}
@@ -208,7 +209,7 @@ func (lk *lookups) lookUp(codes []string, known book, unknown i18n.Key, find fin
 			continue
 		}
 		if id, err := uuid.Parse(code); err == nil {
-			out[code] = found{id: id}
+			out[code] = lk.named(id, code, known, find)
 			continue
 		}
 		switch {
@@ -231,6 +232,30 @@ func (lk *lookups) lookUp(codes []string, known book, unknown i18n.Key, find fin
 		}
 	}
 	return out
+}
+
+// named is what an id sent in a code's place is: the id as it is, as a
+// form that could not name what its document holds sends it back,
+// unless the code's finder is a pick list's and says the id is no entry
+// of the list (pickedID: a picker is never a free-text box). An id the
+// book holds needs no call; for another the finder is asked within the
+// send's bound of lookups; the records' own finder
+// of a person who types knows no such code, and the id is taken as
+// before.
+func (lk *lookups) named(id uuid.UUID, code string, known book, find finder) found {
+	for _, of := range known.ids {
+		if of == id {
+			return found{id: id} // an entry of the book, named by its id: no call
+		}
+	}
+	if lk.left == 0 {
+		return found{err: i18n.EntryTooManyCodes}
+	}
+	lk.left--
+	if _, _, why := find(code); why == i18n.DSPickNotListed {
+		return found{err: why}
+	}
+	return found{id: id}
 }
 
 // lookupError is what a lookup's or a page's answer that is no page

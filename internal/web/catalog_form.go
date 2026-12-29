@@ -15,8 +15,9 @@ import (
 
 // The form that loads a new item into a company's catalog
 // (createCatalogItem): the company, the supplier by number, the item's
-// key, description, unit, price, currency and price unit. The supplier's
-// number is looked up before the write; every rule is the API's (a key
+// key, description, unit, price, currency and price unit, the supplier,
+// the unit and the currency picked from their lists (ADR-0087). The
+// supplier's number is looked up before the write; every rule is the API's (a key
 // not in the catalog yet, a positive price, a known currency and unit),
 // said by the problem's code with what was typed kept. An item is tied
 // to a contract's item or to a material through the API or, for its
@@ -56,8 +57,9 @@ func (s *Server) newCatalogItem(w http.ResponseWriter, r *http.Request, p *perso
 }
 
 // showCatalogForm renders the form with status: what was typed, what is
-// wrong with it, a fresh idempotency key, the suppliers it suggests and
-// the API's refusal. A person who may not manage the catalog gets no
+// wrong with it, a fresh idempotency key, the pick lists of its fields
+// (the suppliers searched as the person types, the units and the
+// currencies read for their drop-downs) and the API's refusal. A person who may not manage the catalog gets no
 // form and nothing is read.
 func (s *Server) showCatalogForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t catalogTyped, refused *ui.Refusal) {
 	shell := s.page(i18n.CatalogNewTitle, ui.CatalogPath, p, m)
@@ -67,7 +69,8 @@ func (s *Server) showCatalogForm(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	ctx := r.Context()
 	f := ui.CatalogForm{Companies: companyOptions(s.companies(ctx, m), t.values[ui.FieldCompany]), Values: t.values, Errors: t.errs,
-		Suppliers: s.supplierSuggestions(ctx, m), CSRF: p.CSRF, Key: uuid.NewString(), Refusal: refused}
+		Supplier: s.lookupOf(m, ui.LookupSupplier), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
+		Currency: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), CSRF: p.CSRF, Key: uuid.NewString(), Refusal: refused}
 	defaultCompany(t.values[ui.FieldCompany], recentCompany(r), f.Companies)
 	s.render(w, r, status, ui.NewCatalogItem(shell, f))
 }
@@ -148,9 +151,11 @@ func (s *Server) createCatalogItem(w http.ResponseWriter, r *http.Request, p *pe
 	t := catalogRead(r)
 	body := t.check(loc)
 	if body != nil {
+		// The supplier picked is found in the company's list (supplierIn);
+		// a person who reads neither that list nor the suppliers names none.
 		failed := i18n.EntryLookupRefused
-		if m.may(permReadSuppliers) {
-			body.SupplierID, failed = s.typedSupplier(ctx, t.values[ui.FieldSupplier])
+		if mayNameSupplier(m) {
+			body.SupplierID, failed = s.supplierIn(ctx, m, body.LegalEntityID, t.values[ui.FieldSupplier])
 		}
 		if failed != "" {
 			t.fail(ui.FieldSupplier, failed)

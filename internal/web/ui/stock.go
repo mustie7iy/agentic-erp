@@ -79,6 +79,7 @@ type StockWhere struct {
 	Plants, Locations []Option
 	Material          string
 	MaterialError     i18n.Key
+	Materials         Lookup // the materials' pick list, which the material is searched in
 }
 
 // StockFilters are the stock overview's filters: the shared ones, the

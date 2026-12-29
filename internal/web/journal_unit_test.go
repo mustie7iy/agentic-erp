@@ -121,6 +121,25 @@ func TestLookupsBounded(t *testing.T) {
 			t.Errorf("code %s: got %+v, want %+v", code, got[code], want)
 		}
 	}
+	// An id the book does not hold: a pick list's finder refuses one that
+	// is no entry's, the records' own finder knows no such code and the
+	// id is taken as it is; each is a lookup of the send's bound.
+	other := uuid.New().String()
+	refuses := func(string) (uuid.UUID, bool, i18n.Key) { return uuid.Nil, false, i18n.DSPickNotListed }
+	for name, tc := range map[string]struct {
+		left int
+		find finder
+		want found
+	}{
+		"a pick list's finder": {1, refuses, found{err: i18n.DSPickNotListed}},
+		"the records' finder":  {1, find, found{id: uuid.MustParse(other)}},
+		"past the bound":       {0, find, found{err: i18n.EntryTooManyCodes}},
+	} {
+		if got := (&lookups{left: tc.left}).lookUp([]string{other}, book{more: true}, i18n.EntryPartnerUnknown, tc.find)[other]; got != tc.want {
+			t.Errorf("an id, %s: got %+v, want %+v", name, got, tc.want)
+		}
+	}
+	calls = 2
 	if got := lk.lookUp([]string{"Z"}, book{}, i18n.EntryPartnerUnknown, find); got["Z"].err != i18n.EntryPartnerUnknown || calls != 2 {
 		t.Errorf("a whole book: %d calls, got %+v", calls, got)
 	}

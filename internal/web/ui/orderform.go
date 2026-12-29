@@ -11,20 +11,11 @@ package ui
 import (
 	"net/url"
 
+	"github.com/a-h/templ"
+
 	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
+	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
-
-// POFormSuggestionsPath answers the form's suggestions alone (suppliers,
-// materials, cost centers, units, plants, storage locations and
-// purchasing organizations of a company), which the form asks for once
-// it has loaded (ds.Live): they are the form's aid, never needed to send
-// it.
-const POFormSuggestionsPath = NewPurchaseOrderPath + "/suggestions"
-
-// POFormSuggestionsFor is the suggestions' address for a company.
-func POFormSuggestionsFor(company string) string {
-	return listPath(POFormSuggestionsPath, url.Values{FieldCompany: {company}})
-}
 
 // NewPurchaseOrderFor is the new order's form prefilled from a
 // requisition (the requisition's page links to it).
@@ -67,28 +58,25 @@ const (
 // the one the API computed.
 const OpStay = "stay"
 
-// The ids of the form's suggestion lists.
+// The ids of the lists the lines' columns share, each drawn once: the
+// units, the company's tax codes of purchases, its plants and its
+// storage locations.
 const (
-	poAccounts  = "poform-accounts"
-	poSuppliers = "poform-suppliers"
-	poMaterials = "poform-materials"
-	poCenters   = "poform-centers"
 	poUnits     = "poform-units"
+	poTaxCodes  = "poform-tax-codes"
 	poPlants    = "poform-plants"
 	poLocations = "poform-locations"
-	poOrgs      = "poform-orgs"
 )
 
 // POFormField is one field of a line: its name in the form, the API's
 // name of it in a PurchaseOrderItem (a FieldError names it so), its
-// column's label, how it is typed and the suggestions it takes.
+// column's label and how it is typed; its pick list is POFormPicks'.
 type POFormField struct {
 	Name, API string
 	Label     i18n.Key
 	Numeric   bool // a quantity, a price or a count
 	Text      bool // free text, not a code
 	Date      bool
-	List      string
 	Default   bool // the header holds a default for it
 }
 
@@ -96,17 +84,17 @@ type POFormField struct {
 // is ordered, how much and at what price first, then where it is posted
 // and where and when it is delivered.
 var POFormLineFields = []POFormField{
-	{Name: FieldPOMaterial, API: "material_id", Label: i18n.POFormMaterial, List: poMaterials},
+	{Name: FieldPOMaterial, API: "material_id", Label: i18n.POFormMaterial},
 	{Name: FieldPODescription, API: "description", Label: i18n.POFormDescription, Text: true},
 	{Name: FieldPOQuantity, API: "quantity", Label: i18n.POFormQuantity, Numeric: true},
-	{Name: FieldPOUnit, API: "quantity.unit", Label: i18n.POFormUnit, List: poUnits},
+	{Name: FieldPOUnit, API: "quantity.unit", Label: i18n.POFormUnit},
 	{Name: FieldPOPrice, API: "unit_price", Label: i18n.POFormPrice, Numeric: true},
 	{Name: FieldPOPriceUnit, API: "price_unit", Label: i18n.POFormPriceUnit, Numeric: true},
-	{Name: FieldPOAccount, API: "account_id", Label: i18n.POFormAccount, List: poAccounts, Default: true},
-	{Name: FieldPOCostCenter, API: "cost_center_id", Label: i18n.POFormCostCenter, List: poCenters, Default: true},
+	{Name: FieldPOAccount, API: "account_id", Label: i18n.POFormAccount, Default: true},
+	{Name: FieldPOCostCenter, API: "cost_center_id", Label: i18n.POFormCostCenter, Default: true},
 	{Name: FieldPOTaxCode, API: "tax_code", Label: i18n.POFormTaxCode, Default: true},
-	{Name: FieldPOPlant, API: "plant_id", Label: i18n.POFormPlant, List: poPlants, Default: true},
-	{Name: FieldPOLocation, API: "storage_location_id", Label: i18n.POFormLocation, List: poLocations, Default: true},
+	{Name: FieldPOPlant, API: "plant_id", Label: i18n.POFormPlant, Default: true},
+	{Name: FieldPOLocation, API: "storage_location_id", Label: i18n.POFormLocation, Default: true},
 	{Name: FieldPODelivery, API: "delivery_date", Label: i18n.POFormDelivery, Date: true, Default: true},
 	{Name: FieldPOContractItem, API: "contract_item_no", Label: i18n.POFormContractItem, Numeric: true},
 }
@@ -178,15 +166,83 @@ type POForm struct {
 	Errors                               map[string]FormSaid
 	Lines                                []POFormLine
 	LinesError                           i18n.Key
-	Accounts                             []Option
-	Suggest                              string // the suggestions' address, "" for none
+	Picks                                POFormPicks
 	Refusal                              *Refusal
 }
 
 // CanAdd reports whether the form takes another line.
 func (f POForm) CanAdd() bool { return len(f.Lines) < MaxFormLines }
 
-// POFormLists are the form's suggestions a company's lists give.
-type POFormLists struct {
-	Suppliers, Materials, Centers, Units, Plants, Locations, Orgs []Option
+// POFormPicks are the form's pick lists (lookups.go, ADR-0087), all of
+// the order's company: its suppliers, accounts and cost centers and the
+// materials searched; the currencies, the payment terms and the
+// company's purchasing organizations listed; the units, the company's
+// tax codes of purchases, its plants and its storage locations (each by
+// its plant's code and its own, P100/FG01) listed for a default and
+// shared by the lines' columns. Company is the order's company, by its
+// id, on a draft's change, whose form has no field of it.
+type POFormPicks struct {
+	Company                                string
+	Supplier, Materials, Accounts, Centers Lookup
+	Currency, Terms, Orgs                  Lookup
+	Units, TaxCodes, Plants, Locations     Lookup
+}
+
+// poCompany is the selector of a new order's company, which the searches
+// of the company's lists are asked with.
+const poCompany = "#poform-company"
+
+// lists are the lists the lines' columns share, each drawn once, for a
+// person who reads them.
+func (p POFormPicks) lists() templ.Component {
+	var out []templ.Component
+	for _, l := range []struct {
+		list Lookup
+		id   string
+	}{{p.Units, poUnits}, {p.TaxCodes, poTaxCodes}, {p.Plants, poPlants}, {p.Locations, poLocations}} {
+		if l.list.searched() {
+			out = append(out, l.list.SharedList(l.id))
+		}
+	}
+	return ds.Group(out...)
+}
+
+// line is the pick list of a line's field: its material searched, its
+// account and cost center searched among the company's, its unit, tax
+// code, plant and storage location from the column's list; none for a
+// text, a quantity, a price, a date or the contract's item.
+func (p POFormPicks) line(name string) *ds.Pick {
+	switch name {
+	case FieldPOMaterial:
+		return p.Materials.Search("")
+	case FieldPOAccount:
+		return companySearch(p.Accounts, poCompany, p.Company)
+	case FieldPOCostCenter:
+		return companySearch(p.Centers, poCompany, p.Company)
+	case FieldPOUnit:
+		return p.Units.Shared(poUnits)
+	case FieldPOTaxCode:
+		return p.TaxCodes.Shared(poTaxCodes)
+	case FieldPOPlant:
+		return p.Plants.Shared(poPlants)
+	case FieldPOLocation:
+		return p.Locations.Shared(poLocations)
+	}
+	return nil
+}
+
+// byDefault is the pick list of a line field's default in the header,
+// which holds value: the account and the cost center searched as a
+// line's, the tax code, the plant and the storage location drop-downs;
+// none for the delivery date.
+func (p POFormPicks) byDefault(name, value string) *ds.Pick {
+	switch name {
+	case FieldPOTaxCode:
+		return p.TaxCodes.Choose(value, true, "")
+	case FieldPOPlant:
+		return p.Plants.Choose(value, true, "")
+	case FieldPOLocation:
+		return p.Locations.Choose(value, true, "")
+	}
+	return p.line(name)
 }

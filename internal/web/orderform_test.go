@@ -107,7 +107,7 @@ func TestOrderFormCreatesAndChanges(t *testing.T) {
 	if v.Get(ui.FieldPOOrderDate) == "" || len(v[ui.FieldPOMaterial]) != blankOrderLines {
 		t.Errorf("the new form: order date %q and %d lines, want the company's day and %d lines", v.Get(ui.FieldPOOrderDate), len(v[ui.FieldPOMaterial]), blankOrderLines)
 	}
-	holds(t, "the new form", p.mainText(), "New purchase order", "The company's currency is EUR.", "520000 ")
+	holds(t, "the new form", p.mainText(), "New purchase order", "The company's currency is EUR.", "Choose each code from its list")
 	form := orderForm(t, b, newOrderPath(d.f.DE), url.Values{ui.FieldSupplier: {"BP90000001"}, ui.FieldPOOrderDate: {"2026-03-10"},
 		ui.FieldPODefault + ui.FieldPOAccount: {"520000"}, ui.FieldPODefault + ui.FieldPODelivery: {"2026-04-01"}},
 		orderLineTyped{ui.FieldPODescription: "Paper", ui.FieldPOQuantity: "10", ui.FieldPOUnit: "ea", ui.FieldPOPrice: "12.00", ui.FieldPOCostCenter: "cc100",
@@ -263,14 +263,11 @@ func TestOrderFormRefusals(t *testing.T) {
 			}
 		})
 	}
-	for route, path := range map[string]string{"GET " + ui.NewPurchaseOrderPath: newOrderPath(d.f.DE), "GET " + ui.PurchaseOrdersPath + "/{id}/edit": edit,
-		"GET " + ui.POFormSuggestionsPath: ui.POFormSuggestionsFor(d.f.DE.String())} {
+	for route, path := range map[string]string{"GET " + ui.NewPurchaseOrderPath: newOrderPath(d.f.DE), "GET " + ui.PurchaseOrdersPath + "/{id}/edit": edit} {
 		rec.take()
 		status(t, route, b.get(path), http.StatusOK)
 		inventoried(t, route, rec.take())
 	}
-	holds(t, "the suggestions", b.get(ui.POFormSuggestionsFor(d.f.DE.String())).body, "BP90000001", d.bolt+" Bolt M8", "CC100 Cost center hundred", "P100 Unit P100",
-		"P100S Unit P100S", `value="EA"`)
 	if r := b.get(ui.PurchaseOrderEditPath(d.released.String())); r.status != http.StatusSeeOther || r.location() != ui.PurchaseOrderPath(d.released.String()) {
 		t.Errorf("a released order's form: got %d to %q, want the way to the order", r.status, r.location())
 	}
@@ -286,8 +283,5 @@ func TestOrderFormRefusals(t *testing.T) {
 		if byID(rp, "poform") != nil {
 			t.Errorf("a viewer, %s: the page holds the form", name)
 		}
-	}
-	if got := v.get(ui.POFormSuggestionsFor(d.f.DE.String())).body; strings.Contains(got, "<option") {
-		t.Errorf("a viewer's suggestions: got %q, want none", got)
 	}
 }

@@ -362,9 +362,9 @@ func TestContractFormStubbed(t *testing.T) {
 	status(t, "the form", fresh, http.StatusOK)
 	fp := fresh.page(t)
 	holds(t, "the form", fp.mainText(), "New contract", "Scheduling agreement", "Acme GmbH", "Item 3", "Add a line", "Create the contract")
-	for _, want := range []string{`<option value="BP1"`, `<option value="520000"`, `list="contract-suppliers"`, `list="contract-accounts"`} {
-		if !strings.Contains(fresh.body, want) {
-			t.Errorf("the form: got no %s, want the suggestions", want)
+	for _, not := range []string{`list="contract-suppliers"`, `list="contract-accounts"`} {
+		if strings.Contains(fresh.body, not) {
+			t.Errorf("the form of a person who reads no list: got %s, want the typed fields alone (ADR-0087)", not)
 		}
 	}
 	if contractItemRows(fp) != 3 {
