@@ -283,3 +283,72 @@ func TestNumberingFiltersPick(t *testing.T) {
 		t.Errorf("the packs: got the lists %v read, want none: the countries are the workspace's", got)
 	}
 }
+
+// TestAgentRunFormPicks: the form that asks an agent for a run chooses a
+// company, a role and a plan category from drop-downs of the tenant's
+// and searches a customer and a material, under the lookup's
+// permissions alone; a customer picked is sent by its id and shown by
+// its number when the address names it by id, a material by its number;
+// what is no entry of a searched list is said so at its field with the
+// form's key kept and nothing sent.
+func TestAgentRunFormPicks(t *testing.T) {
+	as, b := newAgentRunStub(t)
+	as.perms.Store(picking(agentRunPerms...))
+	customer := uuid.New()
+	asked := as.st.offer(t, map[string]uuid.UUID{"customer BP100": customer})
+	form := b.get("/agent-runs/new?agent=credit-score&parameters.company=1000&parameters.customer=" + customer.String())
+	status(t, "the limit's form", form, http.StatusOK)
+	wantPicks(t, "the limit's form", form.body, map[string][]string{
+		"agentrun-parameters-company":  {`<select`, `data-erp-pick="list"`},
+		"agentrun-parameters-customer": {`data-erp-pick="search"`, `hx-get="/lookups/customer"`, `value="BP100"`}})
+	holds(t, "the limit's form", form.body, `<option selected value="1000">1000 Acme GmbH</option>`)
+	if got, want := asked(), []string{"customer|", "legal_entity|"}; !slices.Equal(got, want) {
+		t.Errorf("the limit's form: got the lists %v read, want %v", got, want)
+	}
+	for agent, id := range map[string]string{"access-roles": "agentrun-parameters-role", "plan": "agentrun-parameters-category"} {
+		page := b.get("/agent-runs/new?agent=" + agent)
+		status(t, agent, page, http.StatusOK)
+		wantPicks(t, agent, page.body, map[string][]string{id: {`<select`, `data-erp-pick="list"`}})
+	}
+	holds(t, "the plan's form", b.get("/agent-runs/new?agent=plan").body, `<option value="BUDGET">BUDGET Budget</option>`)
+	wantPicks(t, "the forecast's form", b.get("/agent-runs/new?agent=demand-forecast").body,
+		map[string][]string{"agentrun-parameters-material": {`data-erp-pick="search"`, `hx-get="/lookups/material"`}})
+
+	scored := agentRunAsk(b, "credit-score", url.Values{"parameters.company": {"1000"}, "parameters.customer": {"bp100"}})
+	status(t, "a customer picked", scored, http.StatusSeeOther)
+	if body, _, _ := as.sent(); !strings.Contains(body, `"customer":"`+customer.String()+`"`) {
+		t.Errorf("a customer picked: got %s sent, want the customer by its id", body)
+	}
+	status(t, "a material picked", agentRunAsk(b, "demand-forecast", url.Values{"parameters.company": {"1000"}, "parameters.material": {"M-100"}}),
+		http.StatusSeeOther)
+	if body, _, _ := as.sent(); !strings.Contains(body, `"material":"M-100"`) {
+		t.Errorf("a material picked: got %s sent, want the material by its number", body)
+	}
+	before, _, _ := as.sent()
+	for agent, fields := range map[string]url.Values{
+		"credit-score":    {"parameters.company": {"1000"}, "parameters.customer": {"NOPE"}},
+		"demand-forecast": {"parameters.company": {"1000"}, "parameters.material": {"NOPE"}},
+	} {
+		v := formValues(formTo(b.get("/agent-runs/new?agent="+agent).page(t), "/agent-runs/new"))
+		key := v.Get(ui.FieldIdempotency)
+		for k, x := range fields {
+			v[k] = x
+		}
+		r := b.do(http.MethodPost, "/agent-runs/new", v)
+		status(t, agent+", no entry", r, http.StatusUnprocessableEntity)
+		holds(t, agent+", no entry", r.page(t).mainText(), notListed)
+		if got := field(formTo(r.page(t), "/agent-runs/new"), ui.FieldIdempotency); got != key {
+			t.Errorf("%s, no entry: got the key %q, want %q kept", agent, got, key)
+		}
+	}
+	if after, _, _ := as.sent(); after != before {
+		t.Errorf("no entry: got %s sent, want nothing", after)
+	}
+
+	as.perms.Store(agentRunPerms)
+	typed := agentRunAsk(b, "credit-score", url.Values{"parameters.company": {"1000"}, "parameters.customer": {customer.String()}})
+	status(t, "typed, without the lists", typed, http.StatusSeeOther)
+	if body, _, _ := as.sent(); !strings.Contains(body, `"customer":"`+customer.String()+`"`) {
+		t.Errorf("typed, without the lists: got %s sent, want the id as typed", body)
+	}
+}

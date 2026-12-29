@@ -9296,6 +9296,7 @@
   "agentrun.help.count": "Un nombre entier de 1 à 100.",
   "agentrun.help.codes": "Des codes, séparés par des virgules.",
   "agentrun.help.text": "Une ligne, jusqu'à 200 caractères.",
+  "agentrun.help.pick": "Tapez le début de son numéro ou de son nom et choisissez-le dans la liste.",
   "agentrun.invalid.code": "Saisissez un code de 1 à 40 lettres, chiffres, « . », « _ » ou « - ».",
   "agentrun.invalid.id": "Saisissez un identifiant de 36 caractères, tel que l'adresse de sa page l'affiche.",
   "agentrun.invalid.date": "Saisissez un jour.",

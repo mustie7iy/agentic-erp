@@ -17,7 +17,9 @@ import (
 // The form that asks an agent for a run (requestAgentRun, lane
 // askscreen; ADR-0086 §2–4): the agents of the list to choose from, then
 // the chosen one's parameters as fields, which the address may fill in
-// (a page that leads here names the agent and what it knows). Sent under
+// (a page that leads here names the agent and what it knows); a
+// parameter that names a company, a role, a plan category, a customer or
+// a material is picked from its list (agentruns_picks.go). Sent under
 // the form's own key; queued, the person goes to the run's page. The API
 // judges everything; each refusal is said as it is: the parameters' field
 // errors at their fields with what was typed kept, the permissions the
@@ -76,6 +78,7 @@ func agentRunChoices() []ui.AgentRunChoice {
 // unless f keeps one.
 func (s *Server) showAgentRunForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, a askable, f ui.AgentRunForm) {
 	f.Agent, f.Lead, f.Fields, f.CSRF, f.Key = ui.Label{Key: a.label, Raw: a.name}, a.lead, a.fields(), p.CSRF, keptOrNew(f.Key)
+	s.agentRunPicks(r.Context(), m, &f)
 	s.render(w, r, status, ui.AgentRunFormPage(s.page(i18n.AgentRunNewTitle, ui.AgentRunsPath, p, m), f))
 }
 
@@ -100,6 +103,11 @@ func (s *Server) agentRunAsk(w http.ResponseWriter, r *http.Request, p *person) 
 		return
 	}
 	values, params := a.typed(r.PostForm)
+	if errs := s.agentRunPicked(r.Context(), m, a, params); len(errs) > 0 {
+		// Nothing was sent under the key (a lookup is a read): it is kept.
+		s.showAgentRunForm(w, r, p, m, http.StatusUnprocessableEntity, a, ui.AgentRunForm{Values: values, Errors: errs, Key: key})
+		return
+	}
 	body := &gen.AgentRunRequest{Agent: a.name}
 	if len(params) > 0 {
 		body.Parameters = gen.NewOptAgentRunParameters(params)

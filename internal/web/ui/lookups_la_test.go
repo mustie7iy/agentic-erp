@@ -6,6 +6,7 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/mustie7iy/agentic-erp/internal/web/i18n"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
@@ -94,6 +95,16 @@ func laRangesPicked() NumberingRangeList {
 	return l
 }
 
+// laAgentRunPicked is an agent's form whose company is chosen from the
+// companies and whose customer is searched.
+func laAgentRunPicked() AgentRunForm {
+	f := agentRunFormOf(false)
+	f.Fields[0].List, f.Fields[0].Choose = listedOf(LookupCompanyCode, ds.Entry{Code: "1000", Name: "Acme GmbH"}, ds.Entry{Code: "2000", Name: "Acme LLC"}), true
+	f.Fields = append(f.Fields, AgentRunField{Name: "parameters.customer", Kind: AgentRunCode, Label: i18n.AgentRunParamCustomer,
+		Help: i18n.AgentRunHelpCustomer, Required: true, List: listedOf(LookupCustomer)})
+	return f
+}
+
 // TestAdministrationPickLists: each converted field of the
 // Administration screens is the drop-down or the search picker of its
 // list for a person who reads it (tag: its control's opening tag), with
@@ -137,6 +148,10 @@ func TestAdministrationPickLists(t *testing.T) {
 		"holds' filter, unread": {legalHoldsPage(unreadHolds), "holds-year", []string{`<input`, `value="2025"`}, []string{"data-erp-pick"}, nil},
 		"runs' filter":          {archivingRunsPage(laRunsPicked()), "runs-year", []string{`<select`}, nil, []string{`<option value="">All</option>`}},
 		"ranges' filter":        {NumberRanges(signedIn(), laRangesPicked()), "ranges-year", []string{`<select`}, nil, []string{`<option selected value="2026">`}},
+		"agent's company": {agentRunFormPage(laAgentRunPicked()), "agentrun-parameters-company", []string{`<select`, `data-erp-pick="list"`}, []string{"maxlength"},
+			[]string{`<option selected value="1000">1000 Acme GmbH</option>`}},
+		"agent's customer": {agentRunFormPage(laAgentRunPicked()), "agentrun-parameters-customer",
+			[]string{`data-erp-pick="search"`, `hx-get="/lookups/customer"`}, nil, []string{"Type the start of its number or of its name"}},
 		"packs' filter": {CountryPacks(signedIn(), NumberingPackList{Country: "AE", Countries: laCountries}), "packs-country", []string{`<select`}, nil,
 			[]string{`<option value="">All</option>`, `<option selected value="AE">AE United Arab Emirates</option>`}},
 	} {

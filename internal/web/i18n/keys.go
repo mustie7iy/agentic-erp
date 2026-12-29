@@ -9551,6 +9551,7 @@ const (
 	AgentRunHelpCount             Key = "agentrun.help.count"
 	AgentRunHelpCodesKind         Key = "agentrun.help.codes"
 	AgentRunHelpText              Key = "agentrun.help.text"
+	AgentRunHelpPick              Key = "agentrun.help.pick"
 	AgentRunInvalidCode           Key = "agentrun.invalid.code"
 	AgentRunInvalidID             Key = "agentrun.invalid.id"
 	AgentRunInvalidDate           Key = "agentrun.invalid.date"

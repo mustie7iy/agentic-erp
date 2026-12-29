@@ -12,7 +12,9 @@ import (
 // AgentRunFormPage is the form that asks an agent for a run: first the
 // agents a person may ask for, each with what it does and what it takes;
 // then the chosen agent's parameters as fields, each with its words, its
-// help and whether the agent needs it. A person who may not ask gets the
+// help and whether the agent needs it; a parameter that names a company,
+// a role, a plan category, a customer or a material is picked from its
+// list. A person who may not ask gets the
 // page saying so in place of the form.
 func AgentRunFormPage(s Shell, f AgentRunForm) templ.Component {
 	return Screen(s, agentRunFormPage(f))
@@ -30,7 +32,7 @@ func agentRunFormPage(f AgentRunForm) templ.Component {
 		return agentRunChoices(header, f)
 	}
 	header.Sub = labelMsg(f.Agent)
-	fields, wrong := saidWrong(f.Values, f.Errors, agentRunFields(f.Fields))
+	fields, wrong := saidWrong(f.Values, f.Errors, agentRunFields(f.Fields, f.Values))
 	section := ds.Section{Title: ds.M(f.Lead), Help: ds.M(i18n.AgentRunFormHelp), Fields: fields}
 	if len(fields) == 0 {
 		section.Help = ds.M(i18n.AgentRunNoParamsHelp)
@@ -71,8 +73,10 @@ func agentRunChoices(header ds.PageHeader, f AgentRunForm) ds.ListPage {
 	return p
 }
 
-// agentRunFields are the agent's parameters as the form's fields.
-func agentRunFields(in []AgentRunField) []ds.Field {
+// agentRunFields are the agent's parameters as the form's fields, one
+// picked from a list as the drop-down of its entries, with the value it
+// holds chosen, or the search picker of a long list.
+func agentRunFields(in []AgentRunField, values map[string]string) []ds.Field {
 	out := make([]ds.Field, 0, len(in))
 	for _, p := range in {
 		f := ds.Field{ID: "agentrun-" + strings.ReplaceAll(p.Name, ".", "-"), Name: p.Name, Label: ds.M(p.Label), Help: keyMsg(p.Help),
@@ -90,6 +94,13 @@ func agentRunFields(in []AgentRunField) []ds.Field {
 		default:
 			f.Wide = true
 			f.Attrs["maxlength"] = "200"
+		}
+		switch {
+		case p.List.Kind == "":
+		case p.Choose:
+			f = picked(f, p.List.Choose(values[p.Name], !p.Required, ""))
+		default:
+			f = searchField(f, p.List, i18n.AgentRunHelpPick)
 		}
 		out = append(out, f)
 	}
