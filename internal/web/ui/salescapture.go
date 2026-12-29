@@ -35,6 +35,10 @@ type SalesCaptureForm struct {
 	Again                      bool
 	Refusal                    *Refusal
 	SentBefore                 string // this form's key was sent before: the order captured then, or SalesCapturePath when none was
+	// The pick lists (ADR-0087), each of the company chosen: its accounts
+	// searched, its tax codes of sales and the jurisdictions they levy
+	// listed.
+	Accounts, TaxCodes, Locations Lookup
 }
 
 // SalesCapture is the form's page.
@@ -62,20 +66,25 @@ func salesCaptureNotices(f SalesCaptureForm) templ.Component {
 }
 
 // salesCaptureForm is the multipart form: the CSRF token and the key
-// first, the document last (CaptureForm says why).
+// first, the document last (CaptureForm says why). No code is typed
+// from memory (ADR-0087): the account is searched in the company's
+// accounts, the tax code and the jurisdiction chosen from its lists,
+// which are asked for again when the company changes.
 func salesCaptureForm(f SalesCaptureForm) ds.Form {
 	company := ds.Field{Kind: ds.SelectField, ID: "sales-capture-company", Name: FieldCompany, Label: ds.M(i18n.CaptureCompany), Options: options(f.Companies)}
 	if len(f.Companies) > 1 {
 		company.Options = append([]ds.Option{{Label: ds.M(i18n.CaptureCompanyChoose)}}, company.Options...)
 	}
+	const of = "#sales-capture-company"
 	fields := []templ.Component{
 		msgError(company, f.Errors[FieldCompany]),
-		msgError(ds.Field{ID: "sales-capture-account", Name: FieldCaptureAccount, Label: ds.M(i18n.OrderEntryAccount), Help: ds.M(i18n.SalesCaptureAccountHint),
-			Value: f.Account, Code: true, Required: true}, f.Errors[FieldCaptureAccount]),
-		msgError(ds.Field{ID: "sales-capture-tax", Name: FieldCaptureTaxCode, Label: ds.M(i18n.OrderEntryTaxCode), Help: ds.M(i18n.SalesCaptureTaxHint),
-			Value: f.TaxCode, Code: true, Optional: true}, f.Errors[FieldCaptureTaxCode]),
-		msgError(ds.Field{ID: "sales-capture-location", Name: FieldCaptureTaxLocation, Label: ds.M(i18n.SalesCaptureLocation),
+		picked(msgError(ds.Field{ID: "sales-capture-account", Name: FieldCaptureAccount, Label: ds.M(i18n.OrderEntryAccount), Help: ds.M(i18n.SalesCaptureAccountHint),
+			Value: f.Account, Code: true, Required: true}, f.Errors[FieldCaptureAccount]), f.Accounts.Search(of)),
+		picked(msgError(ds.Field{ID: "sales-capture-tax", Name: FieldCaptureTaxCode, Label: ds.M(i18n.OrderEntryTaxCode), Help: ds.M(i18n.SalesCaptureTaxHint),
+			Value: f.TaxCode, Code: true, Optional: true}, f.Errors[FieldCaptureTaxCode]), f.TaxCodes.Choose(f.TaxCode, true, of)),
+		picked(msgError(ds.Field{ID: "sales-capture-location", Name: FieldCaptureTaxLocation, Label: ds.M(i18n.SalesCaptureLocation),
 			Help: ds.M(i18n.SalesCaptureLocationHint), Value: f.Location, Code: true, Optional: true}, f.Errors[FieldCaptureTaxLocation]),
+			f.Locations.Choose(f.Location, true, of)),
 		ds.File(msgError(ds.Field{ID: "sales-capture-file", Name: FieldFile, Label: ds.M(i18n.SalesCaptureFile), Help: ds.M(i18n.SalesCaptureFileHint)},
 			f.Errors[FieldFile]), ""),
 	}

@@ -81,6 +81,7 @@ type ReturnsReceiveForm struct {
 	Lines             []ReturnsReceiveLine
 	Locations         []Option
 	WithoutLocations  bool
+	Batches           Lookup // the batch numbers' pick list, searched (ADR-0087)
 }
 
 // ReturnsReceiveLine is an item still expected: what was typed of it, the
@@ -204,7 +205,9 @@ func returnsReceipts(rp ReturnsPage) templ.Component {
 // returnsReceiveForm confirms what came back on a date: a line for each
 // item still expected, with the storage location an item of a stocked
 // material goes into, its batch and serial numbers, and, optionally, the
-// delivery it returns, whose goods issue's cost it goes back at.
+// delivery it returns, whose goods issue's cost it goes back at. The
+// batch is searched in the batch numbers in use (ADR-0087); the serial
+// numbers, several to a field, are typed.
 func returnsReceiveForm(f ReturnsReceiveForm) ds.ActionForm {
 	hidden := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}
 	cols := []i18n.Key{i18n.SalesOrderItem, i18n.LineQuantity, i18n.ReturnsLocation, i18n.ReturnsBatch, i18n.ReturnsSerials, i18n.ReturnsDelivery}
@@ -217,7 +220,7 @@ func returnsReceiveForm(f ReturnsReceiveForm) ds.ActionForm {
 			{ID: "returns-receive-quantity-" + n, Name: FieldRetQuantity, Value: l.Quantity, Error: keyMsg(l.Error), Numeric: true,
 				Attrs: templ.Attributes{"inputmode": "decimal"}},
 			{ID: "returns-receive-location-" + n, Name: FieldRetLocation, Options: lineOptions(f.Locations, l.Location, i18n.ReturnsLocationNone)},
-			{ID: "returns-receive-batch-" + n, Name: FieldRetBatch, Value: l.Batch, Code: true},
+			{ID: "returns-receive-batch-" + n, Name: FieldRetBatch, Value: l.Batch, Code: true, Pick: f.Batches.Search("")},
 			{ID: "returns-receive-serials-" + n, Name: FieldRetSerials, Value: l.Serials, Code: true},
 			{ID: "returns-receive-delivery-" + n, Name: FieldRetDelivery, Options: lineOptions(l.Deliveries, l.Sent, i18n.ReturnsDeliveryNone)},
 		}})

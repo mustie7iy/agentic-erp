@@ -63,7 +63,11 @@ func quotationFormOf(f QuotationForm) ds.Form {
 		body = append(body, formSuggestions("quotation-customers", f.Customers))
 	}
 	if len(f.Lines) > 0 { // a revision opens with no new item: one is added
-		body = append(body, formSuggestions("quotation-accounts", f.Accounts), quotationLines(f))
+		body = append(body, formSuggestions("quotation-accounts", f.Accounts))
+		if f.Picks.Units.searched() {
+			body = append(body, f.Picks.Units.SharedList(quotationUnits))
+		}
+		body = append(body, quotationLines(f))
 	}
 	send := ds.Button{Label: ds.M(i18n.QuotationCreateButton), Kind: ds.Primary, Submit: true, Name: FieldOp, Value: "send",
 		Attrs: templ.Attributes{"id": "quotation-send-button"}}
@@ -87,11 +91,11 @@ func quotationHeader(f QuotationForm) []ds.Field {
 	if !f.Revise {
 		fields = append(fields,
 			quotationField(f, ds.Field{Kind: ds.SelectField, ID: "quotation-company", Name: FieldCompany, Label: ds.M(i18n.ProposeCompany), Options: options(f.Companies)}),
-			quotationField(f, ds.Field{ID: "quotation-customer", Name: FieldQuotationCustomer, Label: ds.M(i18n.QuotationCustomerNumber),
+			offered(quotationField(f, ds.Field{ID: "quotation-customer", Name: FieldQuotationCustomer, Label: ds.M(i18n.QuotationCustomerNumber),
 				Help: ds.M(i18n.QuotationCustomerHint), Value: f.Customer, Code: true, Required: true,
-				Attrs: templ.Attributes{"list": "quotation-customers", "autocomplete": "off"}}),
-			quotationField(f, ds.Field{ID: "quotation-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: ds.M(i18n.QuotationCurrencyHint),
-				Value: f.Currency, Code: true, Required: true}))
+				Attrs: templ.Attributes{"list": "quotation-customers", "autocomplete": "off"}}), f.Picks.Customers.Search(quotationCompany)),
+			offered(quotationField(f, ds.Field{ID: "quotation-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: ds.M(i18n.QuotationCurrencyHint),
+				Value: f.Currency, Code: true, Required: true}), f.Picks.Currencies.Choose(f.Currency, false, "")))
 	}
 	fields = append(fields, quotationField(f, ds.Field{Kind: ds.DateField, ID: "quotation-valid-until", Name: FieldValidUntil,
 		Label: ds.M(i18n.QuotationValidUntil), Help: ds.M(i18n.QuotationValidUntilHint), Value: f.ValidUntil, Required: !f.Revise}))
@@ -127,6 +131,41 @@ var quotationLineFields = []struct {
 	{FieldItemAccount, i18n.QuotationItemAccount, false}, {FieldItemTaxCode, i18n.LineTaxCode, false}, {FieldItemArea, i18n.QuotationItemArea, false},
 }
 
+// The company's field of a new quotation, which its pick lists send
+// their company from, and the list of units every item's unit offers.
+const (
+	quotationCompany = "#quotation-company"
+	quotationUnits   = "quotation-units"
+)
+
+// quotationLinePick is the pick list of a new item's field that holds
+// value (ADR-0087): the company's accounts searched, the units offered
+// from the one list drawn with the form, the company's tax codes of sales
+// and the jurisdictions they levy listed; none for a field that is typed
+// (the item key, a text, a quantity, a price). A new quotation's lists
+// follow its company's field; a revision's company is its quotation's,
+// named in the lookup's address.
+func quotationLinePick(f QuotationForm, name, value string) *ds.Pick {
+	choose := quotationCompany
+	if f.Revise {
+		choose = ""
+	}
+	switch name {
+	case FieldItemUnit:
+		return f.Picks.Units.Shared(quotationUnits)
+	case FieldItemAccount:
+		if f.Revise {
+			return searchIn(f.Picks.Accounts, f.Company)
+		}
+		return f.Picks.Accounts.Search(quotationCompany)
+	case FieldItemTaxCode:
+		return f.Picks.TaxCodes.Choose(value, true, choose)
+	case FieldItemArea:
+		return f.Picks.Regions.Choose(value, true, choose)
+	}
+	return nil
+}
+
 // quotationLines are the new items: a table of inputs, an item a row,
 // each with its errors, what the API refused of it, and its box to leave
 // it out.
@@ -142,25 +181,26 @@ func quotationLines(f QuotationForm) ds.EditLines {
 	lines := ds.EditLines{ID: "quotation-lines", Title: ds.M(title), Help: ds.M(help), Error: keyMsg(f.LinesError),
 		Columns: append(cols, ds.Column{Label: ds.M(i18n.EntryLineRemove)})}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, quotationLine(l))
+		lines.Lines = append(lines.Lines, quotationLine(f, l))
 	}
 	return lines
 }
 
-// quotationLine is one new item of the form.
-func quotationLine(l QuotationLine) ds.EditLine {
+// quotationLine is one new item of the form. Its account takes the
+// chart's suggestions only where it is no search of the accounts' list.
+func quotationLine(f QuotationForm, l QuotationLine) ds.EditLine {
 	line := ds.EditLine{Head: ds.M(i18n.EntryLineHeading, l.No)}
 	values := []string{l.Key, l.Description, l.Quantity, l.Unit, l.Price, l.Account, l.TaxCode, l.Jurisdiction}
 	for i, fd := range quotationLineFields {
-		attrs := templ.Attributes{"translate": "no", "autocomplete": "off"}
+		attrs, pick := templ.Attributes{"translate": "no", "autocomplete": "off"}, quotationLinePick(f, fd.name, values[i])
 		switch {
 		case fd.numeric:
 			attrs["inputmode"] = "decimal"
-		case fd.name == FieldItemAccount:
+		case fd.name == FieldItemAccount && (pick == nil || pick.Unread):
 			attrs["list"] = "quotation-accounts"
 		}
 		line.Cells = append(line.Cells, ds.EditCell{ID: "quotation-line-" + strconv.Itoa(l.No) + "-" + fd.name, Name: fd.name, Value: values[i],
-			Numeric: fd.numeric, Code: !fd.numeric && fd.name != FieldItemDescription, Error: keyMsg(l.Errors[fd.name]), Attrs: attrs})
+			Numeric: fd.numeric, Code: !fd.numeric && fd.name != FieldItemDescription, Error: keyMsg(l.Errors[fd.name]), Attrs: attrs, Pick: pick})
 	}
 	line.Cells = append(line.Cells, ds.EditCell{ID: "quotation-line-" + strconv.Itoa(l.No) + "-remove", Name: FieldItemRemove, Value: strconv.Itoa(l.No),
 		Check: true})

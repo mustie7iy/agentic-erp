@@ -13,8 +13,9 @@ import (
 
 // A sales order as a person types it names its customer by number or by
 // the beginning of its name, its plant by code, its materials and revenue
-// accounts by number; the API takes ids. Each becomes its id here, before
-// the write, as the journal entry's codes do (entry_lookup.go, whose
+// accounts by number, picked from their lists (ADR-0087) or typed by a
+// person who may not read one; the API takes ids. Each becomes its id
+// here, before the write, as the journal entry's codes do (entry_lookup.go, whose
 // lookups, book and accountFinder these use): the customer by the API's
 // filters, the plant from the company's plants, a material by the API's
 // own filter, an account from the company's chart. A code that is an id
@@ -62,15 +63,15 @@ func (s *Server) orderEntryPlant(ctx context.Context, company uuid.UUID, typed s
 }
 
 // orderEntryParty is the bill-to party or the payer a new order's form
-// names in the field (V251): the customer typed there, looked up as the
-// order's customer is, or said on the field not to be known. A field left
-// empty sends none, and the API names the party.
-func (s *Server) orderEntryParty(ctx context.Context, t *orderEntryTyped, field string) gen.OptUUID {
+// names in the field (V251): the customer picked or typed there, looked
+// up as the order's customer is, or said on the field not to be known. A
+// field left empty sends none, and the API names the party.
+func (s *Server) orderEntryParty(ctx context.Context, m me, company uuid.UUID, t *orderEntryTyped, field string) gen.OptUUID {
 	typed := t.v[field]
 	if typed == "" {
 		return gen.OptUUID{}
 	}
-	id, why := s.typedCustomer(ctx, typed)
+	id, why := s.salesCustomer(ctx, m, company, typed, false)
 	if why != "" {
 		t.fail(field, why)
 		return gen.OptUUID{}
@@ -78,20 +79,88 @@ func (s *Server) orderEntryParty(ctx context.Context, t *orderEntryTyped, field 
 	return gen.NewOptUUID(id)
 }
 
+// orderEntryPlantOf is the plant a new order names: the one picked from
+// the company's plants, found there under the lookup's permissions by a
+// person who reads that list (pickedFinder, ADR-0087), else the one
+// typed (orderEntryPlant); or why there is none.
+func (s *Server) orderEntryPlantOf(ctx context.Context, m me, company uuid.UUID, code string) (uuid.UUID, i18n.Key) {
+	find, picks := s.pickedFinder(ctx, m, ui.LookupPlant, company)
+	if _, err := uuid.Parse(code); err == nil || !picks {
+		return s.orderEntryPlant(ctx, company, code)
+	}
+	id, _, why := find(code)
+	return id, why
+}
+
+// orderEntryMaterials is the finder of the materials the lines name.
+// A person who reads the materials' pick list picked each from it: it is
+// held to the picker's rule (pickedEntry), found under the lookup's
+// permissions, and, where the person reads materials too, read for the
+// description and the base unit an empty line takes (materialFinder);
+// without that read the line takes the entry's name as its description.
+// Anyone else's numbers are found by the materials' own read, as before.
+func (s *Server) orderEntryMaterials(ctx context.Context, m me, seen map[uuid.UUID]gen.Material) finder {
+	own := s.materialFinder(ctx, seen)
+	if l := s.lookupOf(m, ui.LookupMaterial); !l.Listed || l.Unread {
+		return own
+	}
+	return func(number string) (uuid.UUID, bool, i18n.Key) {
+		e, _, why := s.pickedEntry(ctx, m, ui.LookupMaterial, uuid.Nil, number, false)
+		switch {
+		case why != "":
+			return uuid.Nil, false, why
+		case !e.ID.Set:
+			return uuid.Nil, false, i18n.DSPickNotListed
+		}
+		if m.may(permReadMaterials) {
+			if id, found, _ := own(number); found {
+				return id, true, ""
+			}
+		}
+		seen[e.ID.Value] = gen.Material{ID: e.ID.Value, Number: e.Code, Description: e.Name}
+		return e.ID.Value, true, ""
+	}
+}
+
+// orderEntryHeaderListed holds the codes the header sends as they are to
+// the picker's rule (pickedCode, ADR-0087): a new order's currency, and
+// the payment terms and the delivery block where they are chosen anew (a
+// change keeps what its order has, whatever the lists hold today). What
+// is no entry of its list is said on its field.
+func (s *Server) orderEntryHeaderListed(ctx context.Context, m me, t *orderEntryTyped, so *gen.SalesOrder) {
+	was := map[string]string{}
+	codes := []struct{ field, kind string }{{ui.FieldOrderEntryTerm, ui.LookupPaymentTerm}, {ui.FieldOrderEntryBlock, ui.LookupDeliveryBlock}}
+	if so != nil {
+		was[ui.FieldOrderEntryTerm], was[ui.FieldOrderEntryBlock] = so.PaymentTermCode, so.DeliveryBlockCode.Or("")
+	} else {
+		codes = append(codes, struct{ field, kind string }{ui.FieldCurrency, ui.LookupCurrency})
+	}
+	for _, c := range codes {
+		if code := t.v[c.field]; code != "" && code != was[c.field] {
+			if why := s.pickedCode(ctx, m, c.kind, uuid.Nil, code, false); why != "" {
+				t.fail(c.field, why)
+			}
+		}
+	}
+}
+
 // resolveOrderEntry looks up the codes the form names, in the company and
 // its chart, and sets their ids, or says on each field what is not known:
-// a new order's customer and plant (edit false), then each new line's
-// material and account, each code once and at most maxCodeLookups of
-// them one by one.
-func (s *Server) resolveOrderEntry(ctx context.Context, company uuid.UUID, ch chart, t *orderEntryTyped, edit bool) {
-	if !edit {
+// a new order's customer, parties and plant (so nil), then each new
+// line's material and account, each code once and at most
+// maxCodeLookups of them one by one. What was picked from a list is
+// found through the API's lookup and held to the picker's rule
+// (ADR-0087): the header's codes, the lines' units and tax codes too.
+func (s *Server) resolveOrderEntry(ctx context.Context, m me, company uuid.UUID, ch chart, t *orderEntryTyped, so *gen.SalesOrder) {
+	s.orderEntryHeaderListed(ctx, m, t, so)
+	if so == nil {
 		var why i18n.Key
-		if t.customer, why = s.typedCustomer(ctx, t.v[ui.FieldOrderEntryCustomer]); why != "" {
+		if t.customer, why = s.salesCustomer(ctx, m, company, t.v[ui.FieldOrderEntryCustomer], false); why != "" {
 			t.fail(ui.FieldOrderEntryCustomer, why)
 		}
-		t.billTo, t.payer = s.orderEntryParty(ctx, t, ui.FieldOrderEntryBillTo), s.orderEntryParty(ctx, t, ui.FieldOrderEntryPayer)
+		t.billTo, t.payer = s.orderEntryParty(ctx, m, company, t, ui.FieldOrderEntryBillTo), s.orderEntryParty(ctx, m, company, t, ui.FieldOrderEntryPayer)
 		if code := t.v[ui.FieldOrderEntryPlant]; code != "" {
-			id, why := s.orderEntryPlant(ctx, company, code)
+			id, why := s.orderEntryPlantOf(ctx, m, company, code)
 			if why != "" {
 				t.fail(ui.FieldOrderEntryPlant, why)
 			}
@@ -109,8 +178,11 @@ func (s *Server) resolveOrderEntry(ctx context.Context, company uuid.UUID, ch ch
 	}
 	lk := &lookups{left: maxCodeLookups}
 	seen := map[uuid.UUID]gen.Material{}
-	materials := lk.lookUp(codes(ui.FieldOrderEntryMaterial), book{more: true}, i18n.OrderEntryMaterialUnknown, s.materialFinder(ctx, seen))
-	accounts := lk.lookUp(codes(ui.FieldOrderEntryAccount), book{ids: ch.byNumber, more: ch.more}, i18n.EntryAccountUnknown, s.accountFinder(ctx, company))
+	materials := lk.lookUp(codes(ui.FieldOrderEntryMaterial), book{more: true}, i18n.OrderEntryMaterialUnknown, s.orderEntryMaterials(ctx, m, seen))
+	known, find := s.pickedOf(ctx, m, ui.LookupAccount, company, book{ids: ch.byNumber, more: ch.more}, s.accountFinder(ctx, company))
+	accounts := lk.lookUp(codes(ui.FieldOrderEntryAccount), known, i18n.EntryAccountUnknown, find)
+	units := s.codesListed(ctx, m, ui.LookupUnit, uuid.Nil, lk, codes(ui.FieldOrderEntryUnit))
+	taxCodes := s.codesListed(ctx, m, ui.LookupOutputTaxCode, company, lk, codes(ui.FieldOrderEntryTaxCode))
 	for i := range t.lines {
 		l := &t.lines[i]
 		if l.itemNo != "" {
@@ -118,7 +190,17 @@ func (s *Server) resolveOrderEntry(ctx context.Context, company uuid.UUID, ch ch
 		}
 		l.take(ui.FieldOrderEntryMaterial, materials)
 		l.take(ui.FieldOrderEntryAccount, accounts)
+		l.listed(ui.FieldOrderEntryUnit, units)
+		l.listed(ui.FieldOrderEntryTaxCode, taxCodes)
 		l.finish(seen)
+	}
+}
+
+// listed says on the line's field that its code is no entry of its list
+// (why, by code: codesListed).
+func (l *orderEntryLine) listed(field string, why map[string]i18n.Key) {
+	if k := why[l.v[field]]; k != "" {
+		l.fail(field, k)
 	}
 }
 

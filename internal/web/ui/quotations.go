@@ -202,6 +202,16 @@ type QuotationForm struct {
 	Lines                   []QuotationLine
 	LinesError              i18n.Key
 	Refusal                 *Refusal
+	Picks                   QuotationPicks
+	Company                 string // a revision's quotation's company, whose lists its new items take
+}
+
+// QuotationPicks are the form's pick lists (ADR-0087): the customers
+// and the company's accounts searched, the currencies listed, the units
+// offered to every item from one list, and the company's tax codes of
+// sales and the jurisdictions they levy listed.
+type QuotationPicks struct {
+	Customers, Currencies, Accounts, Units, TaxCodes, Regions Lookup
 }
 
 // CanAdd reports whether the form takes another new item.

@@ -86,7 +86,13 @@ func orderEntryForm(f OrderEntryForm) ds.Form {
 			Body: ds.M(i18n.OrderEntryCompanyChanged)})
 	}
 	body = append(body, formSuggestions(oeAccounts, f.Accounts))
-	if f.Suggest != "" {
+	if f.Picks.Units.searched() {
+		body = append(body, f.Picks.Units.SharedList(oeUnitList))
+	}
+	if f.Picks.TaxCodes.searched() {
+		body = append(body, f.Picks.TaxCodes.SharedList(oeTaxList))
+	}
+	if f.Suggest != "" && f.Picks.typed() {
 		body = append(body, ds.Live{Get: f.Suggest})
 	}
 	body = append(body, orderEntryLines(f))
@@ -101,48 +107,85 @@ func orderEntryForm(f OrderEntryForm) ds.Form {
 // delivery date and payment terms, which a change may change with its
 // reason. The customer follows the company, the first field by keyboard
 // after the skip link and the menu (no autofocus: the skip link stays the
-// first tab stop). What the person
-// typed is data, never translated.
+// first tab stop). No code is typed from memory (ADR-0087): the
+// customers are searched within the company, the currency, the payment
+// terms, the delivery block and the company's plant chosen from their
+// lists, which are the company's the form was drawn for (choosing
+// another draws the form again). What the person typed is data, never
+// translated.
 func orderEntryHeader(f OrderEntryForm) []ds.Field {
+	v := f.Values
 	requested := orderEntryField(f, ds.Field{Kind: ds.DateField, ID: "orderentry-requested", Name: FieldOrderEntryRequested,
 		Label: ds.M(i18n.OrderEntryRequested), Optional: true})
-	term := orderEntryField(f, ds.Field{ID: "orderentry-term", Name: FieldOrderEntryTerm, Label: ds.M(i18n.OrderEntryTerm),
-		Help: ds.M(i18n.OrderEntryTermHint), Code: true, Optional: true})
-	block := orderEntryField(f, ds.Field{ID: "orderentry-block", Name: FieldOrderEntryBlock, Label: ds.M(i18n.SalesOrderDeliveryBlock),
-		Help: ds.M(i18n.OrderEntryBlockHint), Code: true, Optional: true})
+	term := hinted(orderEntryField(f, ds.Field{ID: "orderentry-term", Name: FieldOrderEntryTerm, Label: ds.M(i18n.OrderEntryTerm),
+		Help: ds.M(i18n.OrderEntryTermHint), Code: true, Optional: true}), f.Picks.Terms.Choose(v[FieldOrderEntryTerm], true, ""))
+	block := hinted(orderEntryField(f, ds.Field{ID: "orderentry-block", Name: FieldOrderEntryBlock, Label: ds.M(i18n.SalesOrderDeliveryBlock),
+		Help: ds.M(i18n.OrderEntryBlockHint), Code: true, Optional: true}), f.Picks.Blocks.Choose(v[FieldOrderEntryBlock], true, ""))
 	if f.Edit {
 		block.Help = ds.M(i18n.OrderEntryBlockChangeHint)
 		return []ds.Field{requested, term, block, orderEntryField(f, ds.Field{ID: "orderentry-reason", Name: FieldOrderEntryReason, Label: ds.M(i18n.OrderEntryReason),
 			Help: ds.M(i18n.OrderEntryReasonHint), Optional: true, Wide: true})}
 	}
-	currencyHelp := ds.M(i18n.OrderEntryCurrencyHint)
+	currency := offered(orderEntryField(f, ds.Field{ID: "orderentry-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency),
+		Help: ds.M(i18n.OrderEntryCurrencyHint), Code: true}), f.Picks.Currencies.Choose(v[FieldCurrency], false, ""))
 	if f.Local != "" {
-		currencyHelp = ds.M(i18n.OrderEntryCurrencyOf, f.Local)
+		currency.Help = ds.M(i18n.OrderEntryCurrencyOf, f.Local)
 	}
 	return []ds.Field{
 		orderEntryField(f, ds.Field{Kind: ds.SelectField, ID: "orderentry-company", Name: FieldCompany, Label: ds.M(i18n.ProposeCompany),
 			Options: options(f.Companies), Attrs: templ.Attributes{"hx-post": string(templ.URL(f.Action)), "hx-trigger": "change",
 				"hx-target": "#orderentry", "hx-swap": "outerHTML", "hx-vals": `{"` + FieldOp + `":"` + OpCompany + `"}`}}),
-		orderEntryField(f, ds.Field{ID: "orderentry-customer", Name: FieldOrderEntryCustomer, Label: ds.M(i18n.OrderEntryCustomer),
+		offered(orderEntryField(f, ds.Field{ID: "orderentry-customer", Name: FieldOrderEntryCustomer, Label: ds.M(i18n.OrderEntryCustomer),
 			Help: ds.M(i18n.OrderEntryCustomerHint), Code: true, Attrs: templ.Attributes{"list": oeCustomers, "autocomplete": "off"}}),
+			f.Picks.Customers.Search(orderEntryCompany)),
 		orderEntryParty(f, "orderentry-bill-to", FieldOrderEntryBillTo, i18n.SalesOrderBillTo, i18n.OrderEntryBillToHint),
 		orderEntryParty(f, "orderentry-payer", FieldOrderEntryPayer, i18n.SalesOrderPayer, i18n.OrderEntryPayerHint),
 		requested,
-		orderEntryField(f, ds.Field{ID: "orderentry-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Help: currencyHelp, Code: true}),
+		currency,
 		term,
-		orderEntryField(f, ds.Field{ID: "orderentry-plant", Name: FieldOrderEntryPlant, Label: ds.M(i18n.OrderEntryPlant), Help: ds.M(i18n.OrderEntryPlantHint),
-			Code: true, Optional: true, Attrs: templ.Attributes{"list": oePlants, "autocomplete": "off"}}),
+		hinted(orderEntryField(f, ds.Field{ID: "orderentry-plant", Name: FieldOrderEntryPlant, Label: ds.M(i18n.OrderEntryPlant), Help: ds.M(i18n.OrderEntryPlantHint),
+			Code: true, Optional: true, Attrs: templ.Attributes{"list": oePlants, "autocomplete": "off"}}), f.Picks.Plants.Choose(v[FieldOrderEntryPlant], true, "")),
 		block,
 	}
 }
 
 // orderEntryParty is a new order's bill-to party or payer (V251): a
-// customer typed as the order's customer is, with the same suggestions;
-// left empty, the API names the party (the customer's own in the company,
+// customer searched as the order's customer is, or typed with the same
+// suggestions by a person who may not read the customers' list; left
+// empty, the API names the party (the customer's own in the company,
 // else the customer), and the form sends none.
 func orderEntryParty(f OrderEntryForm, id, name string, label, help i18n.Key) ds.Field {
-	return orderEntryField(f, ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(help), Code: true, Optional: true,
-		Attrs: templ.Attributes{"list": oeCustomers, "autocomplete": "off"}})
+	return offered(orderEntryField(f, ds.Field{ID: id, Name: name, Label: ds.M(label), Help: ds.M(help), Code: true, Optional: true,
+		Attrs: templ.Attributes{"list": oeCustomers, "autocomplete": "off"}}), f.Picks.Customers.Search(orderEntryCompany))
+}
+
+// orderEntryPick is the pick list of a line's field (line), or of its
+// default in the header, that holds value (ADR-0087): the materials and
+// the company's accounts searched; the units and, on a line, the
+// company's tax codes of sales offered from the lists drawn once with
+// the form (a form takes a hundred lines: a drop-down a line would
+// outweigh the page), the default's tax code a drop-down; none for a
+// field that is typed (the item key, a text, a quantity, a price). A new order's searches follow its company's
+// field; a change's company is its order's, named in the lookup's
+// address.
+func orderEntryPick(f OrderEntryForm, name, value string, line bool) *ds.Pick {
+	switch name {
+	case FieldOrderEntryMaterial:
+		return f.Picks.Materials.Search("")
+	case FieldOrderEntryUnit:
+		return f.Picks.Units.Shared(oeUnitList)
+	case FieldOrderEntryAccount:
+		if f.Edit {
+			return searchIn(f.Picks.Accounts, f.Company)
+		}
+		return f.Picks.Accounts.Search(orderEntryCompany)
+	case FieldOrderEntryTaxCode:
+		if line {
+			return f.Picks.TaxCodes.Shared(oeTaxList)
+		}
+		return f.Picks.TaxCodes.Choose(value, true, "")
+	}
+	return nil
 }
 
 // orderEntryDefaults are the defaults of the lines: each of a line's
@@ -159,7 +202,7 @@ func orderEntryDefaults(f OrderEntryForm) []ds.Field {
 		if fd.List != "" {
 			field.Attrs["list"] = fd.List
 		}
-		fields = append(fields, orderEntryField(f, field))
+		fields = append(fields, hinted(orderEntryField(f, field), orderEntryPick(f, fd.Name, f.Values[field.Name], false)))
 	}
 	return fields
 }
@@ -194,34 +237,38 @@ func orderEntryLines(f OrderEntryForm) ds.EditLines {
 	lines := ds.EditLines{ID: "orderentry-lines", Title: ds.M(i18n.EntryLinesTitle), Help: ds.M(help), Error: keyMsg(f.LinesError),
 		Columns: append(cols, ds.Column{Label: ds.M(i18n.EntryLineRemove)})}
 	for _, l := range f.Lines {
-		lines.Lines = append(lines.Lines, orderEntryLine(l))
+		lines.Lines = append(lines.Lines, orderEntryLine(f, l))
 	}
 	return lines
 }
 
 // orderEntryLine is one line of the form: of an item the order has, the
-// fields a change does not change are shown read-only.
-func orderEntryLine(l OrderEntryLine) ds.EditLine {
+// fields a change does not change are shown read-only; every other field
+// that names a code takes its pick list, and the suggestions it took
+// while typed only where the person may not read that list.
+func orderEntryLine(f OrderEntryForm, l OrderEntryLine) ds.EditLine {
 	head := ds.M(i18n.EntryLineHeading, l.No)
 	if l.ItemNo != "" {
 		head = ds.M(i18n.OrderEntryItemHeading, l.ItemNo)
 	}
 	line := ds.EditLine{Head: head}
 	for i, fd := range OrderEntryLineFields {
-		attrs := templ.Attributes{"translate": "no", "autocomplete": "off"}
-		switch {
-		case l.ItemNo != "" && !fd.Changes:
+		attrs, pick := templ.Attributes{"translate": "no", "autocomplete": "off"}, (*ds.Pick)(nil)
+		switch kept := l.ItemNo != "" && !fd.Changes; {
+		case kept:
 			attrs["readonly"] = true
-		case fd.List != "":
-			attrs["list"] = fd.List
 		case fd.Numeric:
 			attrs["inputmode"] = "decimal"
+		default:
+			if pick = orderEntryPick(f, fd.Name, l.Values[fd.Name], true); fd.List != "" && (pick == nil || pick.Unread) {
+				attrs["list"] = fd.List
+			}
 		}
 		if l.Focus && i == 0 {
 			attrs["autofocus"] = true
 		}
 		line.Cells = append(line.Cells, ds.EditCell{ID: lineID(l.No, fd.Name), Name: fd.Name, Value: l.Values[fd.Name], Numeric: fd.Numeric,
-			Code: !fd.Numeric && !fd.Text, Error: keyMsg(l.Errors[fd.Name]), Attrs: attrs})
+			Code: !fd.Numeric && !fd.Text, Error: keyMsg(l.Errors[fd.Name]), Attrs: attrs, Pick: pick})
 	}
 	remove := ds.EditCell{ID: lineID(l.No, FieldLineRemove), Name: FieldLineRemove, Value: strconv.Itoa(l.No), Check: true}
 	if l.Removed {

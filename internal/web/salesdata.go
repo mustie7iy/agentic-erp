@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -33,8 +34,8 @@ const (
 )
 
 // salesDataReads are the form's reads: the customer, its sales data and
-// the companies' names.
-var salesDataReads = []Operation{opMe, opGetPartner, opCompanies, {ID: "listCustomerSalesData", HiddenBy: permReadSalesData}}
+// the companies' names, and the price groups' pick list (ADR-0087).
+var salesDataReads = []Operation{opMe, opGetPartner, opCompanies, {ID: "listCustomerSalesData", HiddenBy: permReadSalesData}, opPickList}
 
 // salesDataScreens are the operations of the form's routes.
 var salesDataScreens = map[string][]Operation{
@@ -91,7 +92,7 @@ func (s *Server) showSalesData(w http.ResponseWriter, r *http.Request, p *person
 	}
 	f := ui.SalesDataForm{Number: bp.Number, CustomerPath: customerPath(id), Action: ui.CustomerSalesDataPath(id.String(), ""), CSRF: p.CSRF,
 		Key: uuid.NewString(), PriceGroup: t.group, Partial: t.partial, CompanyError: t.companyErr, GroupError: t.groupErr, PartialE: t.partialErr,
-		Nothing: t.nothing, Refusal: refused}
+		Nothing: t.nothing, Refusal: refused, Groups: s.lookupList(r.Context(), m, ui.LookupPriceGroup, uuid.Nil)}
 	if d, ok := existing[t.company]; ok {
 		f.SalesDataID, f.Company, f.CompanyID, f.ETag = d.ID.String(), codeName(d.CompanyCode, d.CompanyName), d.LegalEntityID.String(), etag.Format(d.Version)
 		f.WasPriceGroup, f.WasPartial = d.PriceGroup.Or(""), d.PartialDelivery
@@ -161,7 +162,7 @@ func (s *Server) saveSalesData(w http.ResponseWriter, r *http.Request, p *person
 		return
 	}
 	t := salesDataOfForm(r)
-	if !m.may(permWriteSalesData) || !t.check() {
+	if !m.may(permWriteSalesData) || !t.check() || !s.salesDataGroupListed(r.Context(), m, &t) {
 		s.showSalesData(w, r, p, m, id, http.StatusUnprocessableEntity, t, nil, false)
 		return
 	}
@@ -204,6 +205,18 @@ func (t *salesDataTyped) check() bool {
 		t.nothing = i18n.SalesDataNothing
 	}
 	return t.companyErr == "" && t.groupErr == "" && t.partialErr == "" && t.nothing == ""
+}
+
+// salesDataGroupListed holds a price group chosen anew to the picker's
+// rule (pickedCode, ADR-0087): one that is no entry of the price groups'
+// list is said on its field and nothing is sent. A group the sales data
+// already holds is not judged again, so its other field can change; a
+// person who may not read the list sends the group as typed.
+func (s *Server) salesDataGroupListed(ctx context.Context, m me, t *salesDataTyped) bool {
+	if t.group != "" && t.group != t.wasGroup {
+		t.groupErr = s.pickedCode(ctx, m, ui.LookupPriceGroup, uuid.Nil, t.group, false)
+	}
+	return t.groupErr == ""
 }
 
 // sendSalesData creates the sales data, or sends what changed of it.

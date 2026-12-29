@@ -154,7 +154,10 @@ func salesPriceFormPage(f SalesPriceForm) templ.Component {
 func SalesPriceFormView(f SalesPriceForm) templ.Component { return salesPriceForm(f) }
 
 // salesPriceForm is the form: what is priced, for whom, the price per a
-// quantity of a unit in a currency, and the days it is valid.
+// quantity of a unit in a currency, and the days it is valid. The
+// customer is searched in the company's customers, the currency and the
+// unit chosen from their lists (ADR-0087); the item key is typed, a
+// material's number or the company's own key.
 func salesPriceForm(f SalesPriceForm) ds.Form {
 	field := func(d ds.Field) ds.Field { return saidField(f.Values, f.Errors, d) }
 	var body []templ.Component
@@ -173,16 +176,17 @@ func salesPriceForm(f SalesPriceForm) ds.Form {
 					"hx-swap": "outerHTML", "hx-vals": `{"` + FieldOp + `":"` + OpCompany + `"}`}}),
 			field(ds.Field{ID: "price-key", Name: FieldOrderEntryKey, Label: ds.M(i18n.OrderEntryItemKey), Help: ds.M(i18n.OrderEntryPriceKeyHint), Code: true,
 				Attrs: templ.Attributes{"list": oeMaterials, "autocomplete": "off"}}),
-			field(ds.Field{ID: "price-customer", Name: FieldOrderEntryCustomer, Label: ds.M(i18n.OrderEntryCustomer), Help: ds.M(i18n.OrderEntryPriceCustomerHint),
-				Code: true, Optional: true, Attrs: templ.Attributes{"list": oeCustomers, "autocomplete": "off"}}),
+			offered(field(ds.Field{ID: "price-customer", Name: FieldOrderEntryCustomer, Label: ds.M(i18n.OrderEntryCustomer), Help: ds.M(i18n.OrderEntryPriceCustomerHint),
+				Code: true, Optional: true, Attrs: templ.Attributes{"list": oeCustomers, "autocomplete": "off"}}), f.Customers.Search("#price-company")),
 		}}, {Title: ds.M(i18n.OrderEntryPriceHow), Fields: []ds.Field{
 			field(ds.Field{ID: "price-amount", Name: FieldOrderEntryPrice, Label: ds.M(i18n.OrderEntryPrice), Attrs: templ.Attributes{"inputmode": "decimal",
 				"autocomplete": "off"}}),
-			field(ds.Field{ID: "price-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Code: true}),
+			offered(field(ds.Field{ID: "price-currency", Name: FieldCurrency, Label: ds.M(i18n.EntryCurrency), Code: true}),
+				f.Currencies.Choose(f.Values[FieldCurrency], false, "")),
 			field(ds.Field{ID: "price-per", Name: FieldOrderEntryPriceUnit, Label: ds.M(i18n.OrderEntryPriceUnit), Help: ds.M(i18n.OrderEntryPriceUnitHint),
 				Optional: true, Attrs: templ.Attributes{"inputmode": "numeric", "autocomplete": "off"}}),
-			field(ds.Field{ID: "price-unit", Name: FieldOrderEntryUnit, Label: ds.M(i18n.OrderEntryUnit), Code: true,
-				Attrs: templ.Attributes{"list": oeUnits, "autocomplete": "off"}}),
+			offered(field(ds.Field{ID: "price-unit", Name: FieldOrderEntryUnit, Label: ds.M(i18n.OrderEntryUnit), Code: true,
+				Attrs: templ.Attributes{"list": oeUnits, "autocomplete": "off"}}), f.Units.Choose(f.Values[FieldOrderEntryUnit], false, "")),
 			field(ds.Field{Kind: ds.DateField, ID: "price-from", Name: FieldOrderEntryFrom, Label: ds.M(i18n.OrderEntryValidFrom)}),
 			field(ds.Field{Kind: ds.DateField, ID: "price-to", Name: FieldOrderEntryTo, Label: ds.M(i18n.OrderEntryValidTo), Help: ds.M(i18n.OrderEntryValidToHint),
 				Optional: true}),

@@ -506,10 +506,15 @@ func (t orderEntryTyped) after(id uuid.UUID) string {
 	return ui.SalesOrderPath(id.String())
 }
 
-// view is the form as the page shows it.
-func (t orderEntryTyped) view(action string, p *person, ch chart) ui.OrderEntryForm {
+// view is the form as the page shows it, with its pick lists; the
+// chart's accounts are suggested only to a person who may not read the
+// accounts' list.
+func (t orderEntryTyped) view(action string, p *person, ch chart, picks ui.OrderEntryPicks) ui.OrderEntryForm {
 	f := ui.OrderEntryForm{Action: action, CSRF: p.CSRF, Key: uuid.NewString(), ETag: t.ifMatch, Values: t.v, Errors: t.errs, LinesError: t.linesErr,
-		Accounts: ch.options(), Refusal: t.refusal, FilledFor: t.filledFor, Changed: t.changed}
+		Refusal: t.refusal, FilledFor: t.filledFor, Changed: t.changed, Picks: picks}
+	if picks.Accounts.Unread {
+		f.Accounts = ch.options()
+	}
 	for _, l := range t.lines {
 		f.Lines = append(f.Lines, ui.OrderEntryLine{No: l.no, ItemNo: l.itemNo, Values: l.v, Errors: l.errs, Refused: l.refused, Focus: l.focus,
 			Removed: l.removed})

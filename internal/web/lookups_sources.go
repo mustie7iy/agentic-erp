@@ -120,6 +120,10 @@ var lookupSources = map[string]lookupSource{
 	// The purchasing screens' kinds (lane lp, ui/lookups_lp.go).
 	ui.LookupPurchasingOrg: {kind: "purchasing_org", company: true},
 	ui.LookupBatch:         {kind: "batch"},
+	// The sales screens' kinds (lane ls), each the tenant's.
+	ui.LookupPriceGroup:    {kind: "price_group"},
+	ui.LookupConditionType: {kind: "condition_type"},
+	ui.LookupDeliveryBlock: {kind: "delivery_block"},
 }
 
 // lookupKinds are the kinds the table holds.

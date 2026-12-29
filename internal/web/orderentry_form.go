@@ -66,7 +66,7 @@ func (s *Server) showOrderEntry(w http.ResponseWriter, r *http.Request, p *perso
 		read := s.chartOf(ctx, m, company)
 		ch = &read
 	}
-	f := t.view(ui.NewSalesOrderPath, p, *ch)
+	f := t.view(ui.NewSalesOrderPath, p, *ch, s.orderEntryPicks(ctx, m, company, false))
 	f.Companies, f.Back, f.Local = options, ui.SalesOrdersPath, entities[company].LocalCurrency
 	if _, known := entities[company]; known {
 		f.Suggest = ui.OrderEntrySuggestionsFor(company.String())
@@ -77,6 +77,23 @@ func (s *Server) showOrderEntry(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	s.render(w, r, status, ui.OrderEntryPage(s.page(i18n.OrderEntryNew, ui.SalesOrdersPath, p, m), f))
+}
+
+// orderEntryPicks are the order form's pick lists in the company
+// (uuid.Nil: none, whose lists are empty): the customers, the materials
+// and the accounts searched as the person types; the payment terms, the
+// delivery blocks, the units and the company's tax codes of sales read
+// for the form; and, for a new order (edit false), which alone names
+// them, the currencies and the company's plants.
+func (s *Server) orderEntryPicks(ctx context.Context, m me, company uuid.UUID, edit bool) ui.OrderEntryPicks {
+	p := ui.OrderEntryPicks{Customers: s.lookupOf(m, ui.LookupCustomer), Materials: s.lookupOf(m, ui.LookupMaterial),
+		Accounts: s.lookupOf(m, ui.LookupAccount), Currencies: s.lookupOf(m, ui.LookupCurrency), Plants: s.lookupOf(m, ui.LookupPlant),
+		Terms: s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil), Blocks: s.lookupList(ctx, m, ui.LookupDeliveryBlock, uuid.Nil),
+		Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil), TaxCodes: s.lookupList(ctx, m, ui.LookupOutputTaxCode, company)}
+	if !edit {
+		p.Currencies, p.Plants = s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), s.lookupList(ctx, m, ui.LookupPlant, company)
+	}
+	return p
 }
 
 // orderEntryCompanies are a form's companies to choose from, by name; nil
@@ -156,7 +173,7 @@ func (s *Server) orderEntryCreate(w http.ResponseWriter, r *http.Request, p *per
 	} else {
 		ch = s.chartOf(ctx, m, company)
 	}
-	if !s.checkOrderEntry(ctx, &t, company, ch, nil, err == nil) {
+	if !s.checkOrderEntry(ctx, m, &t, company, ch, nil, err == nil) {
 		t.pad(1)
 		s.showOrderEntry(w, r, p, m, http.StatusUnprocessableEntity, t, &ch)
 		return
@@ -176,7 +193,7 @@ func (s *Server) orderEntryCreate(w http.ResponseWriter, r *http.Request, p *per
 // codes up in the company (lookup false: there is none to look them up
 // in); a change's lines are checked against the order's items (items, by
 // number; nil for a new order). ok is false when anything is wrong.
-func (s *Server) checkOrderEntry(ctx context.Context, t *orderEntryTyped, company uuid.UUID, ch chart, so *gen.SalesOrder, lookup bool) bool {
+func (s *Server) checkOrderEntry(ctx context.Context, m me, t *orderEntryTyped, company uuid.UUID, ch chart, so *gen.SalesOrder, lookup bool) bool {
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
 	t.checkHeader(so != nil)
 	currency := t.v[ui.FieldCurrency]
@@ -190,7 +207,7 @@ func (s *Server) checkOrderEntry(ctx context.Context, t *orderEntryTyped, compan
 	if !lookup || !t.sound() {
 		return false
 	}
-	s.resolveOrderEntry(ctx, company, ch, t, so != nil)
+	s.resolveOrderEntry(ctx, m, company, ch, t, so)
 	return t.sound()
 }
 
@@ -277,7 +294,8 @@ func (s *Server) orderEntryEditForm(w http.ResponseWriter, r *http.Request, p *p
 func (s *Server) showOrderEntryEdit(w http.ResponseWriter, r *http.Request, p *person, m me, so gen.SalesOrder, status int, t orderEntryTyped, ch chart,
 	done bool) {
 	id := so.ID.String()
-	f := t.view(ui.SalesOrderEditPath(id), p, ch)
+	f := t.view(ui.SalesOrderEditPath(id), p, ch, s.orderEntryPicks(r.Context(), m, so.LegalEntityID, true))
+	f.Company = so.LegalEntityID.String()
 	net := moneyOf(so.NetAmount)
 	f.Edit, f.Done, f.Number, f.Back, f.Net, f.Customer = true, done, so.DocumentNumber, ui.SalesOrderPath(id), &net,
 		so.CustomerNumber+" "+so.CustomerName
@@ -317,7 +335,7 @@ func (s *Server) orderEntrySave(w http.ResponseWriter, r *http.Request, p *perso
 		s.showOrderEntryEdit(w, r, p, m, so, http.StatusOK, t, ch, false)
 		return
 	}
-	if !s.checkOrderEntry(ctx, &t, so.LegalEntityID, ch, &so, true) {
+	if !s.checkOrderEntry(ctx, m, &t, so.LegalEntityID, ch, &so, true) {
 		s.showOrderEntryEdit(w, r, p, m, so, http.StatusUnprocessableEntity, t, ch, false)
 		return
 	}

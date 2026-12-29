@@ -56,8 +56,9 @@ func (s *Server) createQuotation(w http.ResponseWriter, r *http.Request, p *pers
 	}
 }
 
-// quotationBody checks the header and the lines and looks the customer
-// and the accounts up: the quotation to create, or ok false with what is
+// quotationBody checks the header and the lines, holds what was chosen
+// to its pick lists (ADR-0087) and looks the customer and the accounts
+// up: the quotation to create, or ok false with what is
 // wrong on the form. The lines left are those that hold something.
 func (s *Server) quotationBody(ctx context.Context, m me, t *quotationTyped) (*gen.QuotationCreate, bool) {
 	t.lines = filled(t.lines)
@@ -85,12 +86,15 @@ func (s *Server) quotationBody(ctx context.Context, m me, t *quotationTyped) (*g
 		}
 		return nil, false
 	}
-	customer, why := s.typedCustomer(ctx, t.customer)
+	customer, why := s.salesCustomer(ctx, m, company, t.customer, false)
 	if why != "" {
 		t.fail(ui.FieldQuotationCustomer, why)
 	}
+	if listed := s.pickedCode(ctx, m, ui.LookupCurrency, uuid.Nil, t.currency, false); listed != "" {
+		t.fail(ui.FieldCurrency, listed)
+	}
 	lk := &lookups{left: maxCodeLookups}
-	if !s.checkLines(ctx, localeOf(ctx), company, t.currency, s.chartOf(ctx, m, company), lk, t.lines) || why != "" {
+	if !s.checkLines(ctx, m, company, t.currency, lk, t.lines) || len(t.errs) > 0 {
 		return nil, false
 	}
 	return &gen.QuotationCreate{LegalEntityID: company, CustomerID: customer, ValidUntil: until, Currency: t.currency, Items: sentItems(t.lines)}, true
@@ -161,7 +165,10 @@ func (s *Server) showRevision(w http.ResponseWriter, r *http.Request, p *person,
 		Number: q.DocumentNumber, Customer: codeName(q.CustomerNumber, q.CustomerName), Closed: q.Status != "open", ValidUntil: t.validUntil,
 		Reason: t.reason, Errors: t.errs, Lines: linesView(t.lines), Refusal: t.refusal}
 	if !f.Closed && len(t.lines) > 0 {
-		f.Accounts = s.chartOf(r.Context(), m, q.LegalEntityID).options()
+		f.Picks, f.Company = s.quotationPicks(r.Context(), m, q.LegalEntityID), q.LegalEntityID.String()
+		if f.Picks.Accounts.Unread {
+			f.Accounts = s.chartOf(r.Context(), m, q.LegalEntityID).options()
+		}
 	}
 	for _, it := range q.Items {
 		no := strconv.Itoa(int(it.ItemNo))
@@ -261,7 +268,7 @@ func (s *Server) revisionBody(ctx context.Context, m me, q gen.Quotation, t *rev
 	}
 	t.lines = filled(t.lines)
 	lk := &lookups{left: maxCodeLookups}
-	linesOK := s.checkLines(ctx, loc, q.LegalEntityID, q.Currency, s.chartOf(ctx, m, q.LegalEntityID), lk, t.lines)
+	linesOK := s.checkLines(ctx, m, q.LegalEntityID, q.Currency, lk, t.lines)
 	if len(t.errs) > 0 || len(t.itemErrs) > 0 || !linesOK {
 		t.lines = append(t.lines, quotationLine{})
 		return nil, false
