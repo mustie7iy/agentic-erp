@@ -678,3 +678,7 @@ which need a kind the lookup does not have yet.
   account's line, as before the lines; a field for each unit of an
   item at once would need the item to say that its material has serial
   numbers, which an order's item does not.
+- **The form ledger no longer waives the refusal** of a stock transport
+  order's goods issue and goods receipt: a serial number the list does
+  not hold is a wrong input the page refuses, and
+  `TestRoundTripsOfSerialNumbers` shows it against the real API.
