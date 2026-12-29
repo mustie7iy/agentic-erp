@@ -198,6 +198,9 @@ func TestFilterAndPicked(t *testing.T) {
 	if bar, form, among := inBar(units.Search("")), units.Search(""), units.Among("#c"); !bar.Filter || form.Filter || !among.Filter || among.With != "#c" {
 		t.Errorf("a search: got a bar's %+v, a form's %+v and a selection's %+v, want the bar's and the selection's a filter's", bar, form, among)
 	}
+	if got := filtered(ds.Field{ID: "f"}, units.Search("")).Pick; got == nil || !got.Filter {
+		t.Errorf("a bar's field: got %+v, want a filter's search", got)
+	}
 	if got := pickUnread.Among(""); got == nil || !got.Unread || got.Filter {
 		t.Errorf("a selection the person may not read: got %+v, want the typed field that says so", got)
 	}

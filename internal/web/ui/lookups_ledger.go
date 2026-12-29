@@ -50,10 +50,11 @@ func (l Lookup) Filter(value string, all i18n.Key) *ds.Pick {
 // a hint of several lines in a narrow field breaks
 // (TestFilterBarsInTheBrowser), and a filter left empty refuses nothing.
 func filtered(f ds.Field, pick *ds.Pick) ds.Field {
-	if inBar(pick) == nil {
+	bar := inBar(pick) // a filter's: its search offers what is no longer chosen anew too
+	if bar == nil {
 		return f
 	}
-	return picked(f, pick)
+	return picked(f, bar)
 }
 
 // inBar is a pick list as a filter bar's field takes it, filtered's
