@@ -3,15 +3,6 @@
 # The roll-out is closed: this list only shrinks, and no field joins it.
 # A group is the lines up to an empty one and opens with the reason its fields stay typed.
 
-# Several serial numbers in one field: the kind serial_number exists, the field would have to repeat, one number a field.
-po-issue	serial_numbers	batch-serial
-returns-receive	serial_numbers	batch-serial
-stockorder-goods-issue	serial_numbers	batch-serial
-stockorder-goods-receipt	serial_numbers	batch-serial
-
-# Several accounts in one field (an allocation cycle's basis accounts): the kind account exists, the field would have to repeat.
-alloc-cycle-form	basis_accounts	account
-
 # A tax number's scheme: the list waits for a defined set of schemes per country, which is tax content the product owner and the tax
 # adviser give. The kind tax_number_scheme lists the schemes the tenant's partners hold already, which the field offers as suggestions;
 # as a closed list it would stop the first number of a scheme from being entered.

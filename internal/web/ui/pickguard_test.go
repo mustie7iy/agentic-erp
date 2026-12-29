@@ -29,7 +29,7 @@ const typedFieldsFile = "testdata/typed_fields.txt"
 
 // typedFieldsCeiling is how many exceptions the list holds, exactly.
 // Lower it with the list; it is never raised.
-const typedFieldsCeiling = 7
+const typedFieldsCeiling = 2
 
 // otherMeaning are the fields whose name is a known kind's on other
 // forms and means something else on theirs, so they are no typed field

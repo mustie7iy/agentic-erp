@@ -46,7 +46,6 @@ const (
 	FieldRetText     = "reason_text"
 	FieldRetLocation = "storage_location_id"
 	FieldRetBatch    = "batch_number"
-	FieldRetSerials  = "serial_numbers"
 	FieldRetDelivery = "delivery_id"
 )
 

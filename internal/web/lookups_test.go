@@ -68,9 +68,11 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"fiscal_period": {entry("2025-12", "2025-12-01/2025-12-31"), entry("2026-01", "2026-01-01/2026-01-31"), entry("2026-02", "2026-02-01/2026-02-28"),
 			entry("2026-13", "2026-12-31/2026-12-31")},
 		"journal_document_type": {entry("AB", "AB"), entry("SA", "SA")},
-		"segment":               {entry("S1", "Retail")},
-		"business_partner":      {entry("BP100", "Acme Supplies"), entry("BP400", "Globex")},
-		"tax_authority":         {entry("CRA", "CRA"), entry("FTA", "FTA")},
+		// The serial numbers a posting names, a field a number (lane lrep).
+		"serial_number":    {entry("SN-1", "SN-1"), entry("SN-2", "SN-2")},
+		"segment":          {entry("S1", "Retail")},
+		"business_partner": {entry("BP100", "Acme Supplies"), entry("BP400", "Globex")},
+		"tax_authority":    {entry("CRA", "CRA"), entry("FTA", "FTA")},
 		// The Controlling screens' kinds (lane lc, lookups_controlling.go).
 		"internal_order":       {entry("IO-1", "Trade fair"), entry("IO-2", "Roof repair")},
 		"internal_order_type":  {entry("INV", "Investment"), entry("OVH", "Overhead")},

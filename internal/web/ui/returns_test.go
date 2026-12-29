@@ -129,8 +129,10 @@ func returnsPageOf(full bool) ReturnsPage {
 	rp.Reverse = []ReturnsAction{{Action: "/returns-orders/r1/receipts/x/reverse", CSRF: "c", ETag: `"2"`, Key: "k", Receipt: 1}}
 	rp.Receive = &ReturnsReceiveForm{Action: "/returns-orders/r1/receipts", CSRF: "c", Key: "k", Date: "2026-11-20", DateError: i18n.ActionDateInvalid,
 		LinesError: i18n.ReturnsLinesNone, Locations: []Option{{Value: "l1", Text: "0001 Main"}},
-		Lines: []ReturnsReceiveLine{{No: 1, Description: "Bracket", Unit: "KG", Open: "0.5", Quantity: "x", Location: "l1", Batch: "B1", Serials: "S1 S2",
-			Sent: "d1", Deliveries: []Option{{Value: "d1", Text: "1 · 2026-11-20 · 2.5 KG"}}, Error: i18n.ReturnsQuantityInvalid}}}
+		Serials: SerialPicks{List: listedOf(LookupSerialNumber), Company: "c1"},
+		Lines: []ReturnsReceiveLine{{No: 1, Description: "Bracket", Unit: "KG", Open: "0.5", Quantity: "x", Location: "l1", Batch: "B1",
+			Serials: []Picked{{Value: "S1"}, {Value: "SX", Error: i18n.DSPickNotListed}},
+			Sent:    "d1", Deliveries: []Option{{Value: "d1", Text: "1 · 2026-11-20 · 2.5 KG"}}, Error: i18n.ReturnsQuantityInvalid}}}
 	return rp
 }
 
@@ -294,7 +296,7 @@ func TestReturnsPaths(t *testing.T) {
 // the deliveries as lists with the one sent chosen.
 func TestReturnsReceiveSelects(t *testing.T) {
 	html := markup(t, returnsDocument(returnsPageOf(true)))
-	for _, want := range []string{`<option selected value="l1"`, `<option selected value="d1"`, "S1 S2"} {
+	for _, want := range []string{`<option selected value="l1"`, `<option selected value="d1"`, `value="S1"`, `value="SX"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("got no %q in the receipt's form", want)
 		}

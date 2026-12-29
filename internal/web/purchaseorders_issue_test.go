@@ -52,7 +52,7 @@ func TestIntercompanyGoodsIssueStubbed(t *testing.T) {
 	key := uuid.NewString()
 	form := func(change url.Values) url.Values {
 		v := url.Values{"csrf_token": {token}, "idempotency_key": {key}, "if_match": {`"3"`}, "issue_location": {"s300", "S300"},
-			"batch_number": {"", "B-7"}, "serial_numbers": {"", "S1, S2"}}
+			"batch_number": {"", "B-7"}, "serial_numbers_1": {""}, "serial_numbers_2": {"S1", " s2 ", ""}}
 		for k, vs := range change {
 			v[k] = vs
 		}

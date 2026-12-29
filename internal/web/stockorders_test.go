@@ -95,7 +95,7 @@ func TestStockOrdersStubbed(t *testing.T) {
 	doc := b.get(stockOrderPath(open) + "?done=created").page(t)
 	holds(t, "an open order", doc.mainText(), "Stock transport order ST100001 Open", "The order is created.", "Supplying plant P100 Hamburg",
 		"Receiving plant P200 Berlin", "Goods issue None", "1 MA1 Bracket 2 BOX 20 EA 0 EA P100S Main store P200S Other store", "Post the goods issue",
-		"Item 2 (MA2): serial numbers", "Cancel the order")
+		"Item 2 (MA2), number 1", "More serial numbers", "Cancel the order")
 	for _, verb := range []string{ui.StockOrderIssue, ui.StockOrderCancel} {
 		if v := formValues(doc.form(stockOrderPath(open) + "/" + verb)); v.Get("if_match") != `"3"` || v.Get("idempotency_key") == "" {
 			t.Errorf("%s: got %v, want the order's version and a key", verb, v)
@@ -149,7 +149,7 @@ func TestStockOrderDecisionsStubbed(t *testing.T) {
 	key := uuid.NewString()
 	form := func(change url.Values) url.Values {
 		v := url.Values{"csrf_token": {token}, "idempotency_key": {key}, "if_match": {`"3"`}, "item_no": {"1", "2"}, "batch_number": {"", " B-7 "},
-			"serial_numbers": {"", "S1, S2\nS3"}}
+			"serial_numbers_1": {""}, "serial_numbers_2": {"S1", " s2 ", "", "S3"}}
 		for k, vs := range change {
 			v[k] = vs
 		}
@@ -162,7 +162,7 @@ func TestStockOrderDecisionsStubbed(t *testing.T) {
 		change     url.Values
 	}{
 		"an issue":             {open, ui.StockOrderIssue, named, nil},
-		"an issue of no batch": {open, ui.StockOrderIssue, "", url.Values{"batch_number": {"", ""}, "serial_numbers": {"", ""}}},
+		"an issue of no batch": {open, ui.StockOrderIssue, "", url.Values{"batch_number": {"", ""}, "serial_numbers_2": {""}}},
 		"an item no number":    {open, ui.StockOrderIssue, "", url.Values{"item_no": {"x", "2"}, "batch_number": {"B-1"}}},
 		"a receipt":            {transit, ui.StockOrderReceipt, named, nil},
 		"a cancellation":       {open, ui.StockOrderCancel, "", url.Values{"item_no": nil}},
@@ -189,7 +189,7 @@ func TestStockOrderDecisionsStubbed(t *testing.T) {
 		r := b.do(http.MethodPost, stockOrderPath(open)+"/"+ui.StockOrderIssue, form(nil))
 		status(t, code, r, http.StatusConflict)
 		holds(t, code, r.page(t).mainText(), "The goods issue was not posted", says)
-		if !strings.Contains(r.body, `value="B-7"`) || !strings.Contains(r.body, "S1, S2") {
+		if !strings.Contains(r.body, `value="B-7"`) || !strings.Contains(r.body, `value="S2"`) {
 			t.Errorf("%s: got the batch or serial numbers typed dropped, want them kept", code)
 		}
 	}

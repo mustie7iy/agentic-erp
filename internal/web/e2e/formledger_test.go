@@ -443,8 +443,8 @@ var formLedger = map[string]evidence{
 	"POST /purchasing/orders/{id}/intercompany-goods-issue":        {accepted: "TestRoundTripsOfAnIntercompanyGoodsIssue", refused: "TestRoundTripsOfAnIntercompanyGoodsIssue", trip: true},
 	"POST /purchasing/stock-transport-orders/new":                  {accepted: "TestRoundTripsOfStockTransportOrders", refused: "TestRoundTripsOfStockTransportOrders", trip: true},
 	"POST /purchasing/stock-transport-orders/{id}/cancel":          {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},
-	"POST /purchasing/stock-transport-orders/{id}/goods-issue":     {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},
-	"POST /purchasing/stock-transport-orders/{id}/goods-receipt":   {accepted: "TestRoundTripsOfStockTransportOrders", trip: true},
+	"POST /purchasing/stock-transport-orders/{id}/goods-issue":     {accepted: "TestRoundTripsOfStockTransportOrders", refused: "TestRoundTripsOfSerialNumbers", trip: true},
+	"POST /purchasing/stock-transport-orders/{id}/goods-receipt":   {accepted: "TestRoundTripsOfStockTransportOrders", refused: "TestRoundTripsOfSerialNumbers", trip: true},
 }
 
 // waived are the sides that cannot exist, by route.
@@ -560,8 +560,6 @@ var waived = map[string]waiver{
 	"POST /purchasing/orders/{id}/items/{item}/delivery-completed": {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /expense-employees/{id}/remove":                          {refused: "a button: its form holds nothing a person types, so no wrong input"},
 	"POST /purchasing/stock-transport-orders/{id}/cancel":          {refused: "a button: its form holds nothing a person types, so no wrong input"},
-	"POST /purchasing/stock-transport-orders/{id}/goods-issue":     {refused: "its only inputs are an optional batch and serial numbers the API alone judges: no wrong input the page can refuse"},
-	"POST /purchasing/stock-transport-orders/{id}/goods-receipt":   {refused: "its only inputs are an optional batch and serial numbers the API alone judges: no wrong input the page can refuse"},
 }
 
 // notYetMost is how many routes notYet may hold: it only goes down, with

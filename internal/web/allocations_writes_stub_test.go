@@ -82,7 +82,7 @@ func TestAllocCycleFormStubbed(t *testing.T) {
 		t.Fatalf("typed wrong: got %d writes, want none", n)
 	}
 	r = send(key, "code", "new", "name", "New", "kind", "assessment", "share_basis", "fixed_amounts", "sender", "1000", "assessment_account", "699000",
-		"basis_accounts", "699000; 699000", "statistical_key_figure_id", as.key.String(), "receiver", "2000", "percentage", "60.5", "amount", "1000")
+		"basis_accounts", " 699000 ", "basis_accounts", "", "basis_accounts", "699000", "statistical_key_figure_id", as.key.String(), "receiver", "2000", "percentage", "60.5", "amount", "1000")
 	status(t, "created", r, http.StatusSeeOther)
 	if got, want := r.location(), "/allocation-cycles/"+as.cycle.String()+"?done=created"; got != want {
 		t.Errorf("created: got %q, want %q", got, want)

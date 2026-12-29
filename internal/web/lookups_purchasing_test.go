@@ -496,7 +496,7 @@ func TestStockOrderPickLists(t *testing.T) {
 		wantPicks(t, "the order's page", page.body, map[string][]string{"stockorder-goods-issue-batch-1": search("batch")})
 		post := func(batch string) response {
 			return b.do(http.MethodPost, stockOrderPath(open)+"/"+ui.StockOrderIssue, url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()},
-				"if_match": {`"3"`}, "item_no": {"1"}, "batch_number": {batch}, "serial_numbers": {""}})
+				"if_match": {`"3"`}, "item_no": {"1"}, "batch_number": {batch}, "serial_numbers_1": {""}})
 		}
 		refused := post("B-7")
 		status(t, "a batch the list does not hold", refused, http.StatusUnprocessableEntity)
@@ -549,7 +549,7 @@ func TestStockOrderPickLists(t *testing.T) {
 		holds(t, "the page", r.body, `value="S300"`)
 		post := func(batch string) response {
 			return b.do(http.MethodPost, path, url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, "if_match": {`"3"`},
-				"issue_location": {"S300", "S300"}, "batch_number": {"", batch}, "serial_numbers": {"", ""}})
+				"issue_location": {"S300", "S300"}, "batch_number": {"", batch}, "serial_numbers_2": {""}})
 		}
 		refused := post("B-7")
 		status(t, "a batch the list does not hold", refused, http.StatusUnprocessableEntity)

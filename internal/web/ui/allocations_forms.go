@@ -33,8 +33,8 @@ type allocLineField struct {
 // AllocCycleFormPage is the form of a new allocation cycle
 // (createAllocationCycle; ADR-0064 §5): the company first, then its code,
 // name and kind, the assessment account an assessment posts on, the share
-// basis with its key figure or basis accounts, the sender and the
-// receivers with their shares. A person who may not create cycles gets the
+// basis with its key figure, the sender, the basis accounts a line an
+// account and the receivers with their shares. A person who may not create cycles gets the
 // page saying so in place of the form.
 func AllocCycleFormPage(s Shell, f AllocCycleForm) templ.Component {
 	return Screen(s, allocCycleFormPage(f))
@@ -68,7 +68,8 @@ func allocCompanyChoice(action, id string, companies []Option) ds.Form {
 
 // allocCycleFormOf is the form: a real form posting the CSRF token, its
 // idempotency key and the company; its header, its suggestions and its
-// lines. Create is its first button, the one Enter presses.
+// lines: the basis accounts', then the receivers', each with its button
+// for one more. Create is its first button, the one Enter presses.
 func allocCycleFormOf(f AllocCycleForm) ds.Form {
 	fields := allocCycleFields(f)
 	fields, wrong := saidWrong(f.Values, f.Errors, fields)
@@ -77,14 +78,15 @@ func allocCycleFormOf(f AllocCycleForm) ds.Form {
 	if f.CanAdd() {
 		buttons = append(buttons, addLineButton("alloc-cycle-add"))
 	}
-	buttons = append(buttons, ds.Button{Label: ds.M(i18n.AllocCancel), Kind: ds.Subtle, Href: AllocationCyclesPath})
+	buttons = append(buttons, ds.Button{Label: ds.M(i18n.AllocBasisAccountAdd), Kind: ds.Subtle, Icon: "add", Submit: true, Name: FieldOp, Value: OpAddBasis,
+		Attrs: templ.Attributes{"id": "alloc-cycle-add-basis"}}, ds.Button{Label: ds.M(i18n.AllocCancel), Kind: ds.Subtle, Href: AllocationCyclesPath})
 	form := ds.Form{ID: "alloc-cycle-form", Action: NewAllocationCyclePath, CSRF: f.CSRF,
 		Hidden:   []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}, {Name: FieldCompany, Value: f.Company}},
 		Sections: []ds.Section{{Title: ds.M(i18n.AllocCycleSection), Help: ds.M(i18n.AllocCycleHelp), Fields: fields}},
 		Body: ds.Group(allocSuggestions(allocCentersList, f.Centers, f.Picks.Centers), allocSuggestions(allocAccountsList, f.Accounts, f.Picks.Accounts),
-			allocLines("alloc-receivers", i18n.AllocReceivers, ds.M(i18n.AllocReceiversHint, f.Currency), f.LinesError, allocReceiverFields, f.Lines, f.Picks)),
+			allocBasisLines(f), allocLines("alloc-receivers", i18n.AllocReceivers, ds.M(i18n.AllocReceiversHint, f.Currency), f.LinesError, allocReceiverFields, f.Lines, f.Picks)),
 		Actions: ds.Region{Row: true, Body: ds.Group(buttons...)}}
-	if len(wrong) > 0 || f.LinesError != "" {
+	if len(wrong) > 0 || f.LinesError != "" || f.basisWrong() {
 		form.Errors = &ds.Message{ID: "alloc-cycle-errors", Title: ds.M(i18n.AllocFormErrors), Items: wrong}
 	}
 	return form
@@ -112,8 +114,6 @@ func allocCycleFields(f AllocCycleForm) []ds.Field {
 			Options: choices("", allocBasisValues, f.Values[FieldAllocBasis])},
 		{Kind: ds.SelectField, ID: "alloc-cycle-key", Name: FieldAllocKeyFigure, Label: ds.M(i18n.AllocKeyFigure), Help: ds.M(i18n.AllocKeyFigureHint),
 			Optional: true, Options: keyFigures},
-		{ID: "alloc-cycle-basis-accounts", Name: FieldAllocBasisAccounts, Label: ds.M(i18n.AllocBasisAccounts), Help: ds.M(i18n.AllocBasisAccountsHint),
-			Code: true, Optional: true, Attrs: codeAttrs("")},
 		searchedIn(ds.Field{ID: "alloc-cycle-sender", Name: FieldAllocSender, Label: ds.M(i18n.AllocSender), Help: ds.M(i18n.AllocSenderHint), Code: true, Required: true,
 			Attrs: codeAttrs(allocCentersList)}, f.Picks.Centers, "", f.Picks.Company),
 	}

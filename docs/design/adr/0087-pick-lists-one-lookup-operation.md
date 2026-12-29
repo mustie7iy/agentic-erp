@@ -812,3 +812,70 @@ package is touched.
   extended); in a browser the sales order's item key
   (`TestSalesOrderPickListsInTheBrowser`) and a material's language
   (`TestMaterialLanguagePickListInTheBrowser`).
+
+
+## As built (the repeating fields, lane lrep; product owner 2026-12-29: "for the 30 remaining fix it and create list")
+
+A screens-only change: no contract, API, migration or session change, no
+new kind and no new script. The five fields that held several codes in
+one text field are a line a code, each a search picker; 25 fields are
+still typed (`typedFieldsCeiling`), the other groups of batch 154's list,
+which need a kind the lookup does not have yet.
+
+- **A repeating field is the document lines the design system has**
+  (`ds.EditLines`), one column, a line a value: those sent, then one
+  empty line. A line left empty names nothing, so a value is taken out
+  by clearing its line. The values go to the API in the list it took
+  when one field held them all (`serial_numbers`, `basis_account_ids`),
+  in the lines' order.
+- **More lines are asked for by a button that sends nothing to the
+  API** (a submit, `op=add`; the basis accounts' `op=add-basis`, since
+  the cycle's form has the receivers' button already): the form is
+  drawn again as sent, nothing judged, no list read, under the same
+  idempotency key where the form keeps one. It stands beside the form's
+  own button and after it (`ds.ActionForm.Also`), so the form's own
+  button stays its first, the one Enter presses.
+- **Serial numbers** (a purchase order's intercompany goods issue, a
+  stock transport order's goods issue and goods receipt, a returns
+  order's receipt): the workspace's kind `serial-number` is the API's
+  `serial_number`, read under `lookup.code.read`. Each item has its own
+  field name (`serial_numbers_<item>`), a field a number, written in
+  capitals. A stock transport order's and a returns order's numbers are
+  searched and checked in the order's company, which travels with the
+  form (a company the person may not act in reads no list, so nothing
+  is sent); an intercompany goods issue's in every company the person
+  may act in, since the order names its supplying company by code
+  alone. An item shows one empty line; asked for more, an item that
+  names a number already gets five, as its material has serial numbers,
+  one a unit.
+- **The picker's rule holds for each number** (`pickedOnce` over
+  `pickedEntry`): one that is no entry of the list is said on its line
+  and nothing is sent. Within the form's 20 lookups, shared with its
+  batches; past them the API judges a number as before. A person who
+  may not read the list types the numbers, a field a number, with the
+  hint said once.
+- **A returns receipt takes only a serial number the company knows.**
+  The API writes a serial number a receipt names for the first time,
+  and so would take back a unit it never recorded; the screen offers
+  the company's serial numbers, which hold every unit a delivery named.
+  A unit sold before the company's stock was taken over is received
+  through the API. For the product owner to overrule: the alternative
+  is this one field left typed.
+- **A goods receipt against a purchase order keeps its text area**
+  (`serials_<item>`, outside the guard's list as before): it names new
+  serial numbers, which no list can hold.
+- **An allocation cycle's basis accounts** are searched in the
+  company's accounts and found through the lookup with the ids the
+  cycle takes, as its assessment account is; an account the list does
+  not hold is said on its line, what the API says of them as a whole
+  over the lines. A person who may not read the list types each with
+  the form's suggestions, as before.
+- **Not done:** the API's refusal of one basis account
+  (`basis_account_ids[1]`) is said in the page's notice and not on the
+  account's line, as before the lines; a field for each unit of an
+  item at once would need the item to say that its material has serial
+  numbers, which an order's item does not.
+- **The form ledger no longer waives the refusal** of a stock transport
+  order's goods issue and goods receipt: a serial number the list does
+  not hold is a wrong input the page refuses, and
+  `TestRoundTripsOfSerialNumbers` shows it against the real API.
