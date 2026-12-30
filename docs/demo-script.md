@@ -699,3 +699,98 @@ recommendation on TY-7001 was scripted, not a model's: say so.
 **To reset.** TY-7001 can be decided once, and `TY-7002.pdf` captured once
 (a second time: "This document has already been captured."). For a second
 showing run `make try-it` again.
+||||||| 34c6c8ee1
+
+
+## Journey 2: bank statement lines matched to customer invoices
+
+About ten minutes. **People:** Tom Treasurer, then Ruth Receivables; two
+browsers help. **The point for a controller:** rules do the certain part,
+an agent proposes the uncertain part with its reason and how sure it is,
+and only a person posts. Everything is Maple Industries Canada's, in CAD.
+
+**Already there** (the story made it on its own day). Northwind Traders
+has more than twenty open invoices. The newest statement of the bank
+`RBC` has four customer payments:
+
+| Line | Payer, and what the payment says | Amount | Left for |
+|---|---|---|---|
+| 1 | Northwind Traders, "Payment of invoice CI…" | 1,275.00 | Tom to match and post, live |
+| 2 | Northwind Traders, "Forklift training, both invoices" | 2,605.50 | Ruth: the agent's proposal, medium |
+| 3 | NWT Holdings, "Deposit return unit 14" | 1,390.25 | Ruth: the agent's proposal, low |
+| 4 | Northwind Traders, "Inv … and …" | 2,758.75 | a run of the agent by hand (below) |
+
+The agent's two proposals were made during the story, its model the
+stand-in. An agent run on a receipt cannot be started from a screen
+today: say so if asked.
+
+**Tom: the bank line becomes a receipt.**
+
+1. Sign in as **Tom Treasurer**. **Finance** → **Bank** (`/bank`),
+   choose Maple, and open the newest statement of `RBC` (four lines, not
+   reconciled): `/bank/statements/{id}`.
+2. **Line 1**, **Not matched**: **Payer or payee** and **What the payment
+   says** are what the bank sent. Open **Match by hand**, choose **An
+   incoming payment, to the bank's incoming payments clearing account**,
+   give a reason under **Why**, send it: "The line is matched."
+3. **Post the line** (leave the date empty): "The line is posted." The
+   money is in the bank's account and waits on clearing account 1015; no
+   invoice is touched yet. Lines 2 to 4 are at this point already.
+
+**Ruth: the rules first.**
+
+4. Sign in as **Ruth Receivables**. **Sales** → **Incoming payments**
+   (`/receipts`) → **Receipts to apply** (`/receipts/unapplied`), choose
+   Maple: the receipts that wait, 1,275.00 among them; two have an **Open
+   proposal**.
+5. **Propose matches**. It lands on **Receipt proposals**
+   (`/receipt-proposals`): "The matching rules ran", with one new
+   proposal, 1,275.00, found by **Rule: invoice named in the payment's
+   text**, confidence **High**.
+6. Open it (`/receipt-proposals/{id}`): the reason, and the one invoice it
+   pays. **Accept and apply the receipt**: "The proposal is accepted and
+   the receipt applied." **Incoming payment that applied the receipt**
+   (`/receipts/{id}`) shows the invoice cleared.
+
+**Ruth: then the agent's proposals.**
+
+7. Back in the list, two are found by **Assistant: an agent, not a
+   rule**. Open 2,605.50, **Medium**. Read **Why**: which invoices, and
+   why the agent believes it. **Proposed by** names the agent.
+8. **What the agent read and did** (`/agent-sessions/{id}`): its two
+   calls, one that reads and one that proposes. It holds no permission to
+   apply a payment, and a person must accept.
+9. Go back and **Accept and apply the receipt**: two invoices cleared by
+   one payment that named neither.
+10. Open 1,390.25, **Low**. The payer is no customer, and the bank's text
+    speaks of a deposit: only the amounts fit. Under **Reject the
+    proposal** give the reason, "Our rent deposit back from the landlord,
+    not a customer's payment.", and send it: "The proposal is rejected.
+    The receipt still waits to be applied." Neither the rules nor the
+    agent propose these items for it again.
+
+**What to say.** Three payments, three different answers: certain by
+rule, likely by agent, wrong by agent and stopped by a person. Each is on
+record with who proposed, why, and who decided.
+
+**The agent run by hand, on the real model.** Only in a try-out started
+on the real model (docs/try-it.md), and only when the product owner has
+said yes to the cost. Line 4's text shortens its invoices' numbers, which
+the rules do not read. In a second Terminal window:
+
+```
+D=${TMPDIR:-/tmp}/erp-try-it; cd "$D/work"; . ./receipt-journey.env
+export ERP_API_URL=http://127.0.0.1:39180 ERP_ADMIN_URL=http://127.0.0.1:39190
+export ERP_AGENT_TOKEN=$("$D/bin/erp" token -tenant "$(jq -r .tenant_id "$D/people.json")" -subject receipt-agent)
+"$D/bin/erp" agent receipt-match -legal-entity "$LEGAL_ENTITY" -receipt "$RECEIPT"
+```
+
+Then Ruth opens **Receipt proposals** and decides it as in steps 7 to 9.
+The agent may also make no proposal and say why; both are right answers.
+Its words are its own: do not promise the audience a sentence.
+
+**To play it again.** The decisions are postings and stay. Stop the
+try-out (Ctrl-C) and `make try-it` tells the story anew. To rehearse
+without using it up, stop before each last button: opening pages and
+reading proposals changes nothing; steps 2, 3, 5, 6, 9 and 10 can each be
+done once.

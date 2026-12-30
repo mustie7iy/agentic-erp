@@ -10,14 +10,15 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/ui/ds"
 )
 
-// Receipt proposals (ADR-0063 As built V008 slice A; lane scrfin): how the
-// matching rules would apply the receipts that wait, each proposal the
+// Receipt proposals (ADR-0063 As built V008; lanes scrfin and j2): how the
+// matching rules, or the receipt matching agent for a receipt they leave
+// unmatched, would apply the receipts that wait, each proposal the
 // customer and the open items a receipt pays. Their list by status with
 // the run that makes them, and a proposal's page with its items and its
 // two decisions: accept, which applies the receipt, and reject. Every
 // figure, the rule's reason and the confidence class are the API's. A
-// proposal's origin is its rule's tag: the API names no other source, and
-// a tag of another would stand beside it in the same cell.
+// proposal's origin is its rule's tag; the assistant's page also names the
+// agent and links its session.
 
 // The proposals' addresses and the verbs under them.
 const (
@@ -198,7 +199,8 @@ type ReceiptProposalDecide struct {
 // entry's number and page, the statement line that posted it), the
 // customer, the rule's tag, confidence and reason, its items, how it was
 // decided (the incoming payment that applied the receipt, or the reason
-// of its rejection), the notice of what was just done, the API's refusal,
+// of its rejection), the agent that proposed it and its session, when one
+// did, the notice of what was just done, the API's refusal,
 // and its decisions while it is open, for a person who may decide.
 type ReceiptProposalDoc struct {
 	Company, Reason          string
@@ -212,6 +214,8 @@ type ReceiptProposalDoc struct {
 	Created                  time.Time
 	Items                    []ReceiptProposalItem
 	Payment, PaymentPath     string
+	Agent                    *Name
+	SessionPath              string
 	DecisionReason           string
 	DecidedAt                *time.Time
 	DecidedBy                *Name
@@ -246,7 +250,8 @@ func receiptProposalDocument(d ReceiptProposalDoc) ds.DocumentPage {
 	}
 	body = append(body, ds.Card{Title: ds.M(i18n.RcptPropFacts), Body: ds.Facts{Rows: true, Items: receiptProposalFacts(d)}})
 	body = append(body, journalLinks(journalLink{d.PaymentPath, i18n.RcptPropPaymentLink}, journalLink{d.ReceiptPath, i18n.ArReceiptReceiptLink},
-		journalLink{d.Statement, i18n.ArReceiptStatementLink}, journalLink{d.Unapplied, i18n.ArReceiptUnappliedLink})...)
+		journalLink{d.Statement, i18n.ArReceiptStatementLink}, journalLink{d.SessionPath, i18n.RcptPropSessionLink},
+		journalLink{d.Unapplied, i18n.ArReceiptUnappliedLink})...)
 	return ds.DocumentPage{
 		Header: ds.PageHeader{
 			Breadcrumb: ds.Breadcrumb{{Label: ds.M(i18n.ArReceiptTitle), Href: ArReceiptsPath}, {Label: ds.M(i18n.RcptPropTitle), Href: ReceiptProposalsPath},
@@ -268,6 +273,9 @@ func receiptProposalFacts(d ReceiptProposalDoc) []ds.Fact {
 		{Label: ds.M(i18n.RcptPropRule), Value: rcptPropRule(d.Rule)},
 		{Label: ds.M(i18n.RcptPropConfidence), Value: rcptPropConfidence(d.Confidence)},
 		{Label: ds.M(i18n.RcptPropReason), Value: ds.Data(d.Reason)},
+	}
+	if d.Agent != nil {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.RcptPropProposedBy), Value: principal(*d.Agent)})
 	}
 	if d.Payment != "" {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.RcptPropPayment), Value: codeLink(d.Payment, d.PaymentPath)})
