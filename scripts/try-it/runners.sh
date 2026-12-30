@@ -36,11 +36,18 @@ RUNNER_AGENTS='risk-agent access-agent integration-agent count-agent'
 RUNNER_AGENTS="$RUNNER_AGENTS collections-agent"
 RUNNERS_PID="$DIR/runners.pid"
 
-# live_runners_named refuses a TRY_IT_LIVE_RUNNERS that names no agents;
-# start asks it before the story, not half an hour later.
+# live_runners_named refuses a TRY_IT_LIVE_RUNNERS that names an agent
+# without a runner in the try-out; start asks it before the story, not half
+# an hour later.
 live_runners_named() {
-  [[ "${TRY_IT_LIVE_RUNNERS:-}" =~ ^[a-z\ -]*$ ]] ||
-    die "TRY_IT_LIVE_RUNNERS must name agents by their subjects, with spaces between, not $TRY_IT_LIVE_RUNNERS"
+  local subject
+  [[ "${TRY_IT_LIVE_RUNNERS:-}" =~ ^[a-z\ -]*$ ]] || die "TRY_IT_LIVE_RUNNERS must name agents among: $RUNNER_AGENTS"
+  for subject in ${TRY_IT_LIVE_RUNNERS:-}; do
+    case " $RUNNER_AGENTS " in
+      *" $subject "*) ;;
+      *) die "TRY_IT_LIVE_RUNNERS must name agents among: $RUNNER_AGENTS (not $subject)" ;;
+    esac
+  done
 }
 
 # start_runners TENANT installs the agent scripts for the model stand-in

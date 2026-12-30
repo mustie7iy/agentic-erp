@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 	"github.com/google/uuid"
@@ -100,7 +101,7 @@ func TestAskJourneyInTheBrowser(t *testing.T) {
 	company := "legal_entity_id=" + s.f.DE.String()
 	for _, source := range []struct{ link, text string }{
 		{"/collections?key_date=2026-06-30&" + company, "140.00"},
-		{"/receivables/statement?customer=" + s.customer.String() + "&" + company, "Southwind"},
+		{"/receivables/statement?customer=" + s.customer.String() + "&" + company + fmt.Sprintf("&from=%d-01-01", time.Now().UTC().Year()-1), "100.00"},
 	} {
 		if err := chromedp.Do(ctx, chromedp.Navigate(s.url+"/agent-runs/"+run)); err != nil {
 			t.Fatal(err)

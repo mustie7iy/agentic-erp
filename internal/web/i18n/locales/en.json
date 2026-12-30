@@ -9047,7 +9047,7 @@
   "agentadmin.calls.title": "Tool calls",
   "agentadmin.calls.empty": "No tool call was recorded in this session",
   "agentadmin.calls.refused": "The tool calls cannot be shown",
-  "agentadmin.calls.hint": "A linked operation opens the page that shows the same records as they are now; they may have changed since the agent read them.",
+  "agentadmin.calls.hint": "A linked operation opens the page where its records are found, as they are now; it may show more than the agent read.",
   "agentadmin.seq": "No.",
   "agentadmin.tool": "Operation",
   "agentadmin.input": "Input (as recorded, minimized)",

@@ -502,9 +502,12 @@ and follows the run to its answer and to what the answer rests on.
    recommendations to its session ("See what the agent read"), and a run a
    runner holds has the way to see where it stands now, as a queued one had.
    The session's page names the collections agent's reads in the workspace's
-   words and links each to the page that shows the same records, with the
-   company, key date or customer the call asked for, for a person who may
-   open that page; the page shows them as they are now, and says so. The
+   words and links each to the page where its records are found, with the
+   company, key date, customer and status the call asked for where that page
+   has the filter, for a person who may open it (open items: the customer's
+   account statement, from the start of the year before). The page shows the
+   records as they are now and may show more than was read; the session's
+   page says so. The
    words and the link come from the recorded call, never from the model's
    text; an id is parsed before it is put in an address. A read the
    workspace has no page for, and a call that failed, keep the operation's

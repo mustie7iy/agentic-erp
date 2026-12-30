@@ -110,6 +110,9 @@ func TestAgentRunProgressStubbed(t *testing.T) {
 	if p := b.get(pr.pages["no words"]).page(t); strings.Contains(p.raw, "Who is running it") {
 		t.Error("no words: got who runs a run nobody picked up, want none")
 	}
+	if p := b.get(pr.pages["completed"]).page(t); strings.Contains(p.raw, "Show where it stands now") {
+		t.Error("completed: got the way to see where it stands now, want none: the run has ended")
+	}
 	if !as.queried("session_id", pr.lost.String()) {
 		t.Error("lost: got no recommendations asked for the run's session, want them")
 	}

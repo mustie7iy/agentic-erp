@@ -349,6 +349,9 @@ status=0
 runners "$d" TRY_IT_LIVE_RUNNERS='../x' 'start_runners T' >/dev/null 2>"$d/out/err" || status=$?
 check "a live runner that names no agent is refused" bash -c '[ "$1" = 1 ] && grep -q "TRY_IT_LIVE_RUNNERS must name" "$2"' _ "$status" "$d/out/err"
 status=0
+runners "$d" TRY_IT_LIVE_RUNNERS='collection-agent' 'live_runners_named' >/dev/null 2>"$d/out/err" || status=$?
+check "a live runner misspelt is refused" bash -c '[ "$1" = 1 ] && grep -q "not collection-agent" "$2"' _ "$status" "$d/out/err"
+status=0
 runners "$d" TRY_IT_RUNNER_RENEW=soon 'start_runners T' >/dev/null 2>"$d/out/err" || status=$?
 check "a renewal that is no number is refused" bash -c '[ "$1" = 1 ] && grep -q "TRY_IT_RUNNER_RENEW must be" "$2"' _ "$status" "$d/out/err"
 

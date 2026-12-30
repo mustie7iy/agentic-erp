@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-faster/jx"
 	"github.com/google/uuid"
@@ -36,7 +37,7 @@ func TestAgentAdminSource(t *testing.T) {
 		{"the worklist", "getCollectionWorklist", dated, sourcePerms, false, i18n.CollectionTitle, "/collections?key_date=2026-12-30&legal_entity_id=" + company.String()},
 		{"the aging", "getReceivablesAging", dated, sourcePerms, false, i18n.ReceivableAgingTitle, "/receivables/aging?key_date=2026-12-30&legal_entity_id=" + company.String()},
 		{"a customer's open items", "listOpenItems", gen.AgentToolCallInput{"legal_entity_id": id(company), "partner_id": id(customer)}, sourcePerms, false,
-			i18n.ReceivableStatementTitle, "/receivables/statement?customer=" + customer.String() + "&legal_entity_id=" + company.String()},
+			i18n.ReceivableStatementTitle, "/receivables/statement?customer=" + customer.String() + "&legal_entity_id=" + company.String() + "&from=2026-01-01"},
 		{"open items of a partner it said nothing on", "listOpenItems", gen.AgentToolCallInput{"partner_id": id(other)}, sourcePerms, false, "", ""},
 		{"open items of no partner", "listOpenItems", inCompany, sourcePerms, false, "", ""},
 		{"the dunning runs", "listDunningRuns", inCompany, sourcePerms, false, i18n.CollectionDunningTitle, "/dunning?legal_entity_id=" + company.String()},
@@ -45,6 +46,8 @@ func TestAgentAdminSource(t *testing.T) {
 		{"a customer's invoices", "listCustomerInvoices", gen.AgentToolCallInput{"legal_entity_id": id(company), "customer_id": id(customer)}, sourcePerms, false,
 			i18n.ArInvoiceNav, "/customer-invoices?customer_id=" + customer.String() + "&legal_entity_id=" + company.String()},
 		{"the dispute cases", "listDisputeCases", inCompany, sourcePerms, false, i18n.CollectionDisputesTitle, "/disputes?legal_entity_id=" + company.String()},
+		{"a customer's open cases", "listDisputeCases", gen.AgentToolCallInput{"legal_entity_id": id(company), "customer_id": id(customer), "status": jx.Raw(`"open"`)},
+			sourcePerms, false, i18n.CollectionDisputesTitle, "/disputes?legal_entity_id=" + company.String() + "&status=open"},
 		{"a dispute case", "getDisputeCase", gen.AgentToolCallInput{"id": id(other)}, sourcePerms, false, i18n.CollectionCaseTitle, "/disputes/" + other.String()},
 		{"a case by no id", "getDisputeCase", gen.AgentToolCallInput{"id": jx.Raw(`"../x"`)}, sourcePerms, false, "", ""},
 		{"a case by a number", "getDisputeCase", gen.AgentToolCallInput{"id": jx.Raw(`7`)}, sourcePerms, false, "", ""},
@@ -61,7 +64,7 @@ func TestAgentAdminSource(t *testing.T) {
 			m.permissions[p] = true
 		}
 		t.Run(c.name, func(t *testing.T) {
-			got := agentAdminSource(m, gen.AgentToolCall{Tool: c.tool, Input: c.input, IsError: c.failed}, agentAdminCustomers(recs))
+			got := agentAdminSource(m, gen.AgentToolCall{Tool: c.tool, Input: c.input, IsError: c.failed, CalledAt: time.Date(2027, 1, 1, 7, 0, 0, 0, time.UTC)}, agentAdminCustomers(recs))
 			switch {
 			case c.path == "" && got != nil:
 				t.Errorf("got %+v, want no source", *got)

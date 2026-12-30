@@ -9047,7 +9047,7 @@
   "agentadmin.calls.title": "Appels d'outils",
   "agentadmin.calls.empty": "Aucun appel d'outil n'a été enregistré dans cette session",
   "agentadmin.calls.refused": "Les appels d'outils ne peuvent pas être affichés",
-  "agentadmin.calls.hint": "Une opération avec un lien ouvre la page qui montre les mêmes données telles qu'elles sont maintenant; elles peuvent avoir changé depuis que l'agent les a lues.",
+  "agentadmin.calls.hint": "Une opération avec un lien ouvre la page où se trouvent ses données, telles qu'elles sont maintenant; la page peut en montrer plus que ce que l'agent a lu.",
   "agentadmin.seq": "N°",
   "agentadmin.tool": "Opération",
   "agentadmin.input": "Entrée (telle qu'enregistrée, minimisée)",
