@@ -150,7 +150,8 @@ const (
 var exceptionsReads = []string{permReadSuppliers, permReadInvoices, permReadOrders, permReadReceipts}
 
 // mayAskAboutInvoice says whether the person may ask the exceptions agent
-// to look into an invoice.
+// to look into an invoice; its page asks besides that the invoice's
+// recommendations were read, which the run's page needs too.
 func (m me) mayAskAboutInvoice() bool {
 	return m.may(permAgentRunRequest) && !slices.ContainsFunc(exceptionsReads, func(perm string) bool { return !m.may(perm) })
 }

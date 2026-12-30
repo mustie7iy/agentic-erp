@@ -2666,10 +2666,10 @@ func (s *AgentRunPage) SetNextPageToken(val OptString) {
 
 func (*AgentRunPage) listAgentRunsRes() {}
 
-// A run's parameters by name, each a string: `company` (a company's code), `customer`, `rfq`, `run`
-// and `id` (ids), `role` (a role's code or id), `period` (`YYYY-MM-DD..YYYY-MM-DD`), `key_date`
-// (`YYYY-MM-DD`), `year`, `max`, `add` (permission codes, comma-separated), `plant`, `material`,
-// `category`, `process` and `type`, as the agent declares them (ADR-0086).
+// A run's parameters by name, each a string: `company` (a company's code), `customer`, `rfq`, `run`,
+// `invoice` and `id` (ids), `role` (a role's code or id), `period` (`YYYY-MM-DD..YYYY-MM-DD`),
+// `key_date` (`YYYY-MM-DD`), `year`, `max`, `add` (permission codes, comma-separated), `plant`,
+// `material`, `category`, `process` and `type`, as the agent declares them (ADR-0086).
 // Ref: #/components/schemas/AgentRunParameters
 type AgentRunParameters map[string]string
 

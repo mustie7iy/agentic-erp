@@ -159,7 +159,7 @@ the API (ERP_API_URL, ERP_TOKEN):
 
 agents (ERP_AGENT_TOKEN; models through the cell's gateway, ERP_AGENT_MODEL an alias):
   agent serve [-every 5s]   the agents' runner (operators): runs the runs people ask for, one at a time (ADR-0086)
-  agent invoices | config | migration | test | reconcile -statement ID | close-accruals -close ID
+  agent invoices [-invoice ID] | config | migration | test | reconcile -statement ID | close-accruals -close ID
                  | close-variances -close ID [-basis B]
                  | cash-variance -company CODE -period FROM..TO [-lag 7]
                  | tax-draft -registration CODE -period YYYY-MM-DD

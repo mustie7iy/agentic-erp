@@ -106,8 +106,9 @@ func (s *Server) showInvoice(w http.ResponseWriter, r *http.Request, p *person, 
 	if inv.Status == "parked" && m.may(permCaptureInvoices) {
 		ip.Edit = invoicePath(id) + "/edit"
 	}
-	// One recommendation at a time: while one is open the page shows it.
-	if inv.Status == "on_hold" && m.mayAskAboutInvoice() && !openRecommendation(recs) {
+	// One recommendation at a time: while one is open the page shows it,
+	// and where they were not read none is known to be open.
+	if inv.Status == "on_hold" && m.mayAskAboutInvoice() && ip.RecsShown && ip.RecsError == nil && !openRecommendation(recs) {
 		ip.Ask = &ui.AgentAsk{Agent: exceptionsAgent, Param: runInvoice, Value: id.String(), CSRF: p.CSRF, Key: uuid.NewString()}
 	}
 	if clearable(inv) && mayClear(m) {

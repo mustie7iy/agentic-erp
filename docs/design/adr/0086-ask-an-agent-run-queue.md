@@ -520,8 +520,9 @@ problem code or migration is added.
    whose page links the invoice and, once completed, the recommendation.
    It is shown to a person who holds `agents.run.request` and every read
    permission of the agent (`TestExceptionsReadsAreTheAPIs` holds the
-   screen's list to `Requires()`), while the invoice is on hold and no
-   recommendation on it is open. The API decides each request; a refusal
+   screen's list to `Requires()`), while the invoice is on hold and its
+   recommendations were read (`agents.session.read`, which the run's page
+   needs too) and none is open. The API decides each request; a refusal
    is said in one sentence, with the way back to the invoice.
 5. **The try-out.** The accounts payable accountant's job in the story
    may ask for agents' runs, Alex asks about TY-7001, and the runner of
@@ -537,6 +538,8 @@ off, and an agent that recommends while a person decides.
 Defaults taken (for the product owner's digest): one run of this agent at
 a time per tenant holds here too, so a second person asking about another
 invoice meanwhile is told to wait; the button is hidden, not greyed, from
-a person who may not ask; on **Ask an agent** the invoice is given by its
+a person who may not ask; `recommendation_open` tells a person who may ask
+about an invoice but not read agents' sessions that a recommendation on it
+is open, and nothing more of it; on **Ask an agent** the invoice is given by its
 id, as other documents are, since no list of held invoices to choose from
 is served there.

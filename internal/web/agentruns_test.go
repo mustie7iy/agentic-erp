@@ -93,6 +93,15 @@ func TestAskAboutAnInvoice(t *testing.T) {
 	if strings.Contains(s.as(d.viewer).get(invoicePath(d.variance)).body, "act-ask-agent") {
 		t.Error("a person who may not ask: got the agent offered, want none")
 	}
+	// Asking needs each of the permissions the agent reads with, and
+	// following the run agents.session.read.
+	for _, perm := range []string{permReadSuppliers, permReadRecommendations} {
+		s.f.Tenant.Revoke(t, perm, s.f.Approver)
+		if offered(d.variance) {
+			t.Errorf("a person who may ask, without %s: got the agent offered, want none", perm)
+		}
+		s.f.Tenant.Grant(t, perm, s.f.Approver)
+	}
 	form, late := askPage(b, d.variance), askPage(b, d.variance)
 	asked := b.do(http.MethodPost, ui.NewAgentRunPath, form)
 	if asked.status != http.StatusSeeOther || !strings.HasSuffix(asked.location(), "?done=asked") {
