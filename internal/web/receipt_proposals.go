@@ -15,9 +15,9 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
-// Receipt proposals (ADR-0063 As built V008 slice A; lane scrfin): the
-// list of how the matching rules would apply the receipts that wait, the
-// run that makes them, and a proposal's page with its two decisions.
+// Receipt proposals (ADR-0063 As built V008; lanes scrfin and j2): the
+// list of how the matching rules, or the receipt matching agent, would
+// apply the receipts that wait, the run of the rules, and a proposal's page with its two decisions.
 // Reading is the receivables' read; proposing, accepting and rejecting
 // are the permission that applies a receipt, each human-only, as the
 // operations say. Accepting applies the receipt through the API's one
@@ -72,7 +72,7 @@ var (
 		"rejected": i18n.RcptPropStatusRejected, "superseded": i18n.RcptPropStatusSuperseded, ui.ReceiptProposalsAll: i18n.RcptPropAll}
 	rcptPropTabs  = []string{ui.ReceiptProposalsOpen, "accepted", "rejected", "superseded", ui.ReceiptProposalsAll}
 	rcptPropRules = map[string]i18n.Key{"invoice_reference": i18n.RcptPropRuleReference, "payer_amount": i18n.RcptPropRulePayerAmount,
-		"payer_items": i18n.RcptPropRulePayerItems, "amount": i18n.RcptPropRuleAmount}
+		"payer_items": i18n.RcptPropRulePayerItems, "amount": i18n.RcptPropRuleAmount, "assistant": i18n.RcptPropRuleAssistant}
 	rcptPropConfidences = map[string]i18n.Key{"high": i18n.RcptPropConfidenceHigh, "medium": i18n.RcptPropConfidenceMedium,
 		"low": i18n.RcptPropConfidenceLow}
 	rcptPropDone = map[string]i18n.Key{"accepted": i18n.RcptPropDoneAccepted, "rejected": i18n.RcptPropDoneRejected}
@@ -257,8 +257,9 @@ func (s *Server) showReceiptProposal(w http.ResponseWriter, r *http.Request, p *
 }
 
 // receiptProposalDoc is the proposal as its page shows it: its receipt's
-// and items' entries, its statement, its customer and the incoming
-// payment that applied it linked for a person who may read them.
+// and items' entries, its statement, its customer, the incoming payment
+// that applied it and, for the assistant's, the agent's session linked for
+// a person who may read them.
 func receiptProposalDoc(rp gen.ReceiptProposal, m me) ui.ReceiptProposalDoc {
 	d := ui.ReceiptProposalDoc{Company: codeName(rp.CompanyCode, rp.CompanyName), Reason: rp.Reason, Status: labelOf(rcptPropStatuses, rp.Status),
 		Rule: labelOf(rcptPropRules, rp.Rule), Confidence: labelOf(rcptPropConfidences, rp.Confidence),
@@ -271,6 +272,12 @@ func receiptProposalDoc(rp gen.ReceiptProposal, m me) ui.ReceiptProposalDoc {
 	}
 	if sid, ok := rp.BankStatementID.Get(); ok && m.may(permReadStatements) {
 		d.Statement = statementPath(sid)
+	}
+	if name, ok := rp.AgentName.Get(); ok {
+		d.Agent = &ui.Name{Text: name, Agent: true}
+	}
+	if sid, ok := rp.SessionID.Get(); ok && m.may(permReadRecommendations) {
+		d.SessionPath = ui.AgentSessionPath(sid.String())
 	}
 	if pid, ok := rp.IncomingPaymentID.Get(); ok {
 		d.PaymentPath = arReceiptPath(pid)

@@ -147,6 +147,7 @@ func lineView(open bool) LineView {
 	}
 	outcome := Label{Key: i18n.OutcomeRejected}
 	m := matchInfo(true)
+	l.Payments, l.More = []LinePayment{{Party: "Northwind Traders", Remittance: "INV 14 AND 16"}, {}}, 2
 	l.Reversal, l.Text, l.LastOutcome, l.Match, l.Status = true, "CHARGES", &outcome, &m, Label{Key: i18n.LineStatusProposed}
 	form := func(verb string) *LineForm { return &LineForm{Verb: verb, Line: 1, ID: "line-1-" + verb, Action: "/x"} }
 	l.Accept, l.Reject, l.Exclude, l.Post = form(LineAccept), form(LineReject), form(LineExclude), form(LinePost)
@@ -380,6 +381,12 @@ func TestBankFolds(t *testing.T) {
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the line: got %s, want %s in it", got, want)
+		}
+	}
+	open := markup(t, lineCard(lineView(true)))
+	for _, want := range []string{"Payer or payee", "Northwind Traders", "What the payment says", "INV 14 AND 16", "More payments in this booking, not shown: 2."} {
+		if !strings.Contains(open, want) {
+			t.Errorf("a line's payments: got no %q", want)
 		}
 	}
 	if decided := markup(t, lineCard(lineView(false))); strings.Contains(decided, "<details") || strings.Contains(decided, "<form") {

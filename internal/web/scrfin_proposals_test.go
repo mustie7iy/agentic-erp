@@ -193,6 +193,7 @@ func TestReceiptProposalRunStubbed(t *testing.T) {
 // document linked for a person who may open it; while open, its two
 // decisions at the proposal's version for a person who may apply
 // receipts; accepted, its payment and who decided; rejected, its reason;
+// the assistant's, its agent and, for a person who may read it, session;
 // a proposal not found, refused or no id.
 func TestReceiptProposalPageStubbed(t *testing.T) {
 	t.Parallel()
@@ -236,6 +237,24 @@ func TestReceiptProposalPageStubbed(t *testing.T) {
 	_, jb, _ := stubStack(t, rejected.st)
 	holds(t, "rejected by someone the API does not name", jb.get(rejected.path).page(t).mainText(), "Rejected",
 		"Reason for the rejection Another customer's payment.", "Decided by Unknown")
+	agentsOwn := newRcptStub("open", append([]string{permReadRecommendations}, rcptEverything...)...)
+	session := uuid.New()
+	assistant := func(w http.ResponseWriter, r *http.Request) {
+		body := strings.Replace(agentsOwn.proposalJSON("open"), `"rule":"invoice_reference"`,
+			fmt.Sprintf(`"rule":"assistant","session_id":%q,"agent_id":%q,"agent_name":"Receipt matching agent"`, session, uuid.New()), 1)
+		answer(200, body)(w, r)
+	}
+	agentsOwn.st.routes["GET /v1/receipt-proposals/"] = assistant
+	_, gb, _ := stubStack(t, agentsOwn.st)
+	gp := gb.get(agentsOwn.path).page(t)
+	holds(t, "the assistant's", gp.mainText(), "Assistant: an agent, not a rule", "Proposed by Receipt matching agent")
+	if !linked(gp, ui.AgentSessionPath(session.String())) {
+		t.Error("the assistant's: got no link to the agent's session")
+	}
+	agentsOwn.st.routes["GET /v1/me"] = answer(200, meJSON(rcptEverything...))
+	if linked(gb.get(agentsOwn.path).page(t), ui.AgentSessionPath(session.String())) {
+		t.Error("a person who may not read agents' sessions: got the session linked, want none")
+	}
 	status(t, "a proposal that is no id", b.get(ui.ReceiptProposalsPath+"/x"), http.StatusNotFound)
 	for name, tc := range map[string]struct {
 		route  string

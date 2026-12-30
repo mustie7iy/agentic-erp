@@ -136,8 +136,28 @@ func lineFacts(l LineView) []ds.Fact {
 	if l.Text != "" {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.LineText), Value: ds.Note{Body: ds.Raw(l.Text), Data: true}})
 	}
+	facts = append(facts, paymentFacts(l)...)
 	if l.LastOutcome != nil {
 		facts = append(facts, ds.Fact{Label: ds.M(i18n.LineLastProposal), Value: labelMsg(*l.LastOutcome)})
+	}
+	return facts
+}
+
+// paymentFacts are who paid or was paid by a line, and what each payment
+// says, which is what a person matches a customer's payment by; then how
+// many payments of a batch booking are not shown.
+func paymentFacts(l LineView) []ds.Fact {
+	var facts []ds.Fact
+	for _, p := range l.Payments {
+		if p.Party != "" {
+			facts = append(facts, ds.Fact{Label: ds.M(i18n.LineParty), Value: party(p.Party)})
+		}
+		if p.Remittance != "" {
+			facts = append(facts, ds.Fact{Label: ds.M(i18n.LineRemittance), Value: ds.Note{Body: ds.Raw(p.Remittance), Data: true}})
+		}
+	}
+	if l.More > 0 {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.LineParty), Value: ds.M(i18n.LineMorePayments, l.More)})
 	}
 	return facts
 }
