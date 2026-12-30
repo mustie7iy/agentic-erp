@@ -409,6 +409,7 @@ type AccrualPage struct {
 	Reject                  *RejectForm
 	Why                     i18n.Key
 	Audit                   string
+	Session                 string // the agent's session, for a person who may read it
 	Done                    i18n.Key
 	Refusal                 *Refusal
 }

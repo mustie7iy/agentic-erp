@@ -2025,6 +2025,7 @@ const (
 	ClosingAccrualEntryLink          Key = "closing.accrual.entry.link"
 	ClosingAccrualReversalLink       Key = "closing.accrual.reversal.link"
 	ClosingAccrualClose              Key = "closing.accrual.close"
+	ClosingAgentSessionLink          Key = "closing.agent.session.link"
 	ClosingAccrualRejectTitle        Key = "closing.accrual.reject.title"
 	ClosingAccrualRejectHint         Key = "closing.accrual.reject.hint"
 	ClosingAccrualRejectReason       Key = "closing.accrual.reject.reason"

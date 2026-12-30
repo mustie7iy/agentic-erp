@@ -261,8 +261,10 @@ today's month for Maple Industries Canada, as a real close does, then
 unlocks it again through an approved unlock request and closes and locks
 the previous month instead. So you can post today in Maple (goods
 receipts, billing, invoices), while **Period close** still shows a closed,
-locked month. Period close still shows today's close as signed off while
-its periods are open (it reopens on its next change), the group MAPLE's
+locked month. The **Close cockpit** shows today's close open again: after
+its sign-off late invoices arrived, and the close agent proposed an
+accrual and a comment on a variance that wait for **Carla Controller**
+(docs/demo-script.md, **Journey 4**). The group MAPLE's
 final run for this month reads as stale, and in January the locked month
 is last year's December. Everything the story made can be looked at.
 
@@ -676,7 +678,7 @@ story's calls keep the 0.00 USD they were recorded at. The prices are in
 `scripts/try-it/model-prices.json`.
 
 **The agents' budgets.** The story gives each agent a monthly budget of
-2.00 USD (the forecast agent 5.00). Before each call the product holds
+2.00 USD (the forecast and the close agent 5.00). Before each call the product holds
 what the call could cost at most (all 16,000 output tokens it may ask
 for, about 0.32 USD, plus its input), and settles it at the real cost
 after; so an agent is refused once its month's real spending leaves less

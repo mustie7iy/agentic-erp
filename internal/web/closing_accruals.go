@@ -200,7 +200,18 @@ func accrualPage(a gen.AccrualProposal, m me) ui.AccrualPage {
 	if at, ok := a.DecidedAt.Get(); ok {
 		ap.DecidedAt = &at
 	}
+	ap.Session = sessionLink(m, a.SessionID)
 	return ap
+}
+
+// sessionLink is the agent's session a proposal was made in, what the
+// agent read and did, for a person who may read agents' sessions; ""
+// otherwise.
+func sessionLink(m me, id uuid.UUID) string {
+	if !m.may(permReadRecommendations) {
+		return ""
+	}
+	return ui.AgentSessionPath(id.String())
 }
 
 // evidenceOf are the documents a proposal rests on: a journal entry

@@ -282,6 +282,9 @@ func commentPage(c gen.VarianceComment, m me) ui.VarCommentPage {
 		Author: ui.Name{Text: c.AuthorName, Agent: c.AuthorKind == "agent"}, Actual: moneyOf(c.Actual), Comparison: moneyOf(c.Comparison),
 		Variance: moneyOf(c.Variance), Created: c.CreatedAt, DecidedBy: c.DecidedByName.Or(""), DecidedAt: instantOf(c.DecidedAt),
 		Reason: c.DecisionReason.Or(""), Audit: auditLink(m, c.ID)}
+	if session, ok := c.SessionID.Get(); ok {
+		cp.Session = sessionLink(m, session)
+	}
 	for _, cited := range c.Citations {
 		cp.Citations = append(cp.Citations, ui.Citation{Number: cited.DocumentNumber, Year: cited.FiscalYear, Posting: cited.PostingDate,
 			Path: entryPath(cited.JournalEntryID)})

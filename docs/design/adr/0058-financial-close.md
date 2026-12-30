@@ -2076,3 +2076,24 @@ default, for the product owner to overrule:
   is refused rejecting its second proposal, it is refused cancelling that
   proposal's parked entry (403 `ledger.proposal_decided_by_person`);
   Carla then rejects it as before.
+
+**Agent journey 4 (po:2026-12-25; docs/demo-script.md, Journey 4).** No
+contract, permission or agent changes.
+
+- **A proposal leads to its session.** The page of an accrual proposal
+  and of a variance comment the agent proposed links the agent's session
+  ("What the agent read and did") for a person holding
+  `agents.session.read`; anyone else sees no link. Both answers already
+  carried `session_id`.
+- **The story leaves work to decide.** `close_journey_month_end`
+  (step_close), after today's month is open again (`close_month_open`),
+  posts late invoices and runs the agent twice on the stand-in: one
+  accrual (6200, Prairie Freight, citing three invoices) and one comment
+  (530000, citing its one entry) stay `proposed`. The close, signed off
+  before, is open again from the first proposal, as this ADR decides.
+- **The agent's run is still a command.** The close agent proposes
+  entries, and ADR-0086 §3 keeps such agents off the list a person asks
+  from a screen. Changing that is the product owner's decision.
+- **Tests.** `web.TestAgentSessionOfAProposalLinked`,
+  `e2e.TestCloseJourneyInTheBrowser` (both proposals from the closes'
+  list to the posted entry and to the recorded rejection).

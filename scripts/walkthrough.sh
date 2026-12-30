@@ -28947,6 +28947,7 @@ step_close() {
   close_consolidation
   close_month_open
   close_payables_due
+  close_journey_month_end
   close_journey_invoice
   passed
 }
@@ -28983,6 +28984,126 @@ close_payables_due() {
       listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$supplier" -p "due_date_to=$TODAY" -p page_size=500
     expect "$ref's open item, due by today" "$(field "[.items[] | select(.journal_entry_id == \"$entry\") | .amount.amount] | join(\" \")")" "-$gross"
   done
+}
+
+# close_journey_month_end leaves the work of agent journey 4 waiting for the
+# person who decides it (po:2026-12-25; docs/demo-script.md, Journey 4),
+# after every check of the story. Today's month is open again
+# (close_month_open), so its close takes the agent's proposals and is open
+# again itself:
+#   - one variance, 530000 IT Services, made by one invoice, with the close
+#     agent's comment against the prior period waiting; against the prior
+#     year it has none;
+#   - one accrual, Prairie Freight's monthly pallet storage on 6200, waiting
+#     as a parked entry. Its account stays below the variance threshold, so
+#     posting it asks for no further comment.
+# After the agent's runs Alex posts Fundy Chemicals' waste collection of
+# the last three months, on 6000: what a run of the agent by hand finds.
+# The close's id is kept in close-journey.env.
+close_journey_month_end() {
+  local close prairie fundy rideau entry day ids=() m1 m2 m3 session
+  m1=$(date_add "${TODAY:0:8}01" -1)
+  m2=$(date_add "${m1:0:8}01" -1)
+  m3=$(date_add "${m2:0:8}01" -1)
+  as carla
+  QUIET=1 api 200 '' listPeriodCloses -p "legal_entity_id=$LE" -p "fiscal_year=$YEAR"
+  close=$(field ".items[] | select(.fiscal_period == $((10#${TODAY:5:2}))) | .id")
+  as alex
+  prairie=$(migrated_supplier "Prairie Freight")
+  fundy=$(migrated_supplier "Fundy Chemicals")
+  rideau=$(migrated_supplier "Rideau IT")
+  say "The month is open again, and late invoices arrive. Prairie Freight stores Maple's pallets for a monthly fee; its"
+  say "invoices of ${m3:0:7}, ${m2:0:7} and ${m1:0:7} come together, this month's has not. Rideau IT Services invoices the"
+  say "replacement of a failed server:"
+  for day in "$m3" "$m2" "$m1"; do
+    journey_bill "$prairie" "PF-STORAGE-${day:0:7}" "$day" 6200 120.00 6.00 126.00 "Pallet storage of ${day:0:7}"
+    ids+=("$JOURNEY_BILL")
+  done
+  journey_bill "$rideau" "RIT-SERVER-${TODAY:0:7}" "$TODAY" 530000 4200.00 210.00 4410.00 "Server replaced after the outage, with data recovery"
+  entry=$JOURNEY_BILL_ENTRY
+  say "The close agent runs twice on this month's close, its model the stand-in. It proposes Prairie Freight's accrual:"
+  jq -n --arg close "$close" --arg le "$LE" --arg from "${m3:0:8}01" --arg to "$TODAY" --arg acct "$(account 6200)" --arg sup "$prairie" \
+    --arg month "${TODAY:0:7}" --argjson ids "$(printf '%s\n' "${ids[@]}" | jq -R . | jq -s .)" '{
+    vars: {session: "session id is ([0-9a-f-]{36})"},
+    turns: [
+      {tool: "getPeriodClose", input: {id: $close}},
+      {tool: "listSupplierInvoices", input: {legal_entity_id: $le, supplier_id: $sup, invoice_date_from: $from, invoice_date_to: $to}},
+      {tool: "listAccrualProposals", input: {close_id: $close}},
+      {tool: "listParkedJournalEntries", input: {legal_entity_id: $le, status: "parked"}},
+      {tool: "proposeAccrual", input: {body: {session_id: "{{session}}", close_id: $close, account_id: $acct, supplier_id: $sup,
+        amount: {amount: "120.00", currency: "CAD"}, description: "Pallet storage of \($month), not invoiced yet",
+        reason: "Prairie Freight invoiced 120.00 for pallet storage in each of the last three months and nothing for this one, so the same amount is accrued.",
+        evidence: [$ids[] | {kind: "supplier_invoice", document_id: .}]}}},
+      {final: "Proposed the accrual of Prairie Freight pallet storage, 120.00. The other monthly suppliers have invoiced this month or have a proposal already."}]}' \
+    >"$WORK/model-script.json"
+  close_agent_run "proposals made 1, refused 0." close-accruals -close "$close"
+  say "It explains the variance of 530000 IT Services against the prior period, and leaves 6000, which many invoices make:"
+  jq -n --arg close "$close" --arg le "$LE" --argjson year "$YEAR" --argjson period "$((10#${TODAY:5:2}))" --arg acct "$(account 530000)" --arg entry "$entry" '{
+    vars: {session: "session id is ([0-9a-f-]{36})"},
+    turns: [
+      {tool: "getPeriodClose", input: {id: $close}},
+      {tool: "listPeriodCloseVariances", input: {id: $close, basis: "prior_period", requires_comment: true, unexplained: true}},
+      {tool: "listJournalEntries", input: {legal_entity_id: $le, fiscal_year: $year, fiscal_period: $period, account_id: $acct}},
+      {tool: "proposeVarianceComment", input: {body: {session_id: "{{session}}", close_id: $close, basis: "prior_period", account_id: $acct,
+        text: "IT Services is 4,200.00 this period against 0.00 in the prior period. One entry makes all of it: the invoice of Rideau IT Services for a server replaced after an outage, with data recovery.",
+        citations: [$entry]}}},
+      {final: "Proposed a comment on 530000 IT Services, citing its entry. 6000 changed through many invoices since it was explained: a person explains it again."}]}' \
+    >"$WORK/model-script.json"
+  close_agent_run "proposals made 1, refused 0." close-variances -close "$close" -basis prior_period
+  session=$CLOSE_AGENT_SESSION
+  as carla
+  say "Carla finds both waiting. The close Fiona had signed off is open again:"
+  api 200 '"close of \(.fiscal_year)/\(.fiscal_period): \(.status)"' getPeriodClose -p "id=$close"
+  expect "the close after the agent's proposals" "$(field .status)" open
+  api 200 '(.items[] | "  \(.description): \(.amount.amount) \(.amount.currency), \(.status), evidence \([.evidence[].document_number] | join(", "))")' \
+    listAccrualProposals -p "close_id=$close" -p status=proposed
+  expect "the accrual waiting" "$(field '[.items[] | "\(.account_number) \(.amount.amount) \(.supplier_name) \(.evidence | length)"] | join(", ")')" "6200 120.00 Prairie Freight 3"
+  api 200 '(.items[] | "  \(.account_number) \(.account_name) against \(.basis): \(.status), citing \([.citations[].document_number] | join(", "))", "    \(.text)")' \
+    listVarianceComments -p "session_id=$session"
+  expect "the comment waiting" "$(field '[.items[] | "\(.account_number) \(.basis) \(.status) \(.actual.amount)"] | join(", ")')" "530000 prior_period proposed 4200.00"
+  QUIET=1 api 200 '' listPeriodCloseVariances -p "id=$close" -p basis=prior_period -p page_size=500
+  expect "storage's row below the threshold" "$(field '.items[] | select(.account_number == "6200") | "\(.actual.amount) \(.requires_comment)"')" "360.00 false"
+  as alex
+  say "Fundy Chemicals' waste collection of the last three months arrives after the agent has run; a run by hand finds it:"
+  for day in "$m3" "$m2" "$m1"; do
+    journey_bill "$fundy" "FC-WASTE-${day:0:7}" "$day" 6000 95.00 4.75 99.75 "Waste collection of ${day:0:7}"
+  done
+  printf 'CLOSE=%s\n' "$close" >"$WORK/close-journey.env"
+}
+
+# migrated_supplier NAME is the id of the supplier whose name begins so.
+migrated_supplier() {
+  local id
+  QUIET=1 api 200 '' listBusinessPartners -p "name_prefix=$1"
+  id=$(field '.items[0].id // empty')
+  [ -n "$id" ] || fail "the migrated supplier $1 is not there"
+  printf '%s' "$id"
+}
+
+# journey_bill SUPPLIER REFERENCE DAY ACCOUNT NET TAX GROSS WHAT has Alex
+# post the supplier's invoice dated DAY, on today, with 5 % GST (V1);
+# JOURNEY_BILL is its id and JOURNEY_BILL_ENTRY its journal entry.
+journey_bill() {
+  QUIET=1 api 201 '' createSupplierInvoice -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$1\", \"supplier_reference\": \"$2\", \"invoice_date\": \"$3\", \"gross_amount\": {\"amount\": \"$7\", \"currency\": \"CAD\"}, \"tax_amount\": {\"amount\": \"$6\", \"currency\": \"CAD\"}, \"items\": [{\"account_id\": \"$(account "$4")\", \"description\": \"$8\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"$5\", \"currency\": \"CAD\"}, \"tax_code\": \"V1\"}]}"
+  JOURNEY_BILL=$(field .id)
+  api 200 '"  \(.document_number) \(.supplier_reference) of \(.invoice_date): \(.status), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    postSupplierInvoice -p "id=$JOURNEY_BILL" -if-match "$ETAG" -body "{\"posting_date\": \"$TODAY\"}"
+  JOURNEY_BILL_ENTRY=$(field .journal_entry_id)
+}
+
+# close_agent_run MADE COMMAND... runs erp agent COMMAND as the close
+# agent, its model the stand-in on model-script.json, removed after it, and
+# expects what it made; CLOSE_AGENT_SESSION is its session.
+close_agent_run() {
+  local got made=$1
+  shift
+  show ERP_AGENT_TOKEN=… erp agent "$@"
+  got=$(ERP_AGENT_TOKEN=$(cat "$WORK/tokens/close-agent") "$ERP" agent "$@" 2>"$WORK/stderr") ||
+    { rm -f "$WORK/model-script.json"; fail "erp agent $1 failed ($(cat "$WORK/stderr"))"; }
+  rm -f "$WORK/model-script.json"
+  printf '%s\n' "$got" | sed 's/^/     /'
+  expect "what the agent made" "$(printf '%s\n' "$got" | sed -nE '1s/^Session [0-9a-f-]{36}: //p')" "$made"
+  CLOSE_AGENT_SESSION=$(printf '%s\n' "$got" | sed -nE '1s/^Session ([0-9a-f-]{36}): .*/\1/p')
 }
 
 # close_journey_invoice leaves in Maple what the first agent journey is
@@ -29551,7 +29672,7 @@ close_accruals() {
   grant "$role" closing.close.read closing.accrual.propose ledger.entry.park ledger.entry.read agents.session.record \
     agents.session.read agents.model.invoke ledger.account.read payables.invoice.read procurement.order.read partner.supplier.read
   api 201 '"\(.kind) \(.display_name) of type \(.agent_profile.agent_type), level \(.agent_profile.autonomy_level) on \(.agent_profile.model)"' createPrincipal \
-    -body '{"kind": "agent", "external_subject": "close-agent", "display_name": "Close agent", "all_companies": true, "agent_profile": {"autonomy_level": 1, "agent_type": "close", "model": "erp-close", "description": "Proposes accruals and variance comments for people to decide (ADR-0058)"}}'
+    -body '{"kind": "agent", "external_subject": "close-agent", "display_name": "Close agent", "all_companies": true, "agent_profile": {"autonomy_level": 1, "agent_type": "close", "model": "erp-close", "description": "Proposes accruals and variance comments for people to decide (ADR-0058)", "monthly_budget": {"amount": "5.00", "currency": "USD"}}}'
   agent=$(field .id)
   QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$agent\", \"role_id\": \"$role\"}"
   token close-agent "Close agent"

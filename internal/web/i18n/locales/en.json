@@ -1962,6 +1962,7 @@
   "closing.accrual.entry.link": "Open its journal entry",
   "closing.accrual.reversal.link": "Open the reversal",
   "closing.accrual.close": "Open its period close",
+  "closing.agent.session.link": "What the agent read and did",
   "closing.accrual.reject.title": "Reject the proposal",
   "closing.accrual.reject.hint": "Rejecting cancels the proposal's parked entry in your name; nothing is posted. The reason is kept with the proposal and in the audit trail.",
   "closing.accrual.reject.reason": "Why reject the proposal",

@@ -1962,6 +1962,7 @@
   "closing.accrual.entry.link": "Ouvrir son écriture de journal",
   "closing.accrual.reversal.link": "Ouvrir la contrepassation",
   "closing.accrual.close": "Ouvrir sa clôture de période",
+  "closing.agent.session.link": "Ce que l'agent a lu et fait",
   "closing.accrual.reject.title": "Rejeter la proposition",
   "closing.accrual.reject.hint": "Le rejet annule l'écriture préenregistrée de la proposition en votre nom; rien n'est comptabilisé. Le motif est conservé avec la proposition et dans la piste d'audit.",
   "closing.accrual.reject.reason": "Pourquoi rejeter la proposition",

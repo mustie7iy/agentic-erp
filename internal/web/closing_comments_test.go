@@ -262,3 +262,40 @@ func TestVarianceCommentStubbed(t *testing.T) {
 	status(t, "comment not an id", b.do(http.MethodPost, "/closing/x/comments", url.Values{"csrf_token": {token}}), http.StatusNotFound)
 	status(t, "list not an id", b.get("/closing/x/comments"), http.StatusNotFound)
 }
+
+// TestAgentSessionOfAProposalLinked: an accrual proposal and a variance
+// comment the agent proposed link its session for a person who may read
+// agents' sessions, and for no one else; a person's comment has none.
+func TestAgentSessionOfAProposalLinked(t *testing.T) {
+	cs, b, _ := newClosingStub(t)
+	session, id := uuid.New(), uuid.New()
+	accrual := stubbedAccrual(cs.accrual, cs.close, cs.run)
+	accrual.SessionID = session
+	comment := stubbedComment(id, cs.close, uuid.New(), "proposed")
+	comment.SessionID = gen.NewOptUUID(session)
+	cs.st.routes["GET /v1/accrual-proposals/"] = answerOf(t, &accrual)
+	cs.st.routes["GET /v1/variance-comments/"] = answerOf(t, &comment)
+	reader, other := meJSON(permReadCloses, permReadEntries, permReadRecommendations), meJSON(permReadCloses, permReadEntries)
+	for name, tc := range map[string]struct {
+		me, path string
+		want     bool
+	}{
+		"an accrual, to a person who may read sessions": {reader, accrualPath(cs.accrual), true},
+		"an accrual, to a person who may not":           {other, accrualPath(cs.accrual), false},
+		"a comment, to a person who may read sessions":  {reader, varCommentPath(id), true},
+		"a comment, to a person who may not":            {other, varCommentPath(id), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cs.st.routes["GET /v1/me"] = answer(200, tc.me)
+			if got := linked(b.get(tc.path).page(t), ui.AgentSessionPath(session.String())); got != tc.want {
+				t.Errorf("the agent's session linked: got %v, want %v", got, tc.want)
+			}
+		})
+	}
+	comment.SessionID = gen.OptUUID{}
+	cs.st.routes["GET /v1/variance-comments/"] = answerOf(t, &comment)
+	cs.st.routes["GET /v1/me"] = answer(200, reader)
+	if linked(b.get(varCommentPath(id)).page(t), ui.AgentSessionsPath) {
+		t.Error("a person's comment: got an agent's session linked, want none")
+	}
+}

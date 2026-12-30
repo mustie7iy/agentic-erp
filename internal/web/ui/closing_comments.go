@@ -101,6 +101,7 @@ type VarCommentPage struct {
 	Done                         i18n.Key
 	Refusal                      *Refusal
 	Audit                        string
+	Session                      string // the agent's session, for a person who may read it
 }
 
 // commentStatuses are the comment statuses the API names, in its order.
@@ -260,7 +261,7 @@ func commentCards(cp VarCommentPage) []templ.Component {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.ClosingCommentAcceptTitle), Body: ds.Note{Body: ds.M(cp.Why)}})
 	}
 	return append(cards, journalLinks(journalLink{cp.Comments, i18n.ClosingCommentsTitle}, journalLink{cp.Close, i18n.ClosingAccrualClose},
-		journalLink{cp.Audit, i18n.AuditLink})...)
+		journalLink{cp.Session, i18n.ClosingAgentSessionLink}, journalLink{cp.Audit, i18n.AuditLink})...)
 }
 
 // commentFacts are the comment's text (data), the agent's proposal it
