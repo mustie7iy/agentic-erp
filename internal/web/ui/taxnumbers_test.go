@@ -65,7 +65,6 @@ func taxSchemeComponents() map[string]templ.Component {
 // line's own field; what is wrong is said at it; the button for more
 // lines stands after the one that sends the form, which Enter presses.
 func TestTaxNumberLines(t *testing.T) {
-	t.Parallel()
 	for name, tc := range map[string]struct {
 		sent int
 		more bool

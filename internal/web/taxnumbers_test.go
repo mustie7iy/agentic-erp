@@ -82,7 +82,6 @@ func TestTaxNumbersOfANewPartner(t *testing.T) {
 // in the API's words, and of a scheme at the scheme; one it names that
 // was not sent is left to the notice.
 func TestTaxNumbersRefused(t *testing.T) {
-	t.Parallel()
 	var got sentCall
 	st, b, token, _ := taxStub(t, &got)
 	send := func(cells ...string) response {
@@ -162,7 +161,6 @@ func TestTaxNumbersOfAChange(t *testing.T) {
 // list of its changes; one without a warning, or whose change cannot be
 // read, is created alone.
 func TestCustomerTaxWarning(t *testing.T) {
-	t.Parallel()
 	var got sentCall
 	st, b, token, created := taxStub(t, &got)
 	st.routes["POST /v1/business-partners"] = answer(201, strings.Replace(customerJSON(created), `"tax_identifiers":[]`,
@@ -197,7 +195,6 @@ func TestCustomerTaxWarning(t *testing.T) {
 // holds one of them; without a country every one, none chosen; a country
 // that is no code is refused.
 func TestTaxSchemeLookup(t *testing.T) {
-	t.Parallel()
 	c := newLookupStub(t, lookupPermissions...)
 	_, b, _ := stubStack(t, c.st)
 	ask := func(country, holds string) response {

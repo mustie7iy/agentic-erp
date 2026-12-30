@@ -127,7 +127,7 @@ func supplierTaxTable(ids []SupplierTaxID, empty i18n.Key) ds.Table {
 		Density: "compact",
 	}
 	for _, id := range ids {
-		var mark templ.Component = none
+		mark := none
 		if id.NonResident {
 			mark = ds.Tag{Label: ds.M(i18n.TaxNumberNonResident), Tone: ds.Warning}
 		}

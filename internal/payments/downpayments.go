@@ -59,9 +59,10 @@ func heldRequests(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID) ([]uuid
 // a bank change) is left out with that reason, and one whose tax code is
 // not valid on the run date or whose tax no longer matches the run date's
 // rate (invalid) with tax_code_invalid, naming the code and the rates, or
-// whose tax waits for a review with input_tax_review_required, each in an exclusion row of its own, apart from the supplier's items (a
-// debit balance of those does not stop its requests); one no ranked house
-// bank can pay with NoHouseBank. It goes through the bank and method its
+// whose tax waits for a review with input_tax_review_required, each in an
+// exclusion row of its own, apart from the supplier's items (a debit
+// balance of those does not stop its requests); one no ranked house bank
+// can pay with NoHouseBank. It goes through the bank and method its
 // supplier's items would (router).
 func (pr *proposal) payRequests(requests []DownPayment, invalid map[uuid.UUID]taxCheck, payees map[uuid.UUID]partner.Payee, r Run, entityCode string,
 	holdDays int) error {

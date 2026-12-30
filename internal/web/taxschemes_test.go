@@ -76,7 +76,6 @@ func taxSchemeJSON(id uuid.UUID, more string) string {
 // refused is said in its place; the unlisted numbers lead to their
 // partner.
 func TestTaxSchemesStubbed(t *testing.T) {
-	t.Parallel()
 	id, partner := uuid.New(), uuid.New()
 	perms := taxSchemePerms
 	one := func(w http.ResponseWriter, r *http.Request) {
@@ -177,7 +176,6 @@ func TestTaxSchemesStubbed(t *testing.T) {
 // TestTaxSchemesSignedOut: a session the API holds for over leads each
 // page's read and each write to the sign-in.
 func TestTaxSchemesSignedOut(t *testing.T) {
-	t.Parallel()
 	id := uuid.New()
 	path := ui.TaxSchemePath(id.String())
 	over := answer(401, problemJSON(401, "identity.unauthenticated"))

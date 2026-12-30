@@ -158,7 +158,7 @@ func (e *Endpoints) CreateTaxNumberScheme(ctx context.Context, req *gen.TaxNumbe
 	if err := checkTaxScheme(s); err != nil {
 		return nil, err
 	}
-	out, err := writeTaxScheme(ctx, tx, "create", s.Code, func(s taxScheme) map[string]any { return taxSchemeDetail(s) },
+	out, err := writeTaxScheme(ctx, tx, "create", s.Code, taxSchemeDetail,
 		insertTaxSchemeSQL, p.TenantID, uuid.Must(uuid.NewV7()), s.Code, s.Country, s.Region, s.Name, s.Default, s.Pattern, s.OnMismatch, p.ID)
 	if err != nil {
 		return nil, err
