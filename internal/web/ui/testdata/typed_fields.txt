@@ -2,9 +2,3 @@
 # the fields of a known kind that stay typed: form, field, kind, tab-separated.
 # The roll-out is closed: this list only shrinks, and no field joins it.
 # A group is the lines up to an empty one and opens with the reason its fields stay typed.
-
-# A tax number's scheme: the list waits for a defined set of schemes per country, which is tax content the product owner and the tax
-# adviser give. The kind tax_number_scheme lists the schemes the tenant's partners hold already, which the field offers as suggestions;
-# as a closed list it would stop the first number of a scheme from being entered.
-customer-form	tax_scheme	tax-number-scheme
-supplier-form	tax_scheme	tax-number-scheme

@@ -37,6 +37,11 @@ var lookupPermissions = []string{permLookupCodes, permLookupParties}
 // entry is a pick list's entry.
 func entry(code, name string) gen.LookupEntry { return gen.LookupEntry{Code: code, Name: name} }
 
+// scheme is a tax number scheme's entry of a country (ADR-0088).
+func scheme(code, name, country string, first bool) gen.LookupEntry {
+	return gen.LookupEntry{Code: code, Name: name, CountryCode: gen.NewOptString(country), IsDefault: gen.NewOptBool(first)}
+}
+
 func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 	t.Helper()
 	c := &lookupStub{company: uuid.New(), lists: map[string][]gen.LookupEntry{
@@ -111,7 +116,8 @@ func newLookupStub(t *testing.T, permissions ...string) *lookupStub {
 		"analytics_metric":           {entry("revenue", "Revenue"), entry("spend", "Spend")},
 		"asset_class":                {entry("MACH", "Machinery"), entry("VEH", "Vehicles")},
 		"number_range_document_type": {entry("journal_sa", "journal_sa"), entry("supplier_invoice", "supplier_invoice")},
-		"tax_number_scheme":          {entry("AE_TRN", "AE_TRN"), entry("EU_VAT", "EU_VAT")},
+		"tax_number_scheme": {scheme("AE_TIN", "TIN (e-invoicing)", "AE", false), scheme("AE_VAT_TRN", "VAT TRN", "AE", true),
+			scheme("CA_GST_HST", "GST/HST number", "CA", true), scheme("CA_QST", "QST number", "CA", false)},
 		"model_alias": {entry("erp-analytics", "erp-analytics"), entry("erp-close", "erp-close"), entry("erp-default", "erp-default"),
 			entry("erp-extraction", "erp-extraction")},
 	}}
@@ -144,6 +150,9 @@ func (c *lookupStub) serve() http.HandlerFunc {
 		for _, e := range list {
 			typed := strings.ToLower(q.Get("q"))
 			if !strings.HasPrefix(strings.ToLower(e.Code), typed) && !strings.HasPrefix(strings.ToLower(e.Name), typed) {
+				continue
+			}
+			if c := q.Get("country_code"); c != "" && e.CountryCode.Or("") != c {
 				continue
 			}
 			if len(page.Items) == size {

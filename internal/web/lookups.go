@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -42,13 +43,15 @@ var lookupScreens = map[string][]Operation{"GET " + ui.LookupsPath + "/{kind}": 
 
 // lookupQuery is what a lookup is asked: the company whose list it is
 // (none: uuid.Nil), the consolidation group a group's list is of (its
-// code; "" for none), the start of a code or a name, and whether every
+// code; "" for none), the country a list is narrowed to ("" for none),
+// the start of a code or a name, and whether every
 // entry is wanted (a drop-down's options) and not a search's matches;
 // form is a form's search (ds.PickForm), whose matches leave out the
 // entries no longer chosen anew, which a filter's keep.
 type lookupQuery struct {
 	company uuid.UUID
 	group   string
+	country string
 	prefix  string
 	all     bool
 	form    bool
@@ -63,7 +66,8 @@ var groupCode = regexp.MustCompile(`^[A-Z0-9_]{1,30}$`)
 // ds.PickQuery gives (the field's own, as htmx sends it), cut at
 // lookupLongest; and a drop-down's empty choice under ds.PickChoose,
 // with which what the field holds is its value, not a search. valid is
-// false for a company that is no id and for a group that is no code.
+// false for a company that is no id and for a group or a country that is
+// no code.
 func lookupAsked(q url.Values) (asked lookupQuery, value string, empty string, valid bool) {
 	if c := q.Get(ui.FieldCompany); c != "" {
 		id, err := uuid.Parse(c)
@@ -73,6 +77,9 @@ func lookupAsked(q url.Values) (asked lookupQuery, value string, empty string, v
 		asked.company = id
 	}
 	if asked.group = q.Get(ui.FieldGroup); asked.group != "" && !groupCode.MatchString(asked.group) {
+		return lookupQuery{}, "", "", false
+	}
+	if asked.country = q.Get(ui.FieldSupplierTaxCountry); asked.country != "" && !countryCode.MatchString(asked.country) {
 		return lookupQuery{}, "", "", false
 	}
 	value = strings.TrimSpace(q.Get(q.Get(ds.PickQuery)))
@@ -115,7 +122,7 @@ func (s *Server) lookup(w http.ResponseWriter, r *http.Request, p *person) {
 		case !read:
 			status = http.StatusBadGateway
 		case empty != "":
-			options = ds.Choose(entries, held(entries, value), empty == ds.PickOptional)
+			options = ds.Choose(entries, cmp.Or(held(entries, value), firstOf(asked, entries)), empty == ds.PickOptional)
 		case asked.form:
 			options = ds.Matches(ds.Current(entries, ""))
 		default:
@@ -132,6 +139,15 @@ func held(entries []ds.Entry, value string) string {
 		return value
 	}
 	return ""
+}
+
+// firstOf is the entry a list narrowed to a country offers first, its
+// default; none for a list that is not.
+func firstOf(asked lookupQuery, entries []ds.Entry) string {
+	if asked.country == "" {
+		return ""
+	}
+	return defaultOf(entries)
 }
 
 // lookupEntries are the source's entries for what is asked, by code: a

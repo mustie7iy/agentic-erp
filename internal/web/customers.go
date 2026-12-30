@@ -62,7 +62,8 @@ var customerScreens = func() map[string][]Operation {
 	return map[string][]Operation{
 		"GET /customers":     {opMe, opSupplier},
 		"GET /customers/new": form,
-		"POST /customers/new": append([]Operation{{ID: "createBusinessPartner", HiddenBy: permCreateSuppliers}, {ID: "listAccounts", Lookup: true}},
+		"POST /customers/new": append([]Operation{{ID: "createBusinessPartner", HiddenBy: permCreateSuppliers}, {ID: "listAccounts", Lookup: true},
+			{ID: "listPartnerChanges", Lookup: true}},
 			form...),
 		"GET /customers/{id}":              {opMe, opGetPartner, opCompanies, opCreditLimits, {ID: "listCustomerSalesData", HiddenBy: permReadSalesData}, opExposure},
 		"GET /customers/{id}/credit-limit": limit,

@@ -216,6 +216,8 @@ func components() map[string]templ.Component {
 	// The screens of batch 145's write-downs, credit losses and mass
 	// changes (lane scr147).
 	maps.Copy(out, scr147Components())
+	// The tax number schemes (lane tns, ADR-0088).
+	maps.Copy(out, taxSchemeComponents())
 	// The bill-to party and payer of sales documents, and a dunning run's
 	// letters, e-mails and addresses (lane scrdun).
 	maps.Copy(out, orderPartyComponents())
@@ -1063,7 +1065,7 @@ func TestNavFor(t *testing.T) {
 		"process maps":    {"processmining.log.read", "/ /process-maps /health"},
 		"access":          {"identity.access.read", "/ /users /roles /sod-rules /health"},
 		"organisation":    {"tenancy.org.read", "/ /companies /org-units /health"},
-		"config versions": {"config.version.read", "/ /number-ranges /config-versions /health"},
+		"config versions": {"config.version.read", "/ /number-ranges /tax-number-schemes /config-versions /health"},
 		"change requests": {"config.change.read", "/ /change-requests /regression-suites /country-packs /health"},
 		"connectors":      {"integration.connector.read", "/ /connectors /integration-messages /health"},
 		"webhooks":        {"integration.webhook.read", "/ /webhooks /health"},
@@ -1112,7 +1114,7 @@ func TestNavFor(t *testing.T) {
 		" /cost-centers /profit-centers /segments /hierarchies /center-changes /plan-categories /plan-lines /internal-orders /settlement-runs" +
 		" /allocation-cycles /allocation-runs /key-figures /plan-actual /plan-comparison /center-balances /margin-report /profitability" +
 		" /segment-margin /margin-levels /saved-reports /report-runs /metric-watchers /metric-alerts /analytics /process-maps" +
-		" /users /roles /sod-rules /org-units /number-ranges /change-requests /regression-suites /config-versions /country-packs" +
+		" /users /roles /sod-rules /org-units /number-ranges /tax-number-schemes /change-requests /regression-suites /config-versions /country-packs" +
 		" /connectors /integration-messages /webhooks /agent-sessions /recommendations /agent-runs /ai-policy" +
 		" /risks /controls /control-matrix /retention /legal-holds /archiving-runs /operations /audit-exports /health"
 	if got := paths(NavFor(func(string) bool { return true })); got != all {

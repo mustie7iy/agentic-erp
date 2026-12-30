@@ -84,8 +84,9 @@ func TestSuppliers(t *testing.T) {
 	rec.take()
 	v := supplierValues(field(form, "csrf_token"), f.DE)
 	v.Set(ui.FieldSupplierCountry, "DE")
-	v.Set(ui.FieldSupplierTaxScheme, "EU_VAT")
-	v.Set(ui.FieldSupplierTaxValue, "DE811907980")
+	v.Set(ui.FieldSupplierTaxCountry, "CA")
+	v.Set(ui.FieldSupplierTaxScheme, "CA_GST_HST")
+	v.Set(ui.FieldSupplierTaxValue, "123456789 RT0001")
 	v.Del(ui.FieldSupplierBankInst)
 	v.Del(ui.FieldSupplierBankTransit)
 	for _, date := range []string{ui.FieldSupplierAddressFrom, ui.FieldSupplierBankFrom} {
@@ -95,9 +96,9 @@ func TestSuppliers(t *testing.T) {
 	inventoried(t, "POST /suppliers/new", rec.take())
 	n := b.get(supplierPath(created) + "?done=created").page(t)
 	holds(t, "the new supplier", n.mainText(), "Waiting for approval", "The supplier was requested.", "Name Tyrell", "Legal name Tyrell Corp. FZE", "NT30",
-		"Legal address 1 Main St Floor 2 Dubai 00000 Dubai DE 2099-01-01", "EU_VAT •••• ", "New partner Waiting for approval Onboarding",
+		"Legal address 1 Main St Floor 2 Dubai 00000 Dubai DE 2099-01-01", "CA_GST_HST •••• ", "New partner Waiting for approval Onboarding",
 		"Open the approval request")
-	for _, secret := range []string{"DE811907980", "DE89370400440532013000"} {
+	for _, secret := range []string{"123456789 RT0001", "DE89370400440532013000"} {
 		if strings.Contains(n.raw, secret) {
 			t.Errorf("the new supplier's page: holds %q", secret)
 		}

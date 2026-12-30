@@ -20,5 +20,7 @@ var SupplierProblems = map[string]Key{
 	"partner.personal_data_blocked":          SupplierProblemPersonalData,
 	"partner.backdated_address":              SupplierProblemBackdatedAddress,
 	"partner.backdated_bank_account":         SupplierProblemBackdatedBank,
+	"partner.tax_number_mismatch":            SupplierProblemTaxMismatch,
+	"partner.unknown_tax_scheme":             SupplierProblemTaxScheme,
 	"workflow.no_policy":                     SupplierProblemNoPolicy,
 }

@@ -18,7 +18,7 @@ import (
 // T73k; lane scrsales): the request of a new bank account
 // (requestBankAccountChange), an account's page (getBankAccount) with the
 // request of its end (requestBankAccountEnd, at the account's ETag), and
-// the request of a change of the partner's names or language
+// the request of a change of the partner's names, language or tax numbers
 // (createPartnerChange, kind update, with what changed only). Each opens
 // a pending partner change, which the supplier's page lists with its
 // approval request. An account number typed is sent to the API and
@@ -61,8 +61,8 @@ var (
 		"GET /suppliers/{id}/bank-accounts/{account}": bankAcctReads,
 		"POST /suppliers/{id}/bank-accounts/{account}/end": append([]Operation{{ID: "requestBankAccountEnd", HiddenBy: permChangeBank}},
 			bankAcctReads...),
-		"GET /suppliers/{id}/change":  partnerReads,
-		"POST /suppliers/{id}/change": append([]Operation{{ID: "createPartnerChange", HiddenBy: permChangeSuppliers}}, partnerReads...),
+		"GET /suppliers/{id}/change":  {opMe, opGetPartner, opPickList},
+		"POST /suppliers/{id}/change": {opMe, opGetPartner, opPickList, {ID: "createPartnerChange", HiddenBy: permChangeSuppliers}},
 	}
 )
 
@@ -95,14 +95,19 @@ func (s *Server) partnerOf(w http.ResponseWriter, r *http.Request, p *person) (m
 
 // partnerChangeForm is a request's form for the partner: barred for a person
 // without perm, else holding the draft and the pick lists of its bank's
-// country and its language (shippedLists).
-func (s *Server) partnerChangeForm(ctx context.Context, bp gen.BusinessPartner, p *person, m me, perm string, d supplierDraft) ui.PartnerChangeForm {
+// country and its language (shippedLists), and for the master data its tax
+// numbers, with more empty lines when the person asked for them.
+func (s *Server) partnerChangeForm(ctx context.Context, bp gen.BusinessPartner, p *person, m me, perm string, d supplierDraft, more bool) ui.PartnerChangeForm {
 	f := ui.PartnerChangeForm{Number: bp.Number, Partner: bp.ID.String()}
 	if !m.may(perm) {
 		f.Barred = true
 		return f
 	}
 	f.SupplierForm = ui.SupplierForm{PartnerLists: s.shippedLists(ctx, m), CSRF: p.CSRF, Key: uuid.NewString(), Values: d.values, Errors: d.errs, Refusal: d.refusal}
+	if perm == permChangeSuppliers {
+		f.TaxNumbers = s.taxNumbers(ctx, m, d, bp.CountryCode, more)
+		f.TaxNumbers.Held = supplierPage(bp, nil).TaxIDs
+	}
 	return f
 }
 
@@ -114,7 +119,7 @@ func (s *Server) newBankAccount(w http.ResponseWriter, r *http.Request, p *perso
 		return
 	}
 	d := supplierDraft{values: map[string]string{ui.FieldSupplierBankScheme: "iban", ui.FieldSupplierBankHolder: bp.Name}}
-	f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d)
+	f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d, false)
 	s.render(w, r, barredOr(f.Barred), ui.NewBankAccount(s.page(i18n.BankChangeTitle, ui.SuppliersPath, p, m), f))
 }
 
@@ -141,7 +146,7 @@ func (s *Server) requestBankAccount(w http.ResponseWriter, r *http.Request, p *p
 	d.check()
 	page := s.page(i18n.BankChangeTitle, ui.SuppliersPath, p, m)
 	if !m.may(permChangeBank) || !d.valid() {
-		f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d)
+		f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d, false)
 		s.render(w, r, barredOrRefused(f.Barred), ui.NewBankAccount(page, f))
 		return
 	}
@@ -158,7 +163,7 @@ func (s *Server) requestBankAccount(w http.ResponseWriter, r *http.Request, p *p
 	if prob, show := s.refusal(w, r, p, "requestBankAccountChange", res, err); show {
 		d.refused(prob)
 		d.refusal = explainIn(i18n.SupplierProblems, i18n.PartnerChangeRefused, prob, m)
-		s.render(w, r, int(prob.Status), ui.NewBankAccount(page, s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d)))
+		s.render(w, r, int(prob.Status), ui.NewBankAccount(page, s.partnerChangeForm(r.Context(), bp, p, m, permChangeBank, d, false)))
 	}
 }
 
@@ -171,7 +176,7 @@ func (s *Server) masterChange(w http.ResponseWriter, r *http.Request, p *person)
 	}
 	d := supplierDraft{values: map[string]string{ui.FieldSupplierFullName: bp.Name, ui.FieldSupplierLegalName: bp.LegalName.Or(""),
 		ui.FieldSupplierLanguage: bp.Language.Or("")}}
-	f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d)
+	f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d, false)
 	s.render(w, r, barredOr(f.Barred), ui.MasterDataChange(s.page(i18n.PartnerChangeTitle, ui.SuppliersPath, p, m), f))
 }
 
@@ -197,11 +202,15 @@ func (s *Server) requestMasterChange(w http.ResponseWriter, r *http.Request, p *
 		return
 	}
 	d := readPartnerDraft(r.PostForm, masterChangeFields)
-	d.check()
-	payload, changed := masterPayload(bp, d.values)
 	page := s.page(i18n.PartnerChangeTitle, ui.SuppliersPath, p, m)
+	if m.may(permChangeSuppliers) && askedMore(r) {
+		s.render(w, r, http.StatusOK, ui.MasterDataChange(page, s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d, true)))
+		return
+	}
+	d.check()
+	payload, changed := masterPayload(bp, d)
 	if !m.may(permChangeSuppliers) || !d.valid() || !changed {
-		f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d)
+		f := s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d, false)
 		f.Nothing = d.valid() && !changed
 		s.render(w, r, barredOrRefused(f.Barred), ui.MasterDataChange(page, f))
 		return
@@ -215,15 +224,15 @@ func (s *Server) requestMasterChange(w http.ResponseWriter, r *http.Request, p *
 	if prob, show := s.refusal(w, r, p, "createPartnerChange", res, err); show {
 		d.refused(prob)
 		d.refusal = explainIn(i18n.SupplierProblems, i18n.PartnerChangeRefused, prob, m)
-		s.render(w, r, int(prob.Status), ui.MasterDataChange(page, s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d)))
+		s.render(w, r, int(prob.Status), ui.MasterDataChange(page, s.partnerChangeForm(r.Context(), bp, p, m, permChangeSuppliers, d, false)))
 	}
 }
 
 // masterPayload is what the form changes of the partner: a name, a
 // legal name or a language that differs (one emptied is sent as null),
-// and whether anything does.
-func masterPayload(bp gen.BusinessPartner, v map[string]string) (gen.BusinessPartnerChanges, bool) {
-	var out gen.BusinessPartnerChanges
+// the tax numbers it adds or replaces, and whether anything does.
+func masterPayload(bp gen.BusinessPartner, d supplierDraft) (gen.BusinessPartnerChanges, bool) {
+	v, out := d.values, gen.BusinessPartnerChanges{TaxIdentifiers: d.taxInputs()}
 	if name := v[ui.FieldSupplierFullName]; name != bp.Name {
 		out.Name = gen.NewOptString(name)
 	}
@@ -235,7 +244,7 @@ func masterPayload(bp gen.BusinessPartner, v map[string]string) (gen.BusinessPar
 		out.Language = gen.NewOptNilString(lang)
 		out.Language.Null = lang == ""
 	}
-	return out, out.Name.Set || out.LegalName.Set || out.Language.Set
+	return out, out.Name.Set || out.LegalName.Set || out.Language.Set || len(out.TaxIdentifiers) > 0
 }
 
 // bankAccount is an account's page.

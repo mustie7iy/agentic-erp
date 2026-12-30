@@ -98,10 +98,8 @@ func TestCustomerForms(t *testing.T) {
 		for _, in := range sec.fields {
 			create += " " + in.name
 		}
-		if sec.title == i18n.SupplierFormTax {
-			create += " " + FieldSupplierConfirm
-		}
 	}
+	create += strings.Repeat(" tax_country tax_scheme tax_value", len(taxNumbersView().shown())) + " " + FieldSupplierConfirm
 	const limit = "csrf_token if_match idempotency_key legal_entity_id limit_amount valid_from valid_to next_review_on"
 	for name, tc := range map[string]struct {
 		form           templ.Component

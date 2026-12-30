@@ -8,9 +8,9 @@ import (
 )
 
 // The new supplier's form (ADR-0085's form template): the supplier, and,
-// each or none, its data in one company, its legal address, a tax
-// identifier and a bank account, as createBusinessPartner takes them.
-// The tax identifier's value and the bank account's number are never
+// each or none, its data in one company, its legal address, a bank
+// account and its tax numbers (taxnumbers.go), as createBusinessPartner
+// takes them. A tax number and the bank account's number are never
 // written back into the page: a form shown again asks for them again.
 
 // The form's fields, by the names it posts them under.
@@ -53,16 +53,7 @@ var SupplierSecret = map[string]bool{FieldSupplierTaxValue: true, FieldSupplierB
 // ships.
 type PartnerLists struct {
 	Country, Language, Terms, Accounts Lookup
-	// TaxSchemes are the tax number schemes the tenant's partners hold
-	// already: suggestions of the scheme's typed field, never a closed
-	// list, which waits for a defined set of schemes per country (ADR-0087,
-	// lane lks).
-	TaxSchemes Lookup
 }
-
-// partnerTaxSchemes is the id of the list of schemes a new partner's
-// tax number scheme suggests.
-const partnerTaxSchemes = "partner-tax-schemes"
 
 // pick is the pick list of the form's field that holds value: the
 // partner's country a required drop-down, the bank's country one that
@@ -88,11 +79,13 @@ func (l PartnerLists) pick(name, value string, required bool) *ds.Pick {
 
 // SupplierForm is the new supplier's form: what the person sent by
 // field, what is wrong with each, the companies to choose from (nil: the
-// company's data is not offered), the pick lists of its fields, whether
+// company's data is not offered), the pick lists of its fields, its tax
+// numbers, whether
 // the page asks to confirm a possible duplicate and whether the person
 // did, and the API's refusal.
 type SupplierForm struct {
 	PartnerLists
+	TaxNumbers         TaxNumbers
 	CSRF, Key          string
 	Companies          []Option
 	Values             map[string]string
@@ -135,8 +128,7 @@ type partnerKeys struct {
 }
 
 // partnerSections are the sections of a new partner's form in the role's
-// words: its main data, its data in a company, its address and its tax
-// number.
+// words: its main data, its data in a company and its address.
 func partnerSections(k partnerKeys) []supplierSection {
 	return []supplierSection{
 		{title: k.main, help: k.mainHelp, fields: []supplierInput{
@@ -159,10 +151,6 @@ func partnerSections(k partnerKeys) []supplierSection {
 			{name: FieldSupplierPostalCode, label: i18n.SupplierPostalCode, help: i18n.SupplierPostalCodeHint},
 			{name: FieldSupplierRegion, label: i18n.SupplierRegion, help: i18n.SupplierCityHint},
 			{name: FieldSupplierAddressFrom, label: i18n.SupplierValidFrom, kind: ds.DateField},
-		}},
-		{title: i18n.SupplierFormTax, help: i18n.SupplierFormTaxHelp, fields: []supplierInput{
-			{name: FieldSupplierTaxScheme, label: i18n.SupplierTaxScheme, help: i18n.SupplierTaxSchemeHint, code: true},
-			{name: FieldSupplierTaxValue, label: i18n.SupplierFormTaxValue, help: i18n.SupplierTaxValueHint, code: true},
 		}},
 	}
 }
@@ -204,22 +192,41 @@ func newSupplierPage(f SupplierForm) templ.Component {
 	return p
 }
 
+// more is the button for another tax number, of a form that takes them.
+func (pf partnerForm) more() templ.Component {
+	if !pf.taxes {
+		return templ.NopComponent
+	}
+	return moreTaxNumbers()
+}
+
+// confirmField asks to confirm a possible duplicate, by the tax numbers
+// one is found by; nothing until the API asked.
+func (f SupplierForm) confirmField() templ.Component {
+	if !f.Confirm {
+		return templ.NopComponent
+	}
+	return ds.Field{Kind: ds.CheckboxField, ID: supplierFieldID(FieldSupplierConfirm), Name: FieldSupplierConfirm,
+		Label: ds.M(i18n.SupplierConfirmDuplicate), Help: ds.M(i18n.SupplierConfirmDuplicateHint), Checked: f.Confirmed, Wide: true}
+}
+
 // supplierFieldID is the id of the form's field of the name.
 func supplierFieldID(name string) string { return "supplier-" + name }
 
 // partnerForm is what tells one role's form of a new partner from
 // another's (the suppliers', the customers'): its id, address, sections,
-// button and the way back, and the section that asks to confirm a
-// possible duplicate.
+// button and the way back, and whether it takes tax numbers
+// (taxnumbers.go).
 type partnerForm struct {
 	id, action, back string
 	sections         []supplierSection
-	submit, confirm  i18n.Key
+	submit           i18n.Key
+	taxes            bool
 }
 
 // supplierFormOf is the new supplier's.
 var supplierFormOf = partnerForm{id: "supplier-form", action: NewSupplierPath, back: SuppliersPath, sections: supplierSections,
-	submit: i18n.SupplierNewSubmit, confirm: i18n.SupplierFormTax}
+	submit: i18n.SupplierNewSubmit, taxes: true}
 
 // supplierForm is the form itself.
 func supplierForm(f SupplierForm) ds.Form { return newPartnerForm(f, supplierFormOf) }
@@ -229,7 +236,7 @@ func supplierForm(f SupplierForm) ds.Form { return newPartnerForm(f, supplierFor
 // to each field; its one primary button, and the way back.
 func newPartnerForm(f SupplierForm, pf partnerForm) ds.Form {
 	form := ds.Form{ID: pf.id, Action: pf.action, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
-		Actions: ds.Group(ds.Button{Label: ds.M(pf.submit), Kind: ds.Primary, Submit: true},
+		Actions: ds.Group(ds.Button{Label: ds.M(pf.submit), Kind: ds.Primary, Submit: true}, pf.more(),
 			ds.Button{Label: ds.M(i18n.SupplierNewCancel), Href: pf.back})}
 	var wrong []ds.Link
 	for _, sec := range pf.sections {
@@ -243,17 +250,14 @@ func newPartnerForm(f SupplierForm, pf partnerForm) ds.Form {
 				wrong = append(wrong, ds.Link{Label: ds.M(in.label), Href: "#" + supplierFieldID(in.name)})
 			}
 		}
-		if sec.title == pf.confirm && f.Confirm {
-			section.Fields = append(section.Fields, ds.Field{Kind: ds.CheckboxField, ID: supplierFieldID(FieldSupplierConfirm), Name: FieldSupplierConfirm,
-				Label: ds.M(i18n.SupplierConfirmDuplicate), Help: ds.M(i18n.SupplierConfirmDuplicateHint), Checked: f.Confirmed, Wide: true})
-		}
 		form.Sections = append(form.Sections, section)
+	}
+	if pf.taxes {
+		wrong = append(wrong, f.TaxNumbers.problems()...)
+		form.Body = ds.Group(heldTaxNumbers(f.TaxNumbers.Held), f.TaxNumbers.lines(), f.confirmField())
 	}
 	if len(wrong) > 0 {
 		form.Errors = &ds.Message{ID: "supplier-errors", Title: ds.M(i18n.SupplierFormErrors), Items: wrong}
-	}
-	if f.TaxSchemes.searched() {
-		form.Body = f.TaxSchemes.SharedList(partnerTaxSchemes)
 	}
 	return form
 }
@@ -273,9 +277,6 @@ func supplierField(f SupplierForm, in supplierInput) ds.Field {
 		field.Options = choices("", bankPurposeChoices, field.Value)
 	case FieldCompany:
 		field.Options = append([]ds.Option{{Value: "", Label: ds.M(i18n.SupplierFormNoCompany)}}, options(f.Companies)...)
-	}
-	if in.name == FieldSupplierTaxScheme && f.TaxSchemes.searched() {
-		field.Attrs = templ.Attributes{"list": partnerTaxSchemes, "autocomplete": "off"} // suggestions: any scheme is still sent
 	}
 	if SupplierSecret[in.name] {
 		field.Value, field.Attrs = "", templ.Attributes{"autocomplete": "off"}

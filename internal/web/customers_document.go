@@ -28,7 +28,7 @@ const customerListSize = 25
 // names, and the notices of what was just done.
 var (
 	limitStatuses = map[string]i18n.Key{"pending": i18n.CustomerLimitPending, "active": i18n.CustomerLimitActive}
-	customerDone  = map[string]i18n.Key{"created": i18n.CustomerDoneCreated, "sales_data": i18n.SalesDataDone}
+	customerDone  = map[string]i18n.Key{"created": i18n.CustomerDoneCreated, "created_warned": i18n.CustomerDoneWarned, "sales_data": i18n.SalesDataDone}
 )
 
 // customer is a customer's page.
@@ -53,6 +53,9 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request, p *person) {
 	current := shownCompany(bp, q.Get(ui.FieldCompany))
 	cp.Companies = customerCompanies(bp, companies, current, m)
 	cp.Partner.Privacy = ui.PersonalDataPath(ui.CustomersPath, id.String())
+	if m.may(permChangeSuppliers) {
+		cp.Partner.Change = ui.PartnerChangePath(id.String())
+	}
 	customerLinks(&cp, id, current, m)
 	if cp.CreditShown && !s.customerCredit(w, r, p, m, id, current, q, &cp) {
 		return

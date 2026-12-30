@@ -82,8 +82,9 @@ func TestCustomers(t *testing.T) {
 	inventoried(t, "GET /customers/new", rec.take())
 	v := customerValues(field(form, "csrf_token"), f.DE)
 	v.Set(ui.FieldSupplierCountry, "DE")
-	v.Set(ui.FieldSupplierTaxScheme, "EU_VAT")
-	v.Set(ui.FieldSupplierTaxValue, "DE811907980")
+	v.Set(ui.FieldSupplierTaxCountry, "CA")
+	v.Set(ui.FieldSupplierTaxScheme, "CA_GST_HST")
+	v.Set(ui.FieldSupplierTaxValue, "123456789 RT0001")
 	v.Set(ui.FieldSupplierAddressFrom, "2099-01-01")
 	r := b.do(http.MethodPost, "/customers/new", v)
 	if r.status != http.StatusSeeOther || !strings.HasPrefix(r.location(), ui.CustomersPath+"/") {
