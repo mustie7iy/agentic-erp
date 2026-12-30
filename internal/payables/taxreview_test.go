@@ -3,6 +3,7 @@ package payables_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -202,6 +203,12 @@ func TestInputTaxReviewFailures(t *testing.T) {
 	e.receive(t, po, 1, "10")
 	e.receive(t, po, 2, "5")
 	parked := e.clean(t, po, "NR-5")
+	po = e.order(t, e.Supplier, "PO-NRD")
+	e.receive(t, po, 1, "10")
+	e.receive(t, po, 2, "5")
+	invoiced := e.posted(t, e.clean(t, po, "NR-8"))
+	debit, _ := e.Must(201, "POST", "/v1/supplier-invoices", e.document("subsequent_debit", "NR-9", "5.95", "0.95",
+		fmt.Sprintf(`, "purchase_order_id": %q, "reference_invoice_id": %q`, po, id(invoiced)), poItem(po, 1, "0", "EA", "5.00")), "")
 	e.nonResident(t, e.Supplier)
 	held, _ := e.Must(201, "POST", "/v1/supplier-invoices", e.invoice(e.Supplier, "NR-6", "119.00", "19.00", accountItem(e.expense, "100.00")), "")
 	ids := func(m map[string]any) uuid.UUID { return uuid.MustParse(id(m)) }
@@ -210,6 +217,10 @@ func TestInputTaxReviewFailures(t *testing.T) {
 	for name, call := range map[string]func(ctx context.Context, h *payables.Endpoints) error{
 		"hold": func(ctx context.Context, h *payables.Endpoints) error {
 			_, err := h.HoldInvoice(ctx, ids(parked), etag.IfMatch("*"), "r")
+			return err
+		},
+		"hold a debit at its invoice's tax date": func(ctx context.Context, h *payables.Endpoints) error {
+			_, err := h.HoldInvoice(ctx, ids(debit), etag.IfMatch("*"), "r")
 			return err
 		},
 		"match": func(ctx context.Context, h *payables.Endpoints) error {

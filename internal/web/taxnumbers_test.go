@@ -219,3 +219,14 @@ func TestTaxSchemeLookup(t *testing.T) {
 	}
 	status(t, "no country", ask("Canada", ""), http.StatusBadRequest)
 }
+
+// TestDefaultScheme: a line offers its country's default first, and none
+// for a country whose list has none.
+func TestDefaultScheme(t *testing.T) {
+	vat := ds.Entry{Code: "DE_VAT", Country: "DE"}
+	for want, entries := range map[string][]ds.Entry{"": {vat}, "DE_TAX": {vat, {Code: "DE_TAX", Country: "DE", Default: true}}} {
+		if got := defaultOf(entries); got != want {
+			t.Errorf("of %v: got %q, want %q", entries, got, want)
+		}
+	}
+}
