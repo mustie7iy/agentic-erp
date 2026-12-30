@@ -2666,10 +2666,10 @@ func (s *AgentRunPage) SetNextPageToken(val OptString) {
 
 func (*AgentRunPage) listAgentRunsRes() {}
 
-// A run's parameters by name, each a string: `company` (a company's code), `customer`, `rfq`, `run`
-// and `id` (ids), `role` (a role's code or id), `period` (`YYYY-MM-DD..YYYY-MM-DD`), `key_date`
-// (`YYYY-MM-DD`), `year`, `max`, `add` (permission codes, comma-separated), `plant`, `material`,
-// `category`, `process` and `type`, as the agent declares them (ADR-0086).
+// A run's parameters by name, each a string: `company` (a company's code), `customer`, `rfq`, `run`,
+// `invoice` and `id` (ids), `role` (a role's code or id), `period` (`YYYY-MM-DD..YYYY-MM-DD`),
+// `key_date` (`YYYY-MM-DD`), `year`, `max`, `add` (permission codes, comma-separated), `plant`,
+// `material`, `category`, `process` and `type`, as the agent declares them (ADR-0086).
 // Ref: #/components/schemas/AgentRunParameters
 type AgentRunParameters map[string]string
 
@@ -2685,10 +2685,9 @@ func (s *AgentRunParameters) init() AgentRunParameters {
 // A run of an agent to ask for.
 // Ref: #/components/schemas/AgentRunRequest
 type AgentRunRequest struct {
-	// The agent, by its command's name. `invoices` is refused (422 `agents.agent_not_askable`) since
-	// ADR-0086 S3: that agent starts a session per held invoice, and a run is settled by its one session's
-	// end. Open enumeration: clients must accept and preserve values not listed here; values may be added
-	// within /v1.
+	// The agent, by its command's name. `invoices` takes one parameter, `invoice`, the id of one supplier
+	// invoice on hold: its run looks into that invoice alone. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
 	Agent string `json:"agent"`
 	// The agent's parameters; none for an agent that takes none.
 	Parameters OptAgentRunParameters `json:"parameters"`

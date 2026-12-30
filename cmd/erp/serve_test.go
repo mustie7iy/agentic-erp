@@ -198,6 +198,43 @@ func TestAgentServeRunsARun(t *testing.T) {
 	}
 }
 
+// TestAgentServeRunsTheOneInvoice: a run of the invoices agent looks into
+// the invoice the person named and no other, in the run's one session,
+// never listing the held invoices, as erp agent invoices alone does; one
+// no longer on hold starts no session, and the run fails saying so.
+func TestAgentServeRunsTheOneInvoice(t *testing.T) {
+	t.Chdir(t.TempDir())
+	paced(t, 2)
+	const invoice, released = "01a1aa00-0000-7000-8000-000000000b01", "01a1aa00-0000-7000-8000-000000000b02"
+	s := runnerAPI(t, sessionRoutes(routes{
+		queuedPath:                              {ok(`{"items": [{"id": "i1", "version": 1, "agent": "invoices"}]}`), ok(`{"items": [{"id": "i2", "version": 1, "agent": "invoices"}]}`), noItems},
+		"POST /v1/agent-runs/i1:claim":          {ok(aRun("i1", "invoices", "claimed", `, "parameters": {"invoice": "`+invoice+`"}`))},
+		"POST /v1/agent-runs/i2:claim":          {ok(aRun("i2", "invoices", "claimed", `, "parameters": {"invoice": "`+released+`"}`))},
+		"POST /v1/agent-runs/i2:fail":           {ok(`{"id": "i2", "status": "failed", "reason": "Not on hold."}`)},
+		"GET /v1/supplier-invoices/" + invoice:  {ok(`{"id": "` + invoice + `", "document_number": "5100", "status": "on_hold", "hold_reason": "price"}`)},
+		"GET /v1/supplier-invoices/" + released: {ok(`{"id": "` + released + `", "document_number": "5101", "status": "parked"}`)},
+		"GET /v1/recommendations":               {noItems},
+		"POST /v1/recommendations":              {reply{201, `{"id": "rec1", "object_type": "supplier_invoice", "object_id": "` + invoice + `", "kind": "other", "content": "Look."}`}}}))
+	model(t, llmtest.ToolFn("createRecommendation", func(string) any {
+		return map[string]any{"body": map[string]any{"session_id": agentSession, "object_type": "supplier_invoice", "object_id": invoice, "kind": "other", "content": "Look."}}
+	}), llmtest.Final("A person decides."))
+	code, got := cli(t, "agent", "serve")
+	if code != 0 {
+		t.Fatalf("erp agent serve: exit %d\n%s", code, got)
+	}
+	for _, want := range []string{"Agent reviewed 1 held invoices and made 1 recommendations.", "run i1 settled by its session " + agentSession} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the runner's output: got\n%s\nwant it to say %q", got, want)
+		}
+	}
+	if fails := s.asked("POST /v1/agent-runs/i2:fail"); len(fails) != 1 || !strings.Contains(fails[0], "invoice 5101 is parked, not on hold") {
+		t.Errorf("the invoice no longer on hold: got %q, want its run failed with why", fails)
+	}
+	if lists := s.asked("GET /v1/supplier-invoices "); len(lists) != 0 {
+		t.Errorf("lists of the held invoices: got %q, want none", lists)
+	}
+}
+
 // TestAgentServeFailsARunItCannotRun: a run whose agent started no
 // session is failed with what the agent said, or with why it could not
 // start; a failure the API refuses is logged and the runner waits longer
@@ -386,7 +423,7 @@ func TestRunsGivenTheirFlags(t *testing.T) {
 	if !strings.HasSuffix(got, "…") {
 		t.Error("a reason clipped: got no ellipsis, want one at its end")
 	}
-	for name, want := range map[string]bool{"risk": true, "invoices": false, "nope": false} {
+	for name, want := range map[string]bool{"risk": true, "invoices": true, "nope": false} {
 		if got := runnable(name); got != want {
 			t.Errorf("runnable(%q): got %v, want %v", name, got, want)
 		}

@@ -1190,13 +1190,14 @@ type Invoker interface {
 	// under its lock, then its Operation's, the order `cancelAgentRun` keeps, and moves to `claimed` with
 	// its Operation to `running`. A run no longer queued is 409 `agents.run_not_queued`; two claims at
 	// once claim it once, the other answered 412 or 409. The claim checks again, for the person who asked,
-	// what asking checked: that they are still active, every permission asking needs still theirs to use,
-	// and each `company` still a company they may act in. One no longer met ends the run `refused`, its
-	// Operation failed with the problem (`reason_code`, `reason`), and the refused run is the answer: the
-	// runner does not run it. While the tenant's AI is off every request of an agent is refused (403
-	// `agents.ai_disabled`), so the run waits queued until it is on again or cancelled. Audited; the
-	// Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers
-	// the claim made.
+	// what asking checked: that they are still active, the parameters still ones the agent takes, every
+	// permission asking needs still theirs to use, each `company` still a company they may act in, and the
+	// `invoice` of agent `invoices` still on hold, of such a company, with no open recommendation. One no
+	// longer met ends the run `refused`, its Operation failed with the problem (`reason_code`, `reason`),
+	// and the refused run is the answer: the runner does not run it. While the tenant's AI is off every
+	// request of an agent is refused (403 `agents.ai_disabled`), so the run waits queued until it is on
+	// again or cancelled. Audited; the Operation's end is published as OperationCompleted. A retry with
+	// the same `Idempotency-Key` answers the claim made.
 	//
 	// POST /v1/agent-runs/{id}:claim
 	ClaimAgentRun(ctx context.Context, params ClaimAgentRunParams) (ClaimAgentRunRes, error)
@@ -12214,19 +12215,22 @@ type Invoker interface {
 	// `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
 	// `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
 	// it requires missing or a value not of its kind; a `company` that is not the code of a company the
-	// person may act in, the two alike, so codes cannot be probed). Besides `agents.run.request`, the
-	// person holds, free of any segregation-of-duties rule in force, every permission the operations the
-	// agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of
-	// each), derived from the agent's own declaration: one lacking any is refused with 403
-	// `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's
-	// AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is
-	// queued, claimed or running at a time in a tenant: another is 409 `agents.run_in_progress`, whose
-	// detail names it. The claim checks again what was checked here, for the person who asked
-	// (`claimAgentRun`). A person asks for at most the cell's daily number of runs
-	// (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one
-	// more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The
-	// run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not
-	// their values). Human-only (`x-agent: false`): no agent or service asks for a run.
+	// person may act in, the two alike, so codes cannot be probed; the `invoice` of agent `invoices`, the
+	// id of the one supplier invoice it looks into: `unknown` for one of no company the person may act in,
+	// `not_on_hold` for one that is not on hold, `recommendation_open` for one an agent's recommendation
+	// is still open on). Besides `agents.run.request`, the person holds, free of any segregation-of-duties
+	// rule in force, every permission the operations the agent's tools read need (`x-permission`,
+	// `x-also-permissions` and every `x-entity-permissions` of each), derived from the agent's own
+	// declaration: one lacking any is refused with 403 `identity.permission_missing`, whose detail names
+	// all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run is refused with
+	// 403 `agents.ai_disabled`. One run of an agent is queued, claimed or running at a time in a tenant:
+	// another is 409 `agents.run_in_progress`, whose detail names it. The claim checks again what was
+	// checked here, for the person who asked (`claimAgentRun`). A person asks for at most the cell's daily
+	// number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled
+	// ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left
+	// of the UTC day. The run records who asked (`requested_by`, `requested_by_name`). Audited (the
+	// parameters' names, not their values). Human-only (`x-agent: false`): no agent or service asks for a
+	// run.
 	//
 	// POST /v1/agent-runs
 	RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error)
@@ -24929,13 +24933,14 @@ func (c *Client) sendCheckYearCloseTask(ctx context.Context, params CheckYearClo
 // under its lock, then its Operation's, the order `cancelAgentRun` keeps, and moves to `claimed` with
 // its Operation to `running`. A run no longer queued is 409 `agents.run_not_queued`; two claims at
 // once claim it once, the other answered 412 or 409. The claim checks again, for the person who asked,
-// what asking checked: that they are still active, every permission asking needs still theirs to use,
-// and each `company` still a company they may act in. One no longer met ends the run `refused`, its
-// Operation failed with the problem (`reason_code`, `reason`), and the refused run is the answer: the
-// runner does not run it. While the tenant's AI is off every request of an agent is refused (403
-// `agents.ai_disabled`), so the run waits queued until it is on again or cancelled. Audited; the
-// Operation's end is published as OperationCompleted. A retry with the same `Idempotency-Key` answers
-// the claim made.
+// what asking checked: that they are still active, the parameters still ones the agent takes, every
+// permission asking needs still theirs to use, each `company` still a company they may act in, and the
+// `invoice` of agent `invoices` still on hold, of such a company, with no open recommendation. One no
+// longer met ends the run `refused`, its Operation failed with the problem (`reason_code`, `reason`),
+// and the refused run is the answer: the runner does not run it. While the tenant's AI is off every
+// request of an agent is refused (403 `agents.ai_disabled`), so the run waits queued until it is on
+// again or cancelled. Audited; the Operation's end is published as OperationCompleted. A retry with
+// the same `Idempotency-Key` answers the claim made.
 //
 // POST /v1/agent-runs/{id}:claim
 func (c *Client) ClaimAgentRun(ctx context.Context, params ClaimAgentRunParams) (ClaimAgentRunRes, error) {
@@ -148750,19 +148755,22 @@ func (c *Client) sendReportBankFileStatus(ctx context.Context, request *BankStat
 // `agents.agent_not_askable` naming `agent`, which lists the agents that may be asked for; 422
 // `agents.invalid_parameters` naming `parameters.<name>` for a parameter the agent does not take, one
 // it requires missing or a value not of its kind; a `company` that is not the code of a company the
-// person may act in, the two alike, so codes cannot be probed). Besides `agents.run.request`, the
-// person holds, free of any segregation-of-duties rule in force, every permission the operations the
-// agent's tools read need (`x-permission`, `x-also-permissions` and every `x-entity-permissions` of
-// each), derived from the agent's own declaration: one lacking any is refused with 403
-// `identity.permission_missing`, whose detail names all it lacks and nothing else. While the tenant's
-// AI is off (`getAiPolicy`) a run is refused with 403 `agents.ai_disabled`. One run of an agent is
-// queued, claimed or running at a time in a tenant: another is 409 `agents.run_in_progress`, whose
-// detail names it. The claim checks again what was checked here, for the person who asked
-// (`claimAgentRun`). A person asks for at most the cell's daily number of runs
-// (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled ones included: one
-// more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left of the UTC day. The
-// run records who asked (`requested_by`, `requested_by_name`). Audited (the parameters' names, not
-// their values). Human-only (`x-agent: false`): no agent or service asks for a run.
+// person may act in, the two alike, so codes cannot be probed; the `invoice` of agent `invoices`, the
+// id of the one supplier invoice it looks into: `unknown` for one of no company the person may act in,
+// `not_on_hold` for one that is not on hold, `recommendation_open` for one an agent's recommendation
+// is still open on). Besides `agents.run.request`, the person holds, free of any segregation-of-duties
+// rule in force, every permission the operations the agent's tools read need (`x-permission`,
+// `x-also-permissions` and every `x-entity-permissions` of each), derived from the agent's own
+// declaration: one lacking any is refused with 403 `identity.permission_missing`, whose detail names
+// all it lacks and nothing else. While the tenant's AI is off (`getAiPolicy`) a run is refused with
+// 403 `agents.ai_disabled`. One run of an agent is queued, claimed or running at a time in a tenant:
+// another is 409 `agents.run_in_progress`, whose detail names it. The claim checks again what was
+// checked here, for the person who asked (`claimAgentRun`). A person asks for at most the cell's daily
+// number of runs (`ERP_AGENT_RUNS_PER_DAY`), counted by the UTC day they were asked for, cancelled
+// ones included: one more is 429 `agents.run_limit_reached`, whose `Retry-After` is the seconds left
+// of the UTC day. The run records who asked (`requested_by`, `requested_by_name`). Audited (the
+// parameters' names, not their values). Human-only (`x-agent: false`): no agent or service asks for a
+// run.
 //
 // POST /v1/agent-runs
 func (c *Client) RequestAgentRun(ctx context.Context, request *AgentRunRequest, params RequestAgentRunParams) (RequestAgentRunRes, error) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/api"
 	"github.com/mustie7iy/agentic-erp/internal/accessagent"
+	"github.com/mustie7iy/agentic-erp/internal/agent"
 	"github.com/mustie7iy/agentic-erp/internal/agents"
 	"github.com/mustie7iy/agentic-erp/internal/bidagent"
 	"github.com/mustie7iy/agentic-erp/internal/collectionsagent"
@@ -18,6 +19,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/identity"
 	"github.com/mustie7iy/agentic-erp/internal/integrationagent"
 	"github.com/mustie7iy/agentic-erp/internal/operations"
+	"github.com/mustie7iy/agentic-erp/internal/payables"
 	"github.com/mustie7iy/agentic-erp/internal/planningagent"
 	"github.com/mustie7iy/agentic-erp/internal/replenishmentagent"
 	"github.com/mustie7iy/agentic-erp/internal/riskagent"
@@ -38,13 +40,14 @@ import (
 // other contexts: reconcile, close-accruals, close-variances,
 // cash-variance, tax-draft); one that reads a file (regulatory-notice);
 // and the support and enablement agents' replies, which recommend
-// nothing (support-ask, enablement-help). The invoices agent is left out
-// too (ADR-0086 As built S3): it starts a session per held invoice, and a
-// run is settled by its one session's end, so a run of it would review the
-// first invoice alone and say it was done.
+// nothing (support-ask, enablement-help). The invoices agent is asked for
+// one held invoice (ADR-0086 As built 2026-12-30): a run is settled by its
+// one session's end, and the agent starts a session per invoice.
 func Askable() (agents.Catalog, error) {
 	company := agents.Param{Name: "company", Kind: agents.Company, Required: true}
 	return agents.NewCatalog(api.MustOperations(),
+		agents.Askable{Name: "invoices", Type: agent.Type, Reads: agent.Reads,
+			Params: []agents.Param{{Name: "invoice", Kind: agents.HeldInvoice, Required: true}}},
 		agents.Askable{Name: "credit-score", Type: creditagent.Type, Reads: creditagent.Reads,
 			Params: []agents.Param{company, {Name: "customer", Kind: agents.ID, Required: true}}},
 		agents.Askable{Name: "access-roles", Type: accessagent.Type, Reads: accessagent.Reads,
@@ -88,6 +91,16 @@ func (agentRuns) Cancel(ctx context.Context, id uuid.UUID) error {
 
 func (agentRuns) Begin(ctx context.Context, id uuid.UUID) error { return operations.Begin(ctx, id) }
 
+// HeldInvoices gives the agents context the supplier invoice a run is
+// asked for (agents.HeldInvoices).
+type HeldInvoices struct{}
+
+func (HeldInvoices) Invoice(ctx context.Context, id uuid.UUID) (agents.HeldInvoiceState, bool, error) {
+	invs, err := payables.Invoices{}.Sources(ctx, []uuid.UUID{id})
+	inv, found := invs[id]
+	return agents.HeldInvoiceState{Company: inv.LegalEntityID, OnHold: inv.Status == payables.OnHold}, found, err
+}
+
 // askableAgents builds the allow-list; a list the contract does not
 // match stops the API's construction rather than refusing every request.
 var askableAgents = Askable
@@ -101,7 +114,7 @@ func agentsEndpoints(cfg Config) (*agents.Endpoints, error) {
 	}
 	return &agents.Endpoints{Pages: cfg.Pages, Countries: tenancy.Countries, Certifications: certifications(cfg), Askable: askable,
 		RunsPerDay: cfg.AgentRunsPerDay, RunLease: cfg.AgentRunLease, Runs: agentRuns{runOperations{kind: agents.RunKind}}, People: LedgerPeople{}, AgentKind: identity.AgentKind,
-		Requesters: identity.Actors{}, Companies: tenancy.Directory{}, Acting: Acting(cfg)}, nil
+		Requesters: identity.Actors{}, Companies: tenancy.Directory{}, HeldInvoices: HeldInvoices{}, Acting: Acting(cfg)}, nil
 }
 
 var _ agents.Runs = agentRuns{}

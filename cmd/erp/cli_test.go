@@ -388,6 +388,7 @@ func TestInvoicesErrors(t *testing.T) {
 	printFails(t, "invoices")
 	printFails(t, "agent", "invoices")
 	fails(t, "flag provided", "invoices", "-x")
+	fails(t, "flag provided", "agent", "invoices", "-x")
 	fakeAPI(t, parked(nil), "ERP_AGENT_TOKEN", "")
 	fails(t, "ERP_AGENT_TOKEN is not set", "invoices", "-agent")
 	fakeAPI(t, routes{}, "ERP_TOKEN", "")

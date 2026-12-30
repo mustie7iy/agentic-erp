@@ -88,15 +88,18 @@ func TestInvoicesStubbed(t *testing.T) {
 	holds(t, "the invoice", inv, "SI9 in_review", "Kind new_kind", "Tax date 2026-03-11", "How it was entered Electronic data interchange",
 		"Three-way match You do not have the permission this needs.", "You may not decide agents' recommendations. new_kind", "Nothing is left to do on this invoice.")
 	_, b2, _ := stubStack(t, &stubbed{routes: map[string]http.HandlerFunc{
-		"GET /v1/me":                 answer(200, meJSON(permReadInvoices, permReadRecommendations, permReadSuppliers)),
+		"GET /v1/me":                 answer(200, meJSON(permReadInvoices, permReadRecommendations, permReadSuppliers, permReadOrders, permReadReceipts, permAgentRunRequest)),
 		"GET /v1/principal-names":    answer(200, `{"items":[]}`),
-		"GET /v1/supplier-invoices/": answer(200, invoiceJSON(id)),
+		"GET /v1/supplier-invoices/": answer(200, strings.Replace(invoiceJSON(id), "in_review", "on_hold", 1)),
 		"GET /v1/supplier-invoices/" + id.String() + "/match-results": answer(200, `{"items":[]}`),
 		"GET /v1/recommendations":                                     answer(403, problemJSON(403, "identity.permission_missing")),
 	}})
 	refused := b2.get(invoicePath(id)).page(t)
 	holds(t, "the recommendations refused", refused.mainText(), "The recommendations could not be shown",
 		"You do not have the permission this needs.", "Not matched yet.")
+	if strings.Contains(refused.raw, "act-ask-agent") {
+		t.Error("the recommendations refused: got the agent offered, want none, as one may be open")
+	}
 	if !linked(refused, ui.SuppliersPath+"/") {
 		t.Error("the supplier's page is not linked for a person who may read suppliers")
 	}

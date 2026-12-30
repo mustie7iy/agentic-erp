@@ -10302,6 +10302,13 @@
         "r": "ADR-0086 As built 2026-12-19 · internal/llm/llmtest/modelstub agents.go (-agents) · scripts/try-it/agents · scripts/try-it/runners.sh · scripts/try-it.sh workspace, stop, status · scripts/test-try-it.sh · docs/try-it.md Asking an agent in the try-out",
         "src": "po:2026-12-17",
         "c": []
+       },
+       {
+        "s": "D",
+        "t": "Ask an agent about one held supplier invoice: a person who may ask for agents' runs has the invoice exceptions agent look into the invoice from its page and follows the run to the recommendation; an invoice not on hold, or with a recommendation still open, is refused with why; the try-out's runner serves such runs, so journey 1 plays in the browser",
+        "r": "ADR-0086 As built 2026-12-30 (asking about one held supplier invoice) · internal/agents heldinvoices.go · internal/agent ReviewOne · internal/app askable.go · internal/web invoice.go, agentruns.go · scripts/walkthrough.sh close_journey_invoice · scripts/try-it/runners.sh · docs/demo-script.md Journey 1 · e2e TestInvoiceJourneyInTheBrowser",
+        "src": "po:2026-12-25",
+        "c": []
        }
       ]
      }

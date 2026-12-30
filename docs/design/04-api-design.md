@@ -1194,8 +1194,9 @@ A person asks for a run of a recommending agent with `requestAgentRun`
 allow-list, its plain parameters, and every permission the agent's tools
 read with, else 403 `identity.permission_missing` naming them; 202 with
 the run's Operation, which no process of the cell runs: an operator-run
-runner claims it. A `company` must be one the person may act in (422
-`agents.invalid_parameters`). One run of an agent is queued or under way
+runner claims it. A `company` must be one the person may act in, and the
+one `invoice` of agent `invoices` on hold, of such a company and without
+an open recommendation (422 `agents.invalid_parameters`). One run of an agent is queued or under way
 at a time (409 `agents.run_in_progress`), a person asks for at most the
 cell's daily number (429 `agents.run_limit_reached`), and none while the
 tenant's AI is off. `getAgentRun` and `listAgentRuns` read runs;
@@ -1204,7 +1205,8 @@ asked, at its version; `cancelOperation` refuses an agent run's
 Operation. The runner, with the agent's own token, claims a queued run of
 its agent at its version (`claimAgentRun`, an agent of the run's agent's
 type alone, S2), which checks again for the person who asked that they
-are active, hold the permissions and may act in the company, and ends the
+are active, hold the permissions and may act in the company, and the
+invoice as asking did, and ends the
 run `refused` with why when not; it starts the agent's session for the
 run (`startAgentSession` with `run_id`), whose end settles the run and
 its Operation (`endAgentSession`), or fails a claimed run it could not

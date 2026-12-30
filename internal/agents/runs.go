@@ -120,7 +120,8 @@ func runPath(id uuid.UUID) string { return "/v1/agent-runs/" + id.String() }
 // RequestRun queues a run of the named agent of the allow-list for the
 // person asking, with its Operation (ADR-0086): refused while the
 // tenant's AI is off, for an agent or parameters the allow-list does not
-// take, a company the person may not act in, to a person who lacks a
+// take, a company the person may not act in, a supplier invoice the agent
+// has nothing to look into on, to a person who lacks a
 // permission the agent's reads need, past the person's daily number and
 // while a run of the agent is queued or under way. Audited.
 func (e *Endpoints) RequestRun(ctx context.Context, name string, params map[string]string) (gen.Operation, error) {
@@ -146,6 +147,9 @@ func (e *Endpoints) RequestRun(ctx context.Context, name string, params map[stri
 		return gen.Operation{}, err
 	}
 	if err := e.companies(ctx, a, params, access, "you may act in"); err != nil {
+		return gen.Operation{}, err
+	}
+	if err := e.heldInvoices(ctx, tx, a, params, access, "you may act in"); err != nil {
 		return gen.Operation{}, err
 	}
 	if err := e.withinDay(ctx, tx, p.ID); err != nil {

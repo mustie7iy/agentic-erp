@@ -94,6 +94,9 @@ type AgentRunList struct {
 type AgentRunParam struct {
 	Label Label
 	Value string
+	// Invoice is the page of the supplier invoice the value names, shown
+	// in its place; "" for any other value.
+	Invoice string
 }
 
 // AgentRunAction is the run's cancellation: where it is sent, the CSRF
@@ -196,4 +199,5 @@ type AgentRunForm struct {
 	Queued          string
 	RetryAt         *time.Time
 	Policy          string
+	Invoice         string // the page of the invoice the agent was refused for
 }

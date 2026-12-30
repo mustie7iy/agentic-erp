@@ -75,26 +75,21 @@ configuration sends:
 
 **What you cannot show in the try-out today.**
 
-- **Agents answering requests.** **Ask an agent** queues a run, and
-  nothing takes it up: the agents' runner is an operator's process the
-  try-out does not start, so the run stays queued (it can be cancelled).
-  The story shows agents' sessions and recommendations already made.
+- **Most agents answering requests.** Only the risk, access, integration,
+  count and supplier invoice exceptions agents answer **Ask an agent** in
+  the try-out, with canned recommendations (docs/try-it.md); a run of another agent waits for a
+  runner (it can be cancelled).
 - **Sending UAE e-invoices** to a real provider: the try-out has no
   provider key; the story's sending goes to a stand-in on the Mac.
 - **Screens not built yet**: supplier catalogs, sales returns and
   scheduling agreements, warehouse and transport, access reviews,
   privacy (the personal data inventory), asking the agents questions in
   plain words. The story uses them through the system's interface.
-- **Capturing a scanned invoice live.** The try-out has no sample scan of
-  a Maple invoice. The story's own, `TY-5002.pdf` in the try-out's `work`
-  folder, is a file the story makes (a line naming Tyrell's invoice and
-  order, then blank space) and is refused if uploaded again ("This
-  document has already been captured."). The stand-in model reads no
-  document: it gives the last canned answer of the story (a customer's
-  order). A real reading needs the real Claude
-  API (docs/try-it.md) and a PDF of an invoice that prints one of Maple's
-  open purchase orders. Show the captured TY-5002 and its scan instead
-  (**Finance** → **Supplier invoices**, as Alex Payables).
+- **Reading any scan live.** On the stand-in, a capture always answers
+  with Tyrell's invoice TY-7002, whatever the file: capture the sample
+  `TY-7002.pdf`, whose page prints just that, and no other (**Journey 1**
+  below); capturing a customer's order from its document (**Sales**) is
+  refused, since the answer is no order. A real reading needs the real Claude API (docs/try-it.md).
 - **Real sign-in and second factor**: the stand-in's second factor is a
   button (**Confirm second factor**). The rule that asks for it is the
   production rule.
@@ -467,8 +462,12 @@ Treasury Manager, Tom Treasurer.
 **AI and agents.**
 
 1. As **Ada Admin**: **Agent runs** → **Ask an agent**, choose the risk
-   agent, **Ask the agent**. The run is queued and stays queued (no
-   runner in the try-out); **Cancel the run**.
+   agent, **Ask the agent**. The run waits for a runner; the try-out's
+   picks it up within seconds, so **Show where it stands now**: **Completed**,
+   with what the agent recommended, canned and saying so (it advises on
+   the open risks it found clear alone, and none is an answer too). In
+   live mode no runner is started: the run waits, and **Cancel the run**
+   withdraws it.
 2. **Recommendations**: what the agents recommended in the story and
    what people decided. An agent never posts, approves or signs: the
    story shows each refusal.
@@ -615,3 +614,88 @@ each. Note any you want changed during the demonstration.
   holds, Archiving runs.
 - Background jobs and evidence exports newest first; a new export is the
   previous calendar month.
+
+## Journey 1: a supplier's invoice, from its document to the ledger
+
+**People:** Alex Payables, Priya Purchasing Manager (and Ada Admin to show
+the agent's record). **Time:** about ten minutes; five without part A.
+Every step is in the browser.
+
+**Already there.** The story ends with two deliveries of Tyrell Office
+Products in Maple, both ordered by Ben and fully received, both invoiced
+above the agreed price:
+
+| Invoice | Order | Invoice's price | State |
+|---|---|---|---|
+| **TY-7001**, 24 conference chairs, CAD 1,638.00 with GST | 62.50 each | 65.00 each | captured, held by the match, the agent's recommendation open |
+| **TY-7002**, 10 side tables, CAD 1,260.00 with GST | 115.00 each | 120.00 each | not captured: its document is the file `TY-7002.pdf` |
+
+The window that says **The web workspace is open** prints where
+`TY-7002.pdf` is. Copy it to the Desktop before the audience arrives, and
+open it once: it is a page anyone can read.
+
+**Part A, live: from the document to a held invoice (Alex).**
+
+1. Sign in as **Alex Payables**. **Finance** → **Supplier invoices**
+   (`https://127.0.0.1:39192/invoices`), then **Capture an invoice from
+   its document** (`/invoices/capture`).
+2. Company **Maple Industries Canada**, choose `TY-7002.pdf`, **Upload
+   and capture**. The page follows the reading and opens the new invoice.
+3. Look at the page: supplier, number, amounts and tax code are filled in,
+   the purchase order was found by the number the document prints, and
+   **Document** shows the page itself beside them. It is parked: nothing
+   is in the ledger.
+4. **Run the three-way match**. The invoice goes **On hold**: "The price
+   differs from the order beyond the tolerance", with both prices and the
+   tolerance. **Purchase order and goods receipts** shows that all ten
+   tables came. An approval request was opened for the exception.
+5. **Ask the agent**, on the same page. The run's page opens: "The run is
+   asked for", **Waiting for a runner**. After a few seconds **Show
+   where it stands now**: **Completed**, picked up by the invoice exceptions agent, with
+   its recommendation under **What the agent recommended**. Open it, and
+   from there the invoice: still on hold, the recommendation on it, and
+   the button gone until a person has decided. On the stand-in the answer
+   is canned and says so ("This is the try-out's canned answer"); with the
+   real Claude API it is the model's own, in its own words, and costs real
+   money, and the agent's runner is started by hand (docs/try-it.md,
+   **Asking an agent in live mode**).
+
+**Part B: what the agent did, and what people decide (Alex, Priya).**
+
+6. **Finance** → **Supplier invoices**, **On hold**
+   (`/invoices?status=on_hold`), open Tyrell's **TY-7001**: the same case,
+   which Alex asked the agent about in the story. Under **Agents'
+   recommendations** it asks for a credit note: it compared the invoice
+   with its match, its order and its receipts, gives the difference
+   (CAD 60.00 before tax), and drafts the message to the supplier. The
+   page says that an agent wrote it. The invoice is still on hold: the
+   agent changed nothing.
+7. **Open the approval request** on that page: Alex cannot decide it,
+   because his match asked for it.
+8. Sign in as **Priya Purchasing Manager**. **Approvals inbox**
+   (`/approvals`), **To decide**: the exception of TY-7001. Say that Priya
+   knows the new price was agreed. **Approve** with that as the comment.
+9. As **Alex Payables** again, open TY-7001 (now under **Parked**), then
+   **Post the invoice**. **Open the journal entry it was posted as**, on
+   the same page, shows what went to the ledger.
+10. Back on the invoice, under the recommendation, **I did something
+    else**, a comment ("Priya had agreed the new price"), **Record the
+    decision**. Had Priya rejected the request, Alex would have sent the
+    agent's draft and chosen **I followed it**.
+11. Optional, as **Ada Admin**: **Administration** → **Agent sessions**
+    (`/agent-sessions`), the invoice exceptions agent's session: every
+    read it made, and one recommendation.
+
+**What a controller should notice.** A person asks for the agent, on one
+invoice, and only a person whose job may both ask and read all that the
+agent reads. The agent has no permission to
+approve, release, post or pay, and reads Maple alone. The tolerance is
+Maple's configuration. The person who asked for the exception is not the
+one who allows it. The invoice's page keeps the document, the match and who
+ran it, the recommendation and who decided it, and leads to the approval
+(who allowed it, with the comment) and to the journal entry. The story's own
+recommendation on TY-7001 was scripted, not a model's: say so.
+
+**To reset.** TY-7001 can be decided once, and `TY-7002.pdf` captured once
+(a second time: "This document has already been captured."). For a second
+showing run `make try-it` again.

@@ -57,6 +57,7 @@ func TestParamKinds(t *testing.T) {
 	}{
 		{Code, "3000", true}, {Code, "Z_PURCH-MGR.1", true}, {Code, "30 00", false}, {Code, strings.Repeat("c", 41), false},
 		{ID, "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d71", true}, {ID, "01929a1e4c2b7a109b3e1f2a3b4c5d71", false}, {ID, "x", false},
+		{HeldInvoice, "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d72", true}, {HeldInvoice, "5100000001", false},
 		{Date, "2026-12-17", true}, {Date, "2026-02-30", false},
 		{Period, "2026-01-01..2026-12-31", true}, {Period, "2026-01-01..2026-01-01", true}, {Period, "2026-12-31..2026-01-01", false},
 		{Period, "2026-01-01", false}, {Period, "2026-01-01..x", false},

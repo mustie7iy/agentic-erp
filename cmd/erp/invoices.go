@@ -123,7 +123,7 @@ func invoices(ctx context.Context, args []string) error {
 	}
 	var agentErr error
 	if *withAgent {
-		agentErr = agentInvoices(ctx)
+		agentErr = agentInvoices(ctx, nil)
 	}
 	return errors.Join(agentErr, done.refusal())
 }
@@ -254,12 +254,25 @@ func settleInvoice(ctx context.Context, c *apitools.Client, path string, inv par
 	return nil
 }
 
-func agentInvoices(ctx context.Context) error {
+// agentInvoices has the exceptions agent investigate every held invoice
+// without an open recommendation, a session each, or, with -invoice, that
+// one alone, as a run a person asked for does (ADR-0086).
+func agentInvoices(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("agent invoices", flag.ContinueOnError)
+	one := fs.String("invoice", "", "the id of the one held invoice to investigate (default: every held invoice)")
+	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
 	c, err := client("ERP_AGENT_TOKEN")
 	if err != nil {
 		return err
 	}
-	res, err := (&agent.Agent{LLM: newRunner(c), API: c}).Review(ctx)
+	a := &agent.Agent{LLM: newRunner(c), API: c}
+	review := a.Review
+	if *one != "" {
+		review = func(ctx context.Context) (agent.Result, error) { return a.ReviewOne(ctx, *one) }
+	}
+	res, err := review(ctx)
 	if err != nil {
 		return err
 	}
@@ -274,9 +287,10 @@ func agentInvoices(ctx context.Context) error {
 // agentUsage names the delivery agents.
 const agentUsage = "agent serve | invoices | config | migration | test | reconcile | close-accruals | close-variances | cash-variance | tax-draft | credit-score | access-roles | access-sod | access-review | bid-compare | regulatory-notice | regulatory-draft | support-ask | support-diagnose | support-fix | collections | integration-monitor | savings | control-monitor | risk | plan | enablement-docs | enablement-help | replenish | count-plan | demand-forecast | repost | receipt-match"
 
-// agents are the delivery agents but invoices, by their command's name,
+// agents are the delivery agents, by their command's name,
 // each run with the arguments after it.
 var agents = map[string]func(context.Context, []string) error{
+	"invoices":            agentInvoices,
 	"config":              agentConfig,
 	"migration":           agentMigration,
 	"test":                agentTest,
@@ -315,10 +329,7 @@ func agentCmd(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return errors.New(agentUsage)
 	}
-	switch args[0] {
-	case "invoices":
-		return agentInvoices(ctx)
-	case "serve":
+	if args[0] == "serve" {
 		return agentServe(ctx, args[1:])
 	}
 	if run, ok := agents[args[0]]; ok {

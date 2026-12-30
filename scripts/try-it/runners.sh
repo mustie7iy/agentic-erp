@@ -26,9 +26,10 @@
 
 # The agents the canned scripts answer for, by the subject of the agent
 # that runs them: risk (risk), access (access-roles, access-sod and
-# access-review, one type), integration (integration-monitor) and count
-# (count-plan).
-RUNNER_AGENTS='risk-agent access-agent integration-agent count-agent'
+# access-review, one type), integration (integration-monitor), count
+# (count-plan) and the invoice exceptions agent (invoices, on the one held
+# invoice a person asks about from its page: docs/demo-script.md, Journey 1).
+RUNNER_AGENTS='risk-agent access-agent integration-agent count-agent ap-agent'
 RUNNERS_PID="$DIR/runners.pid"
 
 # start_runners TENANT installs the agent scripts for the model stand-in
@@ -56,9 +57,9 @@ start_runners() {
   done
   cat <<EOF
 ━━ Agents answer on the stand-in: their runners pick up the runs people ask for (Ask an agent)
-   The risk, access (roles, segregation of duties, access review), integration monitoring and count planning
-   agents answer with the try-out's canned recommendation, not a model's; the others' runs wait for a runner
-   (docs/try-it.md). The runners' logs are in $DIR/runners.
+   The risk, access (roles, segregation of duties, access review), integration monitoring, count planning and
+   supplier invoice exceptions agents answer with the try-out's canned recommendation, not a model's; the others'
+   runs wait for a runner (docs/try-it.md). The runners' logs are in $DIR/runners.
 
 EOF
 }
@@ -139,9 +140,10 @@ runners_status() {
 live_runners() {
   cat <<EOF
 ━━ No agent runner is started in live mode: each run it picked up would be a real call at the real price
-   that nobody watches. A run asked for on the Ask an agent screen waits until an operator starts the agent's
-   runner by hand, for example the risk agent's, from $DIR/work:
-     ERP_AGENT_TOKEN=\$(ERP_ADMIN_URL=http://$ADMIN ../bin/erp token -tenant $1 -subject risk-agent) \\
+   that nobody watches. A run asked for in the browser (Ask an agent, or Ask the agent on a held invoice's page)
+   waits until an operator starts the agent's runner by hand, for example the invoice exceptions agent's
+   (docs/demo-script.md, Journey 1; risk-agent for the risk agent's), from $DIR/work:
+     ERP_AGENT_TOKEN=\$(ERP_ADMIN_URL=http://$ADMIN ../bin/erp token -tenant $1 -subject ap-agent) \\
        ERP_API_URL=http://$API ../bin/erp agent serve
    Each run it takes spends real model money on the key's account. Stop it with Ctrl-C (after its run in hand).
 

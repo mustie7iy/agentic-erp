@@ -28,6 +28,9 @@ const Type = "ap_exceptions"
 // ObjectType is what the agent recommends on: a held supplier invoice.
 const ObjectType = "supplier_invoice"
 
+// onHold is the status of an invoice held for a person to decide.
+const onHold = "on_hold"
+
 // Kinds are the kinds it recommends on an invoice.
 var Kinds = []string{"approve_with_variance", "request_credit_note", "reject_duplicate", "wait_for_goods_receipt", "correct_tax", "other"}
 
@@ -71,6 +74,7 @@ type Result struct {
 type invoice struct {
 	ID             string  `json:"id"`
 	DocumentNumber string  `json:"document_number"`
+	Status         string  `json:"status"`
 	HoldReason     *string `json:"hold_reason"`
 }
 
@@ -81,7 +85,7 @@ func (a *Agent) Review(ctx context.Context) (Result, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	resp, err := a.API.Do(ctx, http.MethodGet, "/v1/supplier-invoices", url.Values{"status": {"on_hold"}, "page_size": {strconv.Itoa(limit)}}, nil, "")
+	resp, err := a.API.Do(ctx, http.MethodGet, "/v1/supplier-invoices", url.Values{"status": {onHold}, "page_size": {strconv.Itoa(limit)}}, nil, "")
 	if err != nil {
 		return Result{}, err
 	}
@@ -91,15 +95,11 @@ func (a *Agent) Review(ctx context.Context) (Result, error) {
 	}
 	var res Result
 	for _, inv := range page.Items {
-		open, err := a.API.Do(ctx, http.MethodGet, "/v1/recommendations", url.Values{"object_id": {inv.ID}, "outcome": {"open"}}, nil, "")
+		recommended, err := a.recommended(ctx, inv)
 		if err != nil {
 			return res, err
 		}
-		var recs struct{ Items []any }
-		if err := open.Decode(&recs); err != nil {
-			return res, fmt.Errorf("agent: recommendations: %w", err)
-		}
-		if len(recs.Items) > 0 {
+		if recommended {
 			continue
 		}
 		made, err := a.investigate(ctx, inv)
@@ -114,6 +114,56 @@ func (a *Agent) Review(ctx context.Context) (Result, error) {
 		}
 	}
 	return res, nil
+}
+
+// ReviewOne investigates the one held invoice of the id, in one session,
+// which settles a run a person asked for (ADR-0086). An invoice that is
+// not on hold, or on which a recommendation is open, is refused with why
+// before any session starts, and so is a session that fails.
+func (a *Agent) ReviewOne(ctx context.Context, id string) (Result, error) {
+	resp, err := a.API.Do(ctx, http.MethodGet, "/v1/supplier-invoices/"+url.PathEscape(id), nil, nil, "")
+	if err != nil {
+		return Result{}, err
+	}
+	var inv invoice
+	if err := resp.Decode(&inv); err != nil {
+		return Result{}, fmt.Errorf("agent: invoice %s: %w", id, err)
+	}
+	if inv.Status != onHold {
+		return Result{}, fmt.Errorf("agent: invoice %s is %s, not on hold: there is nothing to look into", inv.DocumentNumber, inv.Status)
+	}
+	recommended, err := a.recommended(ctx, inv)
+	if err != nil {
+		return Result{}, err
+	}
+	if recommended {
+		return Result{}, fmt.Errorf("agent: a recommendation on invoice %s is still open: decide it first", inv.DocumentNumber)
+	}
+	res := Result{Reviewed: []string{inv.DocumentNumber}}
+	made, err := a.investigate(ctx, inv)
+	if err != nil {
+		return res, fmt.Errorf("agent: invoice %s: %w", inv.DocumentNumber, err)
+	}
+	if !made {
+		res.Errors = append(res.Errors, inv.DocumentNumber+": no recommendation was made")
+		return res, nil
+	}
+	res.Recommendations++
+	return res, nil
+}
+
+// recommended says whether a recommendation on the invoice waits for a
+// person.
+func (a *Agent) recommended(ctx context.Context, inv invoice) (bool, error) {
+	open, err := a.API.Do(ctx, http.MethodGet, "/v1/recommendations", url.Values{"object_id": {inv.ID}, "outcome": {"open"}}, nil, "")
+	if err != nil {
+		return false, err
+	}
+	var recs struct{ Items []any }
+	if err := open.Decode(&recs); err != nil {
+		return false, fmt.Errorf("agent: recommendations: %w", err)
+	}
+	return len(recs.Items) > 0, nil
 }
 
 // investigate runs one session on the invoice and reports whether a

@@ -107,6 +107,9 @@ const (
 	// runOfCompany is a company's code: a code the API also holds to the
 	// companies the person asking may act in (ADR-0086 S2).
 	runOfCompany
+	// runHeldInvoice is the id of a supplier invoice the API also holds
+	// to being on hold with no open recommendation.
+	runHeldInvoice
 )
 
 // agentRunParam is a parameter an agent takes: its name, its kind,
@@ -133,6 +136,26 @@ var (
 	runPeriodP = agentRunParam{name: "period", kind: runPeriod, required: true}
 )
 
+// exceptionsAgent is the agent that looks into one held supplier invoice,
+// runInvoice its parameter; an invoice's page asks for it by both.
+const (
+	exceptionsAgent = "invoices"
+	runInvoice      = "invoice"
+)
+
+// exceptionsReads are the permissions the exceptions agent's tools read
+// with, which asking for it needs beside permAgentRunRequest: what an
+// invoice's page offers the agent by. The API decides each request;
+// TestExceptionsReadsAreTheAPIs holds the list to what it requires.
+var exceptionsReads = []string{permReadSuppliers, permReadInvoices, permReadOrders, permReadReceipts}
+
+// mayAskAboutInvoice says whether the person may ask the exceptions agent
+// to look into an invoice; its page asks besides that the invoice's
+// recommendations were read, which the run's page needs too.
+func (m me) mayAskAboutInvoice() bool {
+	return m.may(permAgentRunRequest) && !slices.ContainsFunc(exceptionsReads, func(perm string) bool { return !m.may(perm) })
+}
+
 // askableAgents are the agents a person may ask for, the API's allow-list
 // (app.Askable), which TestAskableAgentsAreTheAPIs holds this list to:
 // the same agents with the same parameters, kinds and requirements. The
@@ -143,6 +166,8 @@ var (
 var askableAgents = []askable{
 	{"credit-score", i18n.AgentRunAgentLimit, i18n.AgentRunLeadLimit, []agentRunParam{runCompany,
 		{name: "customer", kind: runID, required: true, help: i18n.AgentRunHelpCustomer}}},
+	{exceptionsAgent, i18n.AgentRunAgentInvoices, i18n.AgentRunLeadInvoices, []agentRunParam{{name: runInvoice, kind: runHeldInvoice, required: true,
+		help: i18n.AgentRunHelpInvoice}}},
 	{"collections", i18n.AgentRunAgentCollections, i18n.AgentRunLeadCollections, []agentRunParam{runCompany,
 		{name: "key_date", kind: runDate, help: i18n.AgentRunHelpKeyDate}}},
 	{"bid-compare", i18n.AgentRunAgentBids, i18n.AgentRunLeadBids, []agentRunParam{{name: "rfq", kind: runID, required: true, help: i18n.AgentRunHelpRfq}}},
@@ -177,7 +202,7 @@ var agentRunParamLabels = map[string]i18n.Key{
 	"rfq": i18n.AgentRunParamRfq, "period": i18n.AgentRunParamPeriod, "max": i18n.AgentRunParamMax, "run": i18n.AgentRunParamRun,
 	"plant": i18n.AgentRunParamPlant, "material": i18n.AgentRunParamMaterial, "category": i18n.AgentRunParamCategory,
 	"year": i18n.AgentRunParamYear, "role": i18n.AgentRunParamRole, "add": i18n.AgentRunParamAdd, "process": i18n.AgentRunParamProcess,
-	"type": i18n.AgentRunParamType, "id": i18n.AgentRunParamDocument,
+	"type": i18n.AgentRunParamType, "id": i18n.AgentRunParamDocument, runInvoice: i18n.AgentRunParamInvoice,
 }
 
 // agentRunKinds are each kind's field, its help (none for a day, which the
@@ -195,7 +220,14 @@ var agentRunKinds = map[agentRunKind]struct {
 	runCodes:     {ui.AgentRunCodes, i18n.AgentRunHelpCodesKind, i18n.AgentRunInvalidCodes},
 	runText:      {ui.AgentRunText, i18n.AgentRunHelpText, i18n.AgentRunInvalidText},
 	runOfCompany: {ui.AgentRunCode, i18n.AgentRunHelpCodeKind, i18n.AgentRunInvalidCode},
+
+	runHeldInvoice: {ui.AgentRunCode, i18n.AgentRunHelpInvoice, i18n.AgentRunInvalidID},
 }
+
+// agentRunInvoiceSaid are the words of why the agent does not look into
+// an invoice, by the code of the API's field error.
+var agentRunInvoiceSaid = map[string]i18n.Key{"unknown": i18n.AgentRunInvoiceUnknown, "not_on_hold": i18n.AgentRunInvoiceNotHeld,
+	"recommendation_open": i18n.AgentRunInvoiceOpenRec}
 
 // askableNamed is the agent of the list by its command's name.
 func askableNamed(name string) (askable, bool) {
@@ -262,7 +294,7 @@ func (a askable) typed(form url.Values) (map[string]string, map[string]string) {
 				codes[i] = strings.TrimSpace(codes[i])
 			}
 			v = strings.Join(codes, ",")
-		case runCode, runID, runDate, runYear, runCount, runText, runOfCompany:
+		case runCode, runID, runDate, runYear, runCount, runText, runOfCompany, runHeldInvoice:
 			// sent as typed, the space around it taken away
 		}
 		if v != "" {
@@ -286,6 +318,9 @@ func (a askable) errorsOf(errs []gen.FieldError) map[string]ui.FormSaid {
 		p, said := a.params[i], ui.FormSaid{Key: i18n.AgentRunRequired}
 		if fe.Code != "required" {
 			said.Key = agentRunKinds[p.kind].invalid
+			if why, ok := agentRunInvoiceSaid[fe.Code]; ok && p.kind == runHeldInvoice {
+				said.Key = why
+			}
 		}
 		field := fieldName(p, "")
 		if p.kind == runPeriod {
