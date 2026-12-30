@@ -745,7 +745,7 @@ started by a command. Say so if asked.
 
 7. **Finance** → **Accruals** (`/accruals`), **Proposed**: one line,
    pallet storage, 120.00. Open it (`/accruals/{id}`). Read the reason.
-8. Under the evidence, open one of the three invoices (`/invoices/{id}`),
+8. Under **What it rests on**, open one of the three invoices (`/invoices/{id}`),
    and go back. **What the agent read and did** is here too.
 9. **Open its parked entry** (`/journal/parked/{id}`): expense against
    accrued liabilities, not in the ledger. **Post the entry**: "The entry
