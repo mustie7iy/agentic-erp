@@ -623,9 +623,12 @@ to show the agent's limits). **Time:** about six minutes.
 Every step is in the browser.
 
 **Already there.** The story leaves Maple's customers with overdue and
-disputed invoices. Today only Northwind Traders is overdue; by the end of
-next month several more are, unless they pay. Agree on that date before
-you start: it gives the agent more to say.
+disputed invoices. Two weeks after the day the story ran, two customers
+are overdue: Northwind Traders with CAD 3,050.00 (240.00 disputed in two
+cases) and Harbour Tools with CAD 200.00. Use that day as the key date.
+(A key date a month after the story brings seven customers, one of them,
+Northwind Holdings, with nothing open after its credit: a longer answer,
+and a dearer one on the real model.)
 
 **Ask (Ruth).**
 
@@ -634,20 +637,20 @@ you start: it gives the agent more to say.
    (`https://127.0.0.1:39192/agent-runs`), then **Ask an agent**
    (`/agent-runs/new`). Each agent says what it does and what it needs.
 2. **Collections worklist** (`/agent-runs/new?agent=collections`).
-   Company `3000`, key date: the last day of next month (empty is today).
-   Send it.
+   Company **3000 Maple Industries Canada**, key date: two weeks after
+   the story's day (empty is today). **Ask the agent**.
 3. The run's page opens (`/agent-runs/{id}`): **Waiting for a runner**.
    After some seconds **Show where it stands now**: **Picked up** or
    **Running**, with who picked it up, then **Completed**. The page does
-   not change by itself. The stand-in answers in well under a minute; the
+   not change by itself. The stand-in takes about ten seconds; the
    real model takes longer, and nobody can promise how long.
 
 **The answer.**
 
 4. **What the agent recommended**: one line per customer, each with the
    next step in words, its overdue amount and the reasons.
-5. Open Northwind Traders' (3,050.00 today; the largest amount), by its
-   time (`/recommendations/{id}`): the figures, the reasons and the draft
+5. Open Northwind Traders' (3050.00 CAD, written as the tool returned
+   it), by its time (`/recommendations/{id}`): the figures, the reasons and the draft
    of a message. Nothing was sent. **Open the object** leads to the
    customer's page (`/customers/{id}`).
 
@@ -656,7 +659,7 @@ you start: it gives the agent more to say.
 6. Back on the run, **See what the agent read**
    (`/agent-sessions/{id}`): every call the agent made, in order, with
    what it asked for.
-7. **Collection worklist**, the first call: the worklist (`/collections`)
+7. **Collection worklist**, among the first calls: the worklist (`/collections`)
    opens on the same company and key date. Compare the overdue amount and
    the disputed amount with the recommendation's: they are the same.
 8. Back, **Customer account statement**: the invoices behind the amount
