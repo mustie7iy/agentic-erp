@@ -1,0 +1,96 @@
+{
+  "agent": "collections",
+  "system": "^You prepare a company's collections for a collections specialist",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\.",
+    "company": "\\(legal entity ([0-9a-f-]{36})\\)",
+    "day": "the key date is ([0-9-]{10})\\."
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "getCollectionWorklist",
+          "input": {
+            "legal_entity_id": "{{company}}",
+            "key_date": "{{day}}"
+          }
+        },
+        {
+          "tool": "listDunningRuns",
+          "input": {
+            "legal_entity_id": "{{company}}"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "each": "(?m)^Customer (?P<number>\\S+) (?P<name>.+) \\(business partner (?P<customer>[0-9a-f-]{36})\\): ",
+          "tool": "listOpenItems",
+          "input": {
+            "legal_entity_id": "{{company}}",
+            "partner_id": "{{customer}}"
+          }
+        },
+        {
+          "each": "(?m)^Customer (?P<number>\\S+) (?P<name>.+) \\(business partner (?P<customer>[0-9a-f-]{36})\\): (?:every|some)",
+          "tool": "listDisputeCases",
+          "input": {
+            "legal_entity_id": "{{company}}",
+            "customer_id": "{{customer}}",
+            "status": "open"
+          }
+        }
+      ]
+    },
+    {
+      "calls": [
+        {
+          "each": "(?m)^Customer (?P<number>\\S+) (?P<name>.+) \\(business partner (?P<customer>[0-9a-f-]{36})\\): every overdue item",
+          "read": {
+            "overdue": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"overdue_amount\":\\s*\\{\\s*\"amount\":\\s*\"([0-9.]+)\"",
+            "currency": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"overdue_amount\":\\s*\\{[^}]*\"currency\":\\s*\"([A-Z]{3})\"",
+            "due": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"oldest_due_date\":\\s*\"([0-9-]{10})\"",
+            "level": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"dunning_level\":\\s*([0-9])",
+            "disputed": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"disputed_amount\":\\s*\\{\\s*\"amount\":\\s*\"([0-9.]+)\""
+          },
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "business_partner",
+              "object_id": "{{customer}}",
+              "kind": "wait_for_dispute",
+              "content": "Overdue {{overdue}} {{currency}}, the oldest item due {{due}}, at dunning level {{level}}; {{disputed}} {{currency}} disputed in open cases.\nEvery overdue item is disputed, so the customer is not contacted before the cases are settled.\nThis is the try-out's canned answer: the figures are the worklist's as the model stand-in read it, the advice is one fixed rule and no judgement. A collections specialist decides."
+            }
+          }
+        },
+        {
+          "each": "(?m)^Customer (?P<number>\\S+) (?P<name>.+) \\(business partner (?P<customer>[0-9a-f-]{36})\\): (?:some|no) ",
+          "read": {
+            "overdue": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"overdue_amount\":\\s*\\{\\s*\"amount\":\\s*\"([0-9.]+)\"",
+            "currency": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"overdue_amount\":\\s*\\{[^}]*\"currency\":\\s*\"([A-Z]{3})\"",
+            "due": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"oldest_due_date\":\\s*\"([0-9-]{10})\"",
+            "level": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"dunning_level\":\\s*([0-9])",
+            "disputed": "\"customer_id\":\\s*\"{{customer}}\"(?s:.*?)\"disputed_amount\":\\s*\\{\\s*\"amount\":\\s*\"([0-9.]+)\""
+          },
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "business_partner",
+              "object_id": "{{customer}}",
+              "kind": "send_reminder",
+              "content": "Overdue {{overdue}} {{currency}}, the oldest item due {{due}}, at dunning level {{level}}; {{disputed}} {{currency}} disputed in open cases.\nThis is the try-out's canned answer: the figures are the worklist's as the model stand-in read it, the advice is one fixed rule and no judgement. A collections specialist decides.\nDraft message: Dear {{name}}, {{overdue}} {{currency}} of your account is overdue. Please pay it, or tell us when you will. What you dispute stays open until we have settled it with you."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "Recommended the next step for each customer of the worklist: the try-out's canned answer, not a model's judgement. A collections specialist decides."
+    }
+  ]
+}

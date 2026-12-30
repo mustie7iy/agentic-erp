@@ -296,9 +296,9 @@ alive() { kill -0 "$1" 2>/dev/null; }
 d="$work/runners"
 runners_root "$d"
 runners "$d" TRY_IT_RUNNER_RETRY=0.1 'start_runners 00000000-0000-4000-8000-000000000001' >"$d/out/start.log" 2>&1
-check "the agent scripts are where the stand-in reads them" bash -c '[ "$(ls "$1" | tr "\n" " ")" = "access-review.json access-roles.json access-sod.json count-plan.json integration-monitor.json risk.json " ]' _ "$d/work/model-agents"
-check "one runner per scripted agent type, its id recorded" bash -c '[ "$(cut -f3 "$1" | tr "\n" " ")" = "risk-agent access-agent integration-agent count-agent " ]' _ "$d/runners.pid"
-for subject in risk-agent access-agent count-agent; do
+check "the agent scripts are where the stand-in reads them" bash -c '[ "$(ls "$1" | tr "\n" " ")" = "access-review.json access-roles.json access-sod.json collections.json count-plan.json integration-monitor.json risk.json " ]' _ "$d/work/model-agents"
+check "one runner per scripted agent type, its id recorded" bash -c '[ "$(cut -f3 "$1" | tr "\n" " ")" = "risk-agent access-agent integration-agent count-agent collections-agent " ]' _ "$d/runners.pid"
+for subject in risk-agent access-agent count-agent collections-agent; do
   check "the $subject runner has a pass of its own agent and the API's address" eventually grep -qsx "pass-1-of-$subject http://127.0.0.1:1" "$d/out/serve.$subject"
 done
 check "a runner that stopped is started again with a new pass" eventually grep -qsx "pass-2-of-integration-agent http://127.0.0.1:1" "$d/out/serve.integration-agent"
@@ -308,7 +308,7 @@ decoy=$!
 mapfile -t keepers < <(cut -f1 "$d/runners.pid")
 runners "$d" stop_runners
 check "stop stops every runner it started" bash -c 'for p in "$@"; do ! kill -0 "$p" 2>/dev/null || exit 1; done' _ "${keepers[@]}"
-for subject in risk-agent access-agent integration-agent count-agent; do
+for subject in risk-agent access-agent integration-agent count-agent collections-agent; do
   check "the $subject runner is stopped (TERM), not left running" eventually test -s "$d/out/stopped.$subject"
 done
 check "stop stops no other process" alive "$decoy"
@@ -339,6 +339,15 @@ runners "$d" WALKTHROUGH_MODEL_LIVE=https://api.example.com 'start_runners 00000
 check "live mode starts no runner" test ! -e "$d/runners.pid"
 check "live mode gives the stand-in no agent scripts" test ! -e "$d/work/model-agents"
 check "live mode says how to start a runner by hand and that it costs" grep -q "No agent runner is started in live mode" "$d/out/start.log"
+runners "$d" WALKTHROUGH_MODEL_LIVE=https://api.example.com TRY_IT_LIVE_RUNNERS=collections-agent 'start_runners 00000000-0000-4000-8000-000000000001' >"$d/out/named.log" 2>&1
+check "live mode starts the runner it is asked for, no other" bash -c '[ "$(cut -f3 "$1")" = collections-agent ]' _ "$d/runners.pid"
+check "the live runner has a pass of its own agent" eventually grep -qsx "pass-1-of-collections-agent http://127.0.0.1:1" "$d/out/serve.collections-agent"
+check "a live runner is answered by no agent script" test ! -e "$d/work/model-agents"
+check "live mode says its runner costs" grep -q "LIVE agent runners: collections-agent" "$d/out/named.log"
+runners "$d" stop_runners
+status=0
+runners "$d" TRY_IT_LIVE_RUNNERS='../x' 'start_runners T' >/dev/null 2>"$d/out/err" || status=$?
+check "a live runner that names no agent is refused" bash -c '[ "$1" = 1 ] && grep -q "TRY_IT_LIVE_RUNNERS must name" "$2"' _ "$status" "$d/out/err"
 status=0
 runners "$d" TRY_IT_RUNNER_RENEW=soon 'start_runners T' >/dev/null 2>"$d/out/err" || status=$?
 check "a renewal that is no number is refused" bash -c '[ "$1" = 1 ] && grep -q "TRY_IT_RUNNER_RENEW must be" "$2"' _ "$status" "$d/out/err"

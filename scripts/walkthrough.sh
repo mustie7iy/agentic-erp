@@ -929,7 +929,7 @@ job_roles() {
     sales.billing.read sales.billing.write \
     sales.billing.post sales.credit_memo_request.read einvoicing.outgoing.read einvoicing.outgoing.render einvoicing.outgoing.send \
     integration.connector.read partner.supplier.create partner.supplier.change payments.statement.read ledger.entry.read \
-    ledger.entry.post ledger.clearing.post audit.event.read agents.session.read agents.recommendation.decide
+    ledger.entry.post ledger.clearing.post audit.event.read agents.session.read agents.recommendation.decide agents.run.request
   job treasurer "Treasurer" payments.run.read payments.run.propose payments.statement.read payments.statement.import \
     payments.statement.match payments.statement.post payments.statement.gap.accept cash.position.read cash.forecast.read \
     cash.memo.read cash.memo.write cash.snapshot.take cash.variance.comment cash.export.read cash.export.send ledger.entry.read \

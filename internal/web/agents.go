@@ -93,6 +93,25 @@ var agentAdminObjects = map[string]struct {
 	"supplier_invoice": {i18n.AgentAdminObjectInvoice, func(id string) string { return ui.InvoicesPath + "/" + id }, permReadInvoices, true},
 	"change_request":   {i18n.AgentAdminObjectChange, ui.ChangeRequestPath, permReadConfig, false},
 	"purchase_order":   {i18n.AgentAdminObjectOrder, ui.PurchaseOrderPath, permReadOrders, false},
+	"business_partner": {i18n.AgentAdminObjectPartner, ui.CustomerPath, permReadSuppliers, false},
+}
+
+// agentAdminSupplierKinds are what an agent recommends on a business
+// partner as a supplier (the savings agent); any other kind is about it as
+// a customer (the collections and credit agents), whose page it leads to.
+var agentAdminSupplierKinds = []string{"bring_under_contract", "consolidate_suppliers", "use_contract_price"}
+
+// agentAdminObjectPath is the page of the object a recommendation is on, ""
+// where the workspace has none or the person may not open it.
+func agentAdminObjectPath(m me, rc gen.Recommendation) string {
+	o, known := agentAdminObjects[rc.ObjectType]
+	switch {
+	case !known || !m.may(o.needs):
+		return ""
+	case rc.ObjectType == "business_partner" && slices.Contains(agentAdminSupplierKinds, rc.Kind):
+		return ui.SupplierPagePath(rc.ObjectID.String())
+	}
+	return o.path(rc.ObjectID.String())
 }
 
 // agentAdminObjectType is a kind of object in its words, as the API wrote
