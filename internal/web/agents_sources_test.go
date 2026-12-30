@@ -21,7 +21,6 @@ var sourcePerms = []string{permReadWorklist, permReadReceivables, permReadDunnin
 // that names nothing, a failed call, a write and a page the person may not
 // open lead nowhere.
 func TestAgentAdminSource(t *testing.T) {
-	t.Parallel()
 	company, customer, other := uuid.New(), uuid.New(), uuid.New()
 	id := func(v uuid.UUID) jx.Raw { return jx.Raw(`"` + v.String() + `"`) }
 	inCompany := gen.AgentToolCallInput{"legal_entity_id": id(company)}
@@ -64,7 +63,8 @@ func TestAgentAdminSource(t *testing.T) {
 			m.permissions[p] = true
 		}
 		t.Run(c.name, func(t *testing.T) {
-			got := agentAdminSource(m, gen.AgentToolCall{Tool: c.tool, Input: c.input, IsError: c.failed, CalledAt: time.Date(2027, 1, 1, 7, 0, 0, 0, time.UTC)}, agentAdminCustomers(recs))
+			call := gen.AgentToolCall{Tool: c.tool, Input: c.input, IsError: c.failed, CalledAt: time.Date(2027, 1, 1, 7, 0, 0, 0, time.UTC)}
+			got := agentAdminSource(m, call, agentAdminCustomers(recs))
 			switch {
 			case c.path == "" && got != nil:
 				t.Errorf("got %+v, want no source", *got)
@@ -82,7 +82,6 @@ func TestAgentAdminSource(t *testing.T) {
 // supplier for a savings agent's kind, not for a person who may not read
 // them; the session it was made in links the page of what the agent read.
 func TestAgentAdminPartnerStubbed(t *testing.T) {
-	t.Parallel()
 	as, b := newAgentAdminStub(t)
 	as.perms.Store(append([]string{permReadSuppliers, permReadWorklist}, agentAdminPerms...))
 	as.open.ObjectType, as.open.Kind = "business_partner", "send_reminder"

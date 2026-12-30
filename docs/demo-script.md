@@ -615,3 +615,78 @@ each. Note any you want changed during the demonstration.
   holds, Archiving runs.
 - Background jobs and evidence exports newest first; a new export is the
   previous calendar month.
+
+## Journey 3: ask an agent who owes us, and check its answer
+
+**Person:** Ruth Receivables, Maple's collections specialist (Ada Admin
+to show the agent's limits). **Time:** about six minutes.
+Every step is in the browser.
+
+**Already there.** The story leaves Maple's customers with overdue and
+disputed invoices. Today only Northwind Traders is overdue; by the end of
+next month several more are, unless they pay. Agree on that date before
+you start: it gives the agent more to say.
+
+**Ask (Ruth).**
+
+1. Sign in as **Ruth Receivables**. **Administration** → **Agent
+   sessions**, the **Agent runs** tab
+   (`https://127.0.0.1:39192/agent-runs`), then **Ask an agent**
+   (`/agent-runs/new`). Each agent says what it does and what it needs.
+2. **Collections worklist** (`/agent-runs/new?agent=collections`).
+   Company `3000`, key date: the last day of next month (empty is today).
+   Send it.
+3. The run's page opens (`/agent-runs/{id}`): **Waiting for a runner**.
+   After some seconds **Show where it stands now**: **Picked up** or
+   **Running**, with who picked it up, then **Completed**. The page does
+   not change by itself. The stand-in answers in well under a minute; the
+   real model takes longer, and nobody can promise how long.
+
+**The answer.**
+
+4. **What the agent recommended**: one line per customer, each with the
+   next step in words, its overdue amount and the reasons.
+5. Open Northwind Traders' (3,050.00 today; the largest amount), by its
+   time (`/recommendations/{id}`): the figures, the reasons and the draft
+   of a message. Nothing was sent. **Open the object** leads to the
+   customer's page (`/customers/{id}`).
+
+**What the answer rests on.**
+
+6. Back on the run, **See what the agent read**
+   (`/agent-sessions/{id}`): every call the agent made, in order, with
+   what it asked for.
+7. **Collection worklist**, the first call: the worklist (`/collections`)
+   opens on the same company and key date. Compare the overdue amount and
+   the disputed amount with the recommendation's: they are the same.
+8. Back, **Customer account statement**: the invoices behind the amount
+   (`/receivables/statement`). **Dispute cases** (`/disputes`): the open
+   cases it took into account.
+
+**What the person decides.** Ruth reads the draft and writes to the
+customer herself, calls, or leaves it. The recommendation stays **Open**:
+the workspace has no button yet to record what she did with it, except on
+a supplier invoice. Say so if asked.
+
+9. Optional, as **Ada Admin**: **Administration** → **AI policy**
+   (`/ai-policy`), the monthly cap and what each agent used.
+
+**What a controller should notice.** The agent reads the same records,
+through the same permissions, as Ruth's screens; she may ask it only
+because her job may read all of it. It has no tool that writes to a
+customer, starts a dunning run or closes a dispute. A number no tool
+returned is refused before it is recorded. A customer whose every
+overdue invoice is disputed is never recommended a reminder.
+
+**On the stand-in** the figures are really read from the worklist, and the advice
+is one fixed rule, not judgement; each answer says "This is the try-out's
+canned answer". **On the real Claude API** the words, and
+which step it recommends, are the model's own: compare the figures, do
+not promise a sentence. The try-out then starts this agent's runner only
+when it was started with its name
+(`TRY_IT_LIVE_RUNNERS=collections-agent make try-it`); otherwise the run
+waits (docs/try-it.md, **Asking an agent in live mode**). Each question
+is a paid call.
+
+**To play it again.** Ask again: nothing was changed, and each run adds
+its own recommendations. No reset is needed.
