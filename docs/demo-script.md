@@ -75,10 +75,10 @@ configuration sends:
 
 **What you cannot show in the try-out today.**
 
-- **Agents answering requests.** **Ask an agent** queues a run, and
-  nothing takes it up: the agents' runner is an operator's process the
-  try-out does not start, so the run stays queued (it can be cancelled).
-  The story shows agents' sessions and recommendations already made.
+- **Most agents answering requests.** Only the risk, access, integration
+  and count agents answer **Ask an agent** in the try-out, with canned
+  recommendations (docs/try-it.md); a run of another agent waits for a
+  runner (it can be cancelled).
 - **Sending UAE e-invoices** to a real provider: the try-out has no
   provider key; the story's sending goes to a stand-in on the Mac.
 - **Screens not built yet**: supplier catalogs, sales returns and
@@ -88,7 +88,8 @@ configuration sends:
 - **Reading any scan live.** On the stand-in, a capture always answers
   with Tyrell's invoice TY-7002, whatever the file: capture the sample
   `TY-7002.pdf`, whose page prints just that, and no other (**Journey 1**
-  below). A real reading needs the real Claude API (docs/try-it.md).
+  below); capturing a customer's order from its document (**Sales**) is
+  refused, since the answer is no order. A real reading needs the real Claude API (docs/try-it.md).
 - **Starting the invoice exceptions agent from the browser.** It is an
   operator's command (**Journey 1** below).
 - **Real sign-in and second factor**: the stand-in's second factor is a
@@ -662,7 +663,8 @@ open it once: it is a page anyone can read.
    (`/approvals`), **To decide**: the exception of TY-7001. Say that Priya
    knows the new price was agreed. **Approve** with that as the comment.
 8. As **Alex Payables** again, open TY-7001 (now under **Parked**), then
-   **Post the invoice**. It has a journal entry; open it.
+   **Post the invoice**. **Open the journal entry it was posted as**, on
+   the same page, shows what went to the ledger.
 9. Back on the invoice, under the recommendation, **I did something
    else**, a comment ("Priya had agreed the new price"), **Record the
    decision**. Had Priya rejected the request, Alex would have sent the
@@ -682,8 +684,9 @@ in its own words, and costs real money.
 **What a controller should notice.** The agent has no permission to
 approve, release, post or pay, and reads Maple alone. The tolerance is
 Maple's configuration. The person who asked for the exception is not the
-one who allows it. The document, the match, the recommendation, who
-approved and who posted stay on the invoice. The story's own
+one who allows it. The invoice's page keeps the document, the match and who
+ran it, the recommendation and who decided it, and leads to the approval
+(who allowed it, with the comment) and to the journal entry. The story's own
 recommendation on TY-7001 was scripted, not a model's: say so.
 
 **To reset.** TY-7001 can be decided once, and `TY-7002.pdf` captured once

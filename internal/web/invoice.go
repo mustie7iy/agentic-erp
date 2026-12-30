@@ -85,6 +85,9 @@ func (s *Server) showInvoice(w http.ResponseWriter, r *http.Request, p *person, 
 	if m.may(permReadSuppliers) {
 		ip.Header.Supplier.Path = supplierPath(inv.SupplierID)
 	}
+	if entry, ok := inv.JournalEntryID.Get(); ok {
+		ip.Header.Entry = entryIf(m, entry)
+	}
 	ip.AgentMade = ip.Header.EnteredBy.Agent
 	if match != nil {
 		ip.Match = matchOf(*match, names)

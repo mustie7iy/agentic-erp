@@ -133,6 +133,7 @@ type InvoiceHeader struct {
 	Source     Label
 	EnteredBy  Name
 	Exception  string // the exception's approval request, "" for none
+	Entry      string // the journal entry it was posted as, "" for none or one the person may not read
 	NoOrder    bool   // the invoice is on accounts, not on a purchase order
 }
 

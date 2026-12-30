@@ -171,7 +171,8 @@ story leaves him one: `TY-7002.pdf` in the try-out's `work` folder (the
 window that says **The web workspace is open** prints its path), Tyrell's
 invoice of ten side tables, priced above their order, so its match holds
 it. The stand-in model does not read a document: it answers every capture
-with what that page prints, so capture no other file on the stand-in. A
+with what that page prints, so capture no other file on the stand-in, and no customer's order (it is
+refused: the answer is no order). A
 real reading needs the real Claude API (below). The same document is
 captured once; again it is refused as captured before.
 

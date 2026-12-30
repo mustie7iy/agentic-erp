@@ -427,7 +427,8 @@ invoice_journey() {
   cat <<EOF
 ━━ A supplier's invoice to capture in the browser (as Alex Payables; docs/demo-script.md, Journey 1)
      $DIR/work/TY-7002.pdf
-   Once its match has put it on hold, the exceptions agent looks at it when you run, in another Terminal window:
+   Once its match has put it on hold, the exceptions agent looks at it when you run, in another Terminal
+   window (in live mode a real, paid call):
      ERP_AGENT_TOKEN=\$(ERP_ADMIN_URL=http://$ADMIN "$DIR/bin/erp" token -tenant $1 -subject ap-agent) \\
        ERP_API_URL=http://$API "$DIR/bin/erp" agent invoices
 

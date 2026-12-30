@@ -173,7 +173,8 @@ func letThrough(t *testing.T, browserCtx context.Context, s stack, src string) {
 }
 
 // postAndRecord is the clerk's second half: the invoice, let through,
-// posted, and the recommendation recorded as accepted.
+// posted, its journal entry opened from its page, and the recommendation
+// recorded as followed.
 func postAndRecord(t *testing.T, ctx context.Context, s stack, page string) {
 	t.Helper()
 	post := `form[action$="/post"] button`
@@ -185,6 +186,14 @@ func postAndRecord(t *testing.T, ctx context.Context, s stack, page string) {
 		t.Fatal(err)
 	}
 	waitFor(t, ctx, page+"?done=posted", "The invoice is posted.")
+	if err := chromedp.Do(ctx, settled, chromedp.Click(chromedp.CSS(`main a[href^="/journal/entries/"]`))); err != nil {
+		t.Fatal(err)
+	}
+	waitForText(t, ctx, "/journal/entries/", "130.00")
+	if err := chromedp.Do(ctx, chromedp.Navigate(s.url+page)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, ctx, page, advice)
 	if err := chromedp.Do(ctx, settled,
 		chromedp.Focus(chromedp.CSS(`form[action$="/decide"] input[type=radio]`)),
 		chromedp.KeyEvent(" "),

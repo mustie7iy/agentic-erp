@@ -93,6 +93,9 @@ func invoiceFacts(h InvoiceHeader) ds.Facts {
 	if h.Exception != "" {
 		items = append(items, ds.Fact{Label: ds.M(i18n.InvoiceException), Value: ds.Link{Label: ds.M(i18n.InvoiceExceptionOpen), Href: h.Exception, Standalone: true}})
 	}
+	if h.Entry != "" {
+		items = append(items, ds.Fact{Label: ds.M(i18n.EntryTitle), Value: ds.Link{Label: ds.M(i18n.ParkedJournalLink), Href: h.Entry, Standalone: true}})
+	}
 	return ds.Facts{Items: items}
 }
 
