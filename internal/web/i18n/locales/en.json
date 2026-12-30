@@ -466,7 +466,7 @@
   "line.text": "Bank's text",
   "line.party": "Payer or payee",
   "line.remittance": "What the payment says",
-  "line.more.payments": "More payments in this booking, not shown: %d.",
+  "line.more.payments": "More payments in this booking, not shown",
   "line.lastproposal": "Agent's last proposal:",
   "line.status.unmatched": "Not matched",
   "line.status.proposed": "Proposed",

@@ -466,7 +466,7 @@
   "line.text": "Texte de la banque",
   "line.party": "Payeur ou bénéficiaire",
   "line.remittance": "Ce que dit le paiement",
-  "line.more.payments": "Autres paiements de cette écriture, non affichés : %d.",
+  "line.more.payments": "Autres paiements de cette écriture, non affichés",
   "line.lastproposal": "Dernière proposition de l'agent :",
   "line.status.unmatched": "Non rapprochée",
   "line.status.proposed": "Proposée",

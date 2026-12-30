@@ -102,7 +102,7 @@ func TestBankStubbed(t *testing.T) {
 	holds(t, "line 1", lineCard(p, 1), "Matched by a rule", "Matching rule Amount", "Candidate 1: Payment "+pay1.String(),
 		"Candidate 2: Payment "+pay2.String()+" in bank file", "Candidate 3: Posting rule X")
 	holds(t, "line 2", lineCard(p, 2), "new_kind", "Reverses an earlier booking", "Why on that date Booked late.", "/ 2026",
-		"Payer or payee Oasis Office Supplies", "What the payment says INV 14", "More payments in this booking, not shown: 2.")
+		"Payer or payee Oasis Office Supplies", "What the payment says INV 14", "More payments in this booking, not shown 2")
 	holds(t, "line 3", lineCard(p, 3), "on_hold")
 	if !strings.Contains(s.logs.String(), "a statement's rules could not be read") {
 		t.Error("the rules' failure is not logged")

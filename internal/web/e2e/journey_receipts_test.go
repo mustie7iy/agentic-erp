@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,12 +197,20 @@ func TestJourneyBankLinesToInvoices(t *testing.T) {
 	if left := j.waiting(t); len(left) != 1 || left["22.10"] == "" {
 		t.Errorf("receipts waiting after the decisions: got %v, want the rejected one alone", left)
 	}
-	var items []string
+	var rules []string
 	for _, it := range apiItems(t, j.stack, j.f.Tenant.Human, "/v1/receipt-proposals?status=accepted&legal_entity_id="+company) {
-		items = append(items, fmt.Sprint(it["rule"]))
+		rules = append(rules, fmt.Sprint(it["rule"]))
 	}
-	if len(items) != 2 {
-		t.Errorf("accepted proposals: got %v, want the rule's and the assistant's", items)
+	if len(rules) != 2 {
+		t.Errorf("accepted proposals: got %v, want the rule's and the assistant's", rules)
+	}
+	var open []string
+	for _, it := range apiItems(t, j.stack, j.f.Tenant.Human, "/v1/open-items?legal_entity_id="+company+"&account_id="+j.f.Account(t, "2000", "120000").String()) {
+		open = append(open, fmt.Sprint(it["reference"]))
+	}
+	slices.Sort(open)
+	if strings.Join(open, " ") != "INV-2026-702 INV-2026-704" {
+		t.Errorf("open invoices after the decisions: got %v, want the two of the rejected proposal", open)
 	}
 }
 
