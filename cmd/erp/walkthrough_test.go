@@ -89,7 +89,7 @@ func TestWalkthrough(t *testing.T) {
 		"Step 195 — Partial delivery rules per customer", "partial delivery complete_item, complete true",
 		"Step 215 — A requested delivery date per order item", "item 2 5 on the order's day",
 		"TY-7001: parked, source capture, 1638.00 CAD", "TY-7001: on_hold, exception request ", "run of invoices on ", "completed, claimed by Invoice exceptions agent", "  request_credit_note, open", "TY-7002.pdf is left in ",
-		"evidence PF-STORAGE", "530000 IT Services against prior_period: proposed, citing "} {
+		"not invoiced yet: 120.00 CAD, proposed, evidence SI", "530000 IT Services against prior_period: proposed, citing "} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("walkthrough output: got\n%s\nwant it to contain %q", tail(string(out), 40), want)
 		}
