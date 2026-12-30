@@ -6838,7 +6838,7 @@ einvoice_credit_note_citing_two() {
 }
 
 # einvoice_order is T65d's setup in step_einvoice: Alex records Gulf Office
-# Interiors' TRN, its tax identifier (AE_TRN), approved by Carla, so an
+# Interiors' TRN, its tax identifier (AE_VAT_TRN), approved by Carla, so an
 # e-invoice's seller (IBT-031) is found as the order's supplier; Ben orders
 # eight desks at 250.00 AED with V5 (category S at 5%) for the UAE company,
 # released, and receives them. AE_ORDER is the order's number, which the
@@ -6853,7 +6853,7 @@ einvoice_order() {
   say "Gulf Office Interiors' TRN is on its e-invoices; Alex records it as the supplier's tax identifier, and Carla"
   say "approves the change, so the supplier of an order is checked against the seller an e-invoice names:"
   api 201 '"partner change \(.id): \(.status)"' createPartnerChange \
-    -body "{\"partner_id\": \"$supplier\", \"kind\": \"update\", \"reason\": \"TRN confirmed on the supplier's tax registration certificate\", \"payload\": {\"tax_identifiers\": [{\"scheme\": \"AE_TRN\", \"value\": \"100555555500003\"}]}}"
+    -body "{\"partner_id\": \"$supplier\", \"kind\": \"update\", \"reason\": \"TRN confirmed on the supplier's tax registration certificate\", \"payload\": {\"tax_identifiers\": [{\"scheme\": \"AE_VAT_TRN\", \"value\": \"100555555500003\"}]}}"
   approve carla "$(field .workflow_request_id)" "TRN checked against the FTA's register"
   as ben
   QUIET=1 api 200 '' listAccounts -p "legal_entity_id=$ae" -p page_size=200
@@ -7803,7 +7803,7 @@ step_customer() {
   ap=$(field ".supplier_companies[] | select(.legal_entity_id == \"$LE\") | .reconciliation_account_id")
   say "Ruth creates Northwind Traders as a customer of Maple: its receivables account, its payment term, net 30"
   say "days, and its tax registration number. Naming Maple's payables account instead is refused, the field named:"
-  body="{\"kind\": \"organization\", \"name\": \"Northwind Traders\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"@ACCOUNT@\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"CA_TAX\", \"value\": \"870123456RT0001\"}], \"reason\": \"Buys machined parts from Maple\"}"
+  body="{\"kind\": \"organization\", \"name\": \"Northwind Traders\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"@ACCOUNT@\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"CA_GST_HST\", \"value\": \"870123456RT0001\"}], \"reason\": \"Buys machined parts from Maple\"}"
   refused 422 partner.invalid_reconciliation_account createBusinessPartner -body "${body//@ACCOUNT@/$ap}"
   expect "the refused field" "$(field '[.errors[].field] | join(" ")')" "customer_companies[0].reconciliation_account_id"
   api 201 '"business partner \(.number) \(.name): \(.status), \(.roles | join(", "))", (.customer_companies[] | "  in company '"$CC"': account \(.reconciliation_account_number), terms \(.payment_term_code), posting blocked \(.is_posting_blocked)")' \
@@ -7837,7 +7837,7 @@ customer_duplicate() {
   number=$(field .number)
   say "Ruth enters Northwind's purchasing arm, Northwind Trading Co., from its order, with the same tax registration"
   say "number. A partner whose tax registration number another has is refused, naming that partner:"
-  body="{\"kind\": \"organization\", \"name\": \"Northwind Trading Co.\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(field ".customer_companies[0].reconciliation_account_id")\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"CA_TAX\", \"value\": \"870123456RT0001\"}]@CONFIRM@, \"reason\": \"Orders under its own name\"}"
+  body="{\"kind\": \"organization\", \"name\": \"Northwind Trading Co.\", \"country_code\": \"CA\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$(field ".customer_companies[0].reconciliation_account_id")\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"CA_GST_HST\", \"value\": \"870123456RT0001\"}]@CONFIRM@, \"reason\": \"Orders under its own name\"}"
   refused 409 partner.duplicate_tax_number createBusinessPartner -body "${body//@CONFIRM@/}"
   expect "the refusal names Northwind" "$(field '.detail | contains("'"$number"' Northwind Traders")')" true
   say "She is sure it is a partner of its own and confirms. Its create change lists Northwind as a possible duplicate"
@@ -20823,7 +20823,7 @@ evatra_volume_discount() {
   say "Emirates Workspace Supplies grants $AE a volume discount on the year's office supplies, bought without purchase"
   say "orders. Alex sets it up as a supplier of $AE with its TRN (illustrative); Carla approves it:"
   api 201 '"supplier \(.name), \(.country_code), \(.status)"' createBusinessPartner \
-    -body "{\"kind\": \"organization\", \"name\": \"Emirates Workspace Supplies\", \"country_code\": \"AE\", \"roles\": [\"supplier\"], \"supplier_companies\": [{\"legal_entity_id\": \"$ae\", \"reconciliation_account_id\": \"$recon\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"AE_TRN\", \"value\": \"$trn\"}], \"reason\": \"Office supplies of the UAE company, bought without orders\"}"
+    -body "{\"kind\": \"organization\", \"name\": \"Emirates Workspace Supplies\", \"country_code\": \"AE\", \"roles\": [\"supplier\"], \"supplier_companies\": [{\"legal_entity_id\": \"$ae\", \"reconciliation_account_id\": \"$recon\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"AE_VAT_TRN\", \"value\": \"$trn\"}], \"reason\": \"Office supplies of the UAE company, bought without orders\"}"
   supplier=$(field .id)
   QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$supplier"
   approve carla "$(field '.items[0].workflow_request_id')" "TRN checked against the FTA's register"
@@ -20902,7 +20902,7 @@ step_einvoice_render() {
   as ruth
   say "Ruth creates Desert Rose Retail, a UAE customer of $AE: its TRN (illustrative) and its legal address in Dubai,"
   say "which its tax invoices name; Carla approves it:"
-  body="{\"kind\": \"organization\", \"name\": \"Desert Rose Retail LLC\", \"country_code\": \"AE\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$ae\", \"reconciliation_account_id\": \"$recon\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"AE_TRN\", \"value\": \"100987654300003\"}], \"addresses\": [{\"purpose\": \"legal\", \"line1\": \"Shop 4, Al Wasl Road\", \"city\": \"Dubai\", \"region\": \"AE-DU\", \"country_code\": \"AE\", \"valid_from\": \"$YEAR-01-01\"}], \"reason\": \"Buys office furniture from Maple Gulf\"}"
+  body="{\"kind\": \"organization\", \"name\": \"Desert Rose Retail LLC\", \"country_code\": \"AE\", \"roles\": [\"customer\"], \"customer_companies\": [{\"legal_entity_id\": \"$ae\", \"reconciliation_account_id\": \"$recon\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [{\"scheme\": \"AE_VAT_TRN\", \"value\": \"100987654300003\"}], \"addresses\": [{\"purpose\": \"legal\", \"line1\": \"Shop 4, Al Wasl Road\", \"city\": \"Dubai\", \"region\": \"AE-DU\", \"country_code\": \"AE\", \"valid_from\": \"$YEAR-01-01\"}], \"reason\": \"Buys office furniture from Maple Gulf\"}"
   api 201 '"business partner \(.number) \(.name): \(.status)"' createBusinessPartner -body "$body"
   customer=$(field .id)
   QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$customer" -p kind=create
@@ -31566,11 +31566,10 @@ step_pick_lists_remaining() {
   api 200 '.items[] | "  \(.code)  \(.name)"' listLookupEntries -p kind=item_key -p "legal_entity_id=$LE" -p page_size=8
   [ "$(field '.items | length')" -gt 0 ] || fail "the item keys: got none"
   expect "an item key is its code and name alone" "$(field '[.items[] | keys - ["inactive"] | join(",")] | unique | join(" ")')" "code,name"
-  say "The schemes of the tax numbers Maple's partners hold. No list of a country's schemes exists in the product,"
-  say "so none is invented: the list is what is in use, and the one scheme the system itself reads, the UAE's TRN:"
-  api 200 '"  \([.items[].code] | join(", "))"' listLookupEntries -p kind=tax_number_scheme
-  expect "AE_TRN among the schemes" "$(field '[.items[] | select(.code == "AE_TRN")] | length')" "1"
-  expect "CA_TAX, which Northwind holds, among the schemes" "$(field '[.items[] | select(.code == "CA_TAX")] | length')" "1"
+  say "The tax number schemes Maple may give a number under, Canada's alone when the country is named (ADR-0088):"
+  api 200 '.items[] | "  \(.code)  \(.name)\(if .is_default then ", the default" else "" end)"' listLookupEntries -p kind=tax_number_scheme -p country_code=CA
+  expect "Canada's schemes" "$(field '[.items[].code] | join(" ")')" "CA_BN CA_GST_HST CA_PST_BC CA_PST_SK CA_QST CA_RST_MB"
+  expect "Canada's default" "$(field '[.items[] | select(.is_default) | .code] | join(" ")')" "CA_GST_HST"
   say "The languages a material's descriptions are chosen from: those the product ships in and those Maple's"
   say "materials carry (the bracket of step 122 is described in Arabic too):"
   api 200 '"  \([.items[].code] | join(", "))"' listLookupEntries -p kind=language_tag
@@ -31588,7 +31587,89 @@ step_pick_lists_remaining() {
   passed
 }
 
-STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_bill_to_payer step_expense_foreign_currency step_receipt_proposals step_receipt_agent step_pick_lists step_pick_lists_remaining step_close'
+# step_tax_number_schemes is the tax number schemes (product owner,
+# 2026-12-30; ADR-0088): the ten a tenant starts with, one added and
+# taken out of use, a Québec supplier with a GST/HST and a QST number, a
+# number its scheme refuses and one it warns of, a non-resident
+# simplified registration, whose invoice with tax waits for a person's
+# review, and the numbers whose scheme is not in the list. The numbers
+# fail the check digit of a real Business Number: nobody holds them.
+step_tax_number_schemes() {
+  heading "Step 225 — Tax numbers are given under the workspace's own list of schemes: ten to start with, changed by an administrator; a Québec supplier has two; a wrong number is refused or warned of; a non-resident's input tax waits for a review; what the list does not know is reported"
+  local scheme supplier recon
+  as ada
+  say "A partner's tax number names the scheme it is given under. The schemes are a list each workspace keeps"
+  say "(product owner, 30 December 2026; unsigned until a tax adviser confirms it), ten to start with:"
+  api 200 '.items[] | "  \(.code)  \(.name)\(if .region then ", \(.country_code)-\(.region)" else "" end)\(if .is_default then ", the default" else "" end), \(.pattern // "no pattern"), a mismatch is \(.on_mismatch)"' \
+    listTaxNumberSchemes
+  expect "the ten schemes" "$(field '[.items[].code] | join(" ")')" \
+    "AE_CT_TRN AE_EXCISE_TRN AE_TIN AE_VAT_TRN CA_BN CA_GST_HST CA_PST_BC CA_PST_SK CA_QST CA_RST_MB"
+  say "Ada, the administrator, adds one for a German supplier to come, then takes it out of use. It is never deleted:"
+  api 201 '"\(.code) \(.name): active \(.is_active)"' createTaxNumberScheme \
+    -body '{"code": "DE_VAT", "country_code": "DE", "name": "VAT identification number", "is_default": true, "pattern": "^DE\\d{9}$"}'
+  scheme=$(field .id)
+  api 200 '"\(.code): active \(.is_active), version \(.version)"' updateTaxNumberScheme -p "id=$scheme" -if-match "$ETAG" -body '{"is_active": false}'
+  expect "the scheme out of use" "$(field .is_active)" false
+  as alex
+  say "Alex may not change the list:"
+  refused 403 identity.permission_missing createTaxNumberScheme -body '{"code": "FR_VAT", "country_code": "FR", "name": "VAT number"}'
+  QUIET=1 api 200 '' getBusinessPartner -p "id=$SUPPLIER"
+  recon=$(field ".supplier_companies[] | select(.legal_entity_id == \"$LE\") | .reconciliation_account_id")
+  # tax_supplier NAME SCHEME VALUE [SCHEME VALUE] is a supplier of Maple with the numbers.
+  tax_supplier() {
+    local taxes="{\"scheme\": \"$2\", \"value\": \"$3\"}"
+    if [ $# -gt 3 ]; then taxes="$taxes, {\"scheme\": \"$4\", \"value\": \"$5\"}"; fi
+    printf '%s' "{\"kind\": \"organization\", \"name\": \"$1\", \"country_code\": \"CA\", \"roles\": [\"supplier\"], \"supplier_companies\": [{\"legal_entity_id\": \"$LE\", \"reconciliation_account_id\": \"$recon\", \"payment_term_code\": \"NT30\"}], \"tax_identifiers\": [$taxes], \"reason\": \"New supplier\"}"
+  }
+  local shows='"\(.number) \(.name): \([.tax_identifiers[] | "\(.scheme) …\(.value_last4)\(if .non_resident_registration then " (non-resident simplified registration)" else "" end)"] | join(", "))"'
+  say "He sets up Papeterie du Fleuve, of Québec, with its GST/HST and its QST number, one row a scheme, as its"
+  say "letterhead spells them. Spaces and hyphens are left out before the check, and leading zeros are kept:"
+  api 201 "$shows" createBusinessPartner -body "$(tax_supplier "Papeterie du Fleuve inc." CA_GST_HST "123 456 789 RT 0001" CA_QST "1234567890-TQ-0001")"
+  expect "its two numbers" "$(field '[.tax_identifiers[] | "\(.scheme) \(.value_last4) \(.non_resident_registration // false)"] | join(", ")')" "CA_GST_HST 0001 false, CA_QST 0001 false"
+  say "A GST/HST number that is none is refused at its field, in plain words; so is a scheme out of use:"
+  refused 422 partner.tax_number_mismatch createBusinessPartner -body "$(tax_supplier "Meubles Laval" CA_GST_HST 123456789)"
+  expect "the refusal" "$(field '.errors[0] | "\(.field): \(.message)"')" \
+    "tax_identifiers[0].value: A GST/HST number is 9 digits, RT and 4 digits, for example 123456789RT0001."
+  refused 422 partner.unknown_tax_scheme createBusinessPartner -body "$(tax_supplier "Meubles Laval" DE_VAT DE123456789)"
+  say "Saskatchewan's PST number is another case: a mismatch is a warning, and the number is recorded as it was given:"
+  api 201 "$shows" createBusinessPartner -body "$(tax_supplier "Prairie Office Supply" CA_PST_SK 12345)"
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$(field .id)" -p kind=create
+  api 200 '.warnings[] | "  warning \(.code): \(.message)"' getPartnerChange -p "id=$(field '.items[0].id')"
+  expect "the warning" "$(field '[.warnings[] | .message] | join(" ")')" "A PST number (Saskatchewan) is 7 digits, for example 1234567."
+  tax_review
+  say "The numbers recorded before the list existed keep their scheme when it is not in the list. They are not guessed at,"
+  say "nor deleted: Ada reads them, by partner, to put them right."
+  as ada
+  api 200 '.items[] | "  \(.partner_number) \(.partner_name), \(.partner_country_code): \([.tax_identifiers[] | "\(.scheme) …\(.value_last4)"] | join(", "))"' \
+    listUnlistedTaxNumbers -p page_size=5
+  [ "$(field '.items | length')" -gt 0 ] || fail "the unlisted tax numbers: got none, want those SAP's partners were loaded with"
+  passed
+}
+
+# tax_review is step_tax_number_schemes' supplier under a non-resident
+# simplified registration: its invoice with tax is on hold until a person
+# has reviewed whether the tax may be claimed. It is called where
+# tax_supplier and shows are defined.
+tax_review() {
+  local doc
+  say "Cloudline Software sells from abroad under Québec's simplified registration for non-residents: its QST number"
+  say "starts with NR. The number is flagged, and its input tax is not claimed without a review:"
+  api 201 "$shows" createBusinessPartner -body "$(tax_supplier "Cloudline Software" CA_QST NR00000001)"
+  supplier=$(field .id)
+  expect "flagged" "$(field '.tax_identifiers[0].non_resident_registration')" true
+  QUIET=1 api 200 '' listPartnerChanges -p "partner_id=$supplier" -p kind=create
+  approve carla "$(field '.items[0].workflow_request_id')" "Registration number checked"
+  as alex
+  say "Its first invoice, with tax, is on hold as soon as Alex enters it. He releases it once he has reviewed the tax:"
+  api 201 '"\(.document_number) \(.supplier_reference): \(.status)\n  \(.hold_reason)"' createSupplierInvoice \
+    -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$supplier\", \"supplier_reference\": \"CLOUD-1\", \"invoice_date\": \"$TODAY\", \"gross_amount\": {\"amount\": \"105.00\", \"currency\": \"CAD\"}, \"tax_amount\": {\"amount\": \"5.00\", \"currency\": \"CAD\"}, \"items\": [{\"account_id\": \"$(account 6000)\", \"description\": \"Subscription\", \"quantity\": {\"value\": \"1\", \"unit\": \"EA\"}, \"amount\": {\"amount\": \"100.00\", \"currency\": \"CAD\"}, \"tax_code\": \"V1\"}]}"
+  doc=$(field .id)
+  expect "on hold for the review" "$(field '"\(.status) \(.hold_reason | startswith("Input tax review: "))"')" "on_hold true"
+  api 200 '"\(.document_number): \(.status)"' releaseSupplierInvoice -p "id=$doc" -if-match "$ETAG" -body '{"comment": "Tax reviewed: it may be claimed"}'
+  expect "released" "$(field .status)" parked
+}
+
+STORY='step_tenant step_pack step_migrate step_procure step_invoices step_credit step_payment step_statement step_fx step_ledgers step_tax step_centers step_cash step_reports step_grir step_downpayment step_audit step_capture step_assets step_asset_master step_cash_items step_asset_acquisitions step_cash_forecast step_asset_reversal step_asset_depreciation step_cash_snapshot step_cash_actuals step_cash_variance step_depreciation_run step_cash_variance_comment step_asset_retirement step_asset_transfer step_cash_orders step_asset_history_sheet step_cash_export step_cash_group step_cash_analytics step_cash_forecast_analytics step_cash_forecast_agent step_consolidation step_uae step_year_end step_einvoice step_asset_estimate step_asset_held_for_sale step_asset_order_expenses step_customer step_customer_invoice step_internal_order step_order_budget step_order_settlement step_distribution step_assessment step_incoming_payment step_customer_credit step_ar_aging step_dunning step_collections step_credit_limit step_rfq step_catalog step_quotation step_sales_order step_billing step_price_list step_rfq_award step_revenue_contract step_credit_block step_scheduling_agreement step_schedule_line_change step_catalog_order step_revenue_schedule step_sales_analytics step_spend step_spend_by_catalog step_credit_agent step_returns step_return_receipt step_credit_memo_request step_credit_memo_posting step_controls step_control_matrix step_access_agent step_access_sod step_access_review step_margin step_plan_version step_drill_through step_follow_up step_regulatory_agent step_support_agent step_risks step_retention step_privacy step_saved_report step_metric_forecast step_metric_watch step_dispute step_lease step_expense_report step_profitability step_order_capture step_collections_agent step_process_mining step_integration_agent step_mcp step_savings_agent step_control_agent step_risk_agent step_planning_agent step_enablement_agent step_partial_payment step_payment_on_account step_dunning_charges step_dunning_blocks step_promise_to_pay step_collection_contacts step_sales_order_change step_billing_cancellation step_rfq_requisition step_receipt_several_customers step_payment_reset step_revenue_follows_order step_sales_order_items step_material step_material_governance step_valuation step_goods_movements step_stock_receipt step_debit_memo step_memo_reversal step_price_scales step_price_groups step_fixed_amounts step_header_conditions step_reprice step_price_conversion step_price_batches step_credit_limit_validity step_credit_limit_approval step_aging_as_at step_aging_by_center step_material_items step_receipt_other_currency step_payment_difference_reasons step_dunning_postings step_dispute_items step_dispute_resolution step_count step_outbound_delivery step_goods_issue step_evatra_inbound step_einvoice_render step_einvoice_send step_stock_transport step_einvoice_billing step_batches step_available_to_promise step_serial_numbers step_mrp step_replenishment_agent step_count_agent step_intercompany_transport step_uae_cash_discount step_bad_debt_relief step_demand_forecast_agent step_sop_review step_wms step_tms step_gts step_custom_fields step_controlling_agent step_cash_receipts step_return_into_stock step_tax_audit_file step_rfq_reference_prices step_sales_backlog step_signin_binding step_screens_data step_bind_sod step_step_up step_ask_agent step_uae_advance_invoice step_uae_untaxed_purchase step_profitability_segments step_invoice_reversal step_invoice_draft_change step_recognition_reversal step_customer_refund step_credit_memo_refund step_credit_memo_request_refund step_short_payment_dispute step_credit_recheck step_order_delivery_block step_order_partial_delivery step_picking_tracked step_billing_without_delivery step_dunning_letters step_dunning_emails step_atp_receipts step_replenish_accepted step_credit_release step_expense_submission step_difference_tax step_billing_tax_date step_workspace_preferences step_contact_persons step_partner_functions step_order_parties step_nrv step_credit_loss step_credit_memo_request_cancel step_credit_memo_request_goodwill step_debit_memo_request step_order_item_dates step_credit_memo_tax_invoice step_goodwill_without_tax step_debit_memo_tax_invoice step_bill_to_payer step_expense_foreign_currency step_receipt_proposals step_receipt_agent step_pick_lists step_pick_lists_remaining step_tax_number_schemes step_close'
 
 main() {
   stop_unseen
