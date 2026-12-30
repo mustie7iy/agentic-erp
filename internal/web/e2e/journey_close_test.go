@@ -226,6 +226,7 @@ func decideVariance(t *testing.T, ctx context.Context, src, page, comment string
 	press(t, ctx, `main a[href^="`+ui.AgentSessionsPath+`/"]`, ui.AgentSessionsPath+"/", "proposeVarianceComment")
 	back(t, ctx, comment)
 	press(t, ctx, "#comment-accept-button", comment+"?done=accepted", "The comment is accepted: it explains the row.")
+	waitForText(t, ctx, comment, "Decided by")
 	press(t, ctx, `main a[href="`+page+`"]`, page, "Checklist")
 	press(t, ctx, `main a[href^="`+page+`/variances"]`, page+"/variances", "Explained")
 }

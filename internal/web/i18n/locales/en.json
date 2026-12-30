@@ -11030,6 +11030,8 @@
   "closing.comment.citations": "Entries cited",
   "closing.comment.fiscal_year": "Fiscal year",
   "closing.comment.decision": "Decision",
+  "closing.comment.decided.by": "Decided by",
+  "closing.comment.decided.at": "Decided on",
   "closing.comment.proposed_text": "Text the agent proposed",
   "closing.comment.accept_title": "Accept the proposal",
   "closing.comment.accept_help": "The comment becomes the row's explanation, with the figures it was proposed against. Type a text to replace the agent's; leave it empty to keep it.",

@@ -28993,7 +28993,7 @@ close_payables_due() {
 # again itself:
 #   - one variance, 530000 IT Services, made by one invoice, with the close
 #     agent's comment against the prior period waiting; against the prior
-#     year it has none;
+#     year it has no current one;
 #   - one accrual, Prairie Freight's monthly pallet storage on 6200, waiting
 #     as a parked entry. Its account stays below the variance threshold, so
 #     posting it asks for no further comment.

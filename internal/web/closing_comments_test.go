@@ -251,7 +251,14 @@ func TestVarianceCommentStubbed(t *testing.T) {
 	proposed.Status, proposed.DecidedByName, proposed.DecidedAt = "accepted", gen.NewOptString("Carla Controller"), gen.NewOptDateTime(proposed.CreatedAt)
 	proposed.Edited, proposed.ProposedText = true, gen.NewOptString("The agent's text")
 	decidedPage := b.get(path).page(t)
-	holds(t, "decided", decidedPage.mainText(), "Carla Controller", "The agent's text")
+	holds(t, "decided", decidedPage.mainText(), "Decided by Carla Controller", "The agent's text")
+	for _, unwanted := range []string{"Rejected by", "Reason"} {
+		if strings.Contains(decidedPage.mainText(), unwanted) {
+			t.Errorf("an accepted comment: got %q on its page, want it without", unwanted)
+		}
+	}
+	proposed.Status, proposed.DecisionReason = "rejected", gen.NewOptString("Not the cause")
+	holds(t, "rejected", b.get(path).page(t).mainText(), "Decided by Carla Controller", "Reason Not the cause")
 	if strings.Contains(decidedPage.raw, path+"/accept") {
 		t.Error("a decided comment: got its acceptance offered")
 	}

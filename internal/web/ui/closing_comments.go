@@ -238,6 +238,19 @@ func varCommentDocument(cp VarCommentPage) ds.DocumentPage {
 	}
 }
 
+// commentDecision is who decided the comment, accepted or rejected as its
+// status says, and when, with the reason a rejection carries.
+func commentDecision(cp VarCommentPage) templ.Component {
+	facts := []ds.Fact{
+		{Label: ds.M(i18n.ClosingCommentDecidedBy), Value: party(cp.DecidedBy)},
+		{Label: ds.M(i18n.ClosingCommentDecidedAt), Value: ds.Date(cp.DecidedAt.UTC())},
+	}
+	if cp.Reason != "" {
+		facts = append(facts, ds.Fact{Label: ds.M(i18n.ClosingAccrualDecisionReason), Value: ds.Data(cp.Reason)})
+	}
+	return ds.Facts{Rows: true, Items: facts}
+}
+
 // commentCards are the comment's sections.
 func commentCards(cp VarCommentPage) []templ.Component {
 	cards := []templ.Component{ds.Card{Title: ds.M(i18n.ClosingComment), Body: commentFacts(cp)}}
@@ -245,10 +258,7 @@ func commentCards(cp VarCommentPage) []templ.Component {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.ClosingCommentCitations), Body: citationTable(cp.Citations)})
 	}
 	if cp.DecidedAt != nil {
-		cards = append(cards, ds.Card{Title: ds.M(i18n.ClosingCommentDecision), Body: ds.Facts{Rows: true, Items: []ds.Fact{
-			{Label: ds.M(i18n.ClosingAccrualDecidedBy), Value: party(cp.DecidedBy)},
-			{Label: ds.M(i18n.ClosingAccrualDecidedAt), Value: ds.Date(cp.DecidedAt.UTC())},
-			{Label: ds.M(i18n.ClosingAccrualDecisionReason), Value: ds.Data(cp.Reason)}}}})
+		cards = append(cards, ds.Card{Title: ds.M(i18n.ClosingCommentDecision), Body: commentDecision(cp)})
 	}
 	switch {
 	case cp.Accept != nil:

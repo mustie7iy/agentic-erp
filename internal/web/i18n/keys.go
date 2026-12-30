@@ -12499,6 +12499,8 @@ const (
 	ClosingCommentCitations        Key = "closing.comment.citations"
 	ClosingCommentFiscalYear       Key = "closing.comment.fiscal_year"
 	ClosingCommentDecision         Key = "closing.comment.decision"
+	ClosingCommentDecidedBy        Key = "closing.comment.decided.by"
+	ClosingCommentDecidedAt        Key = "closing.comment.decided.at"
 	ClosingCommentProposedText     Key = "closing.comment.proposed_text"
 	ClosingCommentAcceptTitle      Key = "closing.comment.accept_title"
 	ClosingCommentAcceptHelp       Key = "closing.comment.accept_help"

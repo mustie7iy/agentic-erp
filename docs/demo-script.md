@@ -179,8 +179,9 @@ decision is recorded with its comment.
   Tara released.
 - **Live, if time allows (Tom, Tara, Fiona, Tara).** The story ends with
   supplier invoices due and unpaid in Maple: the close's monthly invoices
-  of Rideau IT Services and Laurentian Paper, and two posted last for
-  this, Tyrell Office Products' TY-6001, CAD 2,730.00, and Cabot
+  of Rideau IT Services and Laurentian Paper, small older ones of Prairie
+  Freight and Fundy Chemicals (Journey 4), and two posted for this,
+  Tyrell Office Products' TY-6001, CAD 2,730.00, and Cabot
   Components' CC-4410, CAD 1,942.50. As **Tom Treasurer**,
   **Propose a payment run** for Maple, house bank RBC, CAD; then as
   **Tara Treasury Manager**, **Release the run**: "The run is above its
@@ -764,15 +765,15 @@ post, to accept a comment or to sign off a close. The accrual rests on
 invoices one can open, the explanation on an entry one can open. The
 person may change the entry before posting it, and the proposal then says
 so. If the row's figures change after a comment was accepted, the report
-says **Comment out of date**: 6000 Office Expenses is such a row in the
-same report, and the agent left it to a person. The close cannot be signed
-off again until its checks pass.
+says **Comment out of date**: 6000 Office and administrative expenses is
+such a row in the same report, and the agent left it to a person. The
+close cannot be signed off again until its checks pass.
 
 **The agent run by hand, on the real model.** Only in a try-out started on
 the real model (docs/try-it.md), and only when the product owner has said
 yes to the cost. Fundy Chemicals' waste collection, 95.00 a month, was
 invoiced for the last three months and not for this one, after the agent
-had run; and 530000 has no comment yet against the same period last year.
+had run; and 530000 has no current comment against the same period last year.
 In a second Terminal window:
 
 ```

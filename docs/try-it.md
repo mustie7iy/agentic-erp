@@ -190,13 +190,12 @@ runs**. **What it shows:** the story's runs for Maple Industries Canada:
 two released (one of CAD 180,108.81, which needed two approvals besides
 Tom's) and two rejected. Open a run to see its payments by supplier, bank
 accounts shown by their last four characters only, and the bank file it
-produced. The story ends with supplier invoices due and unpaid: most
-of the close's monthly invoices of Rideau IT Services and Laurentian
-Paper, and
-two it posts last for this, Tyrell's TY-6001 (CAD 2,730.00) and Cabot
-Components' CC-4410 (CAD 1,942.50), so Tom can propose a run for Maple
-from RBC in CAD; above CAD 4,000.00 its release needs a second person's
-approval first.
+produced. The story ends with supplier invoices due and unpaid: most of
+the close's monthly invoices of Rideau IT Services and Laurentian Paper,
+small older ones of Prairie Freight and Fundy Chemicals, and two it posts
+for this, Tyrell's TY-6001 (CAD 2,730.00) and Cabot Components' CC-4410
+(CAD 1,942.50), so Tom can propose a run for Maple from RBC in CAD; above
+CAD 4,000.00 its release needs a second person's approval first.
 
 ### 10. The bank
 

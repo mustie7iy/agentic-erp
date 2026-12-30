@@ -11030,6 +11030,8 @@
   "closing.comment.citations": "Écritures citées",
   "closing.comment.fiscal_year": "Exercice",
   "closing.comment.decision": "Décision",
+  "closing.comment.decided.by": "Décidé par",
+  "closing.comment.decided.at": "Décidé le",
   "closing.comment.proposed_text": "Texte proposé par l'agent",
   "closing.comment.accept_title": "Accepter la proposition",
   "closing.comment.accept_help": "Le commentaire devient l'explication de la ligne, avec les montants sur lesquels il a été proposé. Saisissez un texte pour remplacer celui de l'agent; laissez vide pour le garder.",
