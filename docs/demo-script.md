@@ -263,8 +263,9 @@ in the room: that wording on the request's page.)*
 
 1. As **Ruth Receivables**: **Sales** → **Incoming payments**, choose
    Maple: Northwind's 1,200.00 waits to be applied. **Apply**.
-2. Choose the open item(s) it pays, **Apply**. What the items do not
-   take stays on Northwind's account as a credit.
+2. Choose an open item, **Apply**, but none of the invoices of journey
+   2 (its table names them) if that journey is still to be shown. What
+   the items do not take stays on Northwind's account as a credit.
 
 **Live B: raise a credit limit (Ruth asks, Carla approves).**
 
@@ -283,9 +284,9 @@ order, Ruth's release).**
    confirmed over its credit and blocked: "The order was confirmed over
    the customer's credit limit. It takes no delivery and no billing
    until a credit manager releases it, or rejects it, which cancels it."
-   Sally has no release button. (Confirming the draft of 40 brackets
-   would most likely not block: the story leaves Northwind some room,
-   and Live A and B add more.)
+   Sally has no release button. (Do not count on confirming the
+   draft of 40 brackets: the story leaves Northwind near or over its
+   limit, so it may block too.)
 2. Sign in as **Ruth Receivables** (the story gave her the credit
    manager role): **Credit blocks** → the order → **Release credit
    block**.
@@ -743,8 +744,9 @@ today: say so if asked.
    Maple: the receipts that wait, 1,275.00 among them; two have an **Open
    proposal**.
 5. **Propose matches**. It lands on **Receipt proposals**
-   (`/receipt-proposals`): "The matching rules ran", with one new
-   proposal, 1,275.00, found by **Rule: invoice named in the payment's
+   (`/receipt-proposals`): "The matching rules ran", with a new
+   proposal for 1,275.00 (the rules read every waiting receipt, so there
+   may be others), found by **Rule: invoice named in the payment's
    text**, confidence **High**.
 6. Open it (`/receipt-proposals/{id}`): the reason, and the one invoice it
    pays. **Accept and apply the receipt**: "The proposal is accepted and
