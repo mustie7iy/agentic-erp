@@ -412,10 +412,26 @@ workspace() {
    The tour of the screens is in docs/try-it.md. Stop with Ctrl-C here, or scripts/try-it.sh stop.
 
 EOF
+  invoice_journey "$tenant"
   live_banner
   start_runners "$tenant"
   wait "$WEB_PID"
   finished
+}
+
+# invoice_journey TENANT says where the document is that a person captures
+# in the browser (docs/demo-script.md, Journey 1; the story writes it), and
+# how an operator has the exceptions agent look at the invoice once its
+# match held it: the browser cannot start that agent (ADR-0086).
+invoice_journey() {
+  cat <<EOF
+━━ A supplier's invoice to capture in the browser (as Alex Payables; docs/demo-script.md, Journey 1)
+     $DIR/work/TY-7002.pdf
+   Once its match has put it on hold, the exceptions agent looks at it when you run, in another Terminal window:
+     ERP_AGENT_TOKEN=\$(ERP_ADMIN_URL=http://$ADMIN "$DIR/bin/erp" token -tenant $1 -subject ap-agent) \\
+       ERP_API_URL=http://$API "$DIR/bin/erp" agent invoices
+
+EOF
 }
 
 # live_banner says, in live mode, that the try-out now calls the real API.

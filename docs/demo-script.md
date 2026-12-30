@@ -85,16 +85,12 @@ configuration sends:
   scheduling agreements, warehouse and transport, access reviews,
   privacy (the personal data inventory), asking the agents questions in
   plain words. The story uses them through the system's interface.
-- **Capturing a scanned invoice live.** The try-out has no sample scan of
-  a Maple invoice. The story's own, `TY-5002.pdf` in the try-out's `work`
-  folder, is a file the story makes (a line naming Tyrell's invoice and
-  order, then blank space) and is refused if uploaded again ("This
-  document has already been captured."). The stand-in model reads no
-  document: it gives the last canned answer of the story (a customer's
-  order). A real reading needs the real Claude
-  API (docs/try-it.md) and a PDF of an invoice that prints one of Maple's
-  open purchase orders. Show the captured TY-5002 and its scan instead
-  (**Finance** → **Supplier invoices**, as Alex Payables).
+- **Reading any scan live.** On the stand-in, a capture always answers
+  with Tyrell's invoice TY-7002, whatever the file: capture the sample
+  `TY-7002.pdf`, whose page prints just that, and no other (**Journey 1**
+  below). A real reading needs the real Claude API (docs/try-it.md).
+- **Starting the invoice exceptions agent from the browser.** It is an
+  operator's command (**Journey 1** below).
 - **Real sign-in and second factor**: the stand-in's second factor is a
   button (**Confirm second factor**). The rule that asks for it is the
   production rule.
@@ -615,3 +611,81 @@ each. Note any you want changed during the demonstration.
   holds, Archiving runs.
 - Background jobs and evidence exports newest first; a new export is the
   previous calendar month.
+
+## Journey 1: a supplier's invoice, from its document to the ledger
+
+**People:** Alex Payables, Priya Purchasing Manager (and Ada Admin to show
+the agent's record). **Time:** about eight minutes; five without part A.
+
+**Already there.** The story ends with two deliveries of Tyrell Office
+Products in Maple, both ordered by Ben and fully received, both invoiced
+above the agreed price:
+
+| Invoice | Order | Invoice's price | State |
+|---|---|---|---|
+| **TY-7001**, 24 conference chairs, CAD 1,638.00 with GST | 62.50 each | 65.00 each | captured, held by the match, the agent's recommendation open |
+| **TY-7002**, 10 side tables, CAD 1,260.00 with GST | 115.00 each | 120.00 each | not captured: its document is the file `TY-7002.pdf` |
+
+The window that says **The web workspace is open** prints where
+`TY-7002.pdf` is. Copy it to the Desktop before the audience arrives, and
+open it once: it is a page anyone can read.
+
+**Part A, live: from the document to a held invoice (Alex).**
+
+1. Sign in as **Alex Payables**. **Finance** → **Supplier invoices**
+   (`https://127.0.0.1:39192/invoices`), then **Capture an invoice from
+   its document** (`/invoices/capture`).
+2. Company **Maple Industries Canada**, choose `TY-7002.pdf`, **Upload
+   and capture**. The page follows the reading and opens the new invoice.
+3. Look at the page: supplier, number, amounts and tax code are filled in,
+   the purchase order was found by the number the document prints, and
+   **Document** shows the page itself beside them. It is parked: nothing
+   is in the ledger.
+4. **Run the three-way match**. The invoice goes **On hold**: "The price
+   differs from the order beyond the tolerance", with both prices and the
+   tolerance. **Purchase order and goods receipts** shows that all ten
+   tables came. An approval request was opened for the exception.
+
+**Part B: what the agent did, and what people decide (Alex, Priya).**
+
+5. **Finance** → **Supplier invoices**, **On hold**
+   (`/invoices?status=on_hold`), open Tyrell's **TY-7001**: the same case,
+   which the agent has already looked at. Under **Agents'
+   recommendations** it asks for a credit note: it compared the invoice
+   with its match, its order and its receipts, gives the difference
+   (CAD 60.00 before tax), and drafts the message to the supplier. The
+   page says that an agent wrote it. The invoice is still on hold: the
+   agent changed nothing.
+6. **Open the approval request** on that page: Alex cannot decide it,
+   because his match asked for it.
+7. Sign in as **Priya Purchasing Manager**. **Approvals inbox**
+   (`/approvals`), **To decide**: the exception of TY-7001. Say that Priya
+   knows the new price was agreed. **Approve** with that as the comment.
+8. As **Alex Payables** again, open TY-7001 (now under **Parked**), then
+   **Post the invoice**. It has a journal entry; open it.
+9. Back on the invoice, under the recommendation, **I did something
+   else**, a comment ("Priya had agreed the new price"), **Record the
+   decision**. Had Priya rejected the request, Alex would have sent the
+   agent's draft and chosen **I followed it**.
+10. Optional, as **Ada Admin**: **Administration** → **Agent sessions**
+    (`/agent-sessions`), the invoice exceptions agent's session: every
+    read it made, and one recommendation.
+
+**Optional: the agent on the invoice captured live.** The browser cannot
+start this agent yet. In a second Terminal window, run the command the
+try-out printed under **A supplier's invoice to capture in the browser**
+(`erp agent invoices`, with the agent's pass), after step 4; reload the
+invoice. On the stand-in the answer is canned and says so ("This is the
+try-out's canned answer"); with the real Claude API it is the model's own,
+in its own words, and costs real money.
+
+**What a controller should notice.** The agent has no permission to
+approve, release, post or pay, and reads Maple alone. The tolerance is
+Maple's configuration. The person who asked for the exception is not the
+one who allows it. The document, the match, the recommendation, who
+approved and who posted stay on the invoice. The story's own
+recommendation on TY-7001 was scripted, not a model's: say so.
+
+**To reset.** TY-7001 can be decided once, and `TY-7002.pdf` captured once
+(a second time: "This document has already been captured."). For a second
+showing run `make try-it` again.

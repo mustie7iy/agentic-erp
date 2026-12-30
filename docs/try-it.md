@@ -167,15 +167,20 @@ ten received, so it was refused, held and cancelled) and reversed.
 Open one to see its lines, its match with the order and the goods
 receipt, and, for the scanned one, the scan beside it. **Capture an
 invoice from its document** is where Alex uploads the next one. The
-try-out has no sample scan of a Maple invoice to upload: the story's own,
-`TY-5002.pdf` in the try-out's `work` folder, is a file the story makes
-(a line naming Tyrell's invoice and order, then blank space, 6 MB),
-captured already, so uploading it again is refused as captured before.
-The stand-in model does not read a document: it answers with the last
-canned answer the story gave it (a customer's order, step 99), so a
-capture on the stand-in reads nothing of the upload. A real reading needs
-the real Claude API (below) and a PDF of an invoice from a Maple supplier
-that prints one of Maple's open purchase orders.
+story leaves him one: `TY-7002.pdf` in the try-out's `work` folder (the
+window that says **The web workspace is open** prints its path), Tyrell's
+invoice of ten side tables, priced above their order, so its match holds
+it. The stand-in model does not read a document: it answers every capture
+with what that page prints, so capture no other file on the stand-in. A
+real reading needs the real Claude API (below). The same document is
+captured once; again it is refused as captured before.
+
+**TY-7001**, under **On hold**, is the same case one step further: the
+invoice exceptions agent has recommended what to do, and the exception
+waits for Priya. docs/demo-script.md, **Journey 1**, plays both. That
+agent is started from the terminal alone (`erp agent invoices`; the
+window prints the command); on the stand-in it answers with a canned text
+that says so (`scripts/try-it/agents/invoices.json`).
 
 ### 9. Payment runs, as Tom Treasurer
 

@@ -472,3 +472,17 @@ Defaults taken (for the product owner's digest): the choice of agents in
 2, the risk agent's "keep" on the risks the run found clear alone,
 the 50-minute renewal, and
 no runner in live mode.
+
+## As built (the try-out's supplier invoice journey, 2026-12-30)
+
+The invoice exceptions agent stays off the allow-list (S3 item 1), so the
+browser cannot start it. For the first agent journey (docs/demo-script.md,
+Journey 1) the try-out's story runs it once, on an invoice held on its
+price, and leaves its recommendation open; the try-out prints the
+operator's command (`erp agent invoices`) for the invoice a person captures
+live. The stand-in answers that run from `scripts/try-it/agents/invoices.json`,
+which repeats the hold's reason, recommends `other` and says it is canned;
+no runner is started for it. In the try-out the agent's principal has
+access to the pilot company alone, since it reviews every held invoice it
+may read. Making it askable for one invoice, from the invoice's page, is a
+slice of its own.

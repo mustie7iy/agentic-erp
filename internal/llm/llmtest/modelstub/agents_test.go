@@ -293,6 +293,9 @@ func TestShippedScripts(t *testing.T) {
 			"Plant 1000 Toronto (id " + o1 + ") on 2026-12-18; the year read is 2025-12-18 to 2026-12-18.\nDue for a count, ranked, each with its line:\nCount M-1 at 1000/0001 (material x, storage location y): A\nCount M-2 at 1000/0001 (material z, storage location y): C" + s,
 			[]call{{"plant", o1, "count_proposal", "Count M-1 at 1000/0001 (material x, storage location y): A"}},
 			"Count M-1 at 1000/0001 (material x, storage location y): A\nCount M-2 at 1000/0001 (material z, storage location y): C\n"},
+		{"invoices: the hold's reason, for a person", "You investigate supplier invoices that failed the three-way match and were put on hold for a person to decide.",
+			"Invoice " + o1 + " (document KR-1) is on hold: Three-way match: 1 issue(s)" + s,
+			[]call{{"supplier_invoice", o1, "other", "On hold: Three-way match: 1 issue(s)"}}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

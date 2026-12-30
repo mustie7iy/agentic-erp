@@ -28935,6 +28935,7 @@ step_close() {
   close_consolidation
   close_month_open
   close_payables_due
+  close_journey_invoice
   passed
 }
 
@@ -28970,6 +28971,156 @@ close_payables_due() {
       listOpenItems -p "legal_entity_id=$LE" -p "partner_id=$supplier" -p "due_date_to=$TODAY" -p page_size=500
     expect "$ref's open item, due by today" "$(field "[.items[] | select(.journal_entry_id == \"$entry\") | .amount.amount] | join(\" \")")" "-$gross"
   done
+}
+
+# close_journey_invoice leaves in Maple what the first agent journey is
+# demonstrated on (po:2026-12-25; docs/demo-script.md, Journey 1), after
+# every check of the story, so no figure it asserts moves:
+#   TY-7001, Tyrell's invoice of chairs at a price above the order's,
+#     captured from its document, held by the match, with the exceptions
+#     agent's recommendation on it open and its approval request waiting
+#     for Priya: nothing after this decides either;
+#   TY-7002, the same of side tables, not captured: its order is released
+#     and received, its document is TY-7002.pdf in the work directory, and
+#     the stand-in's answer file is left holding what it prints, so that a
+#     person capturing it in the browser gets the invoice it is. With the
+#     real model the document itself is read, a page of text.
+# The exceptions agent (internal/agent) is an agent principal of its own
+# with access to Maple alone: it reviews every held invoice it may read,
+# and the UAE company's GOI-2104 is no part of this journey.
+close_journey_invoice() {
+  local role agent invoice request got
+  say "Tyrell delivers two orders and invoices both above the agreed price. Alex captures the first invoice from its"
+  say "document; the second document is left for a person to capture in the browser:"
+  journey_order "Conference chair" 24 62.50
+  journey_document TY-7001 "Conference chair" 24 65.00 1560.00 78.00 1638.00
+  journey_capture TY-7001
+  invoice=$(field .id)
+  api 200 "$MATCHED" matchSupplierInvoice -p "id=$invoice" -if-match "$ETAG"
+  expect "the match's issue" "$(field '[.issues[].code] | join(" ")')" price_variance
+  api 200 '"  \(.document_number) \(.supplier_reference): \(.status), exception request \(.workflow_request_id[0:8])…"' getSupplierInvoice -p "id=$invoice"
+  expect "the invoice is held" "$(field .status)" on_hold
+  request=$(field .workflow_request_id)
+  as ada
+  say "Ada sets up the invoice exceptions agent (ADR-0010, ADR-0072): it reads invoices, orders, receipts and suppliers"
+  say "in Maple alone and recommends; it holds no permission to approve, release, post or pay."
+  api 201 '"role \(.code), \(.name)"' createRole -body '{"code": "invoice_exceptions_agent", "name": "Invoice exceptions agent"}'
+  role=$(field .id)
+  grant "$role" payables.invoice.read procurement.order.read procurement.receipt.read partner.supplier.read agents.session.read agents.session.record agents.model.invoke
+  api 201 '"\(.kind) \(.display_name) of type \(.agent_profile.agent_type), level \(.agent_profile.autonomy_level) on \(.agent_profile.model), budget \(.agent_profile.monthly_budget.amount) \(.agent_profile.monthly_budget.currency) a month"' \
+    createPrincipal -body '{"kind": "agent", "external_subject": "ap-agent", "display_name": "Invoice exceptions agent", "all_companies": false, "agent_profile": {"autonomy_level": 1, "agent_type": "ap_exceptions", "model": "erp-default", "description": "Investigates supplier invoices held at matching and recommends, for a person to decide (ADR-0010)", "monthly_budget": {"amount": "2.00", "currency": "USD"}}}'
+  agent=$(field .id)
+  QUIET=1 api 201 '' createRoleAssignment -body "{\"principal_id\": \"$agent\", \"role_id\": \"$role\"}"
+  QUIET=1 api 201 '' createCompanyAccess -body "{\"principal_id\": \"$agent\", \"legal_entity_id\": \"$LE\"}"
+  printf '%s\tInvoice exceptions agent\n' "$agent" >>"$WORK/names"
+  token ap-agent "Invoice exceptions agent"
+  say "The agent runs over the held invoices it may read, TY-7001 alone. The model is the stand-in, answering from a"
+  say "script of turns: it reads the invoice, its match, the order and its receipts, and recommends."
+  jq -n --arg inv "$invoice" --arg po "$JOURNEY_PO" --arg le "$LE" '
+    {vars: {session: "session id is ([0-9a-f-]{36})"},
+     turns: [
+      {tool: "getSupplierInvoice", input: {id: $inv}},
+      {tool: "listMatchResults", input: {id: $inv}},
+      {tool: "getPurchaseOrder", input: {id: $po}},
+      {tool: "listGoodsReceipts", input: {legal_entity_id: $le, purchase_order_id: $po}},
+      {tool: "createRecommendation", input: {body: {session_id: "{{session}}", object_type: "supplier_invoice", object_id: $inv, kind: "request_credit_note",
+        content: "The order agreed 62.50 CAD a chair and the invoice charges 65.00, 60.00 CAD more for the 24 chairs before tax. All 24 were received, so the quantity is right and only the price differs.\nDraft to the supplier: Invoice TY-7001 charges 65.00 CAD a chair against the agreed 62.50. Please send a credit note for the difference, or tell us who agreed the new price."}}},
+      {final: "Recommended asking the supplier for a credit note; a person decides."}]}' >"$WORK/model-script.json"
+  show ERP_AGENT_TOKEN=… erp agent invoices
+  got=$(ERP_AGENT_TOKEN=$(cat "$WORK/tokens/ap-agent") "$ERP" agent invoices 2>"$WORK/stderr") ||
+    { rm -f "$WORK/model-script.json"; fail "erp agent invoices failed ($(cat "$WORK/stderr"))"; }
+  rm -f "$WORK/model-script.json"
+  printf '%s\n' "$got" | sed 's/^/     /'
+  as alex
+  say "Alex finds the recommendation open on the invoice. It changed nothing: the invoice is still held, and only the"
+  say "exception's approver may let it through."
+  api 200 '(.items[] | "  \(.kind), \(.outcome // "open")")' listRecommendations -p "object_id=$invoice"
+  expect "one recommendation, open" "$(field '[.items[] | .outcome // "open"] | join(" ")')" open
+  QUIET=1 api 200 '' getSupplierInvoice -p "id=$invoice"
+  expect "the invoice after the agent, its request" "$(field '"\(.status) \(.workflow_request_id)"')" "on_hold $request"
+  # Last: nothing captures after it, so the stand-in answers the browser's
+  # capture with this document's figures.
+  journey_order "Meeting room side table" 10 115.00
+  journey_document TY-7002 "Meeting room side table" 10 120.00 1200.00 60.00 1260.00
+  say "TY-7002.pdf is left in $WORK for a person to capture in the browser."
+}
+
+# journey_order WHAT QTY PRICE has Ben order from Tyrell on 6000 with 5 %
+# GST (V1), Priya approve the release when it asks for one, and Ben
+# receive all of it; JOURNEY_PO and JOURNEY_PO_NUMBER are the order's.
+journey_order() {
+  as ben
+  QUIET=1 api 201 '' createPurchaseOrder -body "{\"legal_entity_id\": \"$LE\", \"supplier_id\": \"$SUPPLIER\", \"currency\": \"CAD\", \"order_date\": \"$TODAY\", \"payment_term_code\": \"NT30\", \"items\": [{\"description\": \"$1\", \"quantity\": {\"value\": \"$2\", \"unit\": \"EA\"}, \"unit_price\": {\"amount\": \"$3\", \"currency\": \"CAD\"}, \"account_id\": \"$(account 6000)\", \"tax_code\": \"V1\"}]}"
+  JOURNEY_PO=$(field .id)
+  QUIET=1 api 200 '' releasePurchaseOrder -p "id=$JOURNEY_PO" -if-match "$ETAG"
+  if [ "$(field .status)" = pending_approval ]; then
+    approve priya "$(field .release_request_id)" "Furniture within the budget"
+    as ben
+  fi
+  api 200 '"purchase order \(.document_number): \(.status), \(.total_amount.amount) \(.total_amount.currency)"' getPurchaseOrder -p "id=$JOURNEY_PO"
+  expect "the order" "$(field .status)" released
+  JOURNEY_PO_NUMBER=$(field .document_number)
+  api 201 '"goods receipt \(.document_number // .id), of all of it"' postGoodsReceipt \
+    -body "{\"legal_entity_id\": \"$LE\", \"document_date\": \"$TODAY\", \"posting_date\": \"$TODAY\", \"items\": [{\"purchase_order_id\": \"$JOURNEY_PO\", \"po_item_no\": 1, \"quantity\": {\"value\": \"$2\", \"unit\": \"EA\"}}]}"
+}
+
+# journey_document REF WHAT QTY PRICE NET TAX GROSS writes $WORK/REF.pdf,
+# Tyrell's invoice on JOURNEY_PO_NUMBER as a page a person and a model can
+# read, and the stand-in's answer to it, what the page prints.
+journey_document() {
+  local ref=$1 what=$2 qty=$3 price=$4 net=$5 tax=$6 gross=$7
+  invoice_pdf "$WORK/$ref.pdf" "Tyrell Office Products" "" "INVOICE" "Invoice number: $ref" "Invoice date: $TODAY" \
+    "Bill to: Maple Industries Canada" "Your purchase order: $JOURNEY_PO_NUMBER" "Payment terms: 30 days net" "" \
+    "Order item 1: $what" "Quantity: $qty EA" "Unit price: $price CAD" "Net amount: $net CAD" "GST 5%: $tax CAD" "" "Total due: $gross CAD"
+  jq -n --arg ref "$ref" --arg date "$TODAY" --arg po "$JOURNEY_PO_NUMBER" --arg what "$what" --arg qty "$qty" --arg net "$net" --arg tax "$tax" --arg gross "$gross" \
+    '{document_kind: "invoice", credited_invoice_number: "", vendor_name: "Tyrell Office Products", vendor_tax_id: "", invoice_number: $ref,
+      invoice_date: $date, purchase_order: $po, currency: "CAD", lines: [{description: $what, quantity: $qty, amount: $net, po_line: 1, tax_rate: "5"}],
+      tax_amount: $tax, gross_amount: $gross, confidence: "high"} | tojson' -r >"$WORK/model-answer.json"
+}
+
+# journey_capture REF has Alex capture $WORK/REF.pdf by upload, as the
+# browser does (step 18); the last answer and ETAG are the invoice's.
+journey_capture() {
+  local up url code
+  as alex
+  QUIET=1 api 201 '' createUpload -body '{"purpose": "supplier_invoice", "content_type": "application/pdf", "via": "api"}'
+  up=$(field .id) url=$(field .url)
+  code=$(curl -s -o "$WORK/put.out" -w '%{http_code}' -X PUT -H "Content-Type: application/pdf" --data-binary @"$WORK/$1.pdf" "$ERP_API_URL$url")
+  expect "the document's upload" "$code" 204
+  QUIET=1 api 202 '' captureSupplierInvoice -body "{\"legal_entity_id\": \"$LE\", \"upload_id\": \"$up\"}"
+  wait_op
+  api 200 '"\(.document_number) \(.supplier_reference): \(.status), source \(.source), \(.gross_amount.amount) \(.gross_amount.currency)"' \
+    getSupplierInvoice -p "id=$(field '.result.supplier_invoice_id')"
+  expect "the captured invoice" "$(field '"\(.supplier_reference) \(.status) \(.source)"')" "$1 parked capture"
+}
+
+# invoice_pdf FILE LINE... writes a one-page PDF of the lines, the first
+# as its title, in the standard font Helvetica: ASCII text without
+# parentheses or backslashes, so its bytes are its characters.
+invoice_pdf() {
+  local file=$1 text n=0 line objects=() offsets=() body="" at i
+  shift
+  text="BT /F1 20 Tf 60 770 Td ($1) Tj /F1 12 Tf"
+  shift
+  for line in "$@"; do
+    case "$line" in *[\(\)\\]*) fail "invoice_pdf: $line holds a character a PDF string escapes" ;; esac
+    text+=" 0 -26 Td ($line) Tj"
+  done
+  text+=" ET"
+  objects=("<< /Type /Catalog /Pages 2 0 R >>" "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"
+    "<< /Length ${#text} >>"$'\n'"stream"$'\n'"$text"$'\n'"endstream" "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+  body="%PDF-1.4"$'\n'
+  for i in "${objects[@]}"; do
+    n=$((n + 1))
+    offsets+=("${#body}")
+    body+="$n 0 obj"$'\n'"$i"$'\n'"endobj"$'\n'
+  done
+  at=${#body}
+  body+="xref"$'\n'"0 $((n + 1))"$'\n'"0000000000 65535 f "$'\n'
+  for i in "${offsets[@]}"; do body+=$(printf '%010d 00000 n ' "$i")$'\n'; done
+  body+="trailer"$'\n'"<< /Size $((n + 1)) /Root 1 0 R >>"$'\n'"startxref"$'\n'"$at"$'\n'"%%EOF"$'\n'
+  printf '%s' "$body" >"$file"
 }
 
 # close_month_open leaves today's month open in Maple and the previous one
