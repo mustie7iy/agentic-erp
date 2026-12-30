@@ -99,10 +99,12 @@ func stockOrderTone(l Label) string {
 }
 
 // StockOrderBatch is what a posting's form names for an item: its batch
-// and its serial numbers, as typed, and what is wrong with the batch.
+// and its serial numbers, a field a number, as sent, and what is wrong
+// with each.
 type StockOrderBatch struct {
-	Batch, Serials string
-	BatchError     i18n.Key
+	Batch      string
+	BatchError i18n.Key
+	Serials    []Picked
 }
 
 // StockOrderItem is an item of an order: its quantities are the API's
@@ -131,7 +133,8 @@ type StockOrderPage struct {
 	IssueDate, ReceiptDate                 *time.Time
 	Items                                  []StockOrderItem
 	Actions                                []StockOrderAction
-	Batches                                Lookup // the batch numbers' pick list of a posting's form (ADR-0087)
+	Batches                                Lookup      // the batch numbers' pick list of a posting's form (ADR-0087)
+	Serials                                SerialPicks // the serial numbers' of the order's company
 	Done                                   i18n.Key
 	Refusal                                *Refusal
 }
@@ -164,7 +167,7 @@ func stockOrderDocument(op StockOrderPage) ds.DocumentPage {
 	}
 	var body []templ.Component
 	for _, a := range op.Actions {
-		body = append(body, stockOrderAction(a, op.Items, op.Batches))
+		body = append(body, stockOrderAction(a, op.Items, op.Batches, op.Serials))
 	}
 	body = append(body, ds.Card{Title: ds.M(i18n.StockOrderItemsTitle), Body: items})
 	return ds.DocumentPage{Header: header, Notice: journalNotice("stockorder-done", op.Done, op.Refusal), Body: ds.Group(body...)}
@@ -181,9 +184,11 @@ var stockOrderSpecs = map[string]struct{ Title, Help, Button i18n.Key }{
 // stockOrderAction is a decision's form: a real form posting the CSRF
 // token, the order's ETag as If-Match and its own idempotency key. A
 // posting asks, for each item, for the batch, searched among the batch
-// numbers, and the serial numbers a batch-managed or serial-managed
-// material needs; left empty for any other.
-func stockOrderAction(a StockOrderAction, items []StockOrderItem, batches Lookup) templ.Component {
+// numbers, and the serial numbers, a line a number searched among the
+// company's (serialLines), that a batch-managed or serial-managed
+// material needs; left empty for any other. The company travels with
+// the form: the send holds each number to its list.
+func stockOrderAction(a StockOrderAction, items []StockOrderItem, batches Lookup, serials SerialPicks) templ.Component {
 	spec := stockOrderSpecs[a.Verb]
 	form := ds.ActionForm{ID: "stockorder-" + a.Verb, Action: a.Action, CSRF: a.CSRF, Hidden: sentHidden(a.ETag, a.Key), Title: ds.M(spec.Title),
 		Help: ds.M(spec.Help), Submit: ds.Button{Label: ds.M(spec.Button), Kind: ds.Primary, Attrs: templ.Attributes{"id": "stockorder-" + a.Verb + "-button"}}}
@@ -191,15 +196,17 @@ func stockOrderAction(a StockOrderAction, items []StockOrderItem, batches Lookup
 		form.Submit.Kind = ds.Danger
 		return ds.Card{Body: form}
 	}
+	form.Hidden = append(form.Hidden, ds.Hidden{Name: FieldCompany, Value: serials.Company})
+	named := make([]SerialItem, 0, len(items))
 	for _, it := range items {
 		no := strconv.FormatInt(int64(it.No), 10)
 		form.Hidden = append(form.Hidden, ds.Hidden{Name: FieldStockItemNo, Value: no})
 		form.Fields = append(form.Fields,
 			msgError(ds.Field{ID: "stockorder-" + a.Verb + "-batch-" + no, Name: FieldStockOrderBatch, Label: ds.M(i18n.StockOrderBatch, it.No, it.Material),
-				Value: it.Typed.Batch, Optional: true, Code: true, Attrs: typed(""), Pick: batches.Search("")}, it.Typed.BatchError),
-			ds.Field{ID: "stockorder-" + a.Verb + "-serials-" + no, Name: FieldStockOrderSerials, Label: ds.M(i18n.StockOrderSerials, it.No, it.Material),
-				Help: ds.M(i18n.StockOrderSerialsHint), Value: it.Typed.Serials, Optional: true, Code: true, Attrs: typed("")})
+				Value: it.Typed.Batch, Optional: true, Code: true, Attrs: typed(""), Pick: batches.Search("")}, it.Typed.BatchError))
+		named = append(named, SerialItem{No: it.No, Name: it.Material, Serials: it.Typed.Serials})
 	}
+	form.Body, form.Also = serialLines("stockorder-"+a.Verb+"-serials", named, serials)
 	return ds.Card{Body: form}
 }
 

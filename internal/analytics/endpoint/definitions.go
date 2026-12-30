@@ -46,13 +46,19 @@ func (e *Endpoints) model(ctx context.Context, version int32) (*analytics.Model,
 	if err != nil {
 		return nil, 0, err
 	}
+	m, err := modelOf(doc, version)
+	return m, version, err
+}
+
+// modelOf is the governed model of a configuration version's document.
+func modelOf(doc *config.Config, version int32) (*analytics.Model, error) {
 	m, err := analytics.FromConfig(doc)
 	if err != nil {
 		// Validated when its change request was submitted (Section): a
 		// version this binary cannot read is a server fault, not the query's.
-		return nil, 0, fmt.Errorf("analytics: the semantic model of configuration version %d: %w", version, err)
+		return nil, fmt.Errorf("analytics: the semantic model of configuration version %d: %w", version, err)
 	}
-	return m, version, nil
+	return m, nil
 }
 
 // Section checks a proposed document's semantic model when its change

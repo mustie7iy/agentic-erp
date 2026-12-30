@@ -265,11 +265,13 @@ func (s *Server) showNewSupplier(w http.ResponseWriter, r *http.Request, p *pers
 // partnerLists are the pick lists of a new partner's form (ADR-0087):
 // the countries and the languages the workspace ships, the languages
 // those of two letters, which is what a partner's language is; the
-// tenant's payment terms; and the accounts, asked for as the person
-// types.
+// tenant's payment terms; the accounts, asked for as the person types;
+// and the tax number schemes the tenant's partners hold, which the
+// scheme's typed field suggests (any scheme is still sent).
 func (s *Server) partnerLists(ctx context.Context, m me) ui.PartnerLists {
 	l := s.shippedLists(ctx, m)
 	l.Terms, l.Accounts = s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil), s.lookupOf(m, ui.LookupAccount)
+	l.TaxSchemes = s.lookupList(ctx, m, ui.LookupTaxScheme, uuid.Nil)
 	return l
 }
 

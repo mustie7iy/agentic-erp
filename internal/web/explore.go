@@ -71,7 +71,7 @@ func (s *Server) exploreRoutes(route func(string, http.HandlerFunc)) {
 var exploreScreens = map[string][]Operation{
 	"GET " + ui.ExplorePath:          {opMe, opMetricModel, opCompanies, opSpendQuery, opPickList},
 	"GET " + ui.ExploreDocumentsPath: {opMe, opExploreDrill},
-	"GET " + ui.ExploreForecastPath:  {opMe, opMetricModel, opCompanies, opExploreForecast},
+	"GET " + ui.ExploreForecastPath:  {opMe, opMetricModel, opCompanies, opExploreForecast, opPickList},
 	"GET " + ui.ProcessMapsPath:      {opMe, opCompanies, opToday, opExploreMap},
 	"GET " + ui.ProcessEventLogPath:  {opMe, opExploreLog},
 }
@@ -82,7 +82,7 @@ var exploreScreens = map[string][]Operation{
 func (s *Server) exploreChoices(ctx context.Context, m me) (ui.ExploreChoices, map[uuid.UUID]gen.LegalEntity) {
 	var f ui.MetricWatcherForm
 	entities := s.metricChoices(ctx, m, &f)
-	return ui.ExploreChoices{Metrics: f.Metrics, Dimensions: f.Dimensions, Companies: f.Companies}, entities
+	return ui.ExploreChoices{Metrics: f.Metrics, Dimensions: f.Dimensions, Companies: f.Companies, MetricList: f.MetricList}, entities
 }
 
 // exploreYears are the fiscal years the explorer's year is chosen from

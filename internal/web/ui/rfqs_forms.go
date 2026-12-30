@@ -98,13 +98,16 @@ const (
 )
 
 // pick is the pick list of an item's field: its unit from the column's
-// list, its account searched among the company's; none for another.
+// list, its account and its key searched among the company's; none for
+// another.
 func (p RfqPicks) pick(name string) *ds.Pick {
 	switch name {
 	case FieldItemUnit:
 		return p.Units.Shared(rfqUnits)
 	case FieldItemAccount:
 		return p.Accounts.Search(rfqCompany)
+	case FieldRfqItemKey:
+		return p.Keys.Search(rfqCompany)
 	}
 	return nil
 }

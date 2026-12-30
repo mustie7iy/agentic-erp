@@ -7,6 +7,7 @@ import (
 	"iter"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -57,12 +58,20 @@ var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, L
 // closed is a kind whose entries the API flags inactive for another
 // reason than being retired, which a form still chooses: a fiscal year
 // with no open period is the year a year-end close and a carry-forward
-// are started for (ADR-0087 As built, batch 153).
+// are started for (ADR-0087 As built, batch 153). group is a kind kept
+// per consolidation group, which the API refuses without the group's
+// code (lookupQuery.group). numbers is a kind of periods whose field
+// holds a period's number alone (3), which the API's list codes with
+// its year (2026-03): its entries are the numbers, each once, so that a
+// drop-down asked for again with another group is answered what its
+// field holds (periodNumbers).
 type lookupSource struct {
 	kind    string
 	party   bool
 	company bool
 	closed  bool
+	group   bool
+	numbers bool
 	shipped func(context.Context) []ds.Entry
 }
 
@@ -122,6 +131,9 @@ var lookupSources = map[string]lookupSource{
 	// The purchasing screens' kinds (lane lp, ui/lookups_lp.go).
 	ui.LookupPurchasingOrg: {kind: "purchasing_org", company: true},
 	ui.LookupBatch:         {kind: "batch"},
+	// The serial numbers a posting names, a field a number (lane lrep,
+	// ui/lookups_lrep.go): the tenant's, narrowed by a company.
+	ui.LookupSerialNumber: {kind: "serial_number"},
 	// The sales screens' kinds (lane ls), each the tenant's.
 	ui.LookupPriceGroup:    {kind: "price_group"},
 	ui.LookupConditionType: {kind: "condition_type"},
@@ -140,6 +152,24 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupInternalOrder:      {kind: "internal_order", company: true},
 	ui.LookupInternalOrderType:  {kind: "internal_order_type", company: true},
 	ui.LookupCostCenterCategory: {kind: "cost_center_category"},
+	// The kinds of the fields that waited for one (lane lks,
+	// ui/lookups_lks.go). An item key's and a number range type's list is
+	// the tenant's, narrowed by a company where the form has one; a
+	// group's years and periods are asked with the group's code.
+	ui.LookupItemKey:         {kind: "item_key"},
+	ui.LookupGroupYear:       {kind: "group_fiscal_year", group: true, closed: true},
+	ui.LookupGroupPeriod:     {kind: "group_fiscal_period", group: true, numbers: true},
+	ui.LookupGroupAccount:    {kind: "group_account"},
+	ui.LookupMetric:          {kind: "analytics_metric"},
+	ui.LookupAssetClass:      {kind: "asset_class"},
+	ui.LookupNumberRangeType: {kind: "number_range_document_type"},
+	ui.LookupTaxScheme:       {kind: "tax_number_scheme"},
+	ui.LookupModelAlias:      {kind: "model_alias"},
+	// A material's language tags are the workspace's own list, as its
+	// countries and languages are (lookups_static.go): the API takes any
+	// well-formed tag, and its kind language_tag lists the tags in use
+	// alone, which the screens do not read (ADR-0087 As built, batch 155).
+	ui.LookupLanguageTag: {shipped: languageTags},
 }
 
 // lookupKinds are the kinds the table holds.
@@ -157,6 +187,9 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	if asked.company != uuid.Nil {
 		params.LegalEntityID = gen.NewOptUUID(asked.company)
 	}
+	if src.group {
+		params.GroupCode = gen.NewOptString(asked.group)
+	}
 	if asked.prefix != "" {
 		params.Q = gen.NewOptString(asked.prefix)
 	}
@@ -172,6 +205,9 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	entries = make([]ds.Entry, 0, len(page.Items))
 	for _, e := range page.Items {
 		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name, Inactive: e.Inactive.Or(false) && !src.closed})
+	}
+	if src.numbers {
+		entries = periodNumbers(entries, "")
 	}
 	if asked.all && page.NextPageToken.Set {
 		s.Log.WarnContext(ctx, "web: a pick list is longer than a drop-down shows", "kind", src.kind, "shown", len(entries))
@@ -207,8 +243,21 @@ func (s *Server) pickedEntry(ctx context.Context, m me, kind string, company uui
 		return gen.LookupEntry{}, true, i18n.DSPickNotListed
 	}
 	entries, why := s.pickedFrom(ctx, src, company, code)
+	// The entry spelled exactly as the code decides: a list whose codes
+	// keep their case (an item key, a role) can hold two that differ in
+	// case alone, and the one chosen is the one sent, or refused when it
+	// is no longer chosen anew, never answered by the other. Only without
+	// one is the code the entry it names whatever its case, as a code
+	// typed small always was.
+	chosen := func(e gen.LookupEntry) bool { return filter || !e.Inactive.Or(false) }
+	if i := slices.IndexFunc(entries, func(e gen.LookupEntry) bool { return e.Code == code }); i >= 0 {
+		if chosen(entries[i]) {
+			return entries[i], true, why
+		}
+		return gen.LookupEntry{}, true, cmp.Or(why, i18n.DSPickNotListed)
+	}
 	for _, e := range entries {
-		if strings.EqualFold(e.Code, code) && (filter || !e.Inactive.Or(false)) {
+		if strings.EqualFold(e.Code, code) && chosen(e) {
 			return e, true, why
 		}
 	}

@@ -309,8 +309,9 @@ func TestRunFormsPickTheirPeriod(t *testing.T) {
 		}
 		lasPage(t, "the runs", b, asked, ui.DepreciationRunsPath, []string{"fiscal_year|" + co}, map[string][]string{"deprrun-year": years},
 			`<option selected value="">All</option>`)
-		lasPage(t, "the sheet", b, asked, ui.AssetHistorySheetPath+"?legal_entity_id="+co, []string{"fiscal_year|" + co}, map[string][]string{
-			"deprrun-sheet-year": {`<select`, `hx-include="#deprrun-sheet-company"`}})
+		lasPage(t, "the sheet", b, asked, ui.AssetHistorySheetPath+"?legal_entity_id="+co+"&class=VEH", []string{"asset_class|", "fiscal_year|" + co},
+			map[string][]string{"deprrun-sheet-year": {`<select`, `hx-include="#deprrun-sheet-company"`}, "deprrun-sheet-class": {`<select`, `data-erp-pick="list"`}},
+			`<option selected value="VEH">VEH Vehicles</option>`)
 		lasPage(t, "the order expenses", b, asked, ui.AssetOrderExpensesPath+"?legal_entity_id="+co, []string{"fiscal_year|" + co}, map[string][]string{
 			"deprrun-exp-year": {`<select`, `hx-include="#deprrun-exp-company"`}})
 	})

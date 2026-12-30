@@ -159,7 +159,7 @@ The requester, human or agent, may
   a kind's entries by `code` and `name` and nothing else of the records
   behind them, ordered by code, searched by the start of code or name
   (`q`) and paged as every list; a kind kept per company takes
-  `legal_entity_id`. It asks `lookup.code.read`, and `lookup.party.read`
+  `legal_entity_id`, one kept per consolidation group `group_code`. It asks `lookup.code.read`, and `lookup.party.read`
   besides for a kind naming persons or trading partners; a kind's own
   read permission is neither needed nor enough. A resource's own list
   operation stays the read of the resource.

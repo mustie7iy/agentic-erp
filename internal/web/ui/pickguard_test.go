@@ -29,14 +29,30 @@ const typedFieldsFile = "testdata/typed_fields.txt"
 
 // typedFieldsCeiling is how many exceptions the list holds, exactly.
 // Lower it with the list; it is never raised.
-const typedFieldsCeiling = 30
+const typedFieldsCeiling = 2
 
 // otherMeaning are the fields whose name is a known kind's on other
 // forms and means something else on theirs, so they are no typed field
 // of that kind: a control's sign-off is for a control period, written
 // as the control's frequency has it (2026-12, 2026-Q4, 2026), which is
-// no fiscal period of a company and has no list.
-var otherMeaning = map[string]bool{"grccontrol-sign-off-form\tperiod": true}
+// no fiscal period of a company and has no list. A new catalog item's
+// and a new price record's item key is the key they bring into being,
+// typed by nature as a new material's number is: the list of the keys
+// in use (the kind item_key) is filled from these two forms, and a key
+// chosen from it would name none that is new (ADR-0087, lane lks). A
+// returns receipt's serial numbers are those of the units that came
+// back, and a unit the company never recorded (sold before it kept its
+// stock here) has a number no list holds: the field suggests the
+// company's serial numbers and takes any number, which the API writes
+// when a receipt names it for the first time (ADR-0087 As built, batch
+// 155). The serial numbers of the three other postings stay held to the
+// list. A request for quotation's and a purchasing contract's item key
+// names what is asked for or agreed on, which may be no material, no
+// catalog item and no priced key yet, and the API requires it: the
+// field suggests the keys in use and takes any (batch 155, review); a
+// quotation's and a sales order's key stay held to the list.
+var otherMeaning = map[string]bool{"grccontrol-sign-off-form\tperiod": true, "catalog-form\titem_key": true, "orderentry-price\titem_key": true,
+	"returns-receive\tserial_numbers": true, "rfq-form\titem_key": true, "contract-form\titem_key": true}
 
 // pickKinds is the kind of list behind a field, by the field's name (a
 // numbered line's without its number). A name that means a list on one

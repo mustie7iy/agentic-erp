@@ -245,6 +245,7 @@ type ContractForm struct {
 type ContractPicks struct {
 	Company                             string
 	Supplier, Currency, Units, Accounts Lookup
+	Keys                                Lookup // the item keys in use, searched in the contract's company
 }
 
 // ContractDraft is the draft a contract form changes: where the form

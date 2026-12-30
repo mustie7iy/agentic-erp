@@ -107,7 +107,8 @@ func (s *Server) materialFormCreate(w http.ResponseWriter, r *http.Request, p *p
 	}
 	ctx := r.Context()
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
-	if t.check(loc, false); !t.sound() {
+	t.check(loc, false)
+	if s.languagesPicked(ctx, m, &t); !t.sound() {
 		t.pad()
 		s.showMaterialNew(w, r, p, m, http.StatusUnprocessableEntity, t)
 		return
@@ -222,7 +223,12 @@ func (s *Server) materialFormSave(w http.ResponseWriter, r *http.Request, p *per
 		return
 	}
 	loc, _ := i18n.From(ctx) // every request has its locale (localized)
-	if t.check(loc, true); !t.sound() {
+	t.check(loc, true)
+	held := make([]string, 0, len(mt.Descriptions))
+	for _, d := range mt.Descriptions {
+		held = append(held, d.Language)
+	}
+	if s.languagesPicked(ctx, m, &t, held...); !t.sound() {
 		t.pad()
 		s.showMaterialEdit(w, r, p, m, mt, http.StatusUnprocessableEntity, t)
 		return
@@ -270,7 +276,7 @@ func (s *Server) materialFormLists(ctx context.Context, m me, company uuid.UUID)
 		l.orgs, l.err = b.units, b.err
 	}
 	l.picks = ui.MaterialFormPicks{Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
-		Groups: listedOrTyped(s.lookupList(ctx, m, ui.LookupMaterialGroup, uuid.Nil))}
+		Groups: listedOrTyped(s.lookupList(ctx, m, ui.LookupMaterialGroup, uuid.Nil)), Languages: s.lookupOf(m, ui.LookupLanguageTag)}
 	if searches(l.picks.Units) {
 		return l // the units' fields are drop-downs of the pick list: no suggestions are read besides
 	}

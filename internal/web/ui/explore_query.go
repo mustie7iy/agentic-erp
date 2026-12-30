@@ -116,7 +116,8 @@ func exploreActions(e ExploreQuery) templ.Component {
 func exploreBar(e ExploreQuery) ds.FilterBar {
 	bar := ds.FilterBar{Action: ExplorePath, Clear: ExplorePath}
 	c := e.Choices
-	bar.Fields = append(bar.Fields, exploreChoice("explore-metric", FieldExploreMetric, i18n.ExploreMetric, c.Metrics, e.Metric, i18n.ExploreChooseMetric))
+	bar.Fields = append(bar.Fields, metricListed(exploreChoice("explore-metric", FieldExploreMetric, i18n.ExploreMetric, c.Metrics, e.Metric,
+		i18n.ExploreChooseMetric), c.Metrics, c.MetricList, e.Metric, true))
 	labels := [ExploreDimensions]i18n.Key{i18n.ExploreDimension, i18n.ExploreThenBy, i18n.ExploreAndBy}
 	for i, label := range labels {
 		chosen := ""

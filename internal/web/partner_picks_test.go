@@ -137,14 +137,18 @@ func TestNewPartnerPickLists(t *testing.T) {
 			"supplier-language":               {`<select`, `data-erp-pick="list"`},
 			"supplier-payment_term_code":      {`<select`, `data-erp-pick="list"`},
 			"supplier-reconciliation_account": {`<input`, `data-erp-pick="search"`, `hx-get="/lookups/account"`, `hx-include="#supplier-legal_entity_id"`},
-			"supplier-tax_scheme":             {`<input`},
+			"supplier-tax_scheme":             {`<input`, `list="partner-tax-schemes"`}, // typed, the schemes in use suggested (lane lks)
 		})
+		if tag := controlOf(t, r.body, "supplier-tax_scheme"); strings.Contains(tag, "data-erp-pick") {
+			t.Errorf("%s form: got the scheme %s, want a typed field: its list waits for the schemes of each country", name, tag)
+		}
 		holds(t, name, r.body, `<option value="AE">AE United Arab Emirates</option>`, `<option value="fr">fr French</option>`,
-			`<option value="NT30">NT30 30 days net</option>`)
+			`<option value="NT30">NT30 30 days net</option>`,
+			`id="partner-tax-schemes"`, `value="AE_TRN"`)
 		if strings.Contains(r.body, `<option value="fil">`) {
 			t.Errorf("%s form: got a language of three letters offered, want those of two: a partner's language is one", name)
 		}
-		if got, want := asked(), []string{"payment_term|"}; !slices.Equal(got, want) {
+		if got, want := asked(), []string{"payment_term|", "tax_number_scheme|"}; !slices.Equal(got, want) {
 			t.Errorf("%s form: got the lists %q read, want %q", name, got, want)
 		}
 		v := tc.values(token, company)

@@ -107,8 +107,8 @@ func metricWatchersPage(l MetricWatcherList) ds.ListPage {
 			{Value: "false", Label: ds.M(i18n.MetricSnoozedNo), Selected: l.Snoozed == "false"}}}
 	p := ds.ListPage{Header: header, Filters: ds.FilterBar{Action: MetricWatchersPath, Clear: MetricWatchersPath,
 		Hidden: []ds.Hidden{{Name: FieldStatus, Value: l.Status}},
-		Fields: []ds.Field{{ID: "metric-metric", Name: FieldMetricMetric, Label: ds.M(i18n.MetricMetric), Help: ds.M(i18n.MetricMetricHint),
-			Value: l.Metric, Code: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}, snoozed}}}
+		Fields: []ds.Field{listFilter(ds.Field{ID: "metric-metric", Name: FieldMetricMetric, Label: ds.M(i18n.MetricMetric), Help: ds.M(i18n.MetricMetricHint),
+			Value: l.Metric, Code: true, Attrs: templ.Attributes{"translate": "no", "autocomplete": "off"}}, l.Metrics, i18n.InvoicesStatusAll), snoozed}}}
 	switch {
 	case l.Invalid:
 		p.Notice = ds.Message{Tone: ds.Danger, Title: ds.M(i18n.MetricRefused), Body: ds.M(i18n.FilterInvalid)}

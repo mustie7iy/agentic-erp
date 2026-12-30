@@ -117,3 +117,37 @@ func TestCodeListProviders(t *testing.T) {
 		return err
 	})
 }
+
+// TestLookupNumberRangeTypes: the document types number ranges exist
+// for, each once across the fiscal years and the companies, of the
+// company asked for or of the companies the caller may act in; a type
+// the ranges' filter cannot name (a digit) or longer than an entry's
+// code is left out.
+func TestLookupNumberRangeTypes(t *testing.T) {
+	ten := apitest.NewLookupTenant(t)
+	pgtest.Exec(t, `INSERT INTO config.number_range (tenant_id, id, legal_entity_id, document_type, fiscal_year, first_value, last_value, next_value, is_gapless, created_by)
+		SELECT $1, gen_random_uuid(), r.company, r.type, r.year, 1, 999, 1, false, $2
+		FROM unnest($3::uuid[], $4::text[], $5::smallint[]) AS r(company, type, year)`, ten.ID, ten.Human.ID,
+		[]uuid.UUID{ten.First, ten.First, ten.First, ten.First, ten.First, ten.First, ten.Second, ten.Second},
+		[]string{"journal_sa", "journal_sa", "payment_run", "supplier_invoice", "order9", strings.Repeat("a", 101), "journal_sa", "asset"},
+		[]int16{2026, 2027, 2026, 2026, 2026, 2026, 2026, 2026})
+	named := func(codes ...string) []lookup.Entry {
+		out := make([]lookup.Entry, len(codes))
+		for i, c := range codes {
+			out[i] = lookup.Entry{Code: c, Name: c}
+		}
+		return out
+	}
+	first := named("journal_sa", "payment_run", "supplier_invoice")
+	t.Run("the companies the caller may act in", func(t *testing.T) {
+		apitest.Lookup(t, ten.Tenant, configuration.LookupNumberRangeTypes, apitest.LookupFixture{Local: ten.Local, WantLocal: first,
+			Want: named("asset", "journal_sa", "payment_run", "supplier_invoice")})
+	})
+	t.Run("a company's", func(t *testing.T) {
+		apitest.Lookup(t, ten.Tenant, configuration.LookupNumberRangeTypes, apitest.LookupFixture{Company: ten.First.String(), Outsider: ten.Agent,
+			Local: ten.Local, Want: first, Elsewhere: ten.Second.String(), WantElsewhere: named("asset", "journal_sa")})
+	})
+	t.Run("a person who may act in no company", func(t *testing.T) {
+		apitest.LookupEmpty(t, ten.Tenant, ten.Agent, configuration.LookupNumberRangeTypes, lookup.Query{Limit: 10})
+	})
+}

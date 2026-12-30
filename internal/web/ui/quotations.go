@@ -212,6 +212,7 @@ type QuotationForm struct {
 // sales and the jurisdictions they levy listed.
 type QuotationPicks struct {
 	Customers, Currencies, Accounts, Units, TaxCodes, Regions Lookup
+	Keys                                                      Lookup // the item keys in use, searched in the quotation's company
 }
 
 // CanAdd reports whether the form takes another new item.

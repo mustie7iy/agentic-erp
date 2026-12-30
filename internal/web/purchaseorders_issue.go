@@ -102,31 +102,36 @@ func (s *Server) showPOIssue(w http.ResponseWriter, r *http.Request, p *person, 
 		// locations from the units read, the batch numbers asked for as
 		// the person types.
 		ip.Form = &ui.POIssueForm{Action: ui.PurchaseOrderIssuePath(po.ID.String()), CSRF: p.CSRF, ETag: tag, Key: uuid.NewString(),
-			Locations: locationsUnder(orgs, po.SupplyingPlantID.Value), Batches: s.lookupOf(m, ui.LookupBatch)}
+			Locations: locationsUnder(orgs, po.SupplyingPlantID.Value), Batches: s.lookupOf(m, ui.LookupBatch), Serials: s.serialPicks(r, m, uuid.Nil)}
 	}
 	s.render(w, r, status, ui.POIssue(s.page(i18n.POIssueTitle, ui.PurchaseOrdersPath, p, m), ip))
 }
 
-// poIssueRead is the form as posted, by the order's items: each item's
-// storage location looked up under the supplying plant (needed; unknown
-// said on its field), its batch and its serial numbers, separated by
-// commas, spaces or lines; its batch, picked from the batch numbers'
-// list, is held to the picker's rule (batch: pickedOnce). It answers
-// the items as they are sent and whether every storage location and
-// batch is known.
-func poIssueRead(r *http.Request, po gen.PurchaseOrder, orgs movementOrgs, batch func(string) i18n.Key) (poIssueTyped, []gen.IntercompanyGoodsIssueItemsItem, bool) {
-	t, valid := poIssueTyped{lines: map[int32]ui.POIssueLine{}}, true
-	var items []gen.IntercompanyGoodsIssueItemsItem
-	locations, batches, serials := r.PostForm[ui.FieldIssueLocation], r.PostForm[ui.FieldStockOrderBatch], r.PostForm[ui.FieldStockOrderSerials]
-	at := func(list []string, i int) string {
-		if i < len(list) {
-			return strings.TrimSpace(list[i])
-		}
-		return ""
-	}
+// poIssueSent is the form as posted, by the order's items: each item's
+// storage location by its code, its batch and its serial numbers, a
+// field a number (serialsSent), nothing checked yet.
+func poIssueSent(r *http.Request, po gen.PurchaseOrder) poIssueTyped {
+	t := poIssueTyped{lines: map[int32]ui.POIssueLine{}}
+	locations, batches := r.PostForm[ui.FieldIssueLocation], r.PostForm[ui.FieldStockOrderBatch]
 	for i, it := range po.Items {
 		no := it.ItemNo.Or(int32(i + 1))
-		line := ui.POIssueLine{Location: strings.ToUpper(at(locations, i)), Batch: at(batches, i), Serials: at(serials, i)}
+		t.lines[no] = ui.POIssueLine{Location: strings.ToUpper(strings.TrimSpace(nth(locations, i))), Batch: strings.TrimSpace(nth(batches, i)),
+			Serials: serialsSent(r.PostForm, no)}
+	}
+	return t
+}
+
+// poIssueRead checks the form as posted and answers the items as they
+// are sent: each item's storage location looked up under the supplying
+// plant (needed; unknown said on its field); its batch, picked from the
+// batch numbers' list, and each serial number, picked from the serial
+// numbers', held to the picker's rule (batch, serial: pickedOnce). valid
+// is whether every storage location, batch and serial number is known.
+func poIssueRead(t poIssueTyped, po gen.PurchaseOrder, orgs movementOrgs, batch, serial func(string) i18n.Key) (items []gen.IntercompanyGoodsIssueItemsItem, valid bool) {
+	valid = true
+	for i, it := range po.Items {
+		no := it.ItemNo.Or(int32(i + 1))
+		line := t.lines[no]
 		item := gen.IntercompanyGoodsIssueItemsItem{PoItemNo: no, BatchNumber: optional(line.Batch), SerialNumbers: serialNumbers(line.Serials)}
 		if line.Location == "" {
 			line.LocationError = i18n.MovementLocationNeeded
@@ -134,17 +139,19 @@ func poIssueRead(r *http.Request, po gen.PurchaseOrder, orgs movementOrgs, batch
 			item.StorageLocationID, line.LocationError = orgs.location(po.SupplyingPlantID.Value, line.Location)
 		}
 		line.BatchError = batch(line.Batch)
-		valid = valid && line.LocationError == "" && line.BatchError == ""
+		valid = serialsListed(line.Serials, serial) && valid && line.LocationError == "" && line.BatchError == ""
 		t.lines[no] = line
 		items = append(items, item)
 	}
-	return t, items, valid
+	return items, valid
 }
 
 // poIssuePost posts the order's goods issue at the version the page was
 // read at: done, the page says so and shows the material document; a
 // storage location missing or unknown is said beside its field, sending
-// nothing; refused, the page says why and keeps what was typed.
+// nothing; refused, the page says why and keeps what was typed. Sent by
+// the button for more serial numbers, the form is drawn again as sent
+// and nothing is posted.
 func (s *Server) poIssuePost(w http.ResponseWriter, r *http.Request, p *person) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -169,8 +176,14 @@ func (s *Server) poIssuePost(w http.ResponseWriter, r *http.Request, p *person) 
 		s.showPOIssue(w, r, p, m, po, tag, http.StatusConflict, poIssueTyped{}, orgs, nil)
 		return
 	}
+	t := poIssueSent(r, po)
+	if askedMore(r) {
+		s.showPOIssue(w, r, p, m, po, tag, http.StatusOK, t, orgs, nil)
+		return
+	}
 	left := maxCodeLookups
-	t, items, valid := poIssueRead(r, po, orgs, s.pickedOnce(r.Context(), m, ui.LookupBatch, uuid.Nil, &left))
+	items, valid := poIssueRead(t, po, orgs, s.pickedOnce(r.Context(), m, ui.LookupBatch, uuid.Nil, &left),
+		s.pickedOnce(r.Context(), m, ui.LookupSerialNumber, uuid.Nil, &left))
 	if !valid {
 		s.showPOIssue(w, r, p, m, po, tag, http.StatusUnprocessableEntity, t, orgs, nil)
 		return

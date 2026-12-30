@@ -81,17 +81,20 @@ type ReturnsReceiveForm struct {
 	Lines             []ReturnsReceiveLine
 	Locations         []Option
 	WithoutLocations  bool
-	Batches           Lookup // the batch numbers' pick list, searched (ADR-0087)
+	Batches           Lookup      // the batch numbers' pick list, searched (ADR-0087)
+	Serials           SerialPicks // the serial numbers' of the order's company
 }
 
 // ReturnsReceiveLine is an item still expected: what was typed of it, the
-// deliveries of its order item it may name, and what is wrong with it.
+// serial numbers it names, a field a number, the deliveries of its order
+// item it may name, and what is wrong with it.
 type ReturnsReceiveLine struct {
-	No                                       int32
-	Description, Unit, Open                  string
-	Quantity, Location, Batch, Serials, Sent string
-	Deliveries                               []Option
-	Error                                    i18n.Key
+	No                              int32
+	Description, Unit, Open         string
+	Quantity, Location, Batch, Sent string
+	Serials                         []Picked
+	Deliveries                      []Option
+	Error                           i18n.Key
 }
 
 // ReturnsOrder is a returns order on the document template (ADR-0085).
@@ -204,24 +207,28 @@ func returnsReceipts(rp ReturnsPage) templ.Component {
 
 // returnsReceiveForm confirms what came back on a date: a line for each
 // item still expected, with the storage location an item of a stocked
-// material goes into, its batch and serial numbers, and, optionally, the
-// delivery it returns, whose goods issue's cost it goes back at. The
-// batch is searched in the batch numbers in use (ADR-0087); the serial
-// numbers, several to a field, are typed.
+// material goes into, its batch, and, optionally, the delivery it
+// returns, whose goods issue's cost it goes back at; then the serial
+// numbers of the units that came back, a line a number under its item
+// (serialLines). The batch is searched in the batch numbers in use; a
+// serial number's field suggests those of the order's company and takes
+// one the list does not hold, a unit the company never recorded
+// (SerialPicks.Open; ADR-0087 As built, batch 155).
 func returnsReceiveForm(f ReturnsReceiveForm) ds.ActionForm {
 	hidden := []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}}
-	cols := []i18n.Key{i18n.SalesOrderItem, i18n.LineQuantity, i18n.ReturnsLocation, i18n.ReturnsBatch, i18n.ReturnsSerials, i18n.ReturnsDelivery}
+	named := make([]SerialItem, 0, len(f.Lines))
+	cols := []i18n.Key{i18n.SalesOrderItem, i18n.LineQuantity, i18n.ReturnsLocation, i18n.ReturnsBatch, i18n.ReturnsDelivery}
 	lines := ds.EditLines{ID: "returns-receive-lines", Title: ds.M(i18n.ReturnsReceiveLines), Help: ds.M(i18n.ReturnsReceiveLinesHint),
 		Error: keyMsg(f.LinesError), Columns: columns(cols, i18n.LineQuantity)}
 	for i, l := range f.Lines {
 		n := strconv.Itoa(i)
 		hidden = append(hidden, ds.Hidden{Name: FieldRetItem, Value: itemNo(l.No)}, ds.Hidden{Name: FieldRetUnit, Value: l.Unit})
+		named = append(named, SerialItem{No: l.No, Name: l.Description, Serials: l.Serials})
 		lines.Lines = append(lines.Lines, ds.EditLine{Head: ds.M(i18n.ReturnsReceiveLine, l.No, l.Description, l.Open, l.Unit), Cells: []ds.EditCell{
 			{ID: "returns-receive-quantity-" + n, Name: FieldRetQuantity, Value: l.Quantity, Error: keyMsg(l.Error), Numeric: true,
 				Attrs: templ.Attributes{"inputmode": "decimal"}},
 			{ID: "returns-receive-location-" + n, Name: FieldRetLocation, Options: lineOptions(f.Locations, l.Location, i18n.ReturnsLocationNone)},
 			{ID: "returns-receive-batch-" + n, Name: FieldRetBatch, Value: l.Batch, Code: true, Pick: f.Batches.Search("")},
-			{ID: "returns-receive-serials-" + n, Name: FieldRetSerials, Value: l.Serials, Code: true},
 			{ID: "returns-receive-delivery-" + n, Name: FieldRetDelivery, Options: lineOptions(l.Deliveries, l.Sent, i18n.ReturnsDeliveryNone)},
 		}})
 	}
@@ -229,10 +236,12 @@ func returnsReceiveForm(f ReturnsReceiveForm) ds.ActionForm {
 	if f.WithoutLocations {
 		below = ds.Note{Body: ds.M(i18n.ReturnsLocationsUnread), Muted: true}
 	}
+	serials, more := serialLines("returns-receive-serials", named, f.Serials)
 	return ds.ActionForm{ID: "returns-receive", Action: f.Action, CSRF: f.CSRF, Hidden: hidden, Help: ds.M(i18n.ReturnsReceiveHint),
 		Fields: []ds.Field{msgError(ds.Field{Kind: ds.DateField, ID: "returns-receive-date", Name: FieldDate, Label: ds.M(i18n.ReturnsReceiptDate),
 			Help: ds.M(i18n.ReturnsReceiptDateHint), Value: f.Date, Required: true}, f.DateError)},
-		Body:   ds.Group(lines, below),
+		Body:   ds.Group(lines, below, serials),
+		Also:   more,
 		Submit: ds.Button{Label: ds.M(i18n.ReturnsReceiveButton), Attrs: templ.Attributes{"id": "returns-receive-button"}}}
 }
 

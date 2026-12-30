@@ -45,6 +45,10 @@ type Kind struct {
 	// one. A kind without it is given the company when the request names
 	// one and may narrow by it or answer the tenant's list.
 	NeedsCompany bool
+	// NeedsGroup: the list is a consolidation group's, so the request
+	// names one (group_code); the provider answers for a group the
+	// caller may not see as for one that does not exist.
+	NeedsGroup bool
 }
 
 // partyKinds are the kinds the contract names as party kinds. They are
@@ -149,11 +153,19 @@ func (e *Endpoints) ListLookupEntries(ctx context.Context, params gen.ListLookup
 	if err != nil {
 		return nil, err
 	}
+	if kind.NeedsGroup && !params.GroupCode.Set {
+		return nil, lookup.NeedsGroup()
+	}
 	size, err := pagination.Size(params.PageSize.Value, params.PageSize.Set)
 	if err != nil {
 		return nil, err
 	}
+	// The group's code holds no "|" (the contract's pattern), so the
+	// scope of a page token stays unambiguous with it at the end.
 	scope := "listLookupEntries|" + params.Kind + "|" + company + "|" + params.Q.Value
+	if kind.NeedsGroup {
+		scope += "|" + params.GroupCode.Value
+	}
 	var c cursor
 	if params.PageToken.Set {
 		if err := e.Pages.Decode(scope, params.PageToken.Value, &c); err != nil {
@@ -161,7 +173,7 @@ func (e *Endpoints) ListLookupEntries(ctx context.Context, params gen.ListLookup
 		}
 	}
 	// One entry past the page says whether another page follows.
-	entries, err := kind.Provider(ctx, lookup.Query{Company: company, Prefix: params.Q.Value, After: c.After, Limit: size + 1})
+	entries, err := kind.Provider(ctx, lookup.Query{Company: company, Group: params.GroupCode.Value, Prefix: params.Q.Value, After: c.After, Limit: size + 1})
 	if err != nil {
 		return nil, fmt.Errorf("lookups: kind %s: %w", params.Kind, err)
 	}

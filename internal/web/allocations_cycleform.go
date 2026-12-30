@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -19,9 +20,9 @@ import (
 // centers, accounts and key figures the form suggests and a fixed amount's
 // currency are its own. The person picks the sender, each receiver and the
 // assessment account from the company's pick lists (ADR-0087: searched as
-// the person types, found again through the lookup, pickedCodes) and types
-// the basis accounts by number, several in one field; a person who may not
-// read a list types its codes as before. The workspace turns each into its
+// the person types, found again through the lookup, pickedCodes), and the
+// basis accounts too, a line an account (ui.OpAddBasis asks for another
+// line); a person who may not read a list types its codes as before. The workspace turns each into its
 // id before the write (entry_lookup.go's books and finders). Which share a receiver takes (a percentage, an
 // amount, none) follows the basis, and the API says which is missing or
 // not taken there, beside the line. The cycle's first segment alone is
@@ -42,7 +43,7 @@ const allocMaxName = 100
 // each line's.
 var (
 	allocCycleHeader = []string{ui.FieldAllocCode, ui.FieldAllocName, ui.FieldAllocKind, ui.FieldAllocBasis, ui.FieldAllocAccount,
-		ui.FieldAllocKeyFigure, ui.FieldAllocBasisAccounts, ui.FieldAllocSender}
+		ui.FieldAllocKeyFigure, ui.FieldAllocSender}
 	allocCycleLine = []string{ui.FieldAllocReceiver, ui.FieldAllocPercentage, ui.FieldAllocAmount}
 )
 
@@ -57,12 +58,13 @@ var (
 )
 
 // allocCycleTyped is what the person typed in the form: the company, the
-// form's key, what its button asks, the header's fields and the lines, and
-// what is wrong with them.
+// form's key, what its button asks, the header's fields, the basis
+// accounts, a field an account, and the lines, and what is wrong with them.
 type allocCycleTyped struct {
 	company, key, op string
 	v                map[string]string
 	errs             map[string]ui.FormSaid
+	basis            []ui.Picked
 	lines            []allocLine
 	linesErr         i18n.Key
 }
@@ -77,7 +79,8 @@ func (t *allocCycleTyped) fail(field string, k i18n.Key) {
 
 // wrong reports whether anything typed is wrong.
 func (t *allocCycleTyped) wrong() bool {
-	return len(t.errs) > 0 || t.linesErr != "" || allocLinesWrong(t.lines)
+	return len(t.errs) > 0 || t.linesErr != "" || allocLinesWrong(t.lines) ||
+		slices.ContainsFunc(t.basis, func(b ui.Picked) bool { return b.Error != "" })
 }
 
 // allocCycleBook is what the form of a company reads: the company, its cost
@@ -143,7 +146,7 @@ func (s *Server) allocCycleBookOf(ctx context.Context, m me, entities map[uuid.U
 // read with the send's, b, or now) and the API's refusal.
 func (s *Server) showAllocCycleForm(w http.ResponseWriter, r *http.Request, p *person, m me, status int, t allocCycleTyped, b *allocCycleBook,
 	refused *ui.Refusal) {
-	f := ui.AllocCycleForm{CSRF: p.CSRF, Key: t.key, Values: t.v, Errors: t.errs, Lines: allocFormLines(t.lines), LinesError: t.linesErr,
+	f := ui.AllocCycleForm{CSRF: p.CSRF, Key: t.key, Values: t.v, Errors: t.errs, Basis: t.basis, Lines: allocFormLines(t.lines), LinesError: t.linesErr,
 		Refusal: refused}
 	if b == nil {
 		entities := s.entities(r.Context(), m)
@@ -168,6 +171,11 @@ func readAllocCycleTyped(r *http.Request, key string) allocCycleTyped {
 	}
 	for _, name := range []string{ui.FieldAllocCode, ui.FieldAllocSender, ui.FieldAllocAccount} {
 		t.v[name] = strings.ToUpper(t.v[name])
+	}
+	for _, account := range f[ui.FieldAllocBasisAccounts] {
+		if account = strings.TrimSpace(account); account != "" {
+			t.basis = append(t.basis, ui.Picked{Value: account})
+		}
 	}
 	t.lines = readAllocLines(f, allocCycleLine)
 	for i := range t.lines {
@@ -250,6 +258,9 @@ func (s *Server) allocCycleCreate(w http.ResponseWriter, r *http.Request, p *per
 		return
 	case t.op == ui.OpAdd:
 		t.lines = allocAddLine(t.lines)
+		s.showAllocCycleForm(w, r, p, m, http.StatusOK, t, b, nil)
+		return
+	case t.op == ui.OpAddBasis: // the form again, which ends with an empty line for the next account
 		s.showAllocCycleForm(w, r, p, m, http.StatusOK, t, b, nil)
 		return
 	}
@@ -345,13 +356,16 @@ func allocCycleCenters(t *allocCycleTyped, b *allocCycleBook, body *gen.Allocati
 // (pickedOf), else in the chart as before.
 func (s *Server) allocCycleAccounts(ctx context.Context, m me, t *allocCycleTyped, b *allocCycleBook, body *gen.AllocationCycleCreate) {
 	account := t.v[ui.FieldAllocAccount]
-	basis := strings.FieldsFunc(t.v[ui.FieldAllocBasisAccounts], func(r rune) bool { return r == ',' || r == ';' || r == ' ' })
-	if account == "" && len(basis) == 0 {
+	if account == "" && len(t.basis) == 0 {
 		return
+	}
+	codes := []string{account}
+	for _, b := range t.basis {
+		codes = append(codes, b.Value)
 	}
 	lk := lookups{left: maxCodeLookups}
 	known, find := s.pickedOf(ctx, m, ui.LookupAccount, b.company.ID, book{ids: b.chart.byNumber, more: b.chart.more}, s.accountFinder(ctx, b.company.ID))
-	got := lk.lookUp(append([]string{account}, basis...), known, i18n.AllocAccountUnknown, find)
+	got := lk.lookUp(codes, known, i18n.AllocAccountUnknown, find)
 	if account != "" {
 		if f := got[account]; f.err != "" {
 			t.fail(ui.FieldAllocAccount, f.err)
@@ -359,9 +373,9 @@ func (s *Server) allocCycleAccounts(ctx context.Context, m me, t *allocCycleType
 			body.AssessmentAccountID = gen.NewOptUUID(f.id)
 		}
 	}
-	for _, n := range basis {
-		if f := got[n]; f.err != "" {
-			t.fail(ui.FieldAllocBasisAccounts, f.err)
+	for i, b := range t.basis {
+		if f := got[b.Value]; f.err != "" {
+			t.basis[i].Error = f.err
 		} else {
 			body.BasisAccountIds = append(body.BasisAccountIds, f.id)
 		}

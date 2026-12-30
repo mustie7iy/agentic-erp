@@ -105,4 +105,5 @@ type CoReportPicks struct {
 	Company             string
 	Period              PeriodPicks
 	Accounts, Customers Lookup
+	ItemKeys            Lookup // the item keys in use, searched (lane lks)
 }

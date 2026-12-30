@@ -78,7 +78,7 @@ func (s *Server) metricRoutes(route func(string, http.HandlerFunc)) {
 // TestScreensAgainstTheContract holds them to the contract.
 var metricScreens = func() map[string][]Operation {
 	screens := map[string][]Operation{
-		"GET /metric-watchers":      {opMe, {ID: "listMetricWatchers", HiddenBy: permMetricRead}},
+		"GET /metric-watchers":      {opMe, {ID: "listMetricWatchers", HiddenBy: permMetricRead}, opPickList},
 		"GET /metric-watchers/new":  opMetricForm,
 		"POST /metric-watchers/new": slices.Concat([]Operation{{ID: "createMetricWatcher", HiddenBy: permMetricWrite, HumanOnly: true}}, opMetricForm),
 		"GET /metric-watchers/{id}": opMetricDocument,

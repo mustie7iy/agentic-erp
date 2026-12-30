@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
+	"github.com/mustie7iy/agentic-erp/internal/platform/modelalias"
 )
 
 // LookupRoles is the tenant's roles by code, for the forms that name one
@@ -26,4 +27,17 @@ func LookupUsers(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
 		SQL: `SELECT u.id, u.id, u.name, u.inactive FROM (SELECT id::text AS id, display_name AS name, status <> 'active' AS inactive
 				FROM identity.principal WHERE kind = 'human') u
 			WHERE (u.id LIKE lower($4) OR lower(u.name) LIKE lower($4))`})
+}
+
+// LookupModelAliases is the model aliases an agent's profile may name:
+// the list a profile's model is checked against (modelalias.Aliases,
+// 422 identity.unknown_model_alias), the same for every tenant, since
+// the tenant's AI policy routes every alias and can switch none off
+// (ADR-0036). An alias has no name of its own, so its code is shown.
+func LookupModelAliases(_ context.Context, q lookup.Query) ([]lookup.Entry, error) {
+	all := make([]lookup.Entry, len(modelalias.Aliases))
+	for i, alias := range modelalias.Aliases {
+		all[i] = lookup.Entry{Code: alias, Name: alias}
+	}
+	return lookup.Page(all, q), nil
 }

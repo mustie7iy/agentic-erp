@@ -191,7 +191,8 @@ func coReportFilterBar(f CoReportFilters) ds.FilterBar {
 			f.Customer, f.CustomerError), f.Picks.Customers, company, of))
 	}
 	if f.ItemKeys {
-		bar.Fields = append(bar.Fields, reportField("co-itemkey", FieldCoReportItemKey, i18n.CoReportItemKey, i18n.CoReportSegItemKeyHint, f.ItemKey, ""))
+		bar.Fields = append(bar.Fields, barSearch(reportField("co-itemkey", FieldCoReportItemKey, i18n.CoReportItemKey, i18n.CoReportSegItemKeyHint,
+			f.ItemKey, ""), f.Picks.ItemKeys, company, of))
 	}
 	return bar
 }

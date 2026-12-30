@@ -141,8 +141,8 @@ const (
 // quotationLinePick is the pick list of a new item's field that holds
 // value (ADR-0087): the company's accounts searched, the units offered
 // from the one list drawn with the form, the company's tax codes of sales
-// and the jurisdictions they levy listed; none for a field that is typed
-// (the item key, a text, a quantity, a price). A new quotation's lists
+// and the jurisdictions they levy listed, the item keys in use searched;
+// none for a field that is typed (a text, a quantity, a price). A new quotation's lists
 // follow its company's field; a revision's company is its quotation's,
 // named in the lookup's address.
 func quotationLinePick(f QuotationForm, name, value string) *ds.Pick {
@@ -158,6 +158,11 @@ func quotationLinePick(f QuotationForm, name, value string) *ds.Pick {
 			return searchIn(f.Picks.Accounts, f.Company)
 		}
 		return f.Picks.Accounts.Search(quotationCompany)
+	case FieldItemKey:
+		if f.Revise {
+			return searchIn(f.Picks.Keys, f.Company)
+		}
+		return f.Picks.Keys.Search(quotationCompany)
 	case FieldItemTaxCode:
 		return f.Picks.TaxCodes.Choose(value, true, choose)
 	case FieldItemArea:

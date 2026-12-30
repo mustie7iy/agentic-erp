@@ -87,11 +87,16 @@ func TestData(t *testing.T) {
 }
 
 // TestActionForm: the form posts the CSRF token first, then its hidden
-// fields in their order, and its button always submits.
+// fields in their order, and its button always submits; what stands
+// beside the button comes after it, so the form's own button is its
+// first, the one Enter presses.
 func TestActionForm(t *testing.T) {
 	f := ActionForm{Action: "/x/approve", CSRF: "token", Hidden: []Hidden{{Name: "if_match", Value: `"1"`}, {Name: "idempotency_key", Value: "k"}},
-		Submit: Button{Label: Raw("Approve"), Href: "/elsewhere"}}
+		Submit: Button{Label: Raw("Approve"), Href: "/elsewhere"}, Also: Button{Label: Raw("More lines"), Submit: true, Name: "op", Value: "add"}}
 	got := html(t, locale(t), f)
+	if own, also := strings.Index(got, "Approve"), strings.Index(got, "More lines"); own < 0 || also < own {
+		t.Errorf("buttons: got %q, want the form's own before the one beside it", got)
+	}
 	token, match, key := strings.Index(got, `name="csrf_token"`), strings.Index(got, `name="if_match"`), strings.Index(got, `name="idempotency_key"`)
 	if token < 0 || match < token || key < match {
 		t.Errorf("hidden fields: got %q, want the token, the version and the key in that order", got)

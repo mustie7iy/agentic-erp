@@ -92,6 +92,7 @@ type NumberingRangeRow struct {
 type NumberingRangeList struct {
 	Companies               []Option
 	Years                   Lookup // the fiscal years the filter offers
+	Types                   Lookup // the document types number ranges exist for, the company's where one is chosen
 	DocType, Year           string
 	DocTypeError, YearError i18n.Key
 	Invalid                 bool

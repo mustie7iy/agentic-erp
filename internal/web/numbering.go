@@ -75,6 +75,7 @@ func (s *Server) numberingRanges(w http.ResponseWriter, r *http.Request, p *pers
 	l := ui.NumberingRangeList{Companies: companyOptions(companyNames(entities), q.Get(ui.FieldCompany)), DocType: q.Get(ui.FieldNumberingDocType),
 		Year: q.Get(ui.FieldYear)}
 	l.Years = s.fiscalYears(ctx, m, q.Get(ui.FieldCompany), l.Companies)
+	l.Types = listedOrTyped(s.lookupList(ctx, m, ui.LookupNumberRangeType, uuidOr(q.Get(ui.FieldCompany))))
 	params := numberingRangeParams(q, &l)
 	status := http.StatusOK
 	if l.Invalid {

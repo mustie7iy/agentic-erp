@@ -3,54 +3,8 @@
 # The roll-out is closed: this list only shrinks, and no field joins it.
 # A group is the lines up to an empty one and opens with the reason its fields stay typed.
 
-# An item key: the API has no list of the item keys in use (a kind of them would be needed).
-/plan-actual	item_key	item-key
-/sales-prices	item_key	item-key
-catalog-form	item_key	item-key
-contract-form	item_key	item-key
-orderentry	item_key	item-key
-orderentry-price	item_key	item-key
-quotation-form	item_key	item-key
-rfq-form	item_key	item-key
-
-# Several serial numbers in one field: the kind serial_number exists, the field would have to repeat, one number a field.
-po-issue	serial_numbers	batch-serial
-returns-receive	serial_numbers	batch-serial
-stockorder-goods-issue	serial_numbers	batch-serial
-stockorder-goods-receipt	serial_numbers	batch-serial
-
-# Several accounts in one field (an allocation cycle's basis accounts): the kind account exists, the field would have to repeat.
-alloc-cycle-form	basis_accounts	account
-
-# A consolidation group's fiscal year and period: the fiscal kinds are a company's, a group has none.
-/consolidation	fiscal_year	fiscal-period
-/consolidation	period	fiscal-period
-/consolidation/asset-history	fiscal_year	fiscal-period
-/consolidation/new	fiscal_year	fiscal-period
-/consolidation/new	period	fiscal-period
-
-# A group account: the API has no list of a group's chart.
-/consolidation/r1	group_account	group-account
-
-# A metric of the analytics model: chosen from the model where the person may read it; the lookup has no kind of metrics.
-/analytics	metric	analytics-metric
-/analytics/forecast	metric	analytics-metric
-/metric-watchers	metric	analytics-metric
-metric-form	metric	analytics-metric
-
-# An asset class in the asset history sheet's filter: the lookup has no kind of asset classes.
-/asset-history-sheet	class	asset-class
-
-# A number range's document type: any text names one; the kind journal_document_type lists a journal entry's types alone.
-/number-ranges	document_type	document-type
-
-# A tax number's scheme: no list of schemes exists anywhere in the backend.
+# A tax number's scheme: the list waits for a defined set of schemes per country, which is tax content the product owner and the tax
+# adviser give. The kind tax_number_scheme lists the schemes the tenant's partners hold already, which the field offers as suggestions;
+# as a closed list it would stop the first number of a scheme from being entered.
 customer-form	tax_scheme	tax-number-scheme
 supplier-form	tax_scheme	tax-number-scheme
-
-# A language tag with a region on a material's texts: the shipped list of languages has none (a kind of language tags would be needed).
-materialform	description_language	language
-materialform	text_language	language
-
-# An agent's model alias: the lookup has no kind of the models an agent may run on.
-user-form	model	model-alias

@@ -249,8 +249,8 @@ func consolBalanceFilters(h ConsolRunHeader, b ConsolBalanceList) ds.FilterBar {
 		bar.Fields = append(bar.Fields, ds.Field{Kind: ds.SelectField, ID: "balances-company", Name: FieldCompany, Label: ds.M(i18n.ConsolCompany),
 			Options: append(all, options(b.Companies)...)})
 	}
-	bar.Fields = append(bar.Fields, ds.Field{ID: "balances-account", Name: FieldGroupAccount, Label: ds.M(i18n.ConsolGroupAccount),
-		Help: ds.M(i18n.ConsolGroupAccountHint), Value: b.GroupAccount, Code: true})
+	bar.Fields = append(bar.Fields, barSearch(ds.Field{ID: "balances-account", Name: FieldGroupAccount, Label: ds.M(i18n.ConsolGroupAccount),
+		Help: ds.M(i18n.ConsolGroupAccountHint), Value: b.GroupAccount, Code: true}, b.Accounts, "", ""))
 	return bar
 }
 

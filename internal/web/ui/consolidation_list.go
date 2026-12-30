@@ -73,8 +73,8 @@ func consolFilters(f ConsolFilters) ds.FilterBar {
 			Options: append(all, options(f.Groups)...)})
 	}
 	bar.Fields = append(bar.Fields,
-		msgError(consolYearField("filter-year", f.Year), f.YearError),
-		msgError(consolPeriodField("filter-period", f.Period), f.PeriodError))
+		listFilter(msgError(consolYearField("filter-year", f.Year), f.YearError), f.Picks.Years, i18n.InvoicesStatusAll),
+		listFilter(msgError(consolPeriodField("filter-period", f.Period), f.PeriodError), f.Picks.Periods, i18n.InvoicesStatusAll))
 	return bar
 }
 
@@ -136,8 +136,9 @@ func consolTone(l Label) string {
 	}
 }
 
-// consolStartForm starts a run: the group, the fiscal year and the
-// period, posted with the CSRF token and a fresh idempotency key. Its
+// consolStartForm starts a run: the group, and the fiscal year and the
+// period chosen from the group's (both asked for again when the group
+// changes), posted with the CSRF token and a fresh idempotency key. Its
 // button is the list's primary action.
 func consolStartForm(f ConsolStartForm) ds.Form {
 	year, period := consolYearField("start-year", f.Year), consolPeriodField("start-period", f.Period)
@@ -145,7 +146,8 @@ func consolStartForm(f ConsolStartForm) ds.Form {
 	fields := []ds.Field{
 		msgError(ds.Field{Kind: ds.SelectField, ID: "start-group", Name: FieldGroup, Label: ds.M(i18n.ConsolGroup), Options: options(f.Groups),
 			Required: true}, f.GroupError),
-		msgError(year, f.YearError), msgError(period, f.PeriodError)}
+		picked(msgError(year, f.YearError), f.Picks.Years.Choose(f.Year, false, "#start-group")),
+		picked(msgError(period, f.PeriodError), f.Picks.Periods.Choose(f.Period, false, "#start-group"))}
 	return ds.Form{Action: ConsolStartPath, CSRF: f.CSRF, Hidden: []ds.Hidden{{Name: FieldIdempotency, Value: f.Key}},
 		Sections: []ds.Section{{Title: ds.M(i18n.ConsolStartTitle), Help: ds.M(i18n.ConsolStartLead), Fields: fields}},
 		Actions:  ds.Button{Label: ds.M(i18n.ConsolStartSubmit), Kind: ds.Primary, Submit: true, Attrs: templ.Attributes{"id": "start-button"}}}

@@ -115,6 +115,7 @@ func allocCycleForm(full bool) AllocCycleForm {
 	f.Lines = []AllocFormLine{{No: 1, Values: map[string]string{FieldAllocReceiver: "2000", FieldAllocPercentage: "x"},
 		Errors: map[string]FormSaid{FieldAllocPercentage: {Key: i18n.AllocPercentageInvalid}}}, {No: 2, Values: map[string]string{}, Focus: true}}
 	f.LinesError, f.Refusal = i18n.AllocReceiversNeeded, &r
+	f.Basis = []Picked{{Value: "699000"}, {Value: "x", Error: i18n.AllocAccountUnknown}}
 	f.Centers, f.Accounts = []Option{{Value: "1000", Text: "1000"}}, []Option{{Value: "6990", Text: "6990 Assessments"}}
 	f.KeyFigures = []Option{{Value: "k1", Text: "EMPL Employees"}}
 	for len(f.Lines) < MaxFormLines {
@@ -225,7 +226,7 @@ func TestAllocForms(t *testing.T) {
 		fields string
 	}{
 		"cycle": {allocCycleFormOf(cycle), "alloc-cycle-form", NewAllocationCyclePath, "csrf_token idempotency_key legal_entity_id code name kind " +
-			"assessment_account share_basis statistical_key_figure_id basis_accounts sender receiver percentage amount line_remove"},
+			"assessment_account share_basis statistical_key_figure_id sender basis_accounts receiver percentage amount line_remove"},
 		"run":     {allocRunFormPage(allocRunForm(false)), "alloc-run", "/allocation-cycles/1/run", "csrf_token if_match idempotency_key fiscal_year period"},
 		"reverse": {allocRunActions(allocRunPage(false)), "alloc-reverse", "/allocation-runs/1/reverse", "csrf_token if_match idempotency_key"},
 		"key":     {allocKeyFormPage(allocKeyForm(false)), "alloc-key-form", NewKeyFigurePath, "csrf_token idempotency_key legal_entity_id code name unit"},

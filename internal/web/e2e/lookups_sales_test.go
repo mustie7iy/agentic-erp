@@ -40,13 +40,17 @@ func revenueWords(t *testing.T, s stack, f fixture.Env) string {
 // TestSalesOrderPickListsInTheBrowser: the seller opens a new sales
 // order for company 2000, whose currency the drop-down already holds;
 // picks the customer by the start of its name, the payment terms from
-// their drop-down, the line's unit from the units' list and its revenue
-// account by the start of its number; and saves the order, which the API
+// their drop-down, the line's item key among the keys in use, its unit
+// from the units' list and its revenue account by the start of its
+// number; and saves the order, which the API
 // holds for that customer on those terms and that account. Each list
 // offers what the API's lookup answers for it, and the form passes axe
 // with its lists.
 func TestSalesOrderPickListsInTheBrowser(t *testing.T) {
-	f, customer := pickSales(t, "sales.order.read", "sales.order.write")
+	f, customer := pickSales(t, "sales.order.read", "sales.order.write", "sales.price.read", "sales.price.write")
+	// The item key the line names is a key in use: a price is recorded for it.
+	f.Must(201, "POST", "/v1/sales-prices", fmt.Sprintf(`{"legal_entity_id": %q, "item_key": "SERVICE", "unit": "EA",
+		"unit_price": {"amount": "90.00", "currency": "EUR"}, "valid_from": "2026-01-01"}`, f.DE), "")
 	s := stackFor(t, f.Tenant, f.Approver)
 	src := axe(t)
 	browserCtx := browse(t)
@@ -65,8 +69,10 @@ func TestSalesOrderPickListsInTheBrowser(t *testing.T) {
 	pick(t, desk, "orderentry-customer", "orderentry-customer-list", "north", "BP70000001", "BP70000001 Northwind Traders")
 	sameAsTheOperation(t, desk, s, f, "#orderentry-customer-list option", "/v1/lookups/customer?page_size=20&q=north&"+de)
 	take(t, desk, "orderentry-term", "NT30")
-	if err := chromedp.Do(desk, chromedp.SendKeys(chromedp.CSS("#line-1-item_key"), "SERVICE"),
-		chromedp.SendKeys(chromedp.CSS("#line-1-item_description"), "Consulting"), chromedp.SendKeys(chromedp.CSS("#line-1-item_quantity"), "3"),
+	keys := "/v1/lookups/item_key?page_size=20&q=serv&" + de
+	pick(t, desk, "line-1-item_key", "line-1-item_key-list", "serv", "SERVICE", wordsOf(t, s, f, keys, "SERVICE"))
+	sameAsTheOperation(t, desk, s, f, "#line-1-item_key-list option", keys)
+	if err := chromedp.Do(desk, chromedp.SendKeys(chromedp.CSS("#line-1-item_description"), "Consulting"), chromedp.SendKeys(chromedp.CSS("#line-1-item_quantity"), "3"),
 		chromedp.SendKeys(chromedp.CSS("#line-1-item_unit"), "EA"), chromedp.SendKeys(chromedp.CSS("#line-1-item_price"), "90.00"),
 		chromedp.SendKeys(chromedp.CSS("#line-1-item_price_unit"), "1")); err != nil {
 		t.Fatal(err)
@@ -74,7 +80,7 @@ func TestSalesOrderPickListsInTheBrowser(t *testing.T) {
 	pick(t, desk, "line-1-item_account", "line-1-item_account-list", "4000", "400000", revenueWords(t, s, f))
 	sameAsTheOperation(t, desk, s, f, "#line-1-item_account-list option", "/v1/lookups/account?page_size=20&q=4000&"+de)
 	picksOnly(t, desk, "orderentry-customer", "orderentry-bill-to", "orderentry-payer", "orderentry-currency", "orderentry-term", "orderentry-block",
-		"orderentry-plant", "orderentry-default_item_account", "orderentry-default_item_tax_code", "line-1-item_material", "line-1-item_unit",
+		"orderentry-plant", "orderentry-default_item_account", "orderentry-default_item_tax_code", "line-1-item_material", "line-1-item_key", "line-1-item_unit",
 		"line-1-item_account", "line-1-item_tax_code")
 	if err := chromedp.Do(desk, chromedp.Evaluate[chromedp.Void](`document.querySelector('#orderentry-stay').scrollIntoView({block: "center"})`),
 		chromedp.Click(chromedp.CSS("#orderentry-stay"))); err != nil {

@@ -150,7 +150,9 @@ func filled(lines []quotationLine) []quotationLine {
 // the company's chart (the page read, then one call a number the page
 // does not hold), within the lookups left. It sets each line's account
 // id, holds the units, tax codes and jurisdictions chosen to their lists
-// (quotationCodesListed), and reports whether every line can be sent.
+// (quotationCodesListed) and the item keys to the keys in use, sent as
+// the list spells them (keysPicked), and reports whether every line can
+// be sent.
 func (s *Server) checkLines(ctx context.Context, m me, company uuid.UUID, currency string, lk *lookups, lines []quotationLine) bool {
 	for i := range lines {
 		lines[i].check(localeOf(ctx), currency)
@@ -170,6 +172,17 @@ func (s *Server) checkLines(ctx context.Context, m me, company uuid.UUID, curren
 		}
 	}
 	s.quotationCodesListed(ctx, m, company, lk, lines)
+	key := s.keysPicked(ctx, m, company, &lk.left)
+	for i := range lines {
+		if lines[i].errs[ui.FieldItemKey] != "" {
+			continue
+		}
+		spelled, why := key(lines[i].key)
+		if why != "" {
+			lines[i].fail(ui.FieldItemKey, why)
+		}
+		lines[i].sent.ItemKey = optional(spelled)
+	}
 	ok := true
 	for i := range lines {
 		ok = ok && len(lines[i].errs) == 0
@@ -315,7 +328,7 @@ func (s *Server) showQuotationForm(w http.ResponseWriter, r *http.Request, p *pe
 // searched as the person types, the currencies, the units, the company's
 // tax codes of sales and the jurisdictions they levy read for the form.
 func (s *Server) quotationPicks(ctx context.Context, m me, company uuid.UUID) ui.QuotationPicks {
-	return ui.QuotationPicks{Customers: s.lookupOf(m, ui.LookupCustomer), Accounts: s.lookupOf(m, ui.LookupAccount),
+	return ui.QuotationPicks{Customers: s.lookupOf(m, ui.LookupCustomer), Accounts: s.lookupOf(m, ui.LookupAccount), Keys: s.lookupOf(m, ui.LookupItemKey),
 		Currencies: s.lookupList(ctx, m, ui.LookupCurrency, uuid.Nil), Units: s.lookupList(ctx, m, ui.LookupUnit, uuid.Nil),
 		TaxCodes: s.lookupList(ctx, m, ui.LookupOutputTaxCode, company), Regions: s.lookupList(ctx, m, ui.LookupTaxJurisdiction, company)}
 }

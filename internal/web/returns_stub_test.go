@@ -201,7 +201,7 @@ func TestReturnsStubbed(t *testing.T) {
 	}
 	receiptForm := func(change url.Values) url.Values {
 		f := url.Values{"csrf_token": {token}, ui.FieldIdempotency: {"1b0e6c4e-4d6f-4f43-9a3e-5d1f2b7c9a11"}, ui.FieldDate: {"2026-11-21"}, ui.FieldRetItem: {"1"}, ui.FieldRetUnit: {"KG"},
-			ui.FieldRetQuantity: {"0.5"}, ui.FieldRetLocation: {rs.location.String()}, ui.FieldRetBatch: {"B1"}, ui.FieldRetSerials: {"S1, S2"},
+			ui.FieldRetQuantity: {"0.5"}, ui.FieldRetLocation: {rs.location.String()}, ui.FieldRetBatch: {"B1"}, ui.SerialField(1): {"S1", "", " s2 "},
 			ui.FieldRetDelivery: {rs.delivery.String()}}
 		for k, val := range change {
 			f[k] = val

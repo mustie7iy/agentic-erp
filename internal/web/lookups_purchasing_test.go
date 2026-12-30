@@ -296,6 +296,7 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		status(t, "the form", r, http.StatusOK)
 		in := `hx-include="#contract-company"`
 		wantPicks(t, "the form", r.body, map[string][]string{"contract-supplier": search("supplier", in), "contract-currency": choice})
+		holds(t, "the form", r.body, `hx-get="/lookups/item-key"`)
 		holds(t, "the form", r.body, `list="contract-units"`, `hx-get="/lookups/account"`)
 		form := func(change url.Values) url.Values {
 			v := url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, "kind": {kindContract}, "legal_entity_id": {c.company.String()},
@@ -320,6 +321,11 @@ func TestRequisitionAndContractPickLists(t *testing.T) {
 		if got.body != "" || own.Load() != 0 {
 			t.Errorf("a field that is wrong: got %s sent and %d of the records' own reads, want neither", got.body, own.Load())
 		}
+		// A contract may agree on what is no material, catalog item or priced key yet: its key is sent as typed.
+		if r := b.do(http.MethodPost, path, form(url.Values{"item_key": {"Cleaning-2027"}})); r.status != http.StatusSeeOther {
+			t.Fatalf("a key not in use yet: got %d (%s), want the contract created", r.status, r.page(t).mainText())
+		}
+		holds(t, "a key not in use yet", got.body, `"material_key":"Cleaning-2027"`)
 		edit := b.get(ui.ContractEditPath(c.draft.String()))
 		status(t, "the draft's form", edit, http.StatusOK)
 		holds(t, "the draft's form", edit.body, `hx-get="/lookups/account?legal_entity_id=`+c.company.String()+`"`, `list="contract-units"`, `value="6420"`,
@@ -354,7 +360,7 @@ func TestRfqAndChangePickLists(t *testing.T) {
 		r := b.get(ui.NewRfqPath)
 		status(t, "the form", r, http.StatusOK)
 		wantPicks(t, "the form", r.body, map[string][]string{"rfq-currency": choice, "rfq-item_unit-1": shared("rfq-units"),
-			"rfq-item_account-1": search("account", `hx-include="#rfq-company"`)})
+			"rfq-item_account-1": search("account", `hx-include="#rfq-company"`), "rfq-item_key-1": search("item-key", `hx-include="#rfq-company"`)})
 		form := func(change url.Values) url.Values {
 			v := url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, "legal_entity_id": {x.company.String()}, "currency": {"EUR"},
 				"due_date": {"2027-01-15"}, "suppliers": {"BP1"}, "item_key": {"CHAIR-01"}, "item_description": {"Office chairs"}, "item_quantity": {"40"},
@@ -377,6 +383,11 @@ func TestRfqAndChangePickLists(t *testing.T) {
 		if sent != "" || own.Load() != 0 {
 			t.Errorf("a field that is wrong: got %s sent and %d reads of the accounts, want neither", sent, own.Load())
 		}
+		// A request may ask for what is no material, catalog item or priced key yet: its key is sent as typed.
+		if r := b.do(http.MethodPost, ui.NewRfqPath, form(url.Values{"item_key": {"Cleaning-2027"}})); r.status != http.StatusSeeOther {
+			t.Fatalf("a key not in use yet: got %d (%s), want the request created", r.status, r.page(t).mainText())
+		}
+		holds(t, "a key not in use yet", sent, `"material_key":"Cleaning-2027"`)
 		quote := b.get(ui.NewRfqQuotationPath(x.id.String()))
 		status(t, "a quotation's form", quote, http.StatusOK)
 		wantPicks(t, "a quotation's form", quote.body, map[string][]string{"rfq-quote-currency": choice})
@@ -493,7 +504,7 @@ func TestStockOrderPickLists(t *testing.T) {
 		wantPicks(t, "the order's page", page.body, map[string][]string{"stockorder-goods-issue-batch-1": search("batch")})
 		post := func(batch string) response {
 			return b.do(http.MethodPost, stockOrderPath(open)+"/"+ui.StockOrderIssue, url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()},
-				"if_match": {`"3"`}, "item_no": {"1"}, "batch_number": {batch}, "serial_numbers": {""}})
+				"if_match": {`"3"`}, "item_no": {"1"}, "batch_number": {batch}, "serial_numbers_1": {""}})
 		}
 		refused := post("B-7")
 		status(t, "a batch the list does not hold", refused, http.StatusUnprocessableEntity)
@@ -546,7 +557,7 @@ func TestStockOrderPickLists(t *testing.T) {
 		holds(t, "the page", r.body, `value="S300"`)
 		post := func(batch string) response {
 			return b.do(http.MethodPost, path, url.Values{"csrf_token": {token}, "idempotency_key": {uuid.NewString()}, "if_match": {`"3"`},
-				"issue_location": {"S300", "S300"}, "batch_number": {"", batch}, "serial_numbers": {"", ""}})
+				"issue_location": {"S300", "S300"}, "batch_number": {"", batch}, "serial_numbers_2": {""}})
 		}
 		refused := post("B-7")
 		status(t, "a batch the list does not hold", refused, http.StatusUnprocessableEntity)

@@ -7281,6 +7281,8 @@ const (
 	AllocKeyFigureUnknown        Key = "alloc.keyfigure.unknown"
 	AllocBasisAccounts           Key = "alloc.basisaccounts"
 	AllocBasisAccountsHint       Key = "alloc.basisaccounts.hint"
+	AllocBasisAccount            Key = "alloc.basisaccount"
+	AllocBasisAccountAdd         Key = "alloc.basisaccount.add"
 	AllocSender                  Key = "alloc.sender"
 	AllocSenderAll               Key = "alloc.sender.all"
 	AllocSenderHint              Key = "alloc.sender.hint"
@@ -11643,8 +11645,13 @@ const (
 	StockOrderCancelButton         Key = "stockorder.cancel.button"
 	StockOrderCancelRefusedTitle   Key = "stockorder.cancel.refused.title"
 	StockOrderBatch                Key = "stockorder.batch"
-	StockOrderSerials              Key = "stockorder.serials"
-	StockOrderSerialsHint          Key = "stockorder.serials.hint"
+	SerialsTitle                   Key = "serials.title"
+	SerialsHint                    Key = "serials.hint"
+	SerialsHintOpen                Key = "serials.hint.open"
+	SerialsItem                    Key = "serials.item"
+	SerialsNumber                  Key = "serials.number"
+	SerialsLine                    Key = "serials.line"
+	SerialsMore                    Key = "serials.more"
 	StockOrderDoneCreated          Key = "stockorder.done.created"
 	StockOrderDoneIssued           Key = "stockorder.done.issued"
 	StockOrderDoneReceived         Key = "stockorder.done.received"
@@ -12640,7 +12647,6 @@ const (
 	ReturnsReversedTag             Key = "returns.reversed"
 	ReturnsLocation                Key = "returns.location"
 	ReturnsBatch                   Key = "returns.batch"
-	ReturnsSerials                 Key = "returns.serials"
 	ReturnsReceiveLines            Key = "returns.receive.lines"
 	ReturnsReceiveLinesHint        Key = "returns.receive.lines.hint"
 	ReturnsReceiveLine             Key = "returns.receive.line"
@@ -13178,4 +13184,9 @@ const (
 	MassChangeProblemNotAtPlant    Key = "masschange.problem.not_at_plant"
 	MassChangeProblemUnknownStatus Key = "masschange.problem.unknown_status"
 	MassChangeProblemInvalidStatus Key = "masschange.problem.invalid_status"
+)
+
+// The pick lists of the fields that waited for a kind (lane lks, ADR-0087).
+const (
+	MaterialFormLanguagePick Key = "materialform.language.pick"
 )
