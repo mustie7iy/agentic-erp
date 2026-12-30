@@ -458,6 +458,9 @@ func TestExceptionDecidedElsewhere(t *testing.T) {
 	if body := b.get(invoicePath(d.variance)).body; !strings.Contains(body, `href="`+entryPath(entry)+`"`) {
 		t.Errorf("the posted invoice's page: got no link to its journal entry %s, want one", entry)
 	}
+	if body := s.as(d.viewer).get(invoicePath(d.variance)).body; !strings.Contains(body, "INV-X") || strings.Contains(body, entryPath(entry)) {
+		t.Errorf("the page of a person who may not read entries: got the entry's link or not the invoice, want the invoice without the link")
+	}
 }
 
 // approveElsewhere approves the exception's request as the second
