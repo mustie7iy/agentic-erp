@@ -557,7 +557,7 @@ and follows the run to its answer and to what the answer rests on.
    of the script's own, and the agent's check (every number is one a tool
    returned) holds. A turn's calls are built when the turn is played.
 2. **Collections is scripted** (`scripts/try-it/agents/collections.json`),
-   which revises item 2 above for this agent alone: it reads the worklist and the
+   which revises item 2 of the try-out's runners (As built 2026-12-19) for this agent alone: it reads the worklist and the
    dunning runs, then each customer's open items and open cases, and
    recommends per customer with the worklist's overdue amount, oldest due
    date, dunning level and disputed amount, by one fixed rule: wait for the

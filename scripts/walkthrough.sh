@@ -28979,7 +28979,7 @@ close_next_year() {
   local next=$((YEAR + 1)) base cr ledger missing
   [ "${TODAY:5:2}" = 12 ] || return 0
   as ada
-  say "The year ends this month. Ada takes on the number ranges of $next for $CC, as she tried them in step 3, and"
+  say "The year ends this month. Ada takes on the number ranges of $next for $CC, as she tried them in step 2, and"
   say "Carla opens January in each ledger, so the first documents of $next can be posted:"
   QUIET=1 api 200 '' listConfigVersions -p is_active=true
   base=$(field '.items[0].number')

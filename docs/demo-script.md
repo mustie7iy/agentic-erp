@@ -474,8 +474,8 @@ Treasury Manager, Tom Treasurer.
    picks it up within seconds, so **Show where it stands now**: **Completed**,
    with what the agent recommended, canned and saying so (it advises on
    the open risks it found clear alone, and none is an answer too). In
-   live mode no runner is started: the run waits, and **Cancel the run**
-   withdraws it.
+   live mode no runner is started unless it was named at the start: the
+   run waits, and **Cancel the run** withdraws it.
 2. **Recommendations**: what the agents recommended in the story and
    what people decided. An agent never posts, approves or signs: the
    story shows each refusal.
