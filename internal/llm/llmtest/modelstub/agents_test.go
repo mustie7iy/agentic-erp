@@ -403,8 +403,8 @@ func TestShippedCollections(t *testing.T) {
 			t.Fatalf("got %+v, want two recommendations", a.Content)
 		}
 		wants := []struct{ kind, object, figures, last string }{
-			{"wait_for_dispute", o2, "Overdue 400.00 CAD, the oldest item due 2026-12-15, at dunning level 0; 400.00 CAD disputed in open cases.", "This is the try-out's canned answer"},
-			{"send_reminder", o1, "Overdue 3050.00 CAD, the oldest item due 2026-12-10, at dunning level 2; 240.00 CAD disputed in open cases.",
+			{"wait_for_dispute", o2, "Overdue 400.00 CAD, the oldest item due 2026-12-15, at dunning level 0; 400.00 CAD disputed in open cases. Customer BP2 Bayview.", "This is the try-out's canned answer"},
+			{"send_reminder", o1, "Overdue 3050.00 CAD, the oldest item due 2026-12-10, at dunning level 2; 240.00 CAD disputed in open cases. Customer BP1 Northwind (Canada) Ltd.",
 				"Draft message: Dear Northwind (Canada) Ltd, 3050.00 CAD of your account is overdue."},
 		}
 		for i, w := range wants {

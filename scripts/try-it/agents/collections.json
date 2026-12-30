@@ -63,7 +63,7 @@
               "object_type": "business_partner",
               "object_id": "{{customer}}",
               "kind": "wait_for_dispute",
-              "content": "Overdue {{overdue}} {{currency}}, the oldest item due {{due}}, at dunning level {{level}}; {{disputed}} {{currency}} disputed in open cases.\nEvery overdue item is disputed, so the customer is not contacted before the cases are settled.\nThis is the try-out's canned answer: the figures are the worklist's as the model stand-in read it, the advice is one fixed rule and no judgement. A collections specialist decides."
+              "content": "Overdue {{overdue}} {{currency}}, the oldest item due {{due}}, at dunning level {{level}}; {{disputed}} {{currency}} disputed in open cases. Customer {{number}} {{name}}.\nEvery overdue item is disputed, so the customer is not contacted before the cases are settled.\nThis is the try-out's canned answer: the figures are the worklist's as the model stand-in read it, the advice is one fixed rule and no judgement. A collections specialist decides."
             }
           }
         },
@@ -83,7 +83,7 @@
               "object_type": "business_partner",
               "object_id": "{{customer}}",
               "kind": "send_reminder",
-              "content": "Overdue {{overdue}} {{currency}}, the oldest item due {{due}}, at dunning level {{level}}; {{disputed}} {{currency}} disputed in open cases.\nThis is the try-out's canned answer: the figures are the worklist's as the model stand-in read it, the advice is one fixed rule and no judgement. A collections specialist decides.\nDraft message: Dear {{name}}, {{overdue}} {{currency}} of your account is overdue. Please pay it, or tell us when you will. What you dispute stays open until we have settled it with you."
+              "content": "Overdue {{overdue}} {{currency}}, the oldest item due {{due}}, at dunning level {{level}}; {{disputed}} {{currency}} disputed in open cases. Customer {{number}} {{name}}.\nThis is the try-out's canned answer: the figures are the worklist's as the model stand-in read it, the advice is one fixed rule and no judgement. A collections specialist decides.\nDraft message: Dear {{name}}, {{overdue}} {{currency}} of your account is overdue. Please pay it, or tell us when you will. What you dispute stays open until we have settled it with you."
             }
           }
         }
