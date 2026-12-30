@@ -44,7 +44,7 @@ func enteringScene(t *testing.T) *entering {
 		f.Tenant.ID, s.order, f.Account(t, "5000", "520000"))
 	pgtest.Exec(t, `UPDATE procurement.purchase_order SET status = 'released', version = version + 1 WHERE id = $1`, s.order)
 	pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
-		VALUES ($1, $2, 'AE_TRN', $3, $4, '0003', $5, $5)`, f.Tenant.ID, f.Supplier, apitest.Seal(t, f.Tenant.ID, supplierTRN),
+		VALUES ($1, $2, 'AE_VAT_TRN', $3, $4, '0003', $5, $5)`, f.Tenant.ID, f.Supplier, apitest.Seal(t, f.Tenant.ID, supplierTRN),
 		apitest.Fingerprint(t, f.Tenant.ID, supplierTRN), f.Tenant.Human.ID)
 	return s
 }

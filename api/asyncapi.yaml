@@ -216,6 +216,7 @@ channels:
       PartnerChangeRejected: {$ref: '#/components/messages/PartnerChangeRejected'}
       PartnerChangeCancelled: {$ref: '#/components/messages/PartnerChangeCancelled'}
       BusinessPartnerUpdated: {$ref: '#/components/messages/BusinessPartnerUpdated'}
+      TaxNumberSchemeChanged: {$ref: '#/components/messages/TaxNumberSchemeChanged'}
   ledger:
     address: 'erp.{cell}.ledger.{tenant}.{event}'
     title: General ledger events
@@ -659,6 +660,7 @@ operations:
       - $ref: '#/channels/partner/messages/PartnerChangeRejected'
       - $ref: '#/channels/partner/messages/PartnerChangeCancelled'
       - $ref: '#/channels/partner/messages/BusinessPartnerUpdated'
+      - $ref: '#/channels/partner/messages/TaxNumberSchemeChanged'
   publishLedgerEvents:
     action: send
     title: Ledger publishes
@@ -1217,6 +1219,29 @@ components:
         - name: payment-block
           headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e0000000000a, source: /erp/eu-1/partner, type: com.example.erp.partner.partner_blocked.v1, subject: 0192a000-0000-7000-8000-000000000301, time: '2026-10-07T12:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000102}
           payload: {partner_id: 0192a000-0000-7000-8000-000000000301, scope: payment, legal_entity_id: 0192a000-0000-7000-8000-000000000201, partner_change_id: 0192a000-0000-7000-8000-000000000306, reason: Suspected duplicate bank account}
+
+    TaxNumberSchemeChanged:
+      name: TaxNumberSchemeChanged
+      x-webhook: true
+      title: Tax number scheme changed
+      summary: A tax number scheme was added to the tenant's list, changed, deactivated or taken back into use.
+      description: |
+        Emitted when a scheme of the tenant's list of tax number schemes is
+        added (`version` 1) and at each change of it (ADR-0088), with the
+        scheme after the change. The schemes a new tenant starts with are
+        not published. `GET /v1/tax-number-schemes/{id}` returns the scheme
+        at `version` or later. Subject is the scheme's id.
+      traits: [{$ref: '#/components/messageTraits/CloudEvent'}]
+      headers:
+        allOf:
+          - $ref: '#/components/schemas/CloudEventHeaders'
+          - properties:
+              type: {const: com.example.erp.partner.tax_number_scheme_changed.v1}
+      payload: {$ref: '#/components/schemas/TaxNumberSchemeChangedV1'}
+      examples:
+        - name: deactivated
+          headers: {specversion: '1.0', id: 0192a000-0000-7000-8000-e00000001f01, source: /erp/eu-1/partner, type: com.example.erp.partner.tax_number_scheme_changed.v1, subject: 0192a000-0000-7000-8000-000000001f02, time: '2026-12-30T12:00:00Z', datacontenttype: application/json, tenantid: 0192a000-0000-7000-8000-000000000001, actorid: 0192a000-0000-7000-8000-000000000102}
+          payload: {tax_number_scheme_id: 0192a000-0000-7000-8000-000000001f02, code: CA_BN, country_code: CA, region: null, name: Business Number, is_default: false, pattern: '^\d{9}$', on_mismatch: error, is_active: false, version: 2}
 
     # ----------------------------------------------------------------- ledger
     JournalEntryPosted:
@@ -6358,6 +6383,21 @@ components:
         legal_entity_id: {$ref: '#/components/schemas/NullableUuid', description: Set for posting and payment blocks.}
         partner_change_id: {$ref: '#/components/schemas/Uuid'}
         reason: {type: string}
+
+    TaxNumberSchemeChangedV1:
+      type: object
+      required: [tax_number_scheme_id, code, country_code, region, name, is_default, pattern, on_mismatch, is_active, version]
+      properties:
+        tax_number_scheme_id: {$ref: '#/components/schemas/Uuid'}
+        code: {type: string, maxLength: 40, description: The code a partner's tax number names.}
+        country_code: {type: string, pattern: '^[A-Z]{2}$', description: The country that issues the number.}
+        region: {type: [string, 'null'], description: The region that issues it; null when the country does.}
+        name: {type: string}
+        is_default: {type: boolean, description: Whether a form offers it first for its country.}
+        pattern: {type: [string, 'null'], description: 'The regular expression (RE2) a number is checked against; null: none.'}
+        on_mismatch: {type: string, description: 'Open enum: error (a number that does not match is refused), warning (recorded with a warning).'}
+        is_active: {type: boolean, description: Whether a new number may be given under it.}
+        version: {type: integer, minimum: 1}
 
     # --------------------------------------------------------------- ledger
     JournalEntryPostedV1:

@@ -143,11 +143,11 @@ func TestCustomerCompanyData(t *testing.T) {
 			t.Errorf("customer: got %+v (found %v), want %+v", cust, found, wantCust)
 		}
 		// The schemes of its tax identifiers, sorted (A004: a reverse-charge
-		// supply needs a UAE TRN, AE_TRN).
+		// supply needs a UAE TRN, AE_VAT_TRN).
 		apitest.TaxIdentifier(t, e.ten.ID, uuid.MustParse(pid), e.ten.Human.ID, "EU_VAT", "DE811111111")
-		apitest.TaxIdentifier(t, e.ten.ID, uuid.MustParse(pid), e.ten.Human.ID, "AE_TRN", "100555555500003")
-		if cust, _, _ := e.asCustomer(t, pid); !slices.Equal(cust.TaxSchemes, []string{"AE_TRN", "EU_VAT"}) {
-			t.Errorf("tax schemes: got %v, want [AE_TRN EU_VAT]", cust.TaxSchemes)
+		apitest.TaxIdentifier(t, e.ten.ID, uuid.MustParse(pid), e.ten.Human.ID, "AE_VAT_TRN", "100555555500003")
+		if cust, _, _ := e.asCustomer(t, pid); !slices.Equal(cust.TaxSchemes, []string{"AE_VAT_TRN", "EU_VAT"}) {
+			t.Errorf("tax schemes: got %v, want [AE_VAT_TRN EU_VAT]", cust.TaxSchemes)
 		}
 		pgtest.Exec(t, `DELETE FROM partner.tax_identifier WHERE tenant_id = $1 AND partner_id = $2`, e.ten.ID, pid)
 		if cust.Usable() != "" || block != "" {
@@ -395,7 +395,7 @@ func TestHasTaxNumber(t *testing.T) {
 	}
 	a, b := insert("BP1"), insert("BP2")
 	pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
-		VALUES ($1, $2, 'AE_TRN', '\x00', $3, '0003', $4, $4)`, ten.ID, a, apitest.Fingerprint(t, ten.ID, "100555555500003"), ten.Human.ID)
+		VALUES ($1, $2, 'AE_VAT_TRN', '\x00', $3, '0003', $4, $4)`, ten.ID, a, apitest.Fingerprint(t, ten.ID, "100555555500003"), ten.Human.ID)
 	p := partner.Payees{Keys: apitest.FieldKeys()}
 	for name, c := range map[string]struct {
 		partner uuid.UUID

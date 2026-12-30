@@ -454,3 +454,45 @@ func TestRegistry(t *testing.T) {
 		t.Errorf("a set with a refused kind: got %v, want the supplier's refusal", err)
 	}
 }
+
+// TestCountryKind: a kind kept per country is given the request's country,
+// shows what an entry says of it, and its page token holds for that
+// country alone.
+func TestCountryKind(t *testing.T) {
+	e := fixture.New(t, lookups.CodeRead)
+	schemes := &fake{entries: []lookup.Entry{{Code: "CA_GST_HST", Name: "GST/HST number", Country: "CA", Default: true},
+		{Code: "CA_QST", Name: "QST number", Country: "CA", Region: "QC"}}}
+	ep := endpoints(t, map[string]lookups.Kind{"tax_number_scheme": {Provider: schemes.provide}})
+	call := func(params gen.ListLookupEntriesParams) (page *gen.LookupEntryPage, err error) {
+		err = apitest.InRequest(t, e.Tenant, e.Tenant.Human, func(ctx context.Context) error {
+			res, err := ep.ListLookupEntries(ctx, params)
+			page, _ = res.(*gen.LookupEntryPage)
+			return err
+		})
+		return page, err
+	}
+	canada, one := gen.NewOptString("CA"), gen.NewOptInt32(1)
+	first, err := call(gen.ListLookupEntriesParams{Kind: "tax_number_scheme", CountryCode: canada, PageSize: one})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (lookup.Query{Country: "CA", Limit: 2}); len(schemes.asked) != 1 || schemes.asked[0] != want {
+		t.Errorf("the provider's query: got %+v, want %+v", schemes.asked, want)
+	}
+	want := gen.LookupEntry{Code: "CA_GST_HST", Name: "GST/HST number", CountryCode: canada, IsDefault: gen.NewOptBool(true)}
+	if len(first.Items) != 1 || first.Items[0] != want {
+		t.Errorf("first page: got %+v, want %+v", first.Items, want)
+	}
+	second, err := call(gen.ListLookupEntriesParams{Kind: "tax_number_scheme", CountryCode: canada, PageSize: one, PageToken: first.NextPageToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = gen.LookupEntry{Code: "CA_QST", Name: "QST number", CountryCode: canada, Region: gen.NewOptString("QC")}
+	if len(second.Items) != 1 || second.Items[0] != want {
+		t.Errorf("second page: got %+v, want %+v", second.Items, want)
+	}
+	_, err = call(gen.ListLookupEntriesParams{Kind: "tax_number_scheme", CountryCode: gen.NewOptString("AE"), PageSize: one, PageToken: first.NextPageToken})
+	if p := problem.From(err); err == nil || p.Code != "request.invalid_page_token" {
+		t.Errorf("a country's page token with another country: got %v, want 400 request.invalid_page_token", err)
+	}
+}

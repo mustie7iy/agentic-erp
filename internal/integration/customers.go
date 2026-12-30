@@ -418,7 +418,7 @@ func (cp *customerPlan) newCustomer(r sap.KNA1, codes []string) partner.NewPartn
 
 // customerTaxes are a customer's tax numbers: tax number 1 (STCD1) under
 // the scheme <country>_TAX, as a vendor's; and its VAT registration number
-// (STCEG) under <country>_VAT, a UAE customer's under AE_TRN, the scheme
+// (STCEG) under <country>_VAT, a UAE customer's under AE_VAT_TRN, the scheme
 // the platform's UAE tax invoices read a customer's tax registration
 // number by (einvoicing).
 func customerTaxes(r sap.KNA1) []partner.TaxInput {

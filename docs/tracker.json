@@ -10357,6 +10357,13 @@
      },
      {
       "s": "D",
+      "t": "Tax number schemes: the typed scheme of a partner's tax number replaced with a list each workspace keeps, filtered by the country that issued the number, seeded with the product owner's ten; a number checked under its scheme, a non-resident simplified registration flagged and its input tax held for a review, the numbers of unlisted schemes reported",
+      "r": "Built (lane tns), content unsigned: ADR-0088 · listTaxNumberSchemes, createTaxNumberScheme, getTaxNumberScheme, updateTaxNumberScheme, listUnlistedTaxNumbers (865 operations of 896) · partner.tax_scheme.manage, granted to the tenant_admin role · migrations 000712 to 000715 · a number normalised and checked against its scheme's pattern, a mismatch refused in words or warned of on the change · RT9999 and NR flagged; an invoice with such a supplier's tax on hold until a person releases it (payables.input_tax_review_required) · AE_TRN renamed AE_VAT_TRN, nothing else mapped · the pick list tax_number_scheme by country, the supplier's, the customer's and the partner change's forms with a line a number, the schemes and the unlisted numbers under Administration · walkthrough step 225 · open: the pattern of AE_EXCISE_TRN, the tax adviser's confirmation",
+      "src": "po:2026-12-30 · adr:ADR-0088",
+      "c": []
+     },
+     {
+      "s": "D",
       "t": "Command line for every Phase 1 function",
       "r": "cmd/erp · erp call OPERATION (thin API client)",
       "src": "baseline",

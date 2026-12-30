@@ -58,9 +58,11 @@ func (b backdating) allowed() string {
 // here, never one that exists. A tax registration number another partner
 // has does not stop the load (T89a): the run is the governed act, started
 // by a person on the extract its quality gate checked, and the applied
-// change lists the duplicates.
+// change lists the duplicates. A tax number under a scheme that is not in
+// the tenant's list loads as the source has it and is listed for review;
+// one under a listed scheme is checked as any other (ADR-0088).
 func (m Migration) Create(ctx context.Context, in NewPartner) (uuid.UUID, error) {
-	in.ConfirmDuplicate = true
+	in.ConfirmDuplicate, in.unlistedSchemes = true, true
 	bp, c, err := createPartner(ctx, m.Ports, in, migrationBackdating)
 	if err != nil {
 		return uuid.Nil, err

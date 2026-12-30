@@ -15,20 +15,28 @@ import (
 )
 
 // Entry is one line of a pick list: the code and the name of a record,
-// its id where a form sends an id, and whether it is inactive.
+// its id where a form sends an id, and whether it is inactive. Country,
+// Region and Default are a tax number scheme's (ADR-0088): the country
+// that issues the number, its region when that does, and whether a form
+// offers it first in its country; every other kind leaves them zero.
 type Entry struct {
 	ID       string
 	Code     string
 	Name     string
 	Inactive bool
+	Country  string
+	Region   string
+	Default  bool
 }
 
 // Query is what a pick list is asked for. Company "" = tenant-wide; After
 // = last code of the previous page. Group is the consolidation group's
-// code for a kind kept per group, which no other kind reads.
+// code for a kind kept per group, which no other kind reads; Country
+// narrows the tax number schemes to a country's and is read by no other.
 type Query struct {
 	Company string
 	Group   string
+	Country string
 	Prefix  string
 	After   string
 	Limit   int

@@ -26,7 +26,7 @@ func TestUpdateChange(t *testing.T) {
 		"supplier_companies": [{"legal_entity_id": %q, "reconciliation_account_id": %q, "payment_term_code": "NT60"}],
 		"addresses": [{"purpose": "legal", "line1": "Neue Strasse 2", "city": "Hamburg", "country_code": "DE", "valid_from": %q},
 			{"purpose": "remit_to", "line1": "Postfach 1", "city": "Hamburg", "country_code": "DE", "valid_from": %q, "valid_to": %q}],
-		"tax_identifiers": [{"scheme": "EU_VAT", "value": "DE999999999"}, {"scheme": "DE_TAX_NO", "value": "12/345/67890"}],
+		"tax_identifiers": [{"scheme": "CA_GST_HST", "value": "999999999RT6789"}, {"scheme": "AE_EXCISE_TRN", "value": "12/345/67890"}],
 		"extensions": {"cost_object_hint": null, "segment": "B2B", "routing": "north"}}`, e.le, e.recon, e.date(0), e.date(3), e.date(30))
 	c, tag := e.Must(201, "POST", "/v1/partner-changes", e.update(pid, payload), "")
 	if c["kind"] != "update" {
@@ -48,7 +48,7 @@ func TestUpdateChange(t *testing.T) {
 	if pl["legal_name"] != "Muster Aktiengesellschaft" {
 		t.Errorf("payload legal_name: got %v, want Muster Aktiengesellschaft", pl["legal_name"])
 	}
-	if strings.Contains(fmt.Sprint(pl), "DE999999999") {
+	if strings.Contains(fmt.Sprint(pl), "999999999RT6789") {
 		t.Errorf("payload: got the plain tax identifier in %v, want it hidden", pl)
 	}
 	if _, ok := pl["language"]; !ok {
@@ -107,8 +107,8 @@ func TestUpdateChange(t *testing.T) {
 	if len(taxes) != 2 {
 		t.Fatalf("tax identifiers: got %d %v, want 2", len(taxes), taxes)
 	}
-	if last4 := taxes[1].(map[string]any)["value_last4"]; last4 != "9999" {
-		t.Errorf("tax identifier last 4: got %v, want 9999", last4)
+	if last4 := taxes[1].(map[string]any)["value_last4"]; last4 != "6789" {
+		t.Errorf("tax identifier last 4: got %v, want 6789", last4)
 	}
 	updated := e.events(t, "business_partner_updated")
 	if len(updated) != 1 {
@@ -120,7 +120,7 @@ func TestUpdateChange(t *testing.T) {
 	if updated[0]["language"] != nil {
 		t.Errorf("updated event language: got %v, want null", updated[0]["language"])
 	}
-	for _, want := range []string{"supplier_company." + e.le.String(), "tax_identifier.DE_TAX_NO"} {
+	for _, want := range []string{"supplier_company." + e.le.String(), "tax_identifier.AE_EXCISE_TRN"} {
 		if fields := fmt.Sprint(updated[0]["changed_fields"]); !strings.Contains(fields, want) {
 			t.Errorf("updated event changed_fields: got %s, want it to contain %s", fields, want)
 		}
@@ -169,7 +169,7 @@ func TestUpdateRefusals(t *testing.T) {
 		{"address country", e.update(pid, fmt.Sprintf(`{"addresses": [{"purpose": "legal", "line1": "L", "city": "C", "country_code": "QQ", "valid_from": %q}]}`, e.date(0))), "partner.unknown_country"},
 		{"supplier data of a customer", e.update(id(customer), company), "partner.supplier_role_required"},
 		{"backdated address", e.update(pid, fmt.Sprintf(`{"addresses": [{"purpose": "legal", "line1": "L", "city": "C", "country_code": "DE", "valid_from": %q}]}`, e.date(-1))), "partner.backdated_address"},
-		{"tax scheme twice", e.update(pid, `{"tax_identifiers": [{"scheme": "EU_VAT", "value": "1"}, {"scheme": "EU_VAT", "value": "2"}]}`), "partner.duplicate_tax_scheme"},
+		{"tax scheme twice", e.update(pid, `{"tax_identifiers": [{"scheme": "AE_EXCISE_TRN", "value": "1"}, {"scheme": "AE_EXCISE_TRN", "value": "2"}]}`), "partner.duplicate_tax_scheme"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

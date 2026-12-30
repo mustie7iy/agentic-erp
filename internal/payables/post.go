@@ -57,7 +57,7 @@ func (e *Endpoints) PostInvoice(ctx context.Context, id uuid.UUID, ifMatch func(
 	if err != nil {
 		return Invoice{}, err
 	}
-	if err := e.postable(ctx, v, date); err != nil {
+	if err := e.postable(ctx, tx, v, date); err != nil {
 		return Invoice{}, err
 	}
 	order, err := e.lockedOrder(ctx, tx, v)
@@ -112,9 +112,13 @@ func refusedPost(ctx context.Context, id uuid.UUID, postingDate *time.Time, err 
 // one a rule refuses: a captured invoice held by a rule and released by
 // hand is judged again on its header as it stands, with the posting date
 // the post uses (the request's, else the invoice's, else the company's
-// date), not the one stored.
-func (e *Endpoints) postable(ctx context.Context, v Invoice, date *time.Time) error {
+// date), not the one stored. Input tax a person has to review first is not
+// claimed without it (requireInputTaxReview).
+func (e *Endpoints) postable(ctx context.Context, tx pgx.Tx, v Invoice, date *time.Time) error {
 	if _, err := e.extensions().Check(ctx, extensions.Document{Company: v.LegalEntityID, Date: *date}, v.Extensions); err != nil {
+		return err
+	}
+	if err := e.requireInputTaxReview(ctx, tx, v); err != nil {
 		return err
 	}
 	return e.ruleWrites().Check(ctx, storedRuleWrite("payables.supplier_invoice.post", v, Change{PostingDate: &date}))

@@ -105,6 +105,10 @@ type sealedTax struct {
 	ValueCipher      []byte `json:"value_cipher"`
 	ValueFingerprint string `json:"value_fingerprint"`
 	ValueLast4       string `json:"value_last4"`
+	// mismatch is the warning of a number that does not match its scheme's
+	// pattern and is recorded all the same, "" for none; the change keeps
+	// it among its warnings.
+	mismatch string
 }
 
 // sealedBank is a bank account as a change payload holds it.
@@ -417,14 +421,15 @@ func checkAddresses(day time.Time, in []AddressInput, current bool) error {
 	return nil
 }
 
-func sealTaxes(ctx context.Context, keys *fieldcrypt.Keyring, tenant uuid.UUID, in []TaxInput) ([]sealedTax, error) {
+// sealTaxes checks the tax numbers against their schemes (checkedTaxes) and
+// seals them as they are stored.
+func sealTaxes(ctx context.Context, tx pgx.Tx, keys *fieldcrypt.Keyring, tenant uuid.UUID, in []TaxInput, unlisted bool) ([]sealedTax, error) {
+	taxes, mismatches, err := checkedTaxes(ctx, tx, in, unlisted)
+	if err != nil {
+		return nil, err
+	}
 	out := []sealedTax{}
-	seen := map[string]bool{}
-	for i, t := range in {
-		if seen[t.Scheme] {
-			return nil, problem.Invalid("partner.duplicate_tax_scheme", fmt.Sprintf("tax_identifiers[%d].scheme", i), "one identifier per scheme")
-		}
-		seen[t.Scheme] = true
+	for i, t := range taxes {
 		cipher, err := keys.Seal(ctx, tenant, t.Value)
 		if err != nil {
 			return nil, err
@@ -433,7 +438,8 @@ func sealTaxes(ctx context.Context, keys *fieldcrypt.Keyring, tenant uuid.UUID, 
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, sealedTax{Scheme: t.Scheme, ValueCipher: cipher, ValueFingerprint: print, ValueLast4: fieldcrypt.Last4(t.Value)})
+		out = append(out, sealedTax{Scheme: t.Scheme, ValueCipher: cipher, ValueFingerprint: print, ValueLast4: fieldcrypt.Last4(t.Value),
+			mismatch: mismatches[i]})
 	}
 	return out, nil
 }
@@ -526,7 +532,8 @@ func checkCanadian(b BankInput, f string) (checkedAccount, error) {
 	return checkedAccount{number: a.Number, institution: &a.Institution, transit: &a.Transit}, nil
 }
 
-// warnings flags tax identifiers and bank accounts another partner already has.
+// warnings flags tax numbers that do not match their scheme's pattern, and
+// tax identifiers and bank accounts another partner already has.
 func warnings(ctx context.Context, tx pgx.Tx, partnerID uuid.UUID, taxes []sealedTax, banks []sealedBank) ([]Warning, error) {
 	var taxPrints, bankPrints []string
 	for _, t := range taxes {
@@ -544,6 +551,9 @@ func warnings(ctx context.Context, tx pgx.Tx, partnerID uuid.UUID, taxes []seale
 	}
 	out := []Warning{}
 	for _, t := range taxes {
+		if t.mismatch != "" {
+			out = append(out, Warning{Code: "partner.tax_number_mismatch", Message: t.mismatch})
+		}
 		if slices.Contains(dupTax, t.ValueFingerprint) {
 			out = append(out, Warning{Code: "partner.duplicate_tax_identifier",
 				Message: fmt.Sprintf("Another business partner has the same %s tax identifier (…%s).", t.Scheme, t.ValueLast4)})
@@ -748,6 +758,10 @@ type NewPartner struct {
 	// tax registration numbers (T89a): its creator judged it another
 	// partner, and its change lists the duplicates for the approver.
 	ConfirmDuplicate bool
+	// unlistedSchemes lets a tax number's scheme be none of the tenant's
+	// list: a migration run's partner loads with the numbers its source
+	// has (Migration.Create), which no request can ask for.
+	unlistedSchemes bool
 }
 
 // CreatePartner inserts a pending partner with its roles, company data,
@@ -778,7 +792,7 @@ func createPartner(ctx context.Context, ports Ports, in NewPartner, back backdat
 	if err := checkNewPartnerData(ctx, tx, ports, day, in); err != nil {
 		return Partner{}, Change{}, err
 	}
-	taxes, legal, err := sealIdentities(ctx, ports.Keys, p.TenantID, in)
+	taxes, legal, err := sealIdentities(ctx, tx, ports.Keys, p.TenantID, in)
 	if err != nil {
 		return Partner{}, Change{}, err
 	}
@@ -821,8 +835,8 @@ func createPartner(ctx context.Context, ports Ports, in NewPartner, back backdat
 
 // sealIdentities seals a new partner's tax identifiers and its legal
 // registration (A002), checking the registration as a buyer's.
-func sealIdentities(ctx context.Context, keys *fieldcrypt.Keyring, tenant uuid.UUID, in NewPartner) ([]sealedTax, *sealedLegal, error) {
-	taxes, err := sealTaxes(ctx, keys, tenant, in.TaxIdentifiers)
+func sealIdentities(ctx context.Context, tx pgx.Tx, keys *fieldcrypt.Keyring, tenant uuid.UUID, in NewPartner) ([]sealedTax, *sealedLegal, error) {
+	taxes, err := sealTaxes(ctx, tx, keys, tenant, in.TaxIdentifiers, in.unlistedSchemes)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1041,7 +1055,7 @@ func RequestUpdate(ctx context.Context, ports Ports, partnerID uuid.UUID, ch Cha
 	if err := ports.checkRules(ctx, "partner.change.request", "partner.business_partner", partnerID, requested(bp, ch, all)); err != nil {
 		return Change{}, err
 	}
-	taxes, err := sealTaxes(ctx, ports.Keys, p.TenantID, ch.TaxIdentifiers)
+	taxes, err := sealTaxes(ctx, tx, ports.Keys, p.TenantID, ch.TaxIdentifiers, false)
 	if err != nil {
 		return Change{}, err
 	}

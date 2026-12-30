@@ -31,7 +31,7 @@ func TestUAEPackDocumentaryWarning(t *testing.T) {
 	pgtest.Exec(t, `UPDATE tenancy.legal_entity SET country_code = 'AE', version = version + 1 WHERE tenant_id = $1 AND id = $2`, e.Tenant.ID, e.DE)
 	e.withTaxSettings(t, ae.Tax.Settings)
 	pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
-		VALUES ($1, $2, 'AE_TRN', '\x00', repeat('c', 64), '0003', $3, $3)`, e.Tenant.ID, e.Vendor, e.Tenant.Human.ID)
+		VALUES ($1, $2, 'AE_VAT_TRN', '\x00', repeat('c', 64), '0003', $3, $3)`, e.Tenant.ID, e.Vendor, e.Tenant.Human.ID)
 	cases := []struct {
 		name, gross, tax, net string
 		withTRN               bool

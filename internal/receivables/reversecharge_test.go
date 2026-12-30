@@ -22,7 +22,7 @@ import (
 // item alone.
 func TestUAEReverseChargeSupply(t *testing.T) {
 	e := uaeEnvOn(t, "2026.13", nil)
-	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "AE_TRN", "100000000000103")
+	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "AE_VAT_TRN", "100000000000103")
 	invoice := e.invoiced(t, "2026-03-10", e.item("1000.00", "S5", "AE-DU"), drs(e, "4000.00"))
 	if got, want := amount(t, invoice, "tax_amount")+" "+amount(t, invoice, "gross_amount"), "50.00 AED 5050.00 AED"; got != want {
 		t.Errorf("the invoice's tax and gross: got %s, want %s", got, want)
@@ -48,12 +48,12 @@ func TestUAEReverseChargeSupply(t *testing.T) {
 // posts.
 func TestUAEReverseChargeUnregistered(t *testing.T) {
 	e := uaeEnvOn(t, "2026.13", nil)
-	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "CA_GST", "123456789RT0001")
+	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "CA_GST_HST", "123456789RT0001")
 	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "AE_OTHER", "784198012345678")
 	id := e.entered(t, e.document("", "2026-03-10", e.item("1000.00", "S5", "AE-DU"), drs(e, "4000.00")))
 	p := e.Problem(422, "receivables.reverse_charge_recipient_unregistered", "POST", "/v1/customer-invoices/"+id+":post", `{"posting_date": "2026-03-10"}`, `"1"`)
 	if got, want := p["detail"], "Item 2's tax code DRS is a supply under the reverse charge, which the recipient accounts for only when registered: "+
-		"customer BP70000003 holds no UAE tax registration number (AE_TRN)."; got != want {
+		"customer BP70000003 holds no UAE tax registration number (AE_VAT_TRN)."; got != want {
 		t.Errorf("detail: got %v, want %s", got, want)
 	}
 	if got, _ := e.Must(200, "GET", "/v1/customer-invoices/"+id, "", ""); got["status"] != "draft" {

@@ -48,7 +48,7 @@ func TestDatabaseFailures(t *testing.T) {
 	update, _ := e.Must(201, "POST", "/v1/partner-changes", e.update(id(a), fmt.Sprintf(`{"name": "A2", "roles": ["supplier", "customer"],
 		"supplier_companies": [{"legal_entity_id": %q, "reconciliation_account_id": %q, "payment_term_code": "NT60"}],
 		"addresses": [{"purpose": "legal", "line1": "L", "city": "C", "country_code": "DE", "valid_from": %q}],
-		"tax_identifiers": [{"scheme": "EU_VAT", "value": "DE1"}], "extensions": {"segment": "x"}, "group_company_id": %q,
+		"tax_identifiers": [{"scheme": "AE_EXCISE_TRN", "value": "DE1"}], "extensions": {"segment": "x"}, "group_company_id": %q,
 		"customer_companies": [%s], "legal_registration": {"type": "TL", "identifier": "DED-1", "authority": "DET"}}`, e.le, e.recon, e.date(0), e.le, e.customerData(ar, "NT30", `, "is_posting_blocked": true`))), "")
 	pgtest.Exec(t, `UPDATE partner.business_partner SET group_company_id = $2, version = version + 1 WHERE id = $1`, id(a), e.le) // named on reads
 	_, aTag := e.Must(200, "GET", "/v1/business-partners/"+id(a)+"/bank-accounts/"+bankOf(a).String(), "", "")
@@ -84,7 +84,7 @@ func TestDatabaseFailures(t *testing.T) {
 			PaymentMethods: []string{"T"}, PlanningGroup: gen.NewOptString("TAX")}},
 		Addresses: []gen.Address{{Purpose: "legal", Line1: "L", City: "C", CountryCode: "DE", ValidFrom: e.day, ValidTo: gen.NewOptDate(when),
 			Line2: gen.NewOptString("2"), PostalCode: gen.NewOptString("1"), Region: gen.NewOptString("BE")}},
-		TaxIdentifiers: []gen.TaxIdentifierInput{{Scheme: "EU_VAT", Value: "DE123456789"}},
+		TaxIdentifiers: []gen.TaxIdentifierInput{{Scheme: "CA_GST_HST", Value: "123456789RT6789"}},
 		BankAccounts: []gen.BankAccountInput{{AccountNumber: iban, AccountScheme: "iban", BankCountryCode: "DE", HolderName: "N", ValidFrom: e.day,
 			Bic: gen.NewOptString("COBADEFFXXX")}},
 		Extensions: gen.NewOptExtensions(gen.Extensions{"segment": []byte(`"x"`)}), GroupCompanyID: gen.NewOptUUID(e.le), ConfirmDuplicate: gen.NewOptBool(true),
@@ -128,7 +128,7 @@ func TestDatabaseFailures(t *testing.T) {
 				CustomerCompanies: []gen.CustomerCompanyInput{{LegalEntityID: e.le, ReconciliationAccountID: ar, PaymentTermCode: "NT60", IsPostingBlocked: gen.NewOptBool(true)}},
 				SupplierCompanies: []gen.SupplierCompanyInput{{LegalEntityID: e.le, ReconciliationAccountID: e.recon, PaymentTermCode: "NT60"}},
 				Addresses:         []gen.Address{{Purpose: "legal", Line1: "L", City: "C", CountryCode: "DE", ValidFrom: e.day}},
-				TaxIdentifiers:    []gen.TaxIdentifierInput{{Scheme: "EU_VAT", Value: "DE2"}}, GroupCompanyID: gen.NewOptNilUUID(e.le),
+				TaxIdentifiers:    []gen.TaxIdentifierInput{{Scheme: "AE_EXCISE_TRN", Value: "DE2"}}, GroupCompanyID: gen.NewOptNilUUID(e.le),
 				LegalRegistration: gen.NewOptPartnerLegalRegistrationInput(gen.PartnerLegalRegistrationInput{Type: "EID", Identifier: "784"})}}, gen.CreatePartnerChangeParams{})
 			return err
 		},
@@ -218,7 +218,7 @@ func TestDatabaseFailures(t *testing.T) {
 	pgtest.Exec(t, `INSERT INTO partner.legal_registration (tenant_id, partner_id, type, identifier_cipher, identifier_last4, created_by, updated_by)
 		VALUES ($1, $2, 'EID', $3, '4567', $4, $4)`, e.ten.ID, id(c), apitest.Seal(t, e.ten.ID, "784-4567"), e.ten.Human.ID)
 	calls["invoice party"] = func(ctx context.Context) error {
-		_, _, err := partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, u(c), "AE_TRN", e.day)
+		_, _, err := partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, u(c), "AE_VAT_TRN", e.day)
 		return err
 	}
 	calls["find customers"] = func(ctx context.Context) error {

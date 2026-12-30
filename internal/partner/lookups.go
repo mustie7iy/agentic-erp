@@ -2,8 +2,12 @@ package partner
 
 import (
 	"context"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
+	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
 )
 
 // LookupPartners is the pick list of the tenant's business partners by
@@ -32,22 +36,23 @@ func LookupPartners(role string) lookup.Provider {
 	}
 }
 
-// LookupTaxNumberSchemes is the schemes a partner's tax number is given
-// under, each once: those the tenant's partners hold, and the one scheme
-// the system itself reads (UAETaxRegistration, which a reverse-charge
-// supply and a UAE tax invoice look for). Nothing else defines the set:
-// a scheme is any text of the form CC_NAME, and neither the
-// configuration nor a country pack lists a country's schemes, so none is
-// invented here and a scheme no partner holds yet is not offered
-// (ADR-0087 As built, lane lkk). A scheme names no person and is kept
-// when a partner's personal data is deleted, so every partner's count.
-// It has no name of its own, so its code is shown; one past an entry's
-// 100 characters, which the table does not forbid, is left out. The
-// schemes are a handful among every partner's tax numbers, so each is
-// found by a probe of tax_identifier_fingerprint (lookup.Distinct).
+// LookupTaxNumberSchemes is the active schemes of the tenant's list of tax
+// number schemes (ADR-0088), of the country asked for when one is: an
+// entry carries its country, its region and whether it is the country's
+// default. The list is a tenant's few reference rows, read whole and cut
+// to the page by lookup.Page.
 func LookupTaxNumberSchemes(ctx context.Context, q lookup.Query) ([]lookup.Entry, error) {
-	return lookup.Rows(ctx, q, lookup.Select{Kind: "tax number schemes", Args: []any{UAETaxRegistration},
-		SQL: `SELECT '', s.scheme, s.scheme, false FROM (SELECT u.value AS scheme FROM (` + lookup.Distinct("t.scheme", "partner.tax_identifier t", "") + `) u
-				WHERE char_length(u.value) <= 100 UNION SELECT $8::text) s
-			WHERE s.scheme ^@ upper($5)`})
+	tx, _, err := reqctx.Request(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, _ := tx.Query(ctx, `SELECT `+taxSchemeColumns+` FROM partner.tax_number_scheme WHERE is_active AND ($1 = '' OR country_code = $1)`, q.Country)
+	entries, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (lookup.Entry, error) {
+		s, err := scanTaxScheme(r)
+		return lookup.Entry{Code: s.Code, Name: s.Name, Country: s.Country, Region: s.Region, Default: s.Default}, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("partner: pick list of tax number schemes: %w", err)
+	}
+	return lookup.Page(entries, q), nil
 }

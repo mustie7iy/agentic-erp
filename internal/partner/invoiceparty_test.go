@@ -18,11 +18,11 @@ import (
 func TestInvoicePartyNotFound(t *testing.T) {
 	ten := pgtest.NewTenant(t)
 	r := partner.InvoiceParties{Keys: apitest.FieldKeys()}
-	if _, _, err := r.Party(context.Background(), uuid.New(), "AE_TRN", time.Now()); err == nil {
+	if _, _, err := r.Party(context.Background(), uuid.New(), "AE_VAT_TRN", time.Now()); err == nil {
 		t.Error("outside a request: got nil error, want one")
 	}
 	err := apitest.InRequest(t, ten, ten.Human, func(ctx context.Context) error {
-		_, ok, err := r.Party(ctx, uuid.New(), "AE_TRN", time.Now())
+		_, ok, err := r.Party(ctx, uuid.New(), "AE_VAT_TRN", time.Now())
 		if ok {
 			t.Error("an unknown partner: got found, want not found")
 		}

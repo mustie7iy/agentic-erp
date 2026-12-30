@@ -73,9 +73,12 @@ setup:
   - {method: GET, path: "/v1/accounts?number=520000&legal_entity_id={{de}}", save: {de_office: items.0.id}}
   - {method: GET, path: "/v1/accounts?number=211000&legal_entity_id={{fr}}", save: {fr_payables: items.0.id}}
   - {method: GET, path: "/v1/accounts?number=520000&legal_entity_id={{fr}}", save: {fr_office: items.0.id}}
+  - path: /v1/tax-number-schemes
+    body: {code: DE_VAT, country_code: DE, name: VAT identification number}
+    status: 201
   - path: /v1/business-partners
     body: {kind: organization, name: Papier Werk GmbH, country_code: DE, roles: [supplier], reason: Evaluation supplier,
-      tax_identifiers: [{scheme: EU_VAT, value: DE811234567}],
+      tax_identifiers: [{scheme: DE_VAT, value: DE811234567}],
       supplier_companies: [{legal_entity_id: "{{de}}", reconciliation_account_id: "{{de_payables}}", payment_term_code: NT30},
         {legal_entity_id: "{{fr}}", reconciliation_account_id: "{{fr_payables}}", payment_term_code: NT30}]}
     status: 201

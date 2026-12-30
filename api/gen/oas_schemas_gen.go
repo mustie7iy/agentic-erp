@@ -32043,6 +32043,7 @@ func (*ConflictHeaders) createStatisticalKeyFigureRes()                  {}
 func (*ConflictHeaders) createStockTransportOrderRes()                   {}
 func (*ConflictHeaders) createSupplierInvoiceRes()                       {}
 func (*ConflictHeaders) createSupplierQuotationRes()                     {}
+func (*ConflictHeaders) createTaxNumberSchemeRes()                       {}
 func (*ConflictHeaders) createUnitOfMeasureRes()                         {}
 func (*ConflictHeaders) createUploadRes()                                {}
 func (*ConflictHeaders) createVarianceCommentRes()                       {}
@@ -32372,6 +32373,7 @@ func (*ConflictHeaders) updateScheduleLineRes()                          {}
 func (*ConflictHeaders) updateSegmentRes()                               {}
 func (*ConflictHeaders) updateSopPlanRes()                               {}
 func (*ConflictHeaders) updateSupplierInvoiceRes()                       {}
+func (*ConflictHeaders) updateTaxNumberSchemeRes()                       {}
 func (*ConflictHeaders) updateUnitOfMeasureRes()                         {}
 func (*ConflictHeaders) updateWebhookSubscriptionRes()                   {}
 func (*ConflictHeaders) updateYearCloseTaskRes()                         {}
@@ -42650,6 +42652,22 @@ func (*CreateSupplierQuotationPreconditionRequired) createSupplierQuotationRes()
 type CreateSupplierQuotationUnprocessableEntity Problem
 
 func (*CreateSupplierQuotationUnprocessableEntity) createSupplierQuotationRes() {}
+
+type CreateTaxNumberSchemeBadRequest Problem
+
+func (*CreateTaxNumberSchemeBadRequest) createTaxNumberSchemeRes() {}
+
+type CreateTaxNumberSchemeForbidden Problem
+
+func (*CreateTaxNumberSchemeForbidden) createTaxNumberSchemeRes() {}
+
+type CreateTaxNumberSchemePreconditionRequired Problem
+
+func (*CreateTaxNumberSchemePreconditionRequired) createTaxNumberSchemeRes() {}
+
+type CreateTaxNumberSchemeUnprocessableEntity Problem
+
+func (*CreateTaxNumberSchemeUnprocessableEntity) createTaxNumberSchemeRes() {}
 
 type CreateUnitOfMeasureBadRequest Problem
 
@@ -57179,9 +57197,9 @@ func (s *DisputeCaseUpdate) SetNote(val OptNilString) {
 type DocumentaryWarning struct {
 	// What is missing. Open enumeration: clients must accept and preserve values not listed here; values
 	// may be added within /v1. `supplier_tax_id_missing`: the supplier's business partner holds no tax
-	// identifier of the company's country (a scheme named after it, such as `CA_GST`), the registration
-	// number the document must show; `item_description_missing`: an item without an order has no
-	// description.
+	// identifier of the company's country (a scheme named after it, such as `CA_GST_HST`), the
+	// registration number the document must show; `item_description_missing`: an item without an order has
+	// no description.
 	Code string `json:"code"`
 	// The tier's requirement: `supplier_tax_id` or `item_descriptions`. Open enumeration: clients must
 	// accept and preserve values not listed here; values may be added within /v1.
@@ -71640,6 +71658,46 @@ func (*GetTaxAuditFileForbidden) getTaxAuditFileRes() {}
 type GetTaxAuditFileNotFound Problem
 
 func (*GetTaxAuditFileNotFound) getTaxAuditFileRes() {}
+
+type GetTaxNumberSchemeBadRequest Problem
+
+func (*GetTaxNumberSchemeBadRequest) getTaxNumberSchemeRes() {}
+
+type GetTaxNumberSchemeForbidden Problem
+
+func (*GetTaxNumberSchemeForbidden) getTaxNumberSchemeRes() {}
+
+type GetTaxNumberSchemeNotFound Problem
+
+func (*GetTaxNumberSchemeNotFound) getTaxNumberSchemeRes() {}
+
+// GetTaxNumberSchemeOKHeaders wraps TaxNumberScheme with response headers.
+type GetTaxNumberSchemeOKHeaders struct {
+	ETag     OptString
+	Response TaxNumberScheme
+}
+
+// GetETag returns the value of ETag.
+func (s *GetTaxNumberSchemeOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetResponse returns the value of Response.
+func (s *GetTaxNumberSchemeOKHeaders) GetResponse() TaxNumberScheme {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *GetTaxNumberSchemeOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetResponse sets the value of Response.
+func (s *GetTaxNumberSchemeOKHeaders) SetResponse(val TaxNumberScheme) {
+	s.Response = val
+}
+
+func (*GetTaxNumberSchemeOKHeaders) getTaxNumberSchemeRes() {}
 
 type GetTaxReturnBadRequest Problem
 
@@ -91273,6 +91331,14 @@ type ListTaxAuditFilesUnprocessableEntity Problem
 
 func (*ListTaxAuditFilesUnprocessableEntity) listTaxAuditFilesRes() {}
 
+type ListTaxNumberSchemesBadRequest Problem
+
+func (*ListTaxNumberSchemesBadRequest) listTaxNumberSchemesRes() {}
+
+type ListTaxNumberSchemesForbidden Problem
+
+func (*ListTaxNumberSchemesForbidden) listTaxNumberSchemesRes() {}
+
 type ListTaxPeriodsBadRequest Problem
 
 func (*ListTaxPeriodsBadRequest) listTaxPeriodsRes() {}
@@ -91344,6 +91410,14 @@ func (*ListUnitsOfMeasureBadRequest) listUnitsOfMeasureRes() {}
 type ListUnitsOfMeasureForbidden Problem
 
 func (*ListUnitsOfMeasureForbidden) listUnitsOfMeasureRes() {}
+
+type ListUnlistedTaxNumbersBadRequest Problem
+
+func (*ListUnlistedTaxNumbersBadRequest) listUnlistedTaxNumbersRes() {}
+
+type ListUnlistedTaxNumbersForbidden Problem
+
+func (*ListUnlistedTaxNumbersForbidden) listUnlistedTaxNumbersRes() {}
 
 type ListVarianceCommentsBadRequest Problem
 
@@ -91597,6 +91671,14 @@ type LookupEntry struct {
 	// Present and true for an entry that is no longer chosen anew but is still named by what exists;
 	// absent otherwise.
 	Inactive OptBool `json:"inactive"`
+	// A tax number scheme's country (`tax_number_scheme`); absent for every other kind.
+	CountryCode OptString `json:"country_code"`
+	// The region of the country that issues a tax number (`tax_number_scheme`), absent when the country
+	// does and for every other kind.
+	Region OptString `json:"region"`
+	// Present and true for the entry a form offers first in its country (`tax_number_scheme`); absent
+	// otherwise.
+	IsDefault OptBool `json:"is_default"`
 }
 
 // GetCode returns the value of Code.
@@ -91619,6 +91701,21 @@ func (s *LookupEntry) GetInactive() OptBool {
 	return s.Inactive
 }
 
+// GetCountryCode returns the value of CountryCode.
+func (s *LookupEntry) GetCountryCode() OptString {
+	return s.CountryCode
+}
+
+// GetRegion returns the value of Region.
+func (s *LookupEntry) GetRegion() OptString {
+	return s.Region
+}
+
+// GetIsDefault returns the value of IsDefault.
+func (s *LookupEntry) GetIsDefault() OptBool {
+	return s.IsDefault
+}
+
 // SetCode sets the value of Code.
 func (s *LookupEntry) SetCode(val string) {
 	s.Code = val
@@ -91637,6 +91734,21 @@ func (s *LookupEntry) SetID(val OptUUID) {
 // SetInactive sets the value of Inactive.
 func (s *LookupEntry) SetInactive(val OptBool) {
 	s.Inactive = val
+}
+
+// SetCountryCode sets the value of CountryCode.
+func (s *LookupEntry) SetCountryCode(val OptString) {
+	s.CountryCode = val
+}
+
+// SetRegion sets the value of Region.
+func (s *LookupEntry) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetIsDefault sets the value of IsDefault.
+func (s *LookupEntry) SetIsDefault(val OptBool) {
+	s.IsDefault = val
 }
 
 // One page of a pick list's entries.
@@ -161145,6 +161257,10 @@ type TaxIdentifier struct {
 	Scheme string `json:"scheme"`
 	// Last characters of the identifier; the full value is never returned.
 	ValueLast4 string `json:"value_last4"`
+	// Present and true for a non-resident simplified registration (ADR-0088; unsigned): a GST/HST number
+	// (`CA_GST_HST`) ending RT9999 or a QST number (`CA_QST`) starting NR. Input tax its holder charges is
+	// not claimed without a person's review: a supplier invoice of its with tax is put on hold for it.
+	NonResidentRegistration OptBool `json:"non_resident_registration"`
 }
 
 // GetScheme returns the value of Scheme.
@@ -161157,6 +161273,11 @@ func (s *TaxIdentifier) GetValueLast4() string {
 	return s.ValueLast4
 }
 
+// GetNonResidentRegistration returns the value of NonResidentRegistration.
+func (s *TaxIdentifier) GetNonResidentRegistration() OptBool {
+	return s.NonResidentRegistration
+}
+
 // SetScheme sets the value of Scheme.
 func (s *TaxIdentifier) SetScheme(val string) {
 	s.Scheme = val
@@ -161167,12 +161288,20 @@ func (s *TaxIdentifier) SetValueLast4(val string) {
 	s.ValueLast4 = val
 }
 
+// SetNonResidentRegistration sets the value of NonResidentRegistration.
+func (s *TaxIdentifier) SetNonResidentRegistration(val OptBool) {
+	s.NonResidentRegistration = val
+}
+
 // A tax identifier to record.
 // Ref: #/components/schemas/TaxIdentifierInput
 type TaxIdentifierInput struct {
-	// Scheme.
+	// The scheme it is given under: an active one of the tenant's list (`listTaxNumberSchemes`, the pick
+	// list `tax_number_scheme`; 422 `partner.unknown_tax_scheme`).
 	Scheme string `json:"scheme"`
-	// Full identifier. Write-only; stored encrypted.
+	// Full identifier. Spaces and hyphens are removed and letters put in capitals, leading zeros kept,
+	// before it is checked against its scheme's pattern (422 `partner.tax_number_mismatch`, or that
+	// warning on the change where the scheme says so) and recorded. Write-only; stored encrypted.
 	Value string `json:"value"`
 }
 
@@ -161194,6 +161323,436 @@ func (s *TaxIdentifierInput) SetScheme(val string) {
 // SetValue sets the value of Value.
 func (s *TaxIdentifierInput) SetValue(val string) {
 	s.Value = val
+}
+
+// What a partner's tax number is given under (ADR-0088): the tenant's own reference data, unsigned.
+// Ref: #/components/schemas/TaxNumberScheme
+type TaxNumberScheme struct {
+	// The scheme's id.
+	ID uuid.UUID `json:"id"`
+	// Its code, which a partner's tax number names (`TaxIdentifier.scheme`).
+	Code string `json:"code"`
+	// The country that issues the number (ISO 3166-1 alpha-2).
+	CountryCode string `json:"country_code"`
+	// The region of the country that issues it, the ISO 3166-2 code without the country (`QC`); absent
+	// when the country does.
+	Region OptString `json:"region"`
+	// Its name.
+	Name string `json:"name"`
+	// Whether a form offers it first for its country.
+	IsDefault bool `json:"is_default"`
+	// The regular expression (RE2) the whole of a number is checked against, its spaces and hyphens
+	// removed and in capitals; absent when a number is only required not to be empty.
+	Pattern OptString `json:"pattern"`
+	// What a number that does not match the pattern is. `error`: refused (422
+	// `partner.tax_number_mismatch`). `warning`: recorded as given, with the warning
+	// `partner.tax_number_mismatch` on the partner change. Open enumeration: clients must accept and
+	// preserve values not listed here; values may be added within /v1.
+	OnMismatch string `json:"on_mismatch"`
+	// Whether a new number may be given under it.
+	IsActive bool `json:"is_active"`
+	// Its version, moving with every change (`ETag`).
+	Version int32 `json:"version"`
+	// When it was added.
+	CreatedAt time.Time `json:"created_at"`
+	// Who added it.
+	CreatedBy uuid.UUID `json:"created_by"`
+	// When it was last changed.
+	UpdatedAt time.Time `json:"updated_at"`
+	// Who last changed it.
+	UpdatedBy uuid.UUID `json:"updated_by"`
+}
+
+// GetID returns the value of ID.
+func (s *TaxNumberScheme) GetID() uuid.UUID {
+	return s.ID
+}
+
+// GetCode returns the value of Code.
+func (s *TaxNumberScheme) GetCode() string {
+	return s.Code
+}
+
+// GetCountryCode returns the value of CountryCode.
+func (s *TaxNumberScheme) GetCountryCode() string {
+	return s.CountryCode
+}
+
+// GetRegion returns the value of Region.
+func (s *TaxNumberScheme) GetRegion() OptString {
+	return s.Region
+}
+
+// GetName returns the value of Name.
+func (s *TaxNumberScheme) GetName() string {
+	return s.Name
+}
+
+// GetIsDefault returns the value of IsDefault.
+func (s *TaxNumberScheme) GetIsDefault() bool {
+	return s.IsDefault
+}
+
+// GetPattern returns the value of Pattern.
+func (s *TaxNumberScheme) GetPattern() OptString {
+	return s.Pattern
+}
+
+// GetOnMismatch returns the value of OnMismatch.
+func (s *TaxNumberScheme) GetOnMismatch() string {
+	return s.OnMismatch
+}
+
+// GetIsActive returns the value of IsActive.
+func (s *TaxNumberScheme) GetIsActive() bool {
+	return s.IsActive
+}
+
+// GetVersion returns the value of Version.
+func (s *TaxNumberScheme) GetVersion() int32 {
+	return s.Version
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *TaxNumberScheme) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *TaxNumberScheme) GetCreatedBy() uuid.UUID {
+	return s.CreatedBy
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *TaxNumberScheme) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetUpdatedBy returns the value of UpdatedBy.
+func (s *TaxNumberScheme) GetUpdatedBy() uuid.UUID {
+	return s.UpdatedBy
+}
+
+// SetID sets the value of ID.
+func (s *TaxNumberScheme) SetID(val uuid.UUID) {
+	s.ID = val
+}
+
+// SetCode sets the value of Code.
+func (s *TaxNumberScheme) SetCode(val string) {
+	s.Code = val
+}
+
+// SetCountryCode sets the value of CountryCode.
+func (s *TaxNumberScheme) SetCountryCode(val string) {
+	s.CountryCode = val
+}
+
+// SetRegion sets the value of Region.
+func (s *TaxNumberScheme) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetName sets the value of Name.
+func (s *TaxNumberScheme) SetName(val string) {
+	s.Name = val
+}
+
+// SetIsDefault sets the value of IsDefault.
+func (s *TaxNumberScheme) SetIsDefault(val bool) {
+	s.IsDefault = val
+}
+
+// SetPattern sets the value of Pattern.
+func (s *TaxNumberScheme) SetPattern(val OptString) {
+	s.Pattern = val
+}
+
+// SetOnMismatch sets the value of OnMismatch.
+func (s *TaxNumberScheme) SetOnMismatch(val string) {
+	s.OnMismatch = val
+}
+
+// SetIsActive sets the value of IsActive.
+func (s *TaxNumberScheme) SetIsActive(val bool) {
+	s.IsActive = val
+}
+
+// SetVersion sets the value of Version.
+func (s *TaxNumberScheme) SetVersion(val int32) {
+	s.Version = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *TaxNumberScheme) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *TaxNumberScheme) SetCreatedBy(val uuid.UUID) {
+	s.CreatedBy = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *TaxNumberScheme) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetUpdatedBy sets the value of UpdatedBy.
+func (s *TaxNumberScheme) SetUpdatedBy(val uuid.UUID) {
+	s.UpdatedBy = val
+}
+
+// A tax number scheme to add.
+// Ref: #/components/schemas/TaxNumberSchemeCreate
+type TaxNumberSchemeCreate struct {
+	// Its code: the country's code, an underscore, then capital letters, digits and underscores (422
+	// `partner.tax_scheme_country_mismatch` when it starts with another country's).
+	Code string `json:"code"`
+	// The country that issues the number (ISO 3166-1 alpha-2).
+	CountryCode string `json:"country_code"`
+	// The region that issues it, the ISO 3166-2 code without the country; absent when the country does.
+	Region OptString `json:"region"`
+	// Its name.
+	Name string `json:"name"`
+	// Whether a form offers it first for its country.
+	IsDefault OptBool `json:"is_default"`
+	// The regular expression (RE2) the whole of a number must match, its spaces and hyphens removed and in
+	// capitals; absent: a number is only required not to be empty.
+	Pattern OptString `json:"pattern"`
+	// What a number that does not match the pattern is: `error` refuses it, `warning` records it with a
+	// warning (422 `partner.unknown_mismatch_setting` for another). Open enumeration: values may be added
+	// within /v1.
+	OnMismatch OptString `json:"on_mismatch"`
+}
+
+// GetCode returns the value of Code.
+func (s *TaxNumberSchemeCreate) GetCode() string {
+	return s.Code
+}
+
+// GetCountryCode returns the value of CountryCode.
+func (s *TaxNumberSchemeCreate) GetCountryCode() string {
+	return s.CountryCode
+}
+
+// GetRegion returns the value of Region.
+func (s *TaxNumberSchemeCreate) GetRegion() OptString {
+	return s.Region
+}
+
+// GetName returns the value of Name.
+func (s *TaxNumberSchemeCreate) GetName() string {
+	return s.Name
+}
+
+// GetIsDefault returns the value of IsDefault.
+func (s *TaxNumberSchemeCreate) GetIsDefault() OptBool {
+	return s.IsDefault
+}
+
+// GetPattern returns the value of Pattern.
+func (s *TaxNumberSchemeCreate) GetPattern() OptString {
+	return s.Pattern
+}
+
+// GetOnMismatch returns the value of OnMismatch.
+func (s *TaxNumberSchemeCreate) GetOnMismatch() OptString {
+	return s.OnMismatch
+}
+
+// SetCode sets the value of Code.
+func (s *TaxNumberSchemeCreate) SetCode(val string) {
+	s.Code = val
+}
+
+// SetCountryCode sets the value of CountryCode.
+func (s *TaxNumberSchemeCreate) SetCountryCode(val string) {
+	s.CountryCode = val
+}
+
+// SetRegion sets the value of Region.
+func (s *TaxNumberSchemeCreate) SetRegion(val OptString) {
+	s.Region = val
+}
+
+// SetName sets the value of Name.
+func (s *TaxNumberSchemeCreate) SetName(val string) {
+	s.Name = val
+}
+
+// SetIsDefault sets the value of IsDefault.
+func (s *TaxNumberSchemeCreate) SetIsDefault(val OptBool) {
+	s.IsDefault = val
+}
+
+// SetPattern sets the value of Pattern.
+func (s *TaxNumberSchemeCreate) SetPattern(val OptString) {
+	s.Pattern = val
+}
+
+// SetOnMismatch sets the value of OnMismatch.
+func (s *TaxNumberSchemeCreate) SetOnMismatch(val OptString) {
+	s.OnMismatch = val
+}
+
+// TaxNumberSchemeHeaders wraps TaxNumberScheme with response headers.
+type TaxNumberSchemeHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Location           OptString
+	Response           TaxNumberScheme
+}
+
+// GetETag returns the value of ETag.
+func (s *TaxNumberSchemeHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *TaxNumberSchemeHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetLocation returns the value of Location.
+func (s *TaxNumberSchemeHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *TaxNumberSchemeHeaders) GetResponse() TaxNumberScheme {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *TaxNumberSchemeHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *TaxNumberSchemeHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetLocation sets the value of Location.
+func (s *TaxNumberSchemeHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *TaxNumberSchemeHeaders) SetResponse(val TaxNumberScheme) {
+	s.Response = val
+}
+
+func (*TaxNumberSchemeHeaders) createTaxNumberSchemeRes() {}
+
+// One page of tax number schemes.
+// Ref: #/components/schemas/TaxNumberSchemePage
+type TaxNumberSchemePage struct {
+	// The schemes on this page.
+	Items []TaxNumberScheme `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *TaxNumberSchemePage) GetItems() []TaxNumberScheme {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *TaxNumberSchemePage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *TaxNumberSchemePage) SetItems(val []TaxNumberScheme) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *TaxNumberSchemePage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*TaxNumberSchemePage) listTaxNumberSchemesRes() {}
+
+// Merge patch for a tax number scheme: only what is given changes.
+// Ref: #/components/schemas/TaxNumberSchemeUpdate
+type TaxNumberSchemeUpdate struct {
+	// The region that issues the number; null: the country itself.
+	Region OptNilString `json:"region"`
+	// Its new name.
+	Name OptString `json:"name"`
+	// Whether a form offers it first for its country.
+	IsDefault OptBool `json:"is_default"`
+	// The regular expression (RE2) the whole of a number must match; null: none.
+	Pattern OptNilString `json:"pattern"`
+	// What a number that does not match the pattern is: `error` or `warning`. Open enumeration: values may
+	// be added within /v1.
+	OnMismatch OptString `json:"on_mismatch"`
+	// Taken out of use for new numbers (false) or back into it (true).
+	IsActive OptBool `json:"is_active"`
+}
+
+// GetRegion returns the value of Region.
+func (s *TaxNumberSchemeUpdate) GetRegion() OptNilString {
+	return s.Region
+}
+
+// GetName returns the value of Name.
+func (s *TaxNumberSchemeUpdate) GetName() OptString {
+	return s.Name
+}
+
+// GetIsDefault returns the value of IsDefault.
+func (s *TaxNumberSchemeUpdate) GetIsDefault() OptBool {
+	return s.IsDefault
+}
+
+// GetPattern returns the value of Pattern.
+func (s *TaxNumberSchemeUpdate) GetPattern() OptNilString {
+	return s.Pattern
+}
+
+// GetOnMismatch returns the value of OnMismatch.
+func (s *TaxNumberSchemeUpdate) GetOnMismatch() OptString {
+	return s.OnMismatch
+}
+
+// GetIsActive returns the value of IsActive.
+func (s *TaxNumberSchemeUpdate) GetIsActive() OptBool {
+	return s.IsActive
+}
+
+// SetRegion sets the value of Region.
+func (s *TaxNumberSchemeUpdate) SetRegion(val OptNilString) {
+	s.Region = val
+}
+
+// SetName sets the value of Name.
+func (s *TaxNumberSchemeUpdate) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetIsDefault sets the value of IsDefault.
+func (s *TaxNumberSchemeUpdate) SetIsDefault(val OptBool) {
+	s.IsDefault = val
+}
+
+// SetPattern sets the value of Pattern.
+func (s *TaxNumberSchemeUpdate) SetPattern(val OptNilString) {
+	s.Pattern = val
+}
+
+// SetOnMismatch sets the value of OnMismatch.
+func (s *TaxNumberSchemeUpdate) SetOnMismatch(val OptString) {
+	s.OnMismatch = val
+}
+
+// SetIsActive sets the value of IsActive.
+func (s *TaxNumberSchemeUpdate) SetIsActive(val OptBool) {
+	s.IsActive = val
 }
 
 // A filing period of a tax registration: its first and last day.
@@ -163121,6 +163680,7 @@ func (*TooManyRequestsHeaders) createStatisticalKeyFigureRes()                  
 func (*TooManyRequestsHeaders) createStockTransportOrderRes()                   {}
 func (*TooManyRequestsHeaders) createSupplierInvoiceRes()                       {}
 func (*TooManyRequestsHeaders) createSupplierQuotationRes()                     {}
+func (*TooManyRequestsHeaders) createTaxNumberSchemeRes()                       {}
 func (*TooManyRequestsHeaders) createUnitOfMeasureRes()                         {}
 func (*TooManyRequestsHeaders) createUploadRes()                                {}
 func (*TooManyRequestsHeaders) createVarianceCommentRes()                       {}
@@ -163345,6 +163905,7 @@ func (*TooManyRequestsHeaders) getSupplierInvoiceDocumentRes()                  
 func (*TooManyRequestsHeaders) getSupplierInvoiceRes()                          {}
 func (*TooManyRequestsHeaders) getTaxAuditFileContentRes()                      {}
 func (*TooManyRequestsHeaders) getTaxAuditFileRes()                             {}
+func (*TooManyRequestsHeaders) getTaxNumberSchemeRes()                          {}
 func (*TooManyRequestsHeaders) getTaxReturnDraftRes()                           {}
 func (*TooManyRequestsHeaders) getTaxReturnRes()                                {}
 func (*TooManyRequestsHeaders) getUnitOfMeasureRes()                            {}
@@ -163561,12 +164122,14 @@ func (*TooManyRequestsHeaders) listSupplierInvoicesRes()                        
 func (*TooManyRequestsHeaders) listSupplierQuotationsRes()                      {}
 func (*TooManyRequestsHeaders) listTMSMessagesRes()                             {}
 func (*TooManyRequestsHeaders) listTaxAuditFilesRes()                           {}
+func (*TooManyRequestsHeaders) listTaxNumberSchemesRes()                        {}
 func (*TooManyRequestsHeaders) listTaxPeriodsRes()                              {}
 func (*TooManyRequestsHeaders) listTaxRegistrationsRes()                        {}
 func (*TooManyRequestsHeaders) listTaxReturnDraftItemsRes()                     {}
 func (*TooManyRequestsHeaders) listTaxReturnsRes()                              {}
 func (*TooManyRequestsHeaders) listUnappliedReceiptsRes()                       {}
 func (*TooManyRequestsHeaders) listUnitsOfMeasureRes()                          {}
+func (*TooManyRequestsHeaders) listUnlistedTaxNumbersRes()                      {}
 func (*TooManyRequestsHeaders) listVarianceCommentsRes()                        {}
 func (*TooManyRequestsHeaders) listWMSMessagesRes()                             {}
 func (*TooManyRequestsHeaders) listWebhookDeliveriesRes()                       {}
@@ -163779,6 +164342,7 @@ func (*TooManyRequestsHeaders) updateScheduleLineRes()                          
 func (*TooManyRequestsHeaders) updateSegmentRes()                               {}
 func (*TooManyRequestsHeaders) updateSopPlanRes()                               {}
 func (*TooManyRequestsHeaders) updateSupplierInvoiceRes()                       {}
+func (*TooManyRequestsHeaders) updateTaxNumberSchemeRes()                       {}
 func (*TooManyRequestsHeaders) updateUnitOfMeasureRes()                         {}
 func (*TooManyRequestsHeaders) updateWebhookSubscriptionRes()                   {}
 func (*TooManyRequestsHeaders) updateYearCloseTaskRes()                         {}
@@ -164285,6 +164849,7 @@ func (*UnauthorizedHeaders) createStatisticalKeyFigureRes()                  {}
 func (*UnauthorizedHeaders) createStockTransportOrderRes()                   {}
 func (*UnauthorizedHeaders) createSupplierInvoiceRes()                       {}
 func (*UnauthorizedHeaders) createSupplierQuotationRes()                     {}
+func (*UnauthorizedHeaders) createTaxNumberSchemeRes()                       {}
 func (*UnauthorizedHeaders) createUnitOfMeasureRes()                         {}
 func (*UnauthorizedHeaders) createUploadRes()                                {}
 func (*UnauthorizedHeaders) createVarianceCommentRes()                       {}
@@ -164509,6 +165074,7 @@ func (*UnauthorizedHeaders) getSupplierInvoiceDocumentRes()                  {}
 func (*UnauthorizedHeaders) getSupplierInvoiceRes()                          {}
 func (*UnauthorizedHeaders) getTaxAuditFileContentRes()                      {}
 func (*UnauthorizedHeaders) getTaxAuditFileRes()                             {}
+func (*UnauthorizedHeaders) getTaxNumberSchemeRes()                          {}
 func (*UnauthorizedHeaders) getTaxReturnDraftRes()                           {}
 func (*UnauthorizedHeaders) getTaxReturnRes()                                {}
 func (*UnauthorizedHeaders) getUnitOfMeasureRes()                            {}
@@ -164725,12 +165291,14 @@ func (*UnauthorizedHeaders) listSupplierInvoicesRes()                        {}
 func (*UnauthorizedHeaders) listSupplierQuotationsRes()                      {}
 func (*UnauthorizedHeaders) listTMSMessagesRes()                             {}
 func (*UnauthorizedHeaders) listTaxAuditFilesRes()                           {}
+func (*UnauthorizedHeaders) listTaxNumberSchemesRes()                        {}
 func (*UnauthorizedHeaders) listTaxPeriodsRes()                              {}
 func (*UnauthorizedHeaders) listTaxRegistrationsRes()                        {}
 func (*UnauthorizedHeaders) listTaxReturnDraftItemsRes()                     {}
 func (*UnauthorizedHeaders) listTaxReturnsRes()                              {}
 func (*UnauthorizedHeaders) listUnappliedReceiptsRes()                       {}
 func (*UnauthorizedHeaders) listUnitsOfMeasureRes()                          {}
+func (*UnauthorizedHeaders) listUnlistedTaxNumbersRes()                      {}
 func (*UnauthorizedHeaders) listVarianceCommentsRes()                        {}
 func (*UnauthorizedHeaders) listWMSMessagesRes()                             {}
 func (*UnauthorizedHeaders) listWebhookDeliveriesRes()                       {}
@@ -164943,6 +165511,7 @@ func (*UnauthorizedHeaders) updateScheduleLineRes()                          {}
 func (*UnauthorizedHeaders) updateSegmentRes()                               {}
 func (*UnauthorizedHeaders) updateSopPlanRes()                               {}
 func (*UnauthorizedHeaders) updateSupplierInvoiceRes()                       {}
+func (*UnauthorizedHeaders) updateTaxNumberSchemeRes()                       {}
 func (*UnauthorizedHeaders) updateUnitOfMeasureRes()                         {}
 func (*UnauthorizedHeaders) updateWebhookSubscriptionRes()                   {}
 func (*UnauthorizedHeaders) updateYearCloseTaskRes()                         {}
@@ -165396,6 +165965,102 @@ func (s *UnitOfMeasureUpdate) SetExternalCode(val OptNilString) {
 func (s *UnitOfMeasureUpdate) SetRetired(val OptBool) {
 	s.Retired = val
 }
+
+// A business partner with its tax numbers whose scheme is not in the tenant's list.
+// Ref: #/components/schemas/UnlistedTaxNumbers
+type UnlistedTaxNumbers struct {
+	// The partner (`GET /v1/business-partners/{id}`).
+	PartnerID uuid.UUID `json:"partner_id"`
+	// Its number.
+	PartnerNumber string `json:"partner_number"`
+	// Its name.
+	PartnerName string `json:"partner_name"`
+	// Its country, which need not be the one that issued the number.
+	PartnerCountryCode string `json:"partner_country_code"`
+	// Its numbers under schemes that are not in the list, masked, by scheme.
+	TaxIdentifiers []TaxIdentifier `json:"tax_identifiers"`
+}
+
+// GetPartnerID returns the value of PartnerID.
+func (s *UnlistedTaxNumbers) GetPartnerID() uuid.UUID {
+	return s.PartnerID
+}
+
+// GetPartnerNumber returns the value of PartnerNumber.
+func (s *UnlistedTaxNumbers) GetPartnerNumber() string {
+	return s.PartnerNumber
+}
+
+// GetPartnerName returns the value of PartnerName.
+func (s *UnlistedTaxNumbers) GetPartnerName() string {
+	return s.PartnerName
+}
+
+// GetPartnerCountryCode returns the value of PartnerCountryCode.
+func (s *UnlistedTaxNumbers) GetPartnerCountryCode() string {
+	return s.PartnerCountryCode
+}
+
+// GetTaxIdentifiers returns the value of TaxIdentifiers.
+func (s *UnlistedTaxNumbers) GetTaxIdentifiers() []TaxIdentifier {
+	return s.TaxIdentifiers
+}
+
+// SetPartnerID sets the value of PartnerID.
+func (s *UnlistedTaxNumbers) SetPartnerID(val uuid.UUID) {
+	s.PartnerID = val
+}
+
+// SetPartnerNumber sets the value of PartnerNumber.
+func (s *UnlistedTaxNumbers) SetPartnerNumber(val string) {
+	s.PartnerNumber = val
+}
+
+// SetPartnerName sets the value of PartnerName.
+func (s *UnlistedTaxNumbers) SetPartnerName(val string) {
+	s.PartnerName = val
+}
+
+// SetPartnerCountryCode sets the value of PartnerCountryCode.
+func (s *UnlistedTaxNumbers) SetPartnerCountryCode(val string) {
+	s.PartnerCountryCode = val
+}
+
+// SetTaxIdentifiers sets the value of TaxIdentifiers.
+func (s *UnlistedTaxNumbers) SetTaxIdentifiers(val []TaxIdentifier) {
+	s.TaxIdentifiers = val
+}
+
+// One page of partners with unlisted tax numbers.
+// Ref: #/components/schemas/UnlistedTaxNumbersPage
+type UnlistedTaxNumbersPage struct {
+	// The partners on this page, by number.
+	Items []UnlistedTaxNumbers `json:"items"`
+	// Opaque cursor for the next page; absent on the last page.
+	NextPageToken OptString `json:"next_page_token"`
+}
+
+// GetItems returns the value of Items.
+func (s *UnlistedTaxNumbersPage) GetItems() []UnlistedTaxNumbers {
+	return s.Items
+}
+
+// GetNextPageToken returns the value of NextPageToken.
+func (s *UnlistedTaxNumbersPage) GetNextPageToken() OptString {
+	return s.NextPageToken
+}
+
+// SetItems sets the value of Items.
+func (s *UnlistedTaxNumbersPage) SetItems(val []UnlistedTaxNumbers) {
+	s.Items = val
+}
+
+// SetNextPageToken sets the value of NextPageToken.
+func (s *UnlistedTaxNumbersPage) SetNextPageToken(val OptString) {
+	s.NextPageToken = val
+}
+
+func (*UnlistedTaxNumbersPage) listUnlistedTaxNumbersRes() {}
 
 type UnlockFiscalPeriodBadRequest Problem
 
@@ -167854,6 +168519,69 @@ func (*UpdateSupplierInvoicePreconditionRequired) updateSupplierInvoiceRes() {}
 type UpdateSupplierInvoiceUnprocessableEntity Problem
 
 func (*UpdateSupplierInvoiceUnprocessableEntity) updateSupplierInvoiceRes() {}
+
+type UpdateTaxNumberSchemeBadRequest Problem
+
+func (*UpdateTaxNumberSchemeBadRequest) updateTaxNumberSchemeRes() {}
+
+type UpdateTaxNumberSchemeForbidden Problem
+
+func (*UpdateTaxNumberSchemeForbidden) updateTaxNumberSchemeRes() {}
+
+type UpdateTaxNumberSchemeNotFound Problem
+
+func (*UpdateTaxNumberSchemeNotFound) updateTaxNumberSchemeRes() {}
+
+// UpdateTaxNumberSchemeOKHeaders wraps TaxNumberScheme with response headers.
+type UpdateTaxNumberSchemeOKHeaders struct {
+	ETag               OptString
+	IdempotentReplayed OptBool
+	Response           TaxNumberScheme
+}
+
+// GetETag returns the value of ETag.
+func (s *UpdateTaxNumberSchemeOKHeaders) GetETag() OptString {
+	return s.ETag
+}
+
+// GetIdempotentReplayed returns the value of IdempotentReplayed.
+func (s *UpdateTaxNumberSchemeOKHeaders) GetIdempotentReplayed() OptBool {
+	return s.IdempotentReplayed
+}
+
+// GetResponse returns the value of Response.
+func (s *UpdateTaxNumberSchemeOKHeaders) GetResponse() TaxNumberScheme {
+	return s.Response
+}
+
+// SetETag sets the value of ETag.
+func (s *UpdateTaxNumberSchemeOKHeaders) SetETag(val OptString) {
+	s.ETag = val
+}
+
+// SetIdempotentReplayed sets the value of IdempotentReplayed.
+func (s *UpdateTaxNumberSchemeOKHeaders) SetIdempotentReplayed(val OptBool) {
+	s.IdempotentReplayed = val
+}
+
+// SetResponse sets the value of Response.
+func (s *UpdateTaxNumberSchemeOKHeaders) SetResponse(val TaxNumberScheme) {
+	s.Response = val
+}
+
+func (*UpdateTaxNumberSchemeOKHeaders) updateTaxNumberSchemeRes() {}
+
+type UpdateTaxNumberSchemePreconditionFailed Problem
+
+func (*UpdateTaxNumberSchemePreconditionFailed) updateTaxNumberSchemeRes() {}
+
+type UpdateTaxNumberSchemePreconditionRequired Problem
+
+func (*UpdateTaxNumberSchemePreconditionRequired) updateTaxNumberSchemeRes() {}
+
+type UpdateTaxNumberSchemeUnprocessableEntity Problem
+
+func (*UpdateTaxNumberSchemeUnprocessableEntity) updateTaxNumberSchemeRes() {}
 
 type UpdateUnitOfMeasureBadRequest Problem
 

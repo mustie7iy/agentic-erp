@@ -45,7 +45,7 @@ func partnerToAPI(p Partner) gen.BusinessPartner {
 		out.Addresses = append(out.Addresses, ga)
 	}
 	for _, t := range p.TaxIdentifiers {
-		out.TaxIdentifiers = append(out.TaxIdentifiers, gen.TaxIdentifier(t))
+		out.TaxIdentifiers = append(out.TaxIdentifiers, taxIdentifierAPI(t))
 	}
 	if p.GroupCompanyID != nil {
 		out.GroupCompanyID = gen.NewOptUUID(*p.GroupCompanyID)
@@ -143,7 +143,10 @@ func (e *Endpoints) partnerOut(ctx context.Context, p Partner) (gen.BusinessPart
 	if err := nameGroupCompanies(ctx, e.LegalEntities, access, &out); err != nil {
 		return out, err
 	}
-	return out, nameAccounts(ctx, e.Accounts, &out)
+	if err := nameAccounts(ctx, e.Accounts, &out); err != nil {
+		return out, err
+	}
+	return out, flagNonResidents(ctx, e.Keys, &out)
 }
 
 func changeToAPI(c Change) gen.PartnerChange {
@@ -376,6 +379,9 @@ func (e *Endpoints) ListBusinessPartners(ctx context.Context, params gen.ListBus
 		return nil, err
 	}
 	if err := nameAccounts(ctx, e.Accounts, reps...); err != nil {
+		return nil, err
+	}
+	if err := flagNonResidents(ctx, e.Keys, reps...); err != nil {
 		return nil, err
 	}
 	return &gen.BusinessPartnerPage{Items: items, NextPageToken: next}, nil

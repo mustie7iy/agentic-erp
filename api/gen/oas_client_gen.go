@@ -2702,7 +2702,9 @@ type Invoker interface {
 	// Requests a down payment to a supplier (SAP F-47, special G/L F): a payables document, not a ledger
 	// posting (ADR-0037). It moves no value until a payment run pays it, which posts the down payment on
 	// the legal entity's down payment account. Created `open`. With an input tax code, the tax the amount
-	// includes is computed and claimed when it is paid.
+	// includes is computed and claimed when it is paid; a supplier whose tax number is a non-resident
+	// simplified registration is paid one without a tax code (409 `payables.input_tax_review_required`;
+	// ADR-0088), its tax being claimed with the invoice once a person has reviewed it.
 	//
 	// POST /v1/down-payment-requests
 	CreateDownPaymentRequest(ctx context.Context, request *DownPaymentRequestCreate, params CreateDownPaymentRequestParams) (CreateDownPaymentRequestRes, error)
@@ -3707,13 +3709,13 @@ type Invoker interface {
 	// `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a
 	// trade licence's authority or a passport's issuing country; without it the document is kept invalid,
 	// `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer
-	// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`,
-	// and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061
-	// As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's
-	// subdivision required, and the goods' deliver-to address, the customer's, checked by
-	// `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax
-	// code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O,
-	// ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
+	// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme
+	// `AE_VAT_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an
+	// export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on
+	// Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's,
+	// checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with
+	// its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E
+	// and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
 	// configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE),
 	// the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals,
 	// the VAT total in AED as the posting converted it when the document is not in AED, and the
@@ -4519,7 +4521,11 @@ type Invoker interface {
 	// CreateSupplierInvoice invokes createSupplierInvoice operation.
 	//
 	// Creates a parked supplier invoice. The same supplier reference for the same supplier is refused with
-	// 409 `payables.duplicate_invoice` (normalized: case, spaces and punctuation ignored).
+	// 409 `payables.duplicate_invoice` (normalized: case, spaces and punctuation ignored). An invoice with
+	// tax of a supplier whose tax number is a non-resident simplified registration
+	// (`non_resident_registration`; ADR-0088, unsigned) is created `on_hold`, as is one that is captured
+	// or received: a person reviews whether its input tax may be claimed and releases it
+	// (`releaseSupplierInvoice`).
 	//
 	// POST /v1/supplier-invoices
 	CreateSupplierInvoice(ctx context.Context, request *SupplierInvoiceCreate, params CreateSupplierInvoiceParams) (CreateSupplierInvoiceRes, error)
@@ -4546,6 +4552,18 @@ type Invoker interface {
 	//
 	// POST /v1/rfqs/{id}/quotations
 	CreateSupplierQuotation(ctx context.Context, request *SupplierQuotationCreate, params CreateSupplierQuotationParams) (CreateSupplierQuotationRes, error)
+	// CreateTaxNumberScheme invokes createTaxNumberScheme operation.
+	//
+	// Adds a scheme to the tenant's list (ADR-0088): a `code` that starts with its country's code and an
+	// underscore and that no scheme of the tenant's has (409 `partner.tax_scheme_taken`), a `name`, the
+	// `region` that issues the number, absent for the country itself, whether a form offers it first in
+	// its country (`is_default`, one active scheme a country: 409 `partner.tax_scheme_default_taken`), the
+	// `pattern` a number is checked against (422 `partner.invalid_tax_scheme_pattern` for one that is no
+	// regular expression), absent for none, and what a number that does not match is (`on_mismatch`).
+	// Audited, and published as TaxNumberSchemeChanged. Human-only (`x-agent: false`).
+	//
+	// POST /v1/tax-number-schemes
+	CreateTaxNumberScheme(ctx context.Context, request *TaxNumberSchemeCreate, params CreateTaxNumberSchemeParams) (CreateTaxNumberSchemeRes, error)
 	// CreateUnitOfMeasure invokes createUnitOfMeasure operation.
 	//
 	// Adds a unit of measure of the tenant's own beyond the standard list (ADR-0082 As built V336), such
@@ -7731,6 +7749,12 @@ type Invoker interface {
 	//
 	// GET /v1/tax-audit-files/{id}/content
 	GetTaxAuditFileContent(ctx context.Context, params GetTaxAuditFileContentParams) (GetTaxAuditFileContentRes, error)
+	// GetTaxNumberScheme invokes getTaxNumberScheme operation.
+	//
+	// One tax number scheme of the tenant's list (ADR-0088), active or not, with its version (`ETag`).
+	//
+	// GET /v1/tax-number-schemes/{id}
+	GetTaxNumberScheme(ctx context.Context, params GetTaxNumberSchemeParams) (GetTaxNumberSchemeRes, error)
 	// GetTaxReturn invokes getTaxReturn operation.
 	//
 	// Returns one tax return (ADR-0049 §11, T61i), the object of a `tax_return` approval request (its
@@ -7816,7 +7840,9 @@ type Invoker interface {
 	GrantRolePermission(ctx context.Context, request *RolePermissionCreate, params GrantRolePermissionParams) (GrantRolePermissionRes, error)
 	// HoldSupplierInvoice invokes holdSupplierInvoice operation.
 	//
-	// Puts a parked invoice on hold with a reason. Requires status `parked`.
+	// Puts a parked invoice on hold with a reason. Requires status `parked`. When its supplier's tax
+	// number is a non-resident simplified registration and nobody has reviewed the input tax it claims
+	// (ADR-0088), `hold_reason` says that too.
 	//
 	// POST /v1/supplier-invoices/{id}:hold
 	HoldSupplierInvoice(ctx context.Context, request *ReasonInput, params HoldSupplierInvoiceParams) (HoldSupplierInvoiceRes, error)
@@ -9301,16 +9327,16 @@ type Invoker interface {
 	// by its description and flagged inactive when the material is blocked, another key is named by
 	// itself, and no entry has an id. `number_range_document_type` is the document types number ranges
 	// exist for, of the companies the caller may act in or of the one given, as `listNumberRanges` filters
-	// by them, named by their code. `tax_number_scheme` is the schemes of the tax numbers the tenant's
-	// business partners hold, each once, and the one scheme the API itself checks for (`AE_TRN`); the API
-	// keeps no list of a country's schemes, so a scheme no partner holds yet is not listed, and an entry's
-	// name is its code. `language_tag` is the language tags a material's descriptions are chosen from: the
-	// languages the product ships in (`en`, `fr-CA`) and the tags the tenant's materials carry, named by
-	// their code (a material takes any well-formed tag). `model_alias` is the model aliases an agent's
-	// profile may name, the same for every tenant, named by their code. Two kinds are a consolidation
-	// group's and need `group_code` (422 `lookup.group_required` naming `group_code`; a group the active
-	// configuration does not have, or one whose parent and members the caller may not all act in, is
-	// answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
+	// by them, named by their code. `tax_number_scheme` is the active schemes of the tenant's list of tax
+	// number schemes (`listTaxNumberSchemes`, ADR-0088), of one country with `country_code`: an entry
+	// carries its country, the region that issues the number when it is not the whole country, and whether
+	// a form offers it first (`is_default`). `language_tag` is the language tags a material's descriptions
+	// are chosen from: the languages the product ships in (`en`, `fr-CA`) and the tags the tenant's
+	// materials carry, named by their code (a material takes any well-formed tag). `model_alias` is the
+	// model aliases an agent's profile may name, the same for every tenant, named by their code. Two kinds
+	// are a consolidation group's and need `group_code` (422 `lookup.group_required` naming `group_code`;
+	// a group the active configuration does not have, or one whose parent and members the caller may not
+	// all act in, is answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
 	// `group_fiscal_period`, the fiscal years and the regular periods (no special period) the group's
 	// parent has in the leading ledger, which a consolidation run is checked against, coded and named as
 	// `fiscal_year` and `fiscal_period` are and never flagged inactive, since a run consolidates a closed
@@ -10120,6 +10146,17 @@ type Invoker interface {
 	//
 	// GET /v1/tax-audit-files
 	ListTaxAuditFiles(ctx context.Context, params ListTaxAuditFilesParams) (ListTaxAuditFilesRes, error)
+	// ListTaxNumberSchemes invokes listTaxNumberSchemes operation.
+	//
+	// The tenant's tax number schemes (ADR-0088; product owner 2026-12-30): what a partner's tax number
+	// may be given under, each of the country that issues it, by code. The list is the tenant's own
+	// reference data: every tenant starts with the ten schemes of the United Arab Emirates and Canada the
+	// product owner gave, which no tax adviser has confirmed (unsigned), and its administrators add,
+	// change and deactivate them. A form reads the active ones through the pick list `tax_number_scheme`
+	// (`listLookupEntries`). Sortable by: `code`.
+	//
+	// GET /v1/tax-number-schemes
+	ListTaxNumberSchemes(ctx context.Context, params ListTaxNumberSchemesParams) (ListTaxNumberSchemesRes, error)
 	// ListTaxPeriods invokes listTaxPeriods operation.
 	//
 	// The registration's filing periods (ADR-0049 §10, T61g), by start date: the first starts on its
@@ -10186,6 +10223,18 @@ type Invoker interface {
 	//
 	// GET /v1/units-of-measure
 	ListUnitsOfMeasure(ctx context.Context) (ListUnitsOfMeasureRes, error)
+	// ListUnlistedTaxNumbers invokes listUnlistedTaxNumbers operation.
+	//
+	// The business partners holding a tax number under a scheme that is not in the tenant's list of tax
+	// number schemes, active or not (ADR-0088; product owner 2026-12-30: existing values that do not match
+	// are listed for a person to review, not guessed or deleted), by the partner's number, each with those
+	// numbers, masked. They were typed before the list existed or came with a migration run. Each stays on
+	// its partner as it was recorded; adding its scheme to the list takes it off this one. The name and
+	// the numbers of a partner whose personal data is blocked are masked as on the partner itself; a
+	// partner whose personal data is deleted is left out, its number being gone.
+	//
+	// GET /v1/unlisted-tax-numbers
+	ListUnlistedTaxNumbers(ctx context.Context, params ListUnlistedTaxNumbersParams) (ListUnlistedTaxNumbersRes, error)
 	// ListVarianceComments invokes listVarianceComments operation.
 	//
 	// The variance comments of the period closes of the legal entities the caller may act in (ADR-0058
@@ -10769,7 +10818,7 @@ type Invoker interface {
 	// there is refused (422 `receivables.customer_not_usable`). An item under a reverse-charge supply code
 	// (an output code of kind `reverse_charge`, such as the UAE pack's `DRS` since 2026.13, unsigned: the
 	// recipient accounts for the tax; ADR-0049 As built A004) posts only to a customer holding a UAE tax
-	// registration number (a tax identifier of scheme `AE_TRN`, the buyer's TRN its e-invoice names;
+	// registration number (a tax identifier of scheme `AE_VAT_TRN`, the buyer's TRN its e-invoice names;
 	// another scheme does not count): otherwise 422 `receivables.reverse_charge_recipient_unregistered`,
 	// naming the item and the customer. The tax is calculated again on the invoice date: when the codes no
 	// longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and
@@ -11248,22 +11297,24 @@ type Invoker interface {
 	// PostSupplierInvoice invokes postSupplierInvoice operation.
 	//
 	// Posts the invoice to the ledger (supplier reconciliation, expense or GR/IR, input tax). Requires
-	// status `parked`, a clean latest match of the invoice as it now stands for PO-based invoices (or an
-	// exception approved at the invoice's current version; 409 `payables.match_required` otherwise: an
-	// invoice changed after its match, including a hold and release by hand, is matched again, and an edit
-	// unlinks an approved exception), an open period and an unblocked supplier. The invoice is matched
-	// again under its order items' locks: 409 `payables.match_outdated`, the invoice left parked, when
-	// documents posted on the order since (another invoice past the received quantity, a credit memo past
-	// the invoiced one), a change of the order or of the tolerances leave it with an issue its clean
-	// match, or the match its exception was approved on, did not have; the problem's `match_issues` are
-	// those issues. A credit memo or subsequent credit naming an invoice (`reference_invoice_id`), on a
-	// purchase order or not, posts only while the gross amounts of the posted credit memos and subsequent
-	// credits naming that invoice, with its own `gross_amount`, do not exceed that invoice's
-	// `gross_amount`: 422 `payables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving
-	// the invoice, its gross amount, the amount already credited and the amount refused. The limit is the
-	// invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed
-	// credit frees its amount; a credit naming no invoice has no such limit. It is checked under a lock on
-	// the named invoice, so of two credits posted at once that together exceed it one is refused.
+	// status `parked`, a person's review of input tax charged by a non-resident simplified registration
+	// (409 `payables.input_tax_review_required`; ADR-0088), a clean latest match of the invoice as it now
+	// stands for PO-based invoices (or an exception approved at the invoice's current version; 409
+	// `payables.match_required` otherwise: an invoice changed after its match, including a hold and
+	// release by hand, is matched again, and an edit unlinks an approved exception), an open period and an
+	// unblocked supplier. The invoice is matched again under its order items' locks: 409
+	// `payables.match_outdated`, the invoice left parked, when documents posted on the order since
+	// (another invoice past the received quantity, a credit memo past the invoiced one), a change of the
+	// order or of the tolerances leave it with an issue its clean match, or the match its exception was
+	// approved on, did not have; the problem's `match_issues` are those issues. A credit memo or
+	// subsequent credit naming an invoice (`reference_invoice_id`), on a purchase order or not, posts only
+	// while the gross amounts of the posted credit memos and subsequent credits naming that invoice, with
+	// its own `gross_amount`, do not exceed that invoice's `gross_amount`: 422
+	// `payables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving the invoice, its
+	// gross amount, the amount already credited and the amount refused. The limit is the invoice's gross
+	// amount, not what is still open of it, so a paid invoice is credited too; a reversed credit frees its
+	// amount; a credit naming no invoice has no such limit. It is checked under a lock on the named
+	// invoice, so of two credits posted at once that together exceed it one is refused.
 	//
 	// POST /v1/supplier-invoices/{id}:post
 	PostSupplierInvoice(ctx context.Context, request OptSupplierInvoicePost, params PostSupplierInvoiceParams) (PostSupplierInvoiceRes, error)
@@ -12023,7 +12074,9 @@ type Invoker interface {
 	ReleaseSalesOrderCreditBlock(ctx context.Context, params ReleaseSalesOrderCreditBlockParams) (ReleaseSalesOrderCreditBlockRes, error)
 	// ReleaseSupplierInvoice invokes releaseSupplierInvoice operation.
 	//
-	// Returns an invoice on hold to `parked`. Requires status `on_hold`.
+	// Returns an invoice on hold to `parked`. Requires status `on_hold`. When the invoice is on hold for
+	// the review of its input tax (`hold_reason` says so; ADR-0088), a person's release is that review; an
+	// agent's or a service's is not, and the invoice then does not post.
 	//
 	// POST /v1/supplier-invoices/{id}:release
 	ReleaseSupplierInvoice(ctx context.Context, request OptDecisionInput, params ReleaseSupplierInvoiceParams) (ReleaseSupplierInvoiceRes, error)
@@ -14329,6 +14382,18 @@ type Invoker interface {
 	//
 	// PATCH /v1/supplier-invoices/{id}
 	UpdateSupplierInvoice(ctx context.Context, request *SupplierInvoiceUpdate, params UpdateSupplierInvoiceParams) (UpdateSupplierInvoiceRes, error)
+	// UpdateTaxNumberScheme invokes updateTaxNumberScheme operation.
+	//
+	// Changes a scheme of the tenant's list at the caller's version of it (`If-Match`; 412 when another
+	// change came first; ADR-0088): its `name`, `region`, `is_default`, `pattern`, `on_mismatch` and
+	// whether it `is_active`. A deactivated scheme is offered and accepted for no new number; the numbers
+	// partners hold under it stay, and `is_active` true takes it back into use. Its code and country never
+	// change, since partners' numbers name the code, and a scheme is never deleted. A new pattern is
+	// checked of the numbers entered from then on, not of those recorded. Audited with what it was and
+	// what it became, and published as TaxNumberSchemeChanged. Human-only (`x-agent: false`).
+	//
+	// PATCH /v1/tax-number-schemes/{id}
+	UpdateTaxNumberScheme(ctx context.Context, request *TaxNumberSchemeUpdate, params UpdateTaxNumberSchemeParams) (UpdateTaxNumberSchemeRes, error)
 	// UpdateUnitOfMeasure invokes updateUnitOfMeasure operation.
 	//
 	// Changes a unit of the tenant's own at the caller's version of it (`If-Match`; 412 when another
@@ -34444,7 +34509,9 @@ func (c *Client) sendCreateDisputeCase(ctx context.Context, request *DisputeCase
 // Requests a down payment to a supplier (SAP F-47, special G/L F): a payables document, not a ledger
 // posting (ADR-0037). It moves no value until a payment run pays it, which posts the down payment on
 // the legal entity's down payment account. Created `open`. With an input tax code, the tax the amount
-// includes is computed and claimed when it is paid.
+// includes is computed and claimed when it is paid; a supplier whose tax number is a non-resident
+// simplified registration is paid one without a tax code (409 `payables.input_tax_review_required`;
+// ADR-0088), its tax being claimed with the invoice once a person has reviewed it.
 //
 // POST /v1/down-payment-requests
 func (c *Client) CreateDownPaymentRequest(ctx context.Context, request *DownPaymentRequestCreate, params CreateDownPaymentRequestParams) (CreateDownPaymentRequestRes, error) {
@@ -39526,13 +39593,13 @@ func (c *Client) sendCreateOutboundDelivery(ctx context.Context, request *Outbou
 // `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a
 // trade licence's authority or a passport's issuing country; without it the document is kept invalid,
 // `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer
-// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`,
-// and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061
-// As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's
-// subdivision required, and the goods' deliver-to address, the customer's, checked by
-// `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax
-// code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O,
-// ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
+// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme
+// `AE_VAT_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an
+// export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on
+// Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's,
+// checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with
+// its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E
+// and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
 // configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE),
 // the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals,
 // the VAT total in AED as the posting converted it when the document is not in AED, and the
@@ -44927,7 +44994,11 @@ func (c *Client) sendCreateStockTransportOrder(ctx context.Context, request *Sto
 // CreateSupplierInvoice invokes createSupplierInvoice operation.
 //
 // Creates a parked supplier invoice. The same supplier reference for the same supplier is refused with
-// 409 `payables.duplicate_invoice` (normalized: case, spaces and punctuation ignored).
+// 409 `payables.duplicate_invoice` (normalized: case, spaces and punctuation ignored). An invoice with
+// tax of a supplier whose tax number is a non-resident simplified registration
+// (`non_resident_registration`; ADR-0088, unsigned) is created `on_hold`, as is one that is captured
+// or received: a person reviews whether its input tax may be claimed and releases it
+// (`releaseSupplierInvoice`).
 //
 // POST /v1/supplier-invoices
 func (c *Client) CreateSupplierInvoice(ctx context.Context, request *SupplierInvoiceCreate, params CreateSupplierInvoiceParams) (CreateSupplierInvoiceRes, error) {
@@ -45214,6 +45285,142 @@ func (c *Client) sendCreateSupplierQuotation(ctx context.Context, request *Suppl
 
 	stage = "DecodeResponse"
 	result, err := decodeCreateSupplierQuotationResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateTaxNumberScheme invokes createTaxNumberScheme operation.
+//
+// Adds a scheme to the tenant's list (ADR-0088): a `code` that starts with its country's code and an
+// underscore and that no scheme of the tenant's has (409 `partner.tax_scheme_taken`), a `name`, the
+// `region` that issues the number, absent for the country itself, whether a form offers it first in
+// its country (`is_default`, one active scheme a country: 409 `partner.tax_scheme_default_taken`), the
+// `pattern` a number is checked against (422 `partner.invalid_tax_scheme_pattern` for one that is no
+// regular expression), absent for none, and what a number that does not match is (`on_mismatch`).
+// Audited, and published as TaxNumberSchemeChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/tax-number-schemes
+func (c *Client) CreateTaxNumberScheme(ctx context.Context, request *TaxNumberSchemeCreate, params CreateTaxNumberSchemeParams) (CreateTaxNumberSchemeRes, error) {
+	res, err := c.sendCreateTaxNumberScheme(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendCreateTaxNumberScheme(ctx context.Context, request *TaxNumberSchemeCreate, params CreateTaxNumberSchemeParams) (res CreateTaxNumberSchemeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createTaxNumberScheme"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/v1/tax-number-schemes"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateTaxNumberSchemeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/tax-number-schemes"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateTaxNumberSchemeRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, CreateTaxNumberSchemeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateTaxNumberSchemeResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -79684,6 +79891,137 @@ func (c *Client) sendGetTaxAuditFileContent(ctx context.Context, params GetTaxAu
 	return result, nil
 }
 
+// GetTaxNumberScheme invokes getTaxNumberScheme operation.
+//
+// One tax number scheme of the tenant's list (ADR-0088), active or not, with its version (`ETag`).
+//
+// GET /v1/tax-number-schemes/{id}
+func (c *Client) GetTaxNumberScheme(ctx context.Context, params GetTaxNumberSchemeParams) (GetTaxNumberSchemeRes, error) {
+	res, err := c.sendGetTaxNumberScheme(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendGetTaxNumberScheme(ctx context.Context, params GetTaxNumberSchemeParams) (res GetTaxNumberSchemeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getTaxNumberScheme"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/tax-number-schemes/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, GetTaxNumberSchemeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/tax-number-schemes/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, GetTaxNumberSchemeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeGetTaxNumberSchemeResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // GetTaxReturn invokes getTaxReturn operation.
 //
 // Returns one tax return (ADR-0049 §11, T61i), the object of a `tax_return` approval request (its
@@ -80950,7 +81288,9 @@ func (c *Client) sendGrantRolePermission(ctx context.Context, request *RolePermi
 
 // HoldSupplierInvoice invokes holdSupplierInvoice operation.
 //
-// Puts a parked invoice on hold with a reason. Requires status `parked`.
+// Puts a parked invoice on hold with a reason. Requires status `parked`. When its supplier's tax
+// number is a non-resident simplified registration and nobody has reviewed the input tax it claims
+// (ADR-0088), `hold_reason` says that too.
 //
 // POST /v1/supplier-invoices/{id}:hold
 func (c *Client) HoldSupplierInvoice(ctx context.Context, request *ReasonInput, params HoldSupplierInvoiceParams) (HoldSupplierInvoiceRes, error) {
@@ -110398,16 +110738,16 @@ func (c *Client) sendListLiquidityForecastFlows(ctx context.Context, params List
 // by its description and flagged inactive when the material is blocked, another key is named by
 // itself, and no entry has an id. `number_range_document_type` is the document types number ranges
 // exist for, of the companies the caller may act in or of the one given, as `listNumberRanges` filters
-// by them, named by their code. `tax_number_scheme` is the schemes of the tax numbers the tenant's
-// business partners hold, each once, and the one scheme the API itself checks for (`AE_TRN`); the API
-// keeps no list of a country's schemes, so a scheme no partner holds yet is not listed, and an entry's
-// name is its code. `language_tag` is the language tags a material's descriptions are chosen from: the
-// languages the product ships in (`en`, `fr-CA`) and the tags the tenant's materials carry, named by
-// their code (a material takes any well-formed tag). `model_alias` is the model aliases an agent's
-// profile may name, the same for every tenant, named by their code. Two kinds are a consolidation
-// group's and need `group_code` (422 `lookup.group_required` naming `group_code`; a group the active
-// configuration does not have, or one whose parent and members the caller may not all act in, is
-// answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
+// by them, named by their code. `tax_number_scheme` is the active schemes of the tenant's list of tax
+// number schemes (`listTaxNumberSchemes`, ADR-0088), of one country with `country_code`: an entry
+// carries its country, the region that issues the number when it is not the whole country, and whether
+// a form offers it first (`is_default`). `language_tag` is the language tags a material's descriptions
+// are chosen from: the languages the product ships in (`en`, `fr-CA`) and the tags the tenant's
+// materials carry, named by their code (a material takes any well-formed tag). `model_alias` is the
+// model aliases an agent's profile may name, the same for every tenant, named by their code. Two kinds
+// are a consolidation group's and need `group_code` (422 `lookup.group_required` naming `group_code`;
+// a group the active configuration does not have, or one whose parent and members the caller may not
+// all act in, is answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
 // `group_fiscal_period`, the fiscal years and the regular periods (no special period) the group's
 // parent has in the leading ledger, which a consolidation run is checked against, coded and named as
 // `fiscal_year` and `fiscal_period` are and never flagged inactive, since a run consolidates a closed
@@ -110518,6 +110858,23 @@ func (c *Client) sendListLookupEntries(ctx context.Context, params ListLookupEnt
 
 		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
 			if val, ok := params.GroupCode.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "country_code" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "country_code",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CountryCode.Get(); ok {
 				return e.EncodeValue(conv.StringToString(val))
 			}
 			return nil
@@ -129686,6 +130043,213 @@ func (c *Client) sendListTaxAuditFiles(ctx context.Context, params ListTaxAuditF
 	return result, nil
 }
 
+// ListTaxNumberSchemes invokes listTaxNumberSchemes operation.
+//
+// The tenant's tax number schemes (ADR-0088; product owner 2026-12-30): what a partner's tax number
+// may be given under, each of the country that issues it, by code. The list is the tenant's own
+// reference data: every tenant starts with the ten schemes of the United Arab Emirates and Canada the
+// product owner gave, which no tax adviser has confirmed (unsigned), and its administrators add,
+// change and deactivate them. A form reads the active ones through the pick list `tax_number_scheme`
+// (`listLookupEntries`). Sortable by: `code`.
+//
+// GET /v1/tax-number-schemes
+func (c *Client) ListTaxNumberSchemes(ctx context.Context, params ListTaxNumberSchemesParams) (ListTaxNumberSchemesRes, error) {
+	res, err := c.sendListTaxNumberSchemes(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListTaxNumberSchemes(ctx context.Context, params ListTaxNumberSchemesParams) (res ListTaxNumberSchemesRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listTaxNumberSchemes"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/tax-number-schemes"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListTaxNumberSchemesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/tax-number-schemes"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "country_code" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "country_code",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.CountryCode.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "is_active" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "is_active",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.IsActive.Get(); ok {
+				return e.EncodeValue(conv.BoolToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "order_by" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "order_by",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.OrderBy.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListTaxNumberSchemesOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListTaxNumberSchemesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
 // ListTaxPeriods invokes listTaxPeriods operation.
 //
 // The registration's filing periods (ADR-0049 §10, T61g), by start date: the first starts on its
@@ -130897,6 +131461,180 @@ func (c *Client) sendListUnitsOfMeasure(ctx context.Context) (res ListUnitsOfMea
 
 	stage = "DecodeResponse"
 	result, err := decodeListUnitsOfMeasureResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListUnlistedTaxNumbers invokes listUnlistedTaxNumbers operation.
+//
+// The business partners holding a tax number under a scheme that is not in the tenant's list of tax
+// number schemes, active or not (ADR-0088; product owner 2026-12-30: existing values that do not match
+// are listed for a person to review, not guessed or deleted), by the partner's number, each with those
+// numbers, masked. They were typed before the list existed or came with a migration run. Each stays on
+// its partner as it was recorded; adding its scheme to the list takes it off this one. The name and
+// the numbers of a partner whose personal data is blocked are masked as on the partner itself; a
+// partner whose personal data is deleted is left out, its number being gone.
+//
+// GET /v1/unlisted-tax-numbers
+func (c *Client) ListUnlistedTaxNumbers(ctx context.Context, params ListUnlistedTaxNumbersParams) (ListUnlistedTaxNumbersRes, error) {
+	res, err := c.sendListUnlistedTaxNumbers(ctx, params)
+	return res, err
+}
+
+func (c *Client) sendListUnlistedTaxNumbers(ctx context.Context, params ListUnlistedTaxNumbersParams) (res ListUnlistedTaxNumbersRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listUnlistedTaxNumbers"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.URLTemplateKey.String("/v1/unlisted-tax-numbers"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListUnlistedTaxNumbersOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/v1/unlisted-tax-numbers"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeQueryParams"
+	q := uri.NewQueryEncoder()
+	{
+		// Encode "scheme" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "scheme",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.Scheme.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_size" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_size",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageSize.Get(); ok {
+				return e.EncodeValue(conv.Int32ToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	{
+		// Encode "page_token" parameter.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "page_token",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := params.PageToken.Get(); ok {
+				return e.EncodeValue(conv.StringToString(val))
+			}
+			return nil
+		}); err != nil {
+			return res, errors.Wrap(err, "encode query")
+		}
+	}
+	u.RawQuery = q.Values().Encode()
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "GET", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, ListUnlistedTaxNumbersOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListUnlistedTaxNumbersResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
@@ -136224,7 +136962,7 @@ func (c *Client) sendPostCreditMemoRequest(ctx context.Context, request OptCredi
 // there is refused (422 `receivables.customer_not_usable`). An item under a reverse-charge supply code
 // (an output code of kind `reverse_charge`, such as the UAE pack's `DRS` since 2026.13, unsigned: the
 // recipient accounts for the tax; ADR-0049 As built A004) posts only to a customer holding a UAE tax
-// registration number (a tax identifier of scheme `AE_TRN`, the buyer's TRN its e-invoice names;
+// registration number (a tax identifier of scheme `AE_VAT_TRN`, the buyer's TRN its e-invoice names;
 // another scheme does not count): otherwise 422 `receivables.reverse_charge_recipient_unregistered`,
 // naming the item and the customer. The tax is calculated again on the invoice date: when the codes no
 // longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and
@@ -138609,22 +139347,24 @@ func (c *Client) sendPostStockTransportGoodsReceipt(ctx context.Context, request
 // PostSupplierInvoice invokes postSupplierInvoice operation.
 //
 // Posts the invoice to the ledger (supplier reconciliation, expense or GR/IR, input tax). Requires
-// status `parked`, a clean latest match of the invoice as it now stands for PO-based invoices (or an
-// exception approved at the invoice's current version; 409 `payables.match_required` otherwise: an
-// invoice changed after its match, including a hold and release by hand, is matched again, and an edit
-// unlinks an approved exception), an open period and an unblocked supplier. The invoice is matched
-// again under its order items' locks: 409 `payables.match_outdated`, the invoice left parked, when
-// documents posted on the order since (another invoice past the received quantity, a credit memo past
-// the invoiced one), a change of the order or of the tolerances leave it with an issue its clean
-// match, or the match its exception was approved on, did not have; the problem's `match_issues` are
-// those issues. A credit memo or subsequent credit naming an invoice (`reference_invoice_id`), on a
-// purchase order or not, posts only while the gross amounts of the posted credit memos and subsequent
-// credits naming that invoice, with its own `gross_amount`, do not exceed that invoice's
-// `gross_amount`: 422 `payables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving
-// the invoice, its gross amount, the amount already credited and the amount refused. The limit is the
-// invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed
-// credit frees its amount; a credit naming no invoice has no such limit. It is checked under a lock on
-// the named invoice, so of two credits posted at once that together exceed it one is refused.
+// status `parked`, a person's review of input tax charged by a non-resident simplified registration
+// (409 `payables.input_tax_review_required`; ADR-0088), a clean latest match of the invoice as it now
+// stands for PO-based invoices (or an exception approved at the invoice's current version; 409
+// `payables.match_required` otherwise: an invoice changed after its match, including a hold and
+// release by hand, is matched again, and an edit unlinks an approved exception), an open period and an
+// unblocked supplier. The invoice is matched again under its order items' locks: 409
+// `payables.match_outdated`, the invoice left parked, when documents posted on the order since
+// (another invoice past the received quantity, a credit memo past the invoiced one), a change of the
+// order or of the tolerances leave it with an issue its clean match, or the match its exception was
+// approved on, did not have; the problem's `match_issues` are those issues. A credit memo or
+// subsequent credit naming an invoice (`reference_invoice_id`), on a purchase order or not, posts only
+// while the gross amounts of the posted credit memos and subsequent credits naming that invoice, with
+// its own `gross_amount`, do not exceed that invoice's `gross_amount`: 422
+// `payables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving the invoice, its
+// gross amount, the amount already credited and the amount refused. The limit is the invoice's gross
+// amount, not what is still open of it, so a paid invoice is credited too; a reversed credit frees its
+// amount; a credit naming no invoice has no such limit. It is checked under a lock on the named
+// invoice, so of two credits posted at once that together exceed it one is refused.
 //
 // POST /v1/supplier-invoices/{id}:post
 func (c *Client) PostSupplierInvoice(ctx context.Context, request OptSupplierInvoicePost, params PostSupplierInvoiceParams) (PostSupplierInvoiceRes, error) {
@@ -146024,7 +146764,9 @@ func (c *Client) sendReleaseSalesOrderCreditBlock(ctx context.Context, params Re
 
 // ReleaseSupplierInvoice invokes releaseSupplierInvoice operation.
 //
-// Returns an invoice on hold to `parked`. Requires status `on_hold`.
+// Returns an invoice on hold to `parked`. Requires status `on_hold`. When the invoice is on hold for
+// the review of its input tax (`hold_reason` says so; ADR-0088), a person's release is that review; an
+// agent's or a service's is not, and the invoice then does not post.
 //
 // POST /v1/supplier-invoices/{id}:release
 func (c *Client) ReleaseSupplierInvoice(ctx context.Context, request OptDecisionInput, params ReleaseSupplierInvoiceParams) (ReleaseSupplierInvoiceRes, error) {
@@ -167385,6 +168127,171 @@ func (c *Client) sendUpdateSupplierInvoice(ctx context.Context, request *Supplie
 
 	stage = "DecodeResponse"
 	result, err := decodeUpdateSupplierInvoiceResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// UpdateTaxNumberScheme invokes updateTaxNumberScheme operation.
+//
+// Changes a scheme of the tenant's list at the caller's version of it (`If-Match`; 412 when another
+// change came first; ADR-0088): its `name`, `region`, `is_default`, `pattern`, `on_mismatch` and
+// whether it `is_active`. A deactivated scheme is offered and accepted for no new number; the numbers
+// partners hold under it stay, and `is_active` true takes it back into use. Its code and country never
+// change, since partners' numbers name the code, and a scheme is never deleted. A new pattern is
+// checked of the numbers entered from then on, not of those recorded. Audited with what it was and
+// what it became, and published as TaxNumberSchemeChanged. Human-only (`x-agent: false`).
+//
+// PATCH /v1/tax-number-schemes/{id}
+func (c *Client) UpdateTaxNumberScheme(ctx context.Context, request *TaxNumberSchemeUpdate, params UpdateTaxNumberSchemeParams) (UpdateTaxNumberSchemeRes, error) {
+	res, err := c.sendUpdateTaxNumberScheme(ctx, request, params)
+	return res, err
+}
+
+func (c *Client) sendUpdateTaxNumberScheme(ctx context.Context, request *TaxNumberSchemeUpdate, params UpdateTaxNumberSchemeParams) (res UpdateTaxNumberSchemeRes, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateTaxNumberScheme"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.URLTemplateKey.String("/v1/tax-number-schemes/{id}"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, UpdateTaxNumberSchemeOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [2]string
+	pathParts[0] = "/v1/tax-number-schemes/"
+	{
+		// Encode "id" parameter.
+		e := uri.NewPathEncoder(uri.PathEncoderConfig{
+			Param:   "id",
+			Style:   uri.PathStyleSimple,
+			Explode: false,
+		})
+		if err := func() error {
+			return e.EncodeValue(conv.UUIDToString(params.ID))
+		}(); err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		encoded, err := e.Result()
+		if err != nil {
+			return res, errors.Wrap(err, "encode path")
+		}
+		pathParts[1] = encoded
+	}
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "PATCH", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeUpdateTaxNumberSchemeRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "EncodeHeaderParams"
+	h := uri.NewHeaderEncoder(r.Header)
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "If-Match",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IfMatch))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+	{
+		cfg := uri.HeaderParameterEncodingConfig{
+			Name:    "Idempotency-Key",
+			Explode: false,
+		}
+		if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+			return e.EncodeValue(conv.StringToString(params.IdempotencyKey))
+		}); err != nil {
+			return res, errors.Wrap(err, "encode header")
+		}
+	}
+
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			stage = "Security:Oidc"
+			switch err := c.securityOidc(ctx, UpdateTaxNumberSchemeOperation, r); {
+			case err == nil: // if NO error
+				satisfied[0] |= 1 << 0
+			case errors.Is(err, ogenerrors.ErrSkipClientSecurity):
+				// Skip this security.
+			default:
+				return res, errors.Wrap(err, "security \"Oidc\"")
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			return res, ogenerrors.ErrSecurityRequirementIsNotSatisfied
+		}
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeUpdateTaxNumberSchemeResponse(resp)
 	if err != nil {
 		return res, errors.Wrap(err, "decode response")
 	}
