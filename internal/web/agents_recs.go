@@ -16,8 +16,8 @@ import (
 // The recommendations' list and a recommendation's page (ADR-0036,
 // ADR-0052 §7): what agents recommended on the tenant's objects and what
 // people decided. Agents recommend; people decide, on the object's own
-// page (decideRecommendation stays on the invoice's): this page leads
-// there and changes nothing.
+// page (an invoice's), to which this page leads, or, for a count proposal,
+// here (countproposal.go).
 
 // The recommendations' outcome tabs in order, the open ones first (the
 // list's default), and their words; agentAdminObjectMax is the longest
@@ -89,6 +89,13 @@ func (s *Server) agentAdminRecDocument(w http.ResponseWriter, r *http.Request, p
 	if !ok {
 		return
 	}
+	s.showRecommendation(w, r, p, m, id, http.StatusOK, typed{}, nil)
+}
+
+// showRecommendation reads the recommendation and renders its page with
+// status: a count proposal's materials and its decision, holding what was
+// typed, and the API's refusal of the decision sent.
+func (s *Server) showRecommendation(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, status int, t typed, refused *ui.Refusal) {
 	res, err := s.API.GetRecommendation(r.Context(), gen.GetRecommendationParams{ID: id})
 	got, ok := res.(*gen.GetRecommendationOKHeaders)
 	if !ok {
@@ -101,7 +108,7 @@ func (s *Server) agentAdminRecDocument(w http.ResponseWriter, r *http.Request, p
 		ids = append(ids, by)
 	}
 	names := s.names(r.Context(), p, ids)
-	d := ui.AgentAdminRecPage{ID: v.ID.String(), ObjectID: v.ObjectID.String(), Session: ui.AgentSessionPath(v.SessionID.String()),
+	d := ui.AgentAdminRecPage{Count: s.countProposal(r, p, m, got, t, refused), ID: v.ID.String(), ObjectID: v.ObjectID.String(), Session: ui.AgentSessionPath(v.SessionID.String()),
 		Content: v.Content, ObjectType: agentAdminObjectType(v.ObjectType), Kind: labelOf(recommendationKinds, v.Kind),
 		Outcome: labelOf(recommendationOutcomes, v.Outcome.Or("")), Agent: names[v.AgentID], DecidedBy: names[v.DecidedBy.Value],
 		Decided: v.Outcome.Set, Created: v.CreatedAt, Updated: v.UpdatedAt, Audit: auditLink(m, v.ID)}
@@ -111,5 +118,5 @@ func (s *Server) agentAdminRecDocument(w http.ResponseWriter, r *http.Request, p
 			d.Decide = d.Object
 		}
 	}
-	s.render(w, r, http.StatusOK, ui.RecommendationDocument(s.page(i18n.AgentAdminRecTitle, ui.RecommendationsPath, p, m), d))
+	s.render(w, r, status, ui.RecommendationDocument(s.page(i18n.AgentAdminRecTitle, ui.RecommendationsPath, p, m), d))
 }

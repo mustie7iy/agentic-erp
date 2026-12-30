@@ -16,15 +16,16 @@ import (
 // every 30 days), and a nut and a washer, counted by an open count
 // document whose nut is counted and whose washer is not yet.
 // Differences post to account 541000 without approval up to 1,000.00.
+// more are further permissions of its people and its agent.
 type invCounts struct {
 	stack
 	plant, location, document string
 }
 
-func newInvCounts(t *testing.T) invCounts {
+func newInvCounts(t *testing.T, more ...string) invCounts {
 	t.Helper()
 	perms := append([]string{"tenancy.org.read", "inventory.stock.read", "inventory.count.write", "inventory.count.post", "inventory.count_plan.write"},
-		fixture.InventoryPermissions...)
+		append(more, fixture.InventoryPermissions...)...)
 	f := fixture.NewWith(t, nil, func(c *config.Config) {
 		fixture.Inventory(c)
 		co := c.Company("2000")

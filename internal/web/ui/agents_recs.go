@@ -65,7 +65,7 @@ func agentAdminRecTable(l AgentAdminRecList) ds.Table {
 // RecommendationDocument is a recommendation's page on the document
 // template (ADR-0036): what an agent recommended on which object and why,
 // and what a person decided. Agents recommend; people decide, on the
-// object's own page.
+// object's own page or, for a count proposal, on this one.
 func RecommendationDocument(s Shell, p AgentAdminRecPage) templ.Component {
 	return Screen(s, agentAdminRecPage(p))
 }
@@ -102,6 +102,9 @@ func agentAdminRecPage(p AgentAdminRecPage) ds.DocumentPage {
 	}
 	if len(actions) > 0 {
 		doc.Header.Actions = ds.Group(actions...)
+	}
+	if p.Count != nil {
+		doc.Notice, doc.Body = countProposalNotices(*p.Count), ds.Group(countProposalCards(*p.Count)...)
 	}
 	return doc
 }

@@ -41,7 +41,7 @@ var (
 		"quantity_exceeds_received": i18n.MatchIssueQuantity}
 	recommendationKinds = map[string]i18n.Key{"approve_with_variance": i18n.RecKindVariance, "request_credit_note": i18n.RecKindSupplierNote,
 		"reject_duplicate": i18n.RecKindDuplicate, "wait_for_goods_receipt": i18n.RecKindWait, "correct_tax": i18n.RecKindTax,
-		"other": i18n.RecKindOther}
+		countProposalKind: i18n.RecKindCount, "other": i18n.RecKindOther}
 	recommendationOutcomes = map[string]i18n.Key{"": i18n.RecOpen, "accepted": i18n.RecAccepted, "overridden": i18n.RecOverridden,
 		"ignored": i18n.RecIgnored}
 	// queueStatuses are the queue's tabs, every status first.

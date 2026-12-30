@@ -61,7 +61,7 @@ var invCountScreens = func() map[string][]Operation {
 	return map[string][]Operation{
 		"GET " + ui.CountsPath: {opMe, {ID: "listPhysicalInventoryDocuments", HiddenBy: permReadStock}, units, units,
 			{ID: "listMaterials", HiddenBy: permReadMaterials}, opPickList},
-		"GET " + ui.CountsDuePath: {opMe, {ID: "listCycleCountsDue", HiddenBy: permReadStock}, units, units},
+		"GET " + ui.CountsDuePath: {opMe, {ID: "listCycleCountsDue", HiddenBy: permReadStock}, units, units, opCompanies},
 		"GET " + ui.NewCountPath:  {opMe, units, units},
 		"POST " + ui.NewCountPath: {write("createPhysicalInventoryDocument", permInvCountWrite), opMe, units, units,
 			{ID: "listMaterials", Lookup: true}},

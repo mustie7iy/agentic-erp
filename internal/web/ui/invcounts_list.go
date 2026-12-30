@@ -109,11 +109,19 @@ func InvCountsDue(s Shell, d InvCountDue) templ.Component {
 }
 
 // invCountsDuePage fills the list: the count of the page's materials is
-// the page's primary action, once a storage location is chosen.
+// the page's primary action, once a storage location is chosen; the count
+// planning agent is asked beside it.
 func invCountsDuePage(d InvCountDue) ds.ListPage {
 	header := ds.PageHeader{Title: ds.M(i18n.InvCountDueTitle), Sub: ds.M(i18n.InvCountDueLead)}
+	var actions []templ.Component
 	if d.Count != "" {
-		header.Actions = ds.Button{Label: ds.M(i18n.InvCountDueCount), Kind: ds.Primary, Icon: "add", Href: d.Count}
+		actions = append(actions, ds.Button{Label: ds.M(i18n.InvCountDueCount), Kind: ds.Primary, Icon: "add", Href: d.Count})
+	}
+	if d.Ask != "" {
+		actions = append(actions, ds.Button{Label: ds.M(i18n.InvCountDueAsk), Icon: "sparkle", Href: d.Ask})
+	}
+	if len(actions) > 0 {
+		header.Actions = ds.Group(actions...)
 	}
 	p := ds.ListPage{Header: header, Filters: invCountDueFilters(d)}
 	switch {
