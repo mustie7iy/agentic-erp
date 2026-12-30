@@ -54,29 +54,26 @@ func (e *Endpoints) invoiceClaim(ctx context.Context, tx pgx.Tx, v Invoice) (str
 	return scheme, nil
 }
 
-// recoversTax is whether a code of the invoice's items recovers any of its
-// tax on the invoice's tax date. A code not known then, and tax stated
-// without a code, count as recovered: nothing says they are not.
+// recoversTax is whether a code the invoice's tax posts at (codedItems)
+// recovers any of it on the invoice's tax date. A code not known then
+// counts as recovering, and so does tax no code explains, which posts
+// whole to the input tax account.
 func (e *Endpoints) recoversTax(ctx context.Context, tx pgx.Tx, v Invoice) (bool, error) {
 	taxDate, err := taxDateOf(ctx, tx, v.TaxDate, v.InvoiceDate, v.ReferenceInvoiceID)
 	if err != nil {
 		return false, err
 	}
-	coded := false
-	for _, it := range v.Items {
-		if it.TaxCode == nil {
-			continue
-		}
-		coded = true
-		code, ok, err := e.Accounts.TaxCode(ctx, v.LegalEntityID, *it.TaxCode, taxDate)
+	coded := codedItems(v)
+	for _, i := range coded {
+		code, ok, err := e.Accounts.TaxCode(ctx, v.LegalEntityID, *v.Items[i].TaxCode, taxDate)
 		if err != nil {
-			return false, fmt.Errorf("payables: tax code %s of an invoice of supplier %s: %w", *it.TaxCode, v.SupplierID, err)
+			return false, fmt.Errorf("payables: tax code %s of an invoice of supplier %s: %w", *v.Items[i].TaxCode, v.SupplierID, err)
 		}
 		if !ok || slices.ContainsFunc(code.Components, func(c ledger.TaxComponent) bool { return c.RecoverablePct != "0" }) {
 			return true, nil
 		}
 	}
-	return !coded, nil
+	return len(coded) == 0, nil
 }
 
 // taxReviewHold opens the reason an invoice is on hold for the review: the

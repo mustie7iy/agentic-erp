@@ -123,7 +123,7 @@ payment run with the reason `input_tax_review_required` (migrations
   invoice, as every hold is. Payments ask nothing more of a posted one.
   An invoice whose codes recover none of its tax (a provincial sales tax,
   a blocked input tax) claims nothing and is not held.
-- *A down payment request that states a tax code* and was open before the
+- *A down payment request that states tax* and was open before the
   number was recorded is not paid: paying it posts its input tax in the
   same entry, so paying is claiming. It is cancelled and requested again
   without a tax code, and then paid. A proposed run that holds one is

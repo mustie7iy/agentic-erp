@@ -102,11 +102,12 @@ func TestInputTaxReviewOfTaxNotClaimed(t *testing.T) {
 	inputCodes(t, e)
 	e.nonResident(t, e.Supplier)
 	for name, c := range map[string]struct{ body, status string }{
-		"a cost":         {e.invoice(e.Supplier, "NC-1", "107.00", "7.00", coded(e, "100.00", "P7")), "parked"},
-		"blocked":        {e.invoice(e.Supplier, "NC-2", "105.00", "5.00", coded(e, "100.00", "B0")), "parked"},
-		"partly claimed": {e.invoice(e.Supplier, "NC-3", "119.00", "19.00", coded(e, "100.00", "M5")), "on_hold"},
-		"one of two":     {e.invoice(e.Supplier, "NC-4", "226.00", "26.00", coded(e, "100.00", "P7"), accountItem(e.expense, "100.00")), "on_hold"},
-		"without a code": {e.invoice(e.Supplier, "NC-5", "119.00", "19.00", untaxedItem(e.expense, "100.00")), "on_hold"},
+		"a cost":            {e.invoice(e.Supplier, "NC-1", "107.00", "7.00", coded(e, "100.00", "P7")), "parked"},
+		"blocked":           {e.invoice(e.Supplier, "NC-2", "105.00", "5.00", coded(e, "100.00", "B0")), "parked"},
+		"partly claimed":    {e.invoice(e.Supplier, "NC-3", "119.00", "19.00", coded(e, "100.00", "M5")), "on_hold"},
+		"one of two":        {e.invoice(e.Supplier, "NC-4", "226.00", "26.00", coded(e, "100.00", "P7"), accountItem(e.expense, "100.00")), "on_hold"},
+		"without a code":    {e.invoice(e.Supplier, "NC-5", "119.00", "19.00", untaxedItem(e.expense, "100.00")), "on_hold"},
+		"a code on nothing": {e.invoice(e.Supplier, "NC-6", "105.00", "5.00", untaxedItem(e.expense, "100.00"), coded(e, "0.00", "P7")), "on_hold"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := e.in(t)
