@@ -699,7 +699,6 @@ recommendation on TY-7001 was scripted, not a model's: say so.
 **To reset.** TY-7001 can be decided once, and `TY-7002.pdf` captured once
 (a second time: "This document has already been captured."). For a second
 showing run `make try-it` again.
-||||||| 34c6c8ee1
 
 
 ## Journey 2: bank statement lines matched to customer invoices
