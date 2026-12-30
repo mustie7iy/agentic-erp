@@ -100,8 +100,8 @@ func (e *Endpoints) StartRelease(ctx context.Context, id uuid.UUID, ifMatch func
 // dropUnpayable drops, from a releasing run being resumed, each payment
 // not posted yet whose supplier can no longer be paid as proposed
 // (supplierReasons), and each down payment whose input tax can no longer
-// be paid on the run date (checkTax: its code no longer valid then, or
-// its rate changed), and returns how many it dropped. Either would be
+// be paid on the run date (checkTax: its code no longer valid then,
+// its rate changed, or its tax waiting for a review), and returns how many it dropped. Either would be
 // refused for good at posting (ledger.unknown_tax_code for the tax), and
 // the release with it. Posted payments are not checked again: their
 // entries stand, and their bank file is produced with the release
@@ -141,18 +141,15 @@ func (e *Endpoints) dropUnpayable(ctx context.Context, tx pgx.Tx, actor reqctx.P
 }
 
 // dropReason is why a resumed release drops payment pay not posted yet:
-// its supplier's reason, else, for a down payment, tax_code_invalid with
-// the check naming the code and rates when its tax can no longer be paid
-// on the run date; "" when it still posts.
+// its supplier's reason, else, for a down payment, the check's when its
+// tax can no longer be paid on the run date (tax_code_invalid naming the
+// code and rates, or input_tax_review_required); "" when it still posts.
 func (e *Endpoints) dropReason(ctx context.Context, r Run, pay Payment, supplier string) (string, taxCheck, error) {
 	if supplier != "" || pay.Kind != KindDownPayment {
 		return supplier, taxCheck{}, nil
 	}
 	_, check, err := e.requestTax(ctx, r, pay)
-	if err != nil || check.code == nil {
-		return "", taxCheck{}, err
-	}
-	return TaxCodeInvalid, check, nil
+	return check.reason, check, err
 }
 
 // releasable: a proposed run, or a releasing one whose release operation

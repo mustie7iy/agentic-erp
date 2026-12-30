@@ -31,7 +31,7 @@ func TestRequestsTooLarge(t *testing.T) {
 // TestRequestTaxCodeUnread: a run that pays a taxed request does not
 // propose, nor release, when the tax code cannot be read.
 func TestRequestTaxCodeUnread(t *testing.T) {
-	e := &Endpoints{Accounts: failingAccounts{}}
+	e := &Endpoints{Accounts: failingAccounts{}, Payees: residents{}}
 	v1 := "V1"
 	_, err := e.invalidTaxCodes(context.Background(), Run{}, []DownPayment{{TaxCode: &v1, Tax: 1}})
 	if err == nil || err.Error() != "ledger unavailable" {
@@ -47,6 +47,12 @@ func TestRequestTaxCodeUnread(t *testing.T) {
 		t.Error("down payment account unread: got nil, want the ledger's error")
 	}
 }
+
+// residents is a partner context whose suppliers hold no non-resident
+// registration.
+type residents struct{ partners }
+
+func (residents) NonResidentRegistration(context.Context, uuid.UUID) (string, error) { return "", nil }
 
 // taxedRequest is a payables context whose requests have tax code V1.
 type taxedRequest struct{ DownPayments }

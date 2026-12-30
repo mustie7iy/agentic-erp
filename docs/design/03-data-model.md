@@ -3521,6 +3521,9 @@ through a port of its own (`payments.DownPayments`), adapted from
 `payables.DownPaymentRequests` in `internal/app`; a request a live run pays
 is not cancelled (409 `payables.request_in_payment_run`), which asks
 through `payments.Reservations.RequestRunOf` under the proposals lock.
+A request that claims input tax of a supplier holding a non-resident
+simplified registration is left out with `input_tax_review_required` and
+refused at release likewise (ADR-0088 §3).
 
 A partial unique index on active `payment_item (tenant_id, item_fiscal_year,
 item_entry_id, item_line_no)` guarantees an open item is in at most one live run; rejecting a run

@@ -104,13 +104,17 @@ with such a number, goes on hold as it is entered, by whatever way it
 comes, its reason starting "Input tax review:". A person's release
 (`payables.invoice.review`) is the review, recorded on the invoice
 (`input_tax_reviewed_at`, `input_tax_reviewed_by`, migrations 000714 and
-000715) and dropped when its tax, currency or supplier changes. Posting
+000715) and dropped when its tax or currency changes. Posting
 one without it is refused (409 `payables.input_tax_review_required`),
 which also holds an invoice entered before the number was. An agent's or
 a service's release returns the invoice to parked and is no review. A
 credit memo reduces a claim and an invoice without tax makes none, so
 neither waits. A down payment request with a tax code for such a supplier
-is refused with the same code: it has no hold to review it by.
+is refused with the same code: it has no hold to review it by. One
+requested before the supplier's number was recorded is left out of a
+payment run with the reason `input_tax_review_required` (migrations
+000716 and 000717), a proposed run that pays it is refused at release (409
+`payments.proposal_outdated`), and a resumed release drops it.
 
 ### 4. The numbers recorded before the list
 
@@ -128,9 +132,20 @@ A migration run keeps loading what the source system names (`CA_TAX`,
 `DE_VAT`) and the report lists it; a number it loads under a listed
 scheme is checked as an entered one.
 
-During a rolling deployment a server of the version before reads
-`AE_TRN` and finds none after 000713: a reverse-charge posting is refused
-until that server is replaced. Nothing is posted wrongly.
+**Not a rolling change.** 000713 renames in place what 06 §6.4 asks to be
+renamed over two releases, because the product owner asked for the
+mapping now and nothing is deployed yet. It needs the coordinator's
+accepted exception, and these hold for a server of the version before
+that still runs after the migrations:
+
+- it finds no TRN under `AE_TRN`: a reverse-charge posting is refused, and
+  a UAE tax audit file it builds lacks the customers' numbers;
+- a number it records as `AE_TRN` is not moved: it is in the unlisted
+  report, and the readers find it once it is entered under `AE_VAT_TRN`;
+- a tenant it provisions has no schemes, so no number can be entered.
+
+An installation with data therefore stops the previous version's servers
+before it migrates.
 
 ### 5. The pick list and the screens
 

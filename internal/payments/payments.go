@@ -143,6 +143,7 @@ type Payees interface {
 	// CustomerPayees are the customers a run pays refunds to (V011), read
 	// as Payees reads suppliers.
 	CustomerPayees(ctx context.Context, legalEntity uuid.UUID, partners []uuid.UUID, on time.Time) (map[uuid.UUID]partner.Payee, error)
+	NonResidentRegistration(ctx context.Context, supplier uuid.UUID) (string, error) // the scheme of a supplier's non-resident simplified registration, "" for none (ADR-0088)
 }
 
 // Numbers issues document numbers (configuration context).

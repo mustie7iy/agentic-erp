@@ -54,7 +54,11 @@ func compilePattern(pattern string) (*regexp.Regexp, error) {
 	if _, err := regexp.Compile(pattern); err != nil {
 		return nil, fmt.Errorf("partner: tax number pattern: %w", err) // compiled alone first: the group below would hide an unbalanced parenthesis
 	}
-	return regexp.MustCompile(`\A(?:` + pattern + `)\z`), nil
+	whole, err := regexp.Compile(`\A(?:` + pattern + `)\z`)
+	if err != nil {
+		return nil, fmt.Errorf("partner: tax number pattern: %w", err) // an unclosed \Q compiles alone and quotes the group's end
+	}
+	return whole, nil
 }
 
 // checkTaxNumber checks a normalised number against its scheme: a problem
@@ -82,8 +86,12 @@ func checkTaxNumber(s taxScheme, value, field string) (warning string, err error
 // example made up from its pattern; a pattern describe has no words for is
 // given as it is.
 func (s taxScheme) expected() string {
-	article := "A"
-	if strings.ContainsRune("AEIOU", unicode.ToUpper([]rune(s.Name)[0])) {
+	article, name := "A", []rune(s.Name)
+	vowels := "AEIOU"
+	if len(name) > 1 && unicode.IsUpper(name[1]) {
+		vowels = "AEFHILMNORSX" // an abbreviation, said by its letters: an RST number
+	}
+	if strings.ContainsRune(vowels, unicode.ToUpper(name[0])) {
 		article = "An"
 	}
 	if words, example, ok := describePattern(s.Pattern); ok {

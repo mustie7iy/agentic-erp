@@ -213,3 +213,20 @@ func TestInputTaxReviewFailures(t *testing.T) {
 		}
 	})
 }
+
+// TestInputTaxReviewKeptByAMatchHold: an invoice on hold for the review
+// that is matched with issues is held for both, so a person's release is
+// still the review.
+func TestInputTaxReviewKeptByAMatchHold(t *testing.T) {
+	e := setup(t)
+	e.nonResident(t, e.Supplier)
+	po := e.order(t, e.Supplier, "PO-NR-ISSUES") // nothing received
+	inv := e.clean(t, po, "NR-ISSUES")
+	awaitsReview(t, inv, "")
+	e.act(t, 200, id(inv), "match", "")
+	held, _ := e.Must(200, "GET", "/v1/supplier-invoices/"+id(inv), "", "")
+	reason, _ := held["hold_reason"].(string)
+	if held["status"] != "on_hold" || !strings.Contains(reason, "issue(s)") || !strings.Contains(reason, "Input tax review: ") {
+		t.Errorf("matched with issues: got %v, %q, want on hold for the issues and the review", held["status"], reason)
+	}
+}

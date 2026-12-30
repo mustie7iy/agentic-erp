@@ -86,7 +86,8 @@ func TestInputTaxReviewCheck(t *testing.T) {
 // to add them in the name of gets the ten schemes, its active administrator
 // role alone the permission; a number under AE_TRN moves to AE_VAT_TRN, in
 // a pending change too, unless the partner has one there, and every other
-// scheme stays. The downs take the list, the permission and the move back.
+// scheme stays. The downs, after those of the review columns (000714,
+// 000715), take the list, the permission and the move back.
 func TestTaxNumberSchemesMigrated(t *testing.T) {
 	conn := emptyDatabase(t)
 	ctx := t.Context()

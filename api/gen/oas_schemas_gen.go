@@ -119090,12 +119090,14 @@ type PaymentExclusion struct {
 	// the run date's rate (ADR-0049 §4), naming the code and both rates (`tax_code`,
 	// `request_tax_rate_percent`, `run_date_tax_rate_percent`); a request's exclusion names it
 	// (`down_payment_request_id`, `down_payment_request_number`), and the supplier's items may still be
-	// paid. `no_house_bank` leaves out a supplier, or a request, of a run proposed without a house bank
-	// when none of the supplier's payment methods has a house bank ranked for the run currency (T45c). A
-	// supplier's items that fix a payment method are judged apart from its others, per fixed method
-	// (`payment_method`), for every reason here, and are left out when the method cannot pay them, never
-	// paid by another: `method_not_active` (the method is not an active payment method of the company),
-	// `no_house_bank` (no active house bank in the run currency is ranked for it) and
+	// paid. `input_tax_review_required` leaves out, and a resumed release drops, a down payment request
+	// that claims input tax of a supplier whose tax number is a non-resident simplified registration
+	// (ADR-0088). `no_house_bank` leaves out a supplier, or a request, of a run proposed without a house
+	// bank when none of the supplier's payment methods has a house bank ranked for the run currency
+	// (T45c). A supplier's items that fix a payment method are judged apart from its others, per fixed
+	// method (`payment_method`), for every reason here, and are left out when the method cannot pay them,
+	// never paid by another: `method_not_active` (the method is not an active payment method of the
+	// company), `no_house_bank` (no active house bank in the run currency is ranked for it) and
 	// `fixed_method_in_bank_run` (the run was proposed for one house bank, which pays by no method:
 	// propose a run without a house bank to pay them). The supplier's `payment_methods` do not restrict a
 	// fixed method: they restrict the run order alone, and an item fixing a method they lack is paid by

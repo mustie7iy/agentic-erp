@@ -449,10 +449,13 @@ func (e *Endpoints) holdForException(ctx context.Context, tx pgx.Tx, p reqctx.Pr
 	if err != nil {
 		return Invoice{}, err
 	}
-	reason := fmt.Sprintf("%s%d issue(s)", matchHold, issueCount)
+	reason, err := e.heldFor(ctx, tx, v, fmt.Sprintf("%s%d issue(s)", matchHold, issueCount)) // still for the input tax review too
+	if err != nil {
+		return Invoice{}, err
+	}
 	var r *uuid.UUID
 	if needed {
 		r = &request
 	}
-	return transition(ctx, tx, p, v, OnHold, &reason, r)
+	return transition(ctx, tx, p, v, OnHold, reason, r)
 }

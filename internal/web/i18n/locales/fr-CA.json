@@ -708,6 +708,7 @@
   "exclusion.item_reversed": "Un poste a été contrepassé depuis la proposition",
   "exclusion.item_not_open": "Un poste n'est plus ouvert",
   "exclusion.tax_code_invalid": "Le code de taxe de la demande d'acompte n'est pas valide à la date de paiement",
+  "exclusion.input_tax_review_required": "La demande d'acompte réclame la taxe sur les intrants d'une inscription simplifiée de non-résident, qu'une personne doit d'abord examiner",
   "exclusion.no_house_bank": "Aucune banque de la société ne paie les modes de paiement du fournisseur dans la devise du cycle",
   "run.files.title": "Fichiers bancaires",
   "run.files.none": "Le cycle n'a pas encore de fichier bancaire : sa libération les écrit.",

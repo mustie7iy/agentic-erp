@@ -146,6 +146,7 @@ func TestTaxNumberSchemeRefusals(t *testing.T) {
 		"a blank name":               {422, "request.validation_failed", "POST", schemesPath, `{"code": "DE_VAT", "country_code": "DE", "name": "  "}`, ""},
 		"an unknown setting":         {422, "partner.unknown_mismatch_setting", "POST", schemesPath, body(`, "on_mismatch": "ignore"`), ""},
 		"a pattern that is none":     {422, "partner.invalid_tax_scheme_pattern", "POST", schemesPath, body(`, "pattern": "^[0-9"`), ""},
+		"an unclosed quotation":      {422, "partner.invalid_tax_scheme_pattern", "POST", schemesPath, body(`, "pattern": "\\Qabc"`), ""},
 		"an unbalanced parenthesis":  {422, "partner.invalid_tax_scheme_pattern", "POST", schemesPath, body(`, "pattern": "a)(b"`), ""},
 		"a second default":           {409, "partner.tax_scheme_default_taken", "PATCH", path, `{"is_default": true}`, bnTag},
 		"nothing to change":          {422, "partner.nothing_to_change", "PATCH", path, `{"name": "Business Number"}`, bnTag},
@@ -272,7 +273,7 @@ func TestTaxNumberMismatches(t *testing.T) {
 	for scheme, want := range map[string]string{
 		"CA_QST":    "A QST number is 10 digits, TQ and 4 digits, or NR and 8 digits, or 9 digits, for example 1234567890TQ0001.",
 		"CA_PST_SK": "A PST number (Saskatchewan) is 7 digits, for example 1234567.",
-		"CA_RST_MB": "A RST number (Manitoba) is 7 digits, or 9 digits, MT and 4 digits, for example 1234567.",
+		"CA_RST_MB": "An RST number (Manitoba) is 7 digits, or 9 digits, MT and 4 digits, for example 1234567.",
 	} {
 		t.Run(scheme, func(t *testing.T) {
 			p, c := e.in(t).create(t, e.supplierWith("Warned "+scheme, scheme, "12-X"+scheme))

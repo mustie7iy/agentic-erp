@@ -701,6 +701,7 @@ const (
 	ExclusionItemReversed      Key = "exclusion.item_reversed"
 	ExclusionItemNotOpen       Key = "exclusion.item_not_open"
 	ExclusionTaxCodeInvalid    Key = "exclusion.tax_code_invalid"
+	ExclusionInputTaxReview    Key = "exclusion.input_tax_review_required"
 	ExclusionNoHouseBank       Key = "exclusion.no_house_bank"
 	RunFilesTitle              Key = "run.files.title"
 	RunFilesNone               Key = "run.files.none"

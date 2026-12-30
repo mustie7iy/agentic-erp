@@ -15,10 +15,10 @@
 -- applied, so its payload moves too, unless it gives an AE_VAT_TRN
 -- besides; decided changes and the audit trail keep what they said.
 --
--- Not a rename in two releases (06 §6.4): a server of the previous version
--- still running reads AE_TRN and until it is replaced finds no TRN, which
--- refuses a reverse-charge invoice and leaves a rendered e-invoice to its
--- checks. Master data, so one statement a table.
+-- Not a rename in two releases (06 §6.4), so not a rolling change: servers
+-- of the previous version, which read and write AE_TRN, are stopped before
+-- it (ADR-0088 §4 says what one still running would miss). Master data, so
+-- one statement a table.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL row_security = off;
 UPDATE partner.tax_identifier t SET scheme = 'AE_VAT_TRN', version = t.version + 1
