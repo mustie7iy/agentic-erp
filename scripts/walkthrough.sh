@@ -9083,9 +9083,20 @@ step_ar_aging() {
 # closing of the one before. ACCOUNT and CURRENCY are RBC's account and its
 # currency, 1000001 in CAD by default; RBCUS's is 4000001 in USD.
 rbc_incoming() {
-  local opening closing seq=${2:-3} acct=${4:-1000001} ccy=${5:-CAD} msg
-  opening=${3:-$(amount $(($(cents "$CLOSING") + 2500000)))}
-  closing=$(amount $(($(cents "$opening") + $(cents "$1"))))
+  rbc_statement "${2:-3}" "${3:-$(amount $(($(cents "$CLOSING") + 2500000)))}" "${4:-1000001}" "${5:-CAD}" \
+    "$1" "Northwind Traders" "Customer invoice"
+}
+
+# rbc_statement SEQUENCE OPENING ACCOUNT CURRENCY AMOUNT PAYER TEXT [AMOUNT
+# PAYER TEXT]... writes RBC's camt.053 statement of the day with one
+# incoming line for each payment: its amount, its payer's name and what the
+# payment says.
+rbc_statement() {
+  local seq=$1 opening=$2 acct=$3 ccy=$4 closing msg i
+  shift 4
+  closing=$(cents "$opening")
+  for ((i = 1; i <= $#; i += 3)); do closing=$((closing + $(cents "${!i}"))); done
+  closing=$(amount "$closing")
   msg=RBC-$TODAY-$seq
   [ "$acct" = 1000001 ] || msg=RBC-$acct-$TODAY-$seq
   {
@@ -9095,7 +9106,10 @@ rbc_incoming() {
     printf '<Stmt><Id>RBC-%s-%s-%s</Id><ElctrncSeqNb>%s</ElctrncSeqNb><Acct><Id><Othr><Id>%s</Id></Othr></Id><Ccy>%s</Ccy></Acct>\n' "$acct" "$TODAY" "$seq" "$seq" "$acct" "$ccy"
     printf '<Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="%s">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$ccy" "$opening" "$TODAY"
     printf '<Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="%s">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>%s</Dt></Dt></Bal>\n' "$ccy" "$closing" "$TODAY"
-    printf '<Ntry><Amt Ccy="%s">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>Northwind Traders</Nm></Dbtr></RltdPties><RmtInf><Ustrd>Customer invoice</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$ccy" "$1" "$TODAY" "$TODAY"
+    while [ $# -gt 0 ]; do
+      printf '<Ntry><Amt Ccy="%s">%s</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>%s</Dt></BookgDt><ValDt><Dt>%s</Dt></ValDt><BkTxCd><Domn><Cd>PMNT</Cd><Fmly><Cd>RCDT</Cd><SubFmlyCd>ESCT</SubFmlyCd></Fmly></Domn></BkTxCd><NtryDtls><TxDtls><RltdPties><Dbtr><Nm>%s</Nm></Dbtr></RltdPties><RmtInf><Ustrd>%s</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>\n' "$ccy" "$1" "$TODAY" "$TODAY" "$2" "$3"
+      shift 3
+    done
     printf '</Stmt></BkToCstmrStmt></Document>\n'
   } >"$WORK/camt053-incoming.xml"
 }
@@ -15620,16 +15634,18 @@ enablement_help() {
   expect "the invoice" "$(field .status)" cancelled
 }
 
-# northwind_invoice NET posts Maple's invoice to Northwind for NET CAD
-# without tax, on today, as Ruth: INVOICE_ENTRY is its entry, its open
-# item line 1, due 30 days from today on Northwind's NT30.
+# northwind_invoice NET [TEXT] posts Maple's invoice to Northwind for NET
+# CAD without tax, on today, as Ruth, for TEXT (Consulting by default):
+# INVOICE_NUMBER is its number, INVOICE_ENTRY its entry, its open item line
+# 1, due 30 days from today on Northwind's NT30.
 northwind_invoice() {
   as ruth
   api 201 '"customer invoice \(.document_number) to \(.customer_name): \(.gross_amount.amount) \(.currency)"' createCustomerInvoice \
-    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [{\"description\": \"Consulting\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"$1\", \"currency\": \"CAD\"}}]}"
+    -body "{\"legal_entity_id\": \"$LE\", \"customer_id\": \"$CUSTOMER\", \"invoice_date\": \"$TODAY\", \"currency\": \"CAD\", \"items\": [{\"description\": \"${2:-Consulting}\", \"account_id\": \"$(account 4000)\", \"net_amount\": {\"amount\": \"$1\", \"currency\": \"CAD\"}}]}"
   api 200 '"  posted as journal entry \(.journal_entry_number), due \(.net_due_date)"' postCustomerInvoice -p "id=$(field .id)" -if-match "$ETAG" \
     -body "{\"posting_date\": \"$TODAY\"}"
   INVOICE_ENTRY=$(field .journal_entry_id)
+  INVOICE_NUMBER=$(field .document_number)
 }
 
 # northwind_receipt AMOUNT is Northwind's payment of AMOUNT CAD on RBC's
@@ -31461,7 +31477,99 @@ step_receipt_agent() {
     getIncomingPayment -p "id=$payment"
   expect "the payment" "$(field '"\(.receipt_journal_entry_id) \(.amount.amount) \(.difference.amount) \([.items[].journal_entry_id] | sort | join(","))"')" \
     "$receipt 408.51 0.00 $(printf '%s\n%s\n' "$a" "$c" | sort | paste -sd, -)"
+  receipt_journey
   passed
+}
+
+# receipt_journey leaves the work of agent journey 2 waiting for the people
+# who play it (docs/demo-script.md, Journey 2): a statement of the day with
+# four customer payments. The first, which names its invoice, is left for
+# Tom to match and post and for the rules to propose; the second and third
+# have the assistant's proposal, one to accept and one to reject; the
+# fourth, whose text shortens its invoices' numbers, has none: it is the
+# receipt a person runs the agent on by hand, and its ids are kept in
+# receipt-journey.env.
+receipt_journey() {
+  local last st n receipts=() named first second third fourth numbers=()
+  say "The rest of the day's work is left for the people who decide it. Northwind Traders owes seven more invoices:"
+  northwind_invoice 1275.00 "Warehouse layout study"
+  named=$INVOICE_NUMBER
+  northwind_invoice 1860.00 "Forklift training, two days"
+  first=$INVOICE_ENTRY
+  numbers+=("$INVOICE_NUMBER")
+  northwind_invoice 745.50 "Forklift training, course books"
+  second=$INVOICE_ENTRY
+  numbers+=("$INVOICE_NUMBER")
+  northwind_invoice 980.00 "Racking inspection"
+  third=$INVOICE_ENTRY
+  northwind_invoice 410.25 "Racking inspection, travel"
+  fourth=$INVOICE_ENTRY
+  northwind_invoice 2140.00 "Dock leveller survey"
+  numbers+=("$INVOICE_NUMBER")
+  northwind_invoice 618.75 "Dock leveller survey, report"
+  numbers+=("$INVOICE_NUMBER")
+  say "RBC's statement of the day has four payments: one names its invoice, one speaks of two invoices without naming"
+  say "them, one is of a payer Maple does not know, and one shortens its invoices' numbers:"
+  as tom
+  QUIET=1 api 200 '' listBankStatements -p "house_bank_id=$RBC"
+  last=$(field '[.items[] | select(.closing_date == "'"$TODAY"'")] | max_by(.sequence | tonumber) | "\(.sequence) \(.closing_balance.amount)"')
+  rbc_statement $((${last%% *} + 1)) "${last##* }" 1000001 CAD \
+    1275.00 "Northwind Traders" "Payment of invoice $named" \
+    2605.50 "Northwind Traders" "Forklift training, both invoices" \
+    1390.25 "NWT Holdings" "Deposit return unit 14" \
+    2758.75 "Northwind Traders" "Inv ${numbers[2]#CI} and ${numbers[3]#CI}"
+  api 201 '"RBC statement imported: \(.statements[0].line_count) lines"' importBankStatements \
+    -body "{\"house_bank_id\": \"$RBC\", \"format\": \"camt.053\"}" -file file=@camt053-incoming.xml
+  st=$(field '.statements[0].id')
+  say "Tom posts the last three as incoming payments and leaves the first for the workspace (Bank statements):"
+  for n in 2 3 4; do
+    QUIET=1 api 200 '' getBankStatement -p "id=$st"
+    QUIET=1 api 201 '' matchBankStatementLine -p "id=$st" -p "line_no=$n" -if-match "$ETAG" -body '{"incoming": true, "reason": "A customer pays."}'
+    QUIET=1 api 200 '' postBankStatementLine -p "id=$st" -p "line_no=$n" -if-match "$ETAG"
+    receipts+=("$(field .journal_entry_id)")
+  done
+  as ruth
+  say "The rules explain none of the three:"
+  for n in 0 1 2; do
+    api 200 '"\(.receipts) receipt looked at, \(.proposals | length) proposals"' proposeReceiptApplications \
+      -body "{\"legal_entity_id\": \"$LE\", \"receipt_journal_entry_id\": \"${receipts[n]}\"}"
+    expect "the rules' proposals" "$(field '.proposals | length')" 0
+  done
+  say "The agent proposes the first two of them, on the stand-in model: medium confidence for one, low for the other."
+  receipt_agent_proposes "${receipts[0]}" "$first" "$second" medium \
+    "The payer is Northwind Traders and the text speaks of two invoices for forklift training. Its invoices ${numbers[0]} of 1860.00 CAD and ${numbers[1]} of 745.50 CAD add up to the 2605.50 received."
+  receipt_agent_proposes "${receipts[1]}" "$third" "$fourth" low \
+    "No customer is named NWT Holdings. Two open invoices of Northwind Traders, of 980.00 and 410.25 CAD, add up to the 1390.25 received, but the text speaks of a deposit, not of an invoice: only the amounts fit."
+  as ruth
+  QUIET=1 api 200 '' listReceiptProposals -p "legal_entity_id=$LE" -p status=open
+  expect "the proposals waiting for a person" "$(field '[.items[] | "\(.rule) \(.confidence) \(.amount.amount)"] | sort | join(", ")')" \
+    "assistant low 1390.25, assistant medium 2605.50"
+  say "The fourth waits for a run of the agent by hand:"
+  as receipt-agent
+  api 200 '"receipt \(.journal_entry_number): \(.amount.amount) \(.amount.currency), \(.state); text \(.remittance_texts | join(" / "))"' \
+    getReceiptMatchCandidates -p "id=${receipts[2]}" -p "legal_entity_id=$LE"
+  expect "the fourth receipt's state" "$(field .state)" unmatched
+  printf 'LEGAL_ENTITY=%s\nRECEIPT=%s\n' "$LE" "${receipts[2]}" >"$WORK/receipt-journey.env"
+}
+
+# receipt_agent_proposes RECEIPT INVOICE INVOICE CONFIDENCE REASON runs the
+# receipt matching agent on a receipt, its model the stand-in, which
+# proposes Northwind's two invoices (their journal entries).
+receipt_agent_proposes() {
+  local got
+  jq -n --arg le "$LE" --arg receipt "$1" --arg customer "$CUSTOMER" --argjson year "${TODAY:0:4}" --arg a "$2" --arg b "$3" --arg confidence "$4" --arg reason "$5" '
+    {vars: {session: "session id is ([0-9a-f-]{36})"},
+     turns: [
+      {tool: "getReceiptMatchCandidates", input: {id: $receipt, legal_entity_id: $le}},
+      {tool: "proposeReceiptMatch", input: {id: $receipt, body: {session_id: "{{session}}", legal_entity_id: $le, customer_id: $customer,
+        items: [{fiscal_year: $year, journal_entry_id: $a, line_no: 1}, {fiscal_year: $year, journal_entry_id: $b, line_no: 1}],
+        reason: $reason, confidence: $confidence}}},
+      {final: "Proposed two invoices of Northwind Traders for the receipt; a person accepts or rejects it."}]}' >"$WORK/model-script.json"
+  got=$(ERP_AGENT_TOKEN=$(cat "$WORK/tokens/receipt-agent") "$ERP" agent receipt-match -legal-entity "$LE" -receipt "$1" 2>"$WORK/stderr") ||
+    { rm -f "$WORK/model-script.json"; fail "erp agent receipt-match failed ($(cat "$WORK/stderr"))"; }
+  rm -f "$WORK/model-script.json"
+  printf '%s\n' "$got" | sed 's/^/     /'
+  case $got in "Session "*": receipt proposal "*" made"*) ;; *) fail "erp agent receipt-match made no proposal" ;; esac
 }
 
 step_pick_lists() {
