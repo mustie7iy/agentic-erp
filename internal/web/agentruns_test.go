@@ -93,8 +93,9 @@ func TestAskAboutAnInvoice(t *testing.T) {
 	if strings.Contains(s.as(d.viewer).get(invoicePath(d.variance)).body, "act-ask-agent") {
 		t.Error("a person who may not ask: got the agent offered, want none")
 	}
-	// Asking needs each of the permissions the agent reads with, and
-	// following the run agents.session.read.
+	// Asking needs the permissions the agent reads with (one of them here;
+	// TestExceptionsReadsAreTheAPIs holds the list), and following the run
+	// agents.session.read.
 	for _, perm := range []string{permReadSuppliers, permReadRecommendations} {
 		s.f.Tenant.Revoke(t, perm, s.f.Approver)
 		if offered(d.variance) {
