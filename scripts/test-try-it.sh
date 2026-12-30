@@ -297,8 +297,8 @@ d="$work/runners"
 runners_root "$d"
 runners "$d" TRY_IT_RUNNER_RETRY=0.1 'start_runners 00000000-0000-4000-8000-000000000001' >"$d/out/start.log" 2>&1
 check "the agent scripts are where the stand-in reads them" bash -c '[ "$(ls "$1" | tr "\n" " ")" = "access-review.json access-roles.json access-sod.json count-plan.json integration-monitor.json invoices.json risk.json " ]' _ "$d/work/model-agents"
-check "one runner per scripted agent type, its id recorded" bash -c '[ "$(cut -f3 "$1" | tr "\n" " ")" = "risk-agent access-agent integration-agent count-agent " ]' _ "$d/runners.pid"
-for subject in risk-agent access-agent count-agent; do
+check "one runner per scripted agent type, its id recorded" bash -c '[ "$(cut -f3 "$1" | tr "\n" " ")" = "risk-agent access-agent integration-agent count-agent ap-agent " ]' _ "$d/runners.pid"
+for subject in risk-agent access-agent count-agent ap-agent; do
   check "the $subject runner has a pass of its own agent and the API's address" eventually grep -qsx "pass-1-of-$subject http://127.0.0.1:1" "$d/out/serve.$subject"
 done
 check "a runner that stopped is started again with a new pass" eventually grep -qsx "pass-2-of-integration-agent http://127.0.0.1:1" "$d/out/serve.integration-agent"
@@ -308,7 +308,7 @@ decoy=$!
 mapfile -t keepers < <(cut -f1 "$d/runners.pid")
 runners "$d" stop_runners
 check "stop stops every runner it started" bash -c 'for p in "$@"; do ! kill -0 "$p" 2>/dev/null || exit 1; done' _ "${keepers[@]}"
-for subject in risk-agent access-agent integration-agent count-agent; do
+for subject in risk-agent access-agent integration-agent count-agent ap-agent; do
   check "the $subject runner is stopped (TERM), not left running" eventually test -s "$d/out/stopped.$subject"
 done
 check "stop stops no other process" alive "$decoy"

@@ -26953,6 +26953,23 @@ ask_until() {
   fail "run $1 is $(field .status) after a minute, not $2 ($(cat "$WORK/runner.log"))"
 }
 
+# runner_start SUBJECT starts the runner of the agent SUBJECT (erp agent
+# serve, ADR-0086 S3), looking for runs every second, RUNNER_PID its
+# process; runner_stop stops it as an operator does (SIGTERM) and expects
+# it to say so.
+runner_start() {
+  show ERP_AGENT_TOKEN=… erp agent serve -every 1s
+  ERP_AGENT_TOKEN=$(cat "$WORK/tokens/$1") "$ERP" agent serve -every 1s >"$WORK/runner.log" 2>&1 &
+  RUNNER_PID=$!
+}
+
+runner_stop() {
+  kill -TERM "$RUNNER_PID"
+  wait "$RUNNER_PID" || fail "erp agent serve stopped with exit $? ($(cat "$WORK/runner.log"))"
+  RUNNER_PID=''
+  grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
+}
+
 # ask_agent_served: the operator starts the risk agent's runner, erp agent
 # serve, with the agent's own token: it fails the lost run once its lease
 # has passed, then claims the run Ada asks for next, runs the risk agent
@@ -26966,9 +26983,7 @@ ask_agent_served() {
   risk=$(field '.items[] | select(.title == "Duplicate payments to suppliers") | .id')
   [ -n "$risk" ] || fail "the risk of duplicate payments is not open"
   say "The operator starts the risk agent's runner with the agent's own token. It looks for runs every second:"
-  show ERP_AGENT_TOKEN=… erp agent serve -every 1s
-  ERP_AGENT_TOKEN=$(cat "$WORK/tokens/risk-agent") "$ERP" agent serve -every 1s >"$WORK/runner.log" 2>&1 &
-  RUNNER_PID=$!
+  runner_start risk-agent
   as ada
   say "Once the lost runner's lease has passed, the runner fails its run as lost, with its Operation, freeing the agent:"
   ask_until "$LOST_RUN" failed
@@ -27003,10 +27018,7 @@ ask_agent_served() {
   QUIET=1 api 200 '' getRecommendation -p "id=$rec"
   api 200 '"recommendation \(.outcome)"' decideRecommendation -p "id=$rec" -if-match "$ETAG" -body '{"outcome": "accepted"}'
   say "The operator stops the runner (SIGTERM); with no run in hand it stops at once:"
-  kill -TERM "$RUNNER_PID"
-  wait "$RUNNER_PID" || fail "erp agent serve stopped with exit $? ($(cat "$WORK/runner.log"))"
-  RUNNER_PID=''
-  grep -q 'erp agent serve: stopped' "$WORK/runner.log" || fail "erp agent serve did not say it stopped ($(cat "$WORK/runner.log"))"
+  runner_stop
 }
 
 # tax_setting_governed CR TITLE REASON has Ada submit the change request
@@ -28978,18 +28990,21 @@ close_payables_due() {
 # every check of the story, so no figure it asserts moves:
 #   TY-7001, Tyrell's invoice of chairs at a price above the order's,
 #     captured from its document, held by the match, with the exceptions
-#     agent's recommendation on it open and its approval request waiting
-#     for Priya: nothing after this decides either;
+#     agent's recommendation on it open, made because Alex asked the agent
+#     about that invoice, and its approval request waiting for Priya:
+#     nothing after this decides either;
 #   TY-7002, the same of side tables, not captured: its order is released
 #     and received, its document is TY-7002.pdf in the work directory, and
 #     the stand-in's answer file is left holding what it prints, so that a
 #     person capturing it in the browser gets the invoice it is. With the
 #     real model the document itself is read, a page of text.
 # The exceptions agent (internal/agent) is an agent principal of its own
-# with access to Maple alone: it reviews every held invoice it may read,
-# and the UAE company's GOI-2104 is no part of this journey.
+# with access to Maple alone: started by an operator it reviews every held
+# invoice it may read, and the UAE company's GOI-2104 is no part of this
+# journey. Alex's job may ask for agents' runs from here on, so the
+# try-out's Alex has the button on a held invoice's page.
 close_journey_invoice() {
-  local role agent invoice request got
+  local role agent invoice request run op
   say "Tyrell delivers two orders and invoices both above the agreed price. Alex captures the first invoice from its"
   say "document; the second document is left for a person to capture in the browser:"
   journey_order "Conference chair" 24 62.50
@@ -29014,8 +29029,10 @@ close_journey_invoice() {
   QUIET=1 api 201 '' createCompanyAccess -body "{\"principal_id\": \"$agent\", \"legal_entity_id\": \"$LE\"}"
   printf '%s\tInvoice exceptions agent\n' "$agent" >>"$WORK/names"
   token ap-agent "Invoice exceptions agent"
-  say "The agent runs over the held invoices it may read, TY-7001 alone. The model is the stand-in, answering from a"
-  say "script of turns: it reads the invoice, its match, the order and its receipts, and recommends."
+  say "Ada lets the accounts payable accountants ask for agents' runs. Alex asks the agent about TY-7001, and about no"
+  say "other invoice; the agent's runner takes the run. The model is the stand-in, answering from a script of turns:"
+  say "it reads the invoice, its match, the order and its receipts, and recommends."
+  grant "$(role ap_accountant)" agents.run.request
   jq -n --arg inv "$invoice" --arg po "$JOURNEY_PO" --arg le "$LE" '
     {vars: {session: "session id is ([0-9a-f-]{36})"},
      turns: [
@@ -29026,18 +29043,28 @@ close_journey_invoice() {
       {tool: "createRecommendation", input: {body: {session_id: "{{session}}", object_type: "supplier_invoice", object_id: $inv, kind: "request_credit_note",
         content: "The order agreed 62.50 CAD a chair and the invoice charges 65.00, 60.00 CAD more for the 24 chairs before tax. All 24 were received, so the quantity is right and only the price differs.\nDraft to the supplier: Invoice TY-7001 charges 65.00 CAD a chair against the agreed 62.50. Please send a credit note for the difference, or tell us who agreed the new price."}}},
       {final: "Recommended asking the supplier for a credit note; a person decides."}]}' >"$WORK/model-script.json"
-  show ERP_AGENT_TOKEN=… erp agent invoices
-  got=$(ERP_AGENT_TOKEN=$(cat "$WORK/tokens/ap-agent") "$ERP" agent invoices 2>"$WORK/stderr") ||
-    { rm -f "$WORK/model-script.json"; fail "erp agent invoices failed ($(cat "$WORK/stderr"))"; }
-  rm -f "$WORK/model-script.json"
-  printf '%s\n' "$got" | sed 's/^/     /'
   as alex
+  api 202 '"\(.kind) \(.status): \(.resource)"' requestAgentRun -body "{\"agent\": \"invoices\", \"parameters\": {\"invoice\": \"$invoice\"}}"
+  op=$(field .id)
+  run=$(field .resource)
+  run=${run##*/}
+  runner_start ap-agent
+  ask_until "$run" completed
+  rm -f "$WORK/model-script.json"
+  api 200 '"run of \(.agent) on \(.parameters.invoice): \(.status), claimed by \(.claimed_by_name)"' getAgentRun -p "id=$run"
+  expect "the run's claimant" "$(field .claimed_by_name)" "Invoice exceptions agent"
+  api 200 '"operation \(.kind): \(.status), \(.result.recommendations) recommendation"' getOperation -p "id=$op"
+  expect "the recommendations made" "$(field .result.recommendations)" 1
+  runner_stop
   say "Alex finds the recommendation open on the invoice. It changed nothing: the invoice is still held, and only the"
   say "exception's approver may let it through."
   api 200 '(.items[] | "  \(.kind), \(.outcome // "open")")' listRecommendations -p "object_id=$invoice"
   expect "one recommendation, open" "$(field '[.items[] | .outcome // "open"] | join(" ")')" open
   QUIET=1 api 200 '' getSupplierInvoice -p "id=$invoice"
   expect "the invoice after the agent, its request" "$(field '"\(.status) \(.workflow_request_id)"')" "on_hold $request"
+  say "Asked again, the agent is refused while its recommendation waits for a person:"
+  refused 422 agents.invalid_parameters requestAgentRun -body "{\"agent\": \"invoices\", \"parameters\": {\"invoice\": \"$invoice\"}}"
+  expect "why it was refused" "$(field '.errors[0].code')" recommendation_open
   # Last: nothing captures after it, so the stand-in answers the browser's
   # capture with this document's figures.
   journey_order "Meeting room side table" 10 115.00

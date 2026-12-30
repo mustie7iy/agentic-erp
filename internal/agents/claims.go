@@ -88,14 +88,21 @@ func (e *Endpoints) theAgent(ctx context.Context, tx pgx.Tx, p reqctx.Principal,
 }
 
 // refusal checks again, for the person who asked, what asking checked:
-// the person still active (PO 2026-11-03), every permission asking needs
-// still theirs to use, and each company still one they may act in. A
+// the person still active (PO 2026-11-03), the parameters those the agent
+// takes, every permission asking needs still theirs to use, each company
+// still one they may act in, and a supplier invoice still on hold with no
+// open recommendation. A
 // problem says why the run is refused; other errors leave it queued. The
 // tenant's AI is not checked here: while it is off the unit of work
 // refuses the claim itself, as every request of an agent (ADR-0036), and
 // the run waits queued.
 func (e *Endpoints) refusal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r Run, a Askable) error {
 	if err := e.Requesters.MayAct(ctx, tx, r.RequestedBy); err != nil {
+		return err
+	}
+	// A run queued before its agent's parameters changed does not run with
+	// others than the agent takes now.
+	if err := a.check(r.Parameters); err != nil {
 		return err
 	}
 	// The requester's permissions as their own requests read them.
@@ -108,7 +115,11 @@ func (e *Endpoints) refusal(ctx context.Context, tx pgx.Tx, p reqctx.Principal, 
 	if err != nil {
 		return err
 	}
-	return e.companies(ctx, a, r.Parameters, access, "the person who asked may still act in")
+	const whom = "the person who asked may still act in"
+	if err := e.companies(ctx, a, r.Parameters, access, whom); err != nil {
+		return err
+	}
+	return e.heldInvoices(ctx, tx, a, r.Parameters, access, whom)
 }
 
 // refuse ends a run the claim refuses, refused with why, and its

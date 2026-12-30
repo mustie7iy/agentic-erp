@@ -3,7 +3,9 @@ package e2e
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,7 +28,8 @@ import (
 
 // The first agent journey (po:2026-12-25; docs/demo-script.md, Journey 1),
 // played whole: a supplier's document captured, matched to its order and
-// receipt and held, looked at by the exceptions agent, decided by people.
+// receipt and held, looked at by the exceptions agent because the clerk
+// asked it to on the invoice's page, decided by people.
 
 // advice is what the test's model recommends: the journey shows it as the
 // agent wrote it and no page depends on its words.
@@ -36,8 +39,11 @@ const advice = "The order agreed 12.00 a ream and the invoice charges 13.00; all
 // and whose supplier's document charges 13.00.
 func newInvoiceJourney(t *testing.T) (stack, fixture.Env) {
 	t.Helper()
-	f := fixture.New(t, append([]string{"tenancy.org.read", "platform.operation.read", "agents.session.record"}, fixture.InvoicePermissions...)...)
+	f := fixture.New(t, append([]string{"tenancy.org.read", "platform.operation.read", "agents.session.record", "agents.run.request",
+		"partner.supplier.read"}, fixture.InvoicePermissions...)...)
 	f.Tenant.AllCompanies(t, f.Tenant.Agent)
+	pgtest.Exec(t, `UPDATE identity.agent_profile SET agent_type = $2, version = version + 1 WHERE tenant_id = $1 AND principal_id = $3`,
+		f.Tenant.ID, agent.Type, f.Tenant.Agent.ID)
 	f.Receive(t, f.Order(t, f.Supplier, "PO-1"), 1, "10", "GR-1")
 	s3 := blobstoretest.New(t)
 	e := &capture.Extraction{DocumentKind: "invoice", VendorName: "Supplier", InvoiceNumber: "JOURNEY-1", InvoiceDate: "2026-03-10", PurchaseOrder: "PO-1",
@@ -47,8 +53,9 @@ func newInvoiceJourney(t *testing.T) (stack, fixture.Env) {
 }
 
 // TestInvoiceJourneyInTheBrowser: the clerk captures the supplier's
-// document, matches the invoice, which is held on its price, and finds the
-// agent's recommendation on it, which changed nothing; the approver lets
+// document, matches the invoice, which is held on its price, asks the agent
+// about it with the page's button, follows the run to its recommendation
+// and from there back to the invoice, which it did not change; the approver lets
 // the exception through in the inbox; the clerk posts the invoice and
 // records what they did with the recommendation. Every state passes axe.
 func TestInvoiceJourneyInTheBrowser(t *testing.T) {
@@ -60,12 +67,8 @@ func TestInvoiceJourneyInTheBrowser(t *testing.T) {
 	invoice := captureAndMatch(t, clerk, s, f)
 	audit(t, clerk, src, "en", "ltr", 1280)
 
-	investigate(t, s, f)
 	page := invoicePath(invoice)
-	if err := chromedp.Do(clerk, chromedp.Navigate(s.url+page), settled); err != nil {
-		t.Fatal(err)
-	}
-	waitFor(t, clerk, page, advice)
+	askAndFollow(t, clerk, s, f, src, page)
 	if status := invoiceStatus(t, invoice); status != "on_hold" {
 		t.Errorf("the invoice after the agent: got %s, want on_hold: the agent only recommends", status)
 	}
@@ -117,10 +120,43 @@ func captureAndMatch(t *testing.T, ctx context.Context, s stack, f fixture.Env) 
 	return id
 }
 
-// investigate runs the exceptions agent as an operator does (erp agent
-// invoices), through the stack's API with its own pass, on a scripted
-// model.
-func investigate(t *testing.T, s stack, f fixture.Env) {
+// askAndFollow is the clerk with the agent: Ask the agent on the held
+// invoice's page leads to the queued run; once the agent's runner has run
+// it, showing the run again gives its recommendation, whose page leads
+// back to the invoice, where the recommendation is and the button is not.
+func askAndFollow(t *testing.T, ctx context.Context, s stack, f fixture.Env, src, page string) {
+	t.Helper()
+	click := func(sel string) {
+		t.Helper()
+		if err := chromedp.Do(ctx, settled, chromedp.Click(chromedp.CSS(sel))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("#act-ask-agent button")
+	waitForText(t, ctx, "/agent-runs/0", "Waiting for a runner")
+	audit(t, ctx, src, "en", "ltr", 1280)
+	run := serve(t, s, f)
+	click(fmt.Sprintf(`main a[href="/agent-runs/%s"]`, run))
+	waitForText(t, ctx, "/agent-runs/"+run, "Completed")
+	audit(t, ctx, src, "en", "ltr", 1280)
+	click(`main a[href^="/recommendations/0"]`)
+	waitForText(t, ctx, "/recommendations/0", advice)
+	click(fmt.Sprintf(`main a[href^="%s"]`, page))
+	waitForText(t, ctx, page, advice)
+	buttons, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("#act-ask-agent").length`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if buttons != 0 {
+		t.Error("the invoice with a recommendation open: got the agent offered again, want it decided first")
+	}
+}
+
+// serve is the agent's runner (erp agent serve) for the one run queued,
+// through the stack's API with the agent's own pass, on a scripted model:
+// it claims the run and has the agent look into the invoice the run
+// names, in the run's session, whose end settles it. It returns the run's id.
+func serve(t *testing.T, s stack, f fixture.Env) string {
 	t.Helper()
 	srv := httptest.NewServer(s.api.Handler)
 	t.Cleanup(srv.Close)
@@ -133,15 +169,31 @@ func investigate(t *testing.T, s stack, f fixture.Env) {
 				"object_id": invoice.FindStringSubmatch(body)[1], "kind": "approve_with_variance", "content": advice}}
 		}),
 		llmtest.Final("A person decides."))
-	a := agent.Agent{LLM: model.Runner(), API: &apitools.Client{BaseURL: srv.URL,
-		Token: s.is.TokenFor(t, authntest.User{Tenant: f.Tenant.ID, Subject: f.Tenant.Agent.Subject}, uuid.NewString())}}
-	res, err := a.Review(t.Context())
+	api := &apitools.Client{BaseURL: srv.URL, Token: s.is.TokenFor(t, authntest.User{Tenant: f.Tenant.ID, Subject: f.Tenant.Agent.Subject}, uuid.NewString())}
+	type queued struct {
+		ID         string
+		Parameters map[string]string
+	}
+	runs, err := apitools.List[queued](t.Context(), api, "/v1/agent-runs", url.Values{"agent": {"invoices"}, "status": {"queued"}})
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("the runs queued: got %v (%v), want the one the clerk asked for", runs, err)
+	}
+	claimed, err := api.Do(t.Context(), http.MethodPost, "/v1/agent-runs/"+runs[0].ID+":claim", nil, nil, "*")
+	if err == nil {
+		err = claimed.Err()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, _ := apitools.ForRun(t.Context(), runs[0].ID)
+	res, err := (&agent.Agent{LLM: model.Runner(), API: api}).ReviewOne(ctx, runs[0].Parameters["invoice"])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Recommendations != 1 {
 		t.Fatalf("the agent's review: got %+v, want one recommendation", res)
 	}
+	return runs[0].ID
 }
 
 // letThrough is the approver's job: the exception's request opened from

@@ -115,7 +115,11 @@ func (s *Server) showAgentRun(w http.ResponseWriter, r *http.Request, p *person,
 		AgentRuns: ui.AgentRunsFor(url.Values{ui.FieldAgentRunAgent: {v.Agent}}), Audit: auditLink(m, v.ID),
 		Done: agentRunDone[r.URL.Query().Get("done")], Refusal: refused}
 	for _, name := range slices.Sorted(maps.Keys(v.Parameters)) {
-		d.Params = append(d.Params, ui.AgentRunParam{Label: ui.Label{Key: agentRunParamLabels[name], Raw: name}, Value: v.Parameters[name]})
+		p := ui.AgentRunParam{Label: ui.Label{Key: agentRunParamLabels[name], Raw: name}, Value: v.Parameters[name]}
+		if v.Agent == exceptionsAgent && name == runInvoice && m.may(permReadInvoices) {
+			p.Invoice = ui.InvoicesPath + "/" + url.PathEscape(p.Value)
+		}
+		d.Params = append(d.Params, p)
 	}
 	agentRunProgress(v, &d)
 	if sid, ok := v.SessionID.Get(); ok && !s.agentRunRecs(w, r, p, m, v, sid, &d) {

@@ -75,9 +75,9 @@ configuration sends:
 
 **What you cannot show in the try-out today.**
 
-- **Most agents answering requests.** Only the risk, access, integration
-  and count agents answer **Ask an agent** in the try-out, with canned
-  recommendations (docs/try-it.md); a run of another agent waits for a
+- **Most agents answering requests.** Only the risk, access, integration,
+  count and supplier invoice exceptions agents answer **Ask an agent** in
+  the try-out, with canned recommendations (docs/try-it.md); a run of another agent waits for a
   runner (it can be cancelled).
 - **Sending UAE e-invoices** to a real provider: the try-out has no
   provider key; the story's sending goes to a stand-in on the Mac.
@@ -90,8 +90,6 @@ configuration sends:
   `TY-7002.pdf`, whose page prints just that, and no other (**Journey 1**
   below); capturing a customer's order from its document (**Sales**) is
   refused, since the answer is no order. A real reading needs the real Claude API (docs/try-it.md).
-- **Starting the invoice exceptions agent from the browser.** It is an
-  operator's command (**Journey 1** below).
 - **Real sign-in and second factor**: the stand-in's second factor is a
   button (**Confirm second factor**). The rule that asks for it is the
   production rule.
@@ -464,8 +462,12 @@ Treasury Manager, Tom Treasurer.
 **AI and agents.**
 
 1. As **Ada Admin**: **Agent runs** → **Ask an agent**, choose the risk
-   agent, **Ask the agent**. The run is queued and stays queued (no
-   runner in the try-out); **Cancel the run**.
+   agent, **Ask the agent**. The run waits for a runner; the try-out's
+   picks it up within seconds, so **Show where it stands now**: **Completed**,
+   with what the agent recommended, canned and saying so (it advises on
+   the open risks it found clear alone, and none is an answer too). In
+   live mode no runner is started: the run waits, and **Cancel the run**
+   withdraws it.
 2. **Recommendations**: what the agents recommended in the story and
    what people decided. An agent never posts, approves or signs: the
    story shows each refusal.
@@ -616,7 +618,8 @@ each. Note any you want changed during the demonstration.
 ## Journey 1: a supplier's invoice, from its document to the ledger
 
 **People:** Alex Payables, Priya Purchasing Manager (and Ada Admin to show
-the agent's record). **Time:** about eight minutes; five without part A.
+the agent's record). **Time:** about ten minutes; five without part A.
+Every step is in the browser.
 
 **Already there.** The story ends with two deliveries of Tyrell Office
 Products in Maple, both ordered by Ben and fully received, both invoiced
@@ -646,42 +649,46 @@ open it once: it is a page anyone can read.
    differs from the order beyond the tolerance", with both prices and the
    tolerance. **Purchase order and goods receipts** shows that all ten
    tables came. An approval request was opened for the exception.
+5. **Ask the agent**, on the same page. The run's page opens: "The run is
+   asked for", **Waiting for a runner**. After a few seconds **Show
+   where it stands now**: **Completed**, picked up by the invoice exceptions agent, with
+   its recommendation under **What the agent recommended**. Open it, and
+   from there the invoice: still on hold, the recommendation on it, and
+   the button gone until a person has decided. On the stand-in the answer
+   is canned and says so ("This is the try-out's canned answer"); with the
+   real Claude API it is the model's own, in its own words, and costs real
+   money, and the agent's runner is started by hand (docs/try-it.md,
+   **Asking an agent in live mode**).
 
 **Part B: what the agent did, and what people decide (Alex, Priya).**
 
-5. **Finance** → **Supplier invoices**, **On hold**
+6. **Finance** → **Supplier invoices**, **On hold**
    (`/invoices?status=on_hold`), open Tyrell's **TY-7001**: the same case,
-   which the agent has already looked at. Under **Agents'
+   which Alex asked the agent about in the story. Under **Agents'
    recommendations** it asks for a credit note: it compared the invoice
    with its match, its order and its receipts, gives the difference
    (CAD 60.00 before tax), and drafts the message to the supplier. The
    page says that an agent wrote it. The invoice is still on hold: the
    agent changed nothing.
-6. **Open the approval request** on that page: Alex cannot decide it,
+7. **Open the approval request** on that page: Alex cannot decide it,
    because his match asked for it.
-7. Sign in as **Priya Purchasing Manager**. **Approvals inbox**
+8. Sign in as **Priya Purchasing Manager**. **Approvals inbox**
    (`/approvals`), **To decide**: the exception of TY-7001. Say that Priya
    knows the new price was agreed. **Approve** with that as the comment.
-8. As **Alex Payables** again, open TY-7001 (now under **Parked**), then
+9. As **Alex Payables** again, open TY-7001 (now under **Parked**), then
    **Post the invoice**. **Open the journal entry it was posted as**, on
    the same page, shows what went to the ledger.
-9. Back on the invoice, under the recommendation, **I did something
-   else**, a comment ("Priya had agreed the new price"), **Record the
-   decision**. Had Priya rejected the request, Alex would have sent the
-   agent's draft and chosen **I followed it**.
-10. Optional, as **Ada Admin**: **Administration** → **Agent sessions**
+10. Back on the invoice, under the recommendation, **I did something
+    else**, a comment ("Priya had agreed the new price"), **Record the
+    decision**. Had Priya rejected the request, Alex would have sent the
+    agent's draft and chosen **I followed it**.
+11. Optional, as **Ada Admin**: **Administration** → **Agent sessions**
     (`/agent-sessions`), the invoice exceptions agent's session: every
     read it made, and one recommendation.
 
-**Optional: the agent on the invoice captured live.** The browser cannot
-start this agent yet. In a second Terminal window, run the command the
-try-out printed under **A supplier's invoice to capture in the browser**
-(`erp agent invoices`, with the agent's pass), after step 4; reload the
-invoice. On the stand-in the answer is canned and says so ("This is the
-try-out's canned answer"); with the real Claude API it is the model's own,
-in its own words, and costs real money.
-
-**What a controller should notice.** The agent has no permission to
+**What a controller should notice.** A person asks for the agent, on one
+invoice, and only a person whose job may both ask and read all that the
+agent reads. The agent has no permission to
 approve, release, post or pay, and reads Maple alone. The tolerance is
 Maple's configuration. The person who asked for the exception is not the
 one who allows it. The invoice's page keeps the document, the match and who

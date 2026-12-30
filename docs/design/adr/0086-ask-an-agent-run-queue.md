@@ -62,7 +62,8 @@ all of them and nothing of the data. Only the person who asked cancels
 that only read and take plain parameters, each with its parameters as its
 command takes them (a code, an id, a date, a period `FROM..TO`, a year, a
 count from 1 to 100, a list of codes, or a short text): `invoices` (off
-the list since S3, As built S3 item 1), `credit-score`, `access-roles`, `access-sod`, `access-review`,
+the list from S3, As built S3 item 1, until 2026-12-30, when it came back
+for one held invoice, As built at the end), `credit-score`, `access-roles`, `access-sod`, `access-review`,
 `bid-compare`, `collections`, `support-diagnose`, `integration-monitor`,
 `savings`, `control-monitor`, `risk`, `plan`, `replenish`, `count-plan`,
 `demand-forecast`, `enablement-docs`. Left out: the configuration,
@@ -290,7 +291,7 @@ a lost run (`agents.runner_lost`); the command line adds `erp agent serve`.
    starts a session per held invoice, and a run is settled by its one
    session's end, so a run of it would review the first invoice alone and
    report the run completed. Bringing it back needs it to review in one
-   session; the review of S3 found it. It polls again at once after a run,
+   session; the review of S3 found it (built 2026-12-30, at the end). It polls again at once after a run,
    after `-every` when nothing was queued, and after a growing wait (the
    poll's length times the failed rounds in a row, at most a minute) while
    the API fails, the waits injected (`backoff.Wait`) so tests never sleep.
@@ -475,8 +476,8 @@ no runner in live mode.
 
 ## As built (the try-out's supplier invoice journey, 2026-12-30)
 
-The invoice exceptions agent stays off the allow-list (S3 item 1), so the
-browser cannot start it. For the first agent journey (docs/demo-script.md,
+Written before the section below, which replaced the operator's command of
+the journey with the button. For the first agent journey (docs/demo-script.md,
 Journey 1) the try-out's story runs it once, on an invoice held on its
 price, and leaves its recommendation open; the try-out prints the
 operator's command (`erp agent invoices`) for the invoice a person captures
@@ -486,3 +487,56 @@ no runner is started for it. In the try-out the agent's principal has
 access to the pilot company alone, since it reviews every held invoice it
 may read. Making it askable for one invoice, from the invoice's page, is a
 slice of its own.
+
+## As built (asking about one held supplier invoice, 2026-12-30)
+
+Journey 1's last step, approved by the product owner's direction of
+2026-12-25 (three journeys a person plays in the browser). No operation,
+problem code or migration is added.
+
+1. **One invoice, one session.** `invoices` is back on the allow-list
+   with one required parameter, `invoice`, the id of a supplier invoice.
+   Its run is `erp agent invoices -invoice ID` (`agent.ReviewOne`): that
+   invoice alone, in the run's one session, so S3 item 1's reason for
+   taking it off no longer holds. `erp agent invoices` without the flag
+   reviews every held invoice, a session each, as before.
+2. **What is refused.** The request answers 422
+   `agents.invalid_parameters` with a field error on
+   `parameters.invoice`: `unknown` (no such invoice, or one of a company
+   the person may not act in, the two alike, so ids cannot be probed),
+   `not_on_hold`, and `recommendation_open` (an agent's recommendation on
+   it waits for a person). These are asked after the permissions (§2), so
+   a person who may not read invoices learns nothing of one. The claim
+   checks them again for the person who asked, and checks the parameters
+   against the allow-list again: a run queued before the agent took a
+   parameter, or without one, would otherwise be every held invoice. The
+   agent itself looks once more before its session starts, and the run
+   then fails with why (`agents.runner_failed`).
+3. **The port.** `agents.HeldInvoices` answers an invoice's company and
+   whether it is on hold; `internal/app` wires it to payables' published
+   reads, so agents imports no other context.
+4. **The button.** **Ask the agent** on a held invoice's page sends the
+   form of **Ask an agent** with the invoice's id and leads to the run,
+   whose page links the invoice and, once completed, the recommendation.
+   It is shown to a person who holds `agents.run.request` and every read
+   permission of the agent (`TestExceptionsReadsAreTheAPIs` holds the
+   screen's list to `Requires()`), while the invoice is on hold and no
+   recommendation on it is open. The API decides each request; a refusal
+   is said in one sentence, with the way back to the invoice.
+5. **The try-out.** The accounts payable accountant's job in the story
+   may ask for agents' runs, Alex asks about TY-7001, and the runner of
+   the invoice exceptions agent serves it. After the story the try-out
+   keeps a runner of that agent (`scripts/try-it/runners.sh`) beside the
+   other four; in live mode none is started, as decided before.
+
+The posture is unchanged: the same request permission, the requester's
+need of the agent's read permissions, one run of an agent queued or under
+way per tenant, the daily number per person, the refusal while the AI is
+off, and an agent that recommends while a person decides.
+
+Defaults taken (for the product owner's digest): one run of this agent at
+a time per tenant holds here too, so a second person asking about another
+invoice meanwhile is told to wait; the button is hidden, not greyed, from
+a person who may not ask; on **Ask an agent** the invoice is given by its
+id, as other documents are, since no list of held invoices to choose from
+is served there.

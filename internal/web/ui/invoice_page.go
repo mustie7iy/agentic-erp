@@ -243,7 +243,7 @@ func invoiceActions(ip InvoicePage) ds.Decisions {
 	if ip.Pending {
 		notes = append(notes, ds.Message{Body: ds.M(i18n.ActionsPending)})
 	}
-	if len(ip.Actions) == 0 {
+	if len(ip.Actions) == 0 && ip.Ask == nil {
 		notes = append(notes, ds.Note{Body: ds.M(ip.Why)})
 	}
 	if notes != nil {
@@ -254,7 +254,19 @@ func invoiceActions(ip InvoicePage) ds.Decisions {
 		d.Forms = append(d.Forms, invoiceActionForm(a, primary))
 		primary = primary && actionSpecs[a.Verb].Warning
 	}
+	if ip.Ask != nil {
+		d.Forms = append(d.Forms, invoiceAsk(*ip.Ask))
+	}
 	return d
+}
+
+// invoiceAsk asks the exceptions agent to look into the invoice: one
+// button, sent as the form that asks an agent for a run is.
+func invoiceAsk(a AgentAsk) ds.ActionForm {
+	return ds.ActionForm{ID: "act-ask-agent", Action: NewAgentRunPath, CSRF: a.CSRF, Help: ds.M(i18n.InvoiceAskAgentHint),
+		Hidden: []ds.Hidden{{Name: FieldAgentRunAgent, Value: a.Agent}, {Name: FieldAgentRunParam + a.Param, Value: a.Value},
+			{Name: FieldIdempotency, Value: a.Key}},
+		Submit: ds.Button{Label: ds.M(i18n.AgentRunAskButton), Icon: "sparkle", Submit: true}}
 }
 
 // invoiceActionForm is one action: a real form posting the CSRF token,

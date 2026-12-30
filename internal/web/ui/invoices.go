@@ -245,6 +245,14 @@ var actionSpecs = map[string]actionSpec{
 // Requires reports whether the action's text is a required reason.
 func Requires(verb string) bool { return actionSpecs[verb].Required }
 
+// AgentAsk is a button that asks an agent for a run about the object of
+// the page: the agent and its one parameter with its value, the CSRF token
+// and the form's own key. It is sent where the form that asks for a run
+// is, which leads to the run or says why not.
+type AgentAsk struct {
+	Agent, Param, Value, CSRF, Key string
+}
+
 // InvoicePage is one invoice: its summary and lines, the latest match,
 // the document beside it, the agents' recommendations, the person's
 // actions or why there are none, a notice of what was just done and the
@@ -265,7 +273,8 @@ type InvoicePage struct {
 	RecsError  *Refusal
 	RecsWhy    i18n.Key // why the open recommendations offer no decision
 	Actions    []ActionForm
-	Edit       string // the change form's path; "" unless parked and the person may change it
+	Ask        *AgentAsk // asking the exceptions agent to look into the held invoice; nil when the person may not or there is nothing to ask
+	Edit       string    // the change form's path; "" unless parked and the person may change it
 	// DownPayments is the clearing of down payments' path; "" unless a
 	// posted invoice and the person may clear them (T73e4).
 	DownPayments string
