@@ -100,10 +100,10 @@ func (e *Endpoints) StartRelease(ctx context.Context, id uuid.UUID, ifMatch func
 // dropUnpayable drops, from a releasing run being resumed, each payment
 // not posted yet whose supplier can no longer be paid as proposed
 // (supplierReasons), and each down payment whose input tax can no longer
-// be paid on the run date (checkTax: its code no longer valid then,
-// its rate changed, or its tax waiting for a review), and returns how many it dropped. Either would be
-// refused for good at posting (ledger.unknown_tax_code for the tax), and
-// the release with it. Posted payments are not checked again: their
+// be paid on the run date (checkTax: its code no longer valid then, its
+// rate changed, or its tax waiting for a review), and returns how many it
+// dropped. All but the last would be refused for good at posting
+// (ledger.unknown_tax_code for the tax), and the release with it. Posted payments are not checked again: their
 // entries stand, and their bank file is produced with the release
 // (product owner 2026-11-16).
 func (e *Endpoints) dropUnpayable(ctx context.Context, tx pgx.Tx, actor reqctx.Principal, r Run, pays []Payment) (int, error) {

@@ -3,12 +3,14 @@ package payables
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mustie7iy/agentic-erp/internal/ledger"
 	"github.com/mustie7iy/agentic-erp/internal/money"
 	"github.com/mustie7iy/agentic-erp/internal/platform/problem"
 	"github.com/mustie7iy/agentic-erp/internal/platform/reqctx"
@@ -36,6 +38,47 @@ func (e *Endpoints) nonResidentClaim(ctx context.Context, supplier uuid.UUID, ki
 	return scheme, nil
 }
 
+// invoiceClaim is nonResidentClaim of an invoice: "" too when none of its
+// tax would be claimed, its codes' whole tax being a cost (a provincial
+// sales tax, a blocked input tax), so that nothing unclaimed holds an
+// invoice back.
+func (e *Endpoints) invoiceClaim(ctx context.Context, tx pgx.Tx, v Invoice) (string, error) {
+	scheme, err := e.nonResidentClaim(ctx, v.SupplierID, v.Kind, v.Tax)
+	if err != nil || scheme == "" {
+		return "", err
+	}
+	claims, err := e.recoversTax(ctx, tx, v)
+	if err != nil || !claims {
+		return "", err
+	}
+	return scheme, nil
+}
+
+// recoversTax is whether a code of the invoice's items recovers any of its
+// tax on the invoice's tax date. A code not known then, and tax stated
+// without a code, count as recovered: nothing says they are not.
+func (e *Endpoints) recoversTax(ctx context.Context, tx pgx.Tx, v Invoice) (bool, error) {
+	taxDate, err := taxDateOf(ctx, tx, v.TaxDate, v.InvoiceDate, v.ReferenceInvoiceID)
+	if err != nil {
+		return false, err
+	}
+	coded := false
+	for _, it := range v.Items {
+		if it.TaxCode == nil {
+			continue
+		}
+		coded = true
+		code, ok, err := e.Accounts.TaxCode(ctx, v.LegalEntityID, *it.TaxCode, taxDate)
+		if err != nil {
+			return false, fmt.Errorf("payables: tax code %s of an invoice of supplier %s: %w", *it.TaxCode, v.SupplierID, err)
+		}
+		if !ok || slices.ContainsFunc(code.Components, func(c ledger.TaxComponent) bool { return c.RecoverablePct != "0" }) {
+			return true, nil
+		}
+	}
+	return !coded, nil
+}
+
 // taxReviewHold opens the reason an invoice is on hold for the review: the
 // release of an invoice whose reason says it is the review.
 const taxReviewHold = "Input tax review: "
@@ -52,8 +95,9 @@ func taxReviewReason(given *string, scheme string) *string {
 // holdForTaxReview puts a new invoice that claims input tax of a
 // non-resident simplified registration on hold, saying why after any other
 // reason it is held for.
-func (e *Endpoints) holdForTaxReview(ctx context.Context, in *newInvoice, c checked) error {
-	scheme, err := e.nonResidentClaim(ctx, in.SupplierID, c.kind, c.tax)
+func (e *Endpoints) holdForTaxReview(ctx context.Context, tx pgx.Tx, in *newInvoice, c checked) error {
+	scheme, err := e.invoiceClaim(ctx, tx, Invoice{LegalEntityID: in.LegalEntityID, SupplierID: in.SupplierID, InvoiceDate: in.InvoiceDate, TaxDate: in.TaxDate,
+		ReferenceInvoiceID: in.ReferenceInvoiceID, Kind: c.kind, Tax: c.tax, Items: c.items})
 	if err != nil || scheme == "" {
 		return err
 	}
@@ -76,7 +120,7 @@ func (e *Endpoints) heldFor(ctx context.Context, tx pgx.Tx, v Invoice, reason st
 // registration while the invoice claims input tax of it that no person has
 // reviewed, "" otherwise.
 func (e *Endpoints) inputTaxUnreviewed(ctx context.Context, tx pgx.Tx, v Invoice) (string, error) {
-	scheme, err := e.nonResidentClaim(ctx, v.SupplierID, v.Kind, v.Tax)
+	scheme, err := e.invoiceClaim(ctx, tx, v)
 	if err != nil || scheme == "" {
 		return "", err
 	}

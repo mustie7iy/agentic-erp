@@ -99,8 +99,8 @@ partner is read rather than stored: the number is the fact.
 
 **Input tax is not claimed on them without a review.** The review is the
 invoice's existing hold and release; no tax rule, code or rate is
-changed. A supplier invoice or subsequent debit with tax, of a supplier
-with such a number, goes on hold as it is entered, by whatever way it
+changed. A supplier invoice or subsequent debit that claims input tax of
+a supplier with such a number goes on hold as it is entered, by whatever way it
 comes, its reason starting "Input tax review:". A person's release
 (`payables.invoice.review`) is the review, recorded on the invoice
 (`input_tax_reviewed_at`, `input_tax_reviewed_by`, migrations 000714 and
@@ -116,14 +116,23 @@ payment run with the reason `input_tax_review_required` (migrations
 000716 and 000717), a proposed run that pays it is refused at release (409
 `payments.proposal_outdated`), and a resumed release drops it.
 
-**What this holds back.** The review stops the claim, not the supplier's
-money. An invoice is on hold until a person has released it and is due
-for payment once it is posted, as after any hold; payments ask nothing
-more of it. The one payment held back is that of a down payment request
-that states a tax code and was open before the number was recorded:
-paying it posts its input tax in the same entry, so paying it is claiming
-the tax unreviewed, which the product owner's rule forbids. It is
-cancelled and requested again without a tax code, and then paid.
+**What this holds back.** Only a document that claims the tax.
+
+- *An invoice* is posted, and so becomes payable, once a person has
+  released it: posting is what claims the tax. The hold is on the whole
+  invoice, as every hold is. Payments ask nothing more of a posted one.
+  An invoice whose codes recover none of its tax (a provincial sales tax,
+  a blocked input tax) claims nothing and is not held.
+- *A down payment request that states a tax code* and was open before the
+  number was recorded is not paid: paying it posts its input tax in the
+  same entry, so paying is claiming. It is cancelled and requested again
+  without a tax code, and then paid. A proposed run that holds one is
+  refused at release as a whole, as for any request that can no longer be
+  paid, so its other payments wait until it is proposed again.
+
+**What passes unreviewed.** A down payment whose supplier's number is
+recorded after its run's release began, and a journal entry a person
+posts by hand with an input tax code: neither is checked.
 
 ### 4. The numbers recorded before the list
 

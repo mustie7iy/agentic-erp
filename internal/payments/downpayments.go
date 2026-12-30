@@ -195,8 +195,9 @@ func (e *Endpoints) invalidTaxCodes(ctx context.Context, r Run, requests []DownP
 // none. Nor can the tax be paid of a supplier that holds a non-resident
 // simplified registration, one recorded after the request included: paying
 // it claims the tax, which nobody has reviewed and a request has no hold
-// for; requested again without a tax code it is paid (ADR-0088 §3). Otherwise it returns the check with the reason, naming
-// the code and rates for tax_code_invalid.
+// for; requested again without a tax code it is paid (ADR-0088 §3).
+// Otherwise it returns the check with the reason, naming the code and
+// rates for tax_code_invalid.
 func (e *Endpoints) checkTax(ctx context.Context, r Run, d DownPayment) (taxCheck, bool, error) {
 	if d.TaxCode == nil {
 		return taxCheck{}, true, nil

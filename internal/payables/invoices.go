@@ -50,7 +50,7 @@ func (e *Endpoints) insert(ctx context.Context, tx pgx.Tx, p reqctx.Principal, i
 	if err := e.insertRules(ctx, &in, id, c); err != nil {
 		return Invoice{}, err
 	}
-	if err := e.holdForTaxReview(ctx, &in, c); err != nil {
+	if err := e.holdForTaxReview(ctx, tx, &in, c); err != nil {
 		return Invoice{}, err
 	}
 	year, err := e.Calendar.FiscalYear(ctx, in.LegalEntityID, in.InvoiceDate)
