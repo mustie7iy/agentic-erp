@@ -193,9 +193,9 @@ func (e *Endpoints) invalidTaxCodes(ctx context.Context, r Run, requests []DownP
 // the tax its amount includes at that day's rate (tax.Included); a request
 // without tax, or whose code is no longer valid but states none, posts
 // none. Nor can the tax be paid of a supplier that holds a non-resident
-// simplified registration, one recorded after the request included: its
-// claim waits for a person's review, which a request has no hold for
-// (ADR-0088 §3). Otherwise it returns the check with the reason, naming
+// simplified registration, one recorded after the request included: paying
+// it claims the tax, which nobody has reviewed and a request has no hold
+// for; requested again without a tax code it is paid (ADR-0088 §3). Otherwise it returns the check with the reason, naming
 // the code and rates for tax_code_invalid.
 func (e *Endpoints) checkTax(ctx context.Context, r Run, d DownPayment) (taxCheck, bool, error) {
 	if d.TaxCode == nil {
@@ -256,7 +256,7 @@ func (e *Endpoints) recheckRequests(ctx context.Context, r Run, pays []Payment) 
 		}
 		if check.reason == InputTaxReviewRequired {
 			return problem.Conflict("payments.proposal_outdated", "Down payment request "+d.DocumentNumber+" claims input tax of a supplier whose tax number is a "+
-				"non-resident simplified registration, which waits for a person's review; reject the run, and propose again, which leaves the request out.")
+				"non-resident simplified registration, which is not claimed without a review; reject the run, cancel the request, and request the down payment again without a tax code.")
 		}
 		if check.reason != "" {
 			return problem.Conflict("payments.proposal_outdated", "Down payment request "+d.DocumentNumber+" has tax code "+*d.TaxCode+" ("+check.rates()+

@@ -708,7 +708,7 @@
   "exclusion.item_reversed": "An item was reversed since the proposal",
   "exclusion.item_not_open": "An item is no longer open",
   "exclusion.tax_code_invalid": "The down payment request's tax code is not valid on the payment date",
-  "exclusion.input_tax_review_required": "The down payment request claims input tax of a non-resident simplified registration, which a person has to review first",
+  "exclusion.input_tax_review_required": "The down payment request claims input tax of a non-resident simplified registration: cancel it and request it again without a tax code",
   "exclusion.no_house_bank": "No house bank pays the supplier's payment methods in the run's currency",
   "run.files.title": "Bank files",
   "run.files.none": "The run has no bank file yet: its release writes them.",

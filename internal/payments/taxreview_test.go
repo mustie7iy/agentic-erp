@@ -16,7 +16,8 @@ const reviewRequired = "input_tax_review_required 119.00"
 // TestUnreviewedRequestLeftOut: a proposed run that pays the request is
 // refused at release once the supplier holds the registration, and the
 // next proposal leaves the request out, naming no tax code, and pays one
-// without tax; the request stays open.
+// without tax; the request stays open until it is cancelled, and is paid
+// once requested again without a tax code.
 func TestUnreviewedRequestLeftOut(t *testing.T) {
 	e := downPaymentSetup(t)
 	e.bankAccount(t, e.Supplier, "DE89370400440532013000", "Supplier", "2026-01-01", "", "create")
@@ -41,6 +42,15 @@ func TestUnreviewedRequestLeftOut(t *testing.T) {
 	}
 	if got, _ := e.Must(200, "GET", "/v1/down-payment-requests/"+id(taxed), "", ""); got["status"] != "open" {
 		t.Errorf("the request left out: got %v, want open", got["status"])
+	}
+
+	// Its way out: requested again without a tax code, it is paid.
+	_, tag = e.Must(200, "GET", "/v1/down-payment-requests/"+id(taxed), "", "")
+	e.Must(200, "POST", "/v1/down-payment-requests/"+id(taxed)+":cancel", `{"reason": "Requested again without tax"}`, tag)
+	e.request(t, e.Supplier, "119.00", "2026-03-15", "")
+	last := e.run(t, "2026-04-02", "2026-04-02")
+	if left, pays := e.exclusions(t, last), e.payments(t, last); len(left) != 0 || len(pays) != 1 {
+		t.Errorf("requested again without a tax code: got exclusions %v and %d payments, want none and one", left, len(pays))
 	}
 }
 

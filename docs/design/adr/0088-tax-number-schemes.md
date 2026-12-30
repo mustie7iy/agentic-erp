@@ -116,6 +116,15 @@ payment run with the reason `input_tax_review_required` (migrations
 000716 and 000717), a proposed run that pays it is refused at release (409
 `payments.proposal_outdated`), and a resumed release drops it.
 
+**What this holds back.** The review stops the claim, not the supplier's
+money. An invoice is on hold until a person has released it and is due
+for payment once it is posted, as after any hold; payments ask nothing
+more of it. The one payment held back is that of a down payment request
+that states a tax code and was open before the number was recorded:
+paying it posts its input tax in the same entry, so paying it is claiming
+the tax unreviewed, which the product owner's rule forbids. It is
+cancelled and requested again without a tax code, and then paid.
+
 ### 4. The numbers recorded before the list
 
 `AE_TRN`, the one scheme the system itself read by name, is `AE_VAT_TRN`:
@@ -170,15 +179,17 @@ is kept under Administration, with the report of unlisted numbers.
 
 ## Open for the product owner and the tax adviser
 
-1. The pattern of `AE_EXCISE_TRN`: none was given, so any number is
-   accepted.
-2. The tax adviser's confirmation of the ten schemes, patterns and the
+1. The tax adviser's confirmation of the ten schemes, patterns and the
    eight rules.
-3. The documentary requirement `supplier_tax_id` (ADR-0049) counts any
+2. The documentary requirement `supplier_tax_id` (ADR-0049) counts any
    scheme named after the company's country, so a PST number, a Business
    Number or a corporate tax TRN satisfies it as a GST/HST number does.
    Unchanged here; which schemes count is his decision.
-4. Tax a company accounts for itself on a non-resident's supply (reverse
+3. Tax a company accounts for itself on a non-resident's supply (reverse
    charge) is not stopped for the review, as the invoice states no tax.
-5. A down payment to such a supplier with a tax code is refused outright.
+4. A down payment to such a supplier with a tax code is refused outright.
    Whether it needs a review step of its own is open.
+
+Not open: the pattern of `AE_EXCISE_TRN`. The product owner put it in the
+backlog on 30 December 2026; until then the scheme has none and any
+number is accepted.

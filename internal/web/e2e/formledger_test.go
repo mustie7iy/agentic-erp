@@ -364,6 +364,8 @@ var formLedger = map[string]evidence{
 	"POST /tax/registrations/{id}/prepare":                        {accepted: "TestRoundTripsOfTaxReturns", trip: true},
 	"POST /tax/returns/{id}/file":                                 {accepted: "TestRoundTripsOfTaxReturns", refused: "TestRoundTripsOfTaxReturns", trip: true},
 	"POST /tax/returns/{id}/withdraw":                             {accepted: "TestRoundTripsOfTaxReturns", refused: "TestRoundTripsOfTaxReturns", trip: true},
+	"POST /tax-number-schemes/new":                                {accepted: "TestRoundTripsOfTaxSchemes", refused: "TestRoundTripsOfTaxSchemes", trip: true},
+	"POST /tax-number-schemes/{id}":                               {accepted: "TestRoundTripsOfTaxSchemes", refused: "TestRoundTripsOfTaxSchemes", trip: true},
 	"POST /templates/{id}/park":                                   {accepted: "TestRoundTripsOfClearings", refused: "TestRoundTripsOfClearings", trip: true},
 	"POST /templates/{id}/retire":                                 {accepted: "TestRoundTripsOfClearings", trip: true},
 	"POST /templates/{id}/change":                                 {accepted: "TestRoundTripsOfClearings", refused: "TestRoundTripsOfClearings", trip: true},

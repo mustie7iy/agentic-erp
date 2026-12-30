@@ -114,3 +114,39 @@ func TestTaxSchemesInTheBrowser(t *testing.T) {
 		t.Errorf("console: %s", e)
 	}
 }
+
+// TestRoundTripsOfTaxSchemes: a scheme added (refused first for a pattern
+// that is no expression) and its name changed (refused first without one).
+func TestRoundTripsOfTaxSchemes(t *testing.T) {
+	endToEnd(t)
+	f := fixture.NewWith(t, nil, fixture.Inventory, "config.version.read", "partner.tax_scheme.manage", "lookup.code.read")
+	s := stackFor(t, f.Tenant, f.Approver)
+	v := visiting(t, s)
+	german := func(t *testing.T) map[string]any {
+		t.Helper()
+		for _, x := range apiItems(t, s, f.Tenant.Human, "/v1/tax-number-schemes") {
+			if x["code"] == "DE_VAT" {
+				return x
+			}
+		}
+		return nil
+	}
+	held := func(t *testing.T) string {
+		t.Helper()
+		x := german(t)
+		if x == nil {
+			return "none"
+		}
+		return fmt.Sprintf("%v %v %v %v", x["country_code"], x["name"], x["pattern"], x["is_active"])
+	}
+	pattern := `^DE\d{9}$`
+	roundTrip(t, v, trip{route: "POST /tax-number-schemes/new", page: ui.NewTaxSchemePath, form: "tax-scheme-form",
+		wrong: map[string]string{"country_code": "DE", "code": "DE_VAT", "name": "VAT number", "pattern": "("}, field: "pattern",
+		right: map[string]string{"pattern": pattern},
+		read:  held, want: "DE VAT number " + pattern + " true", done: "The scheme is added.",
+		shown: []string{"DE_VAT", "VAT number"}, list: ui.TaxSchemesPath})
+	roundTrip(t, v, trip{route: "POST /tax-number-schemes/{id}", page: ui.TaxSchemePath(fmt.Sprint(german(t)["id"])), form: "tax-scheme-form",
+		wrong: map[string]string{"name": ""}, field: "name", right: map[string]string{"name": "VAT identification number"},
+		read: held, want: "DE VAT identification number " + pattern + " true", done: "The scheme is changed.",
+		shown: []string{"DE_VAT", "VAT identification number"}, list: ui.TaxSchemesPath})
+}
