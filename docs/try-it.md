@@ -638,7 +638,9 @@ The other outside systems stay stand-ins.
 agent runner of its own accord: each run a runner picks up is a real, paid
 call. Name the agents whose runner it shall start when you start it, for
 example `TRY_IT_LIVE_RUNNERS=collections-agent make try-it` (several with
-spaces between, in quotes): a run asked of them on **Ask an agent** is then picked up
+spaces between, in quotes; those whose runner the stand-in has:
+`risk-agent`, `access-agent`, `integration-agent`, `count-agent` and
+`collections-agent`): a run asked of them on **Ask an agent** is then picked up
 and answered by the model. A run of any other agent waits, **Waiting for a
 runner**, until you start the agent's runner yourself; the window that
 says **The try-out is now LIVE** prints the command. For the risk agent,

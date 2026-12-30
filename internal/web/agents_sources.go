@@ -112,7 +112,9 @@ var agentAdminReads = map[string]agentAdminRead{
 		return ui.ArReceiptsFor(in.query(nil))
 	}},
 	"listCustomerInvoices": {i18n.ArInvoiceNav, permReadReceivables, func(in agentAdminAsked) string {
-		return ui.ArInvoicesFor(in.query(map[string]string{ui.FieldArInvoiceCustomer: "customer_id", ui.FieldStatus: "status", ui.FieldArInvoiceKind: "kind"}))
+		q := in.query(map[string]string{ui.FieldStatus: "status", ui.FieldArInvoiceKind: "kind"})
+		q.Set(ui.FieldArInvoiceCustomer, in.id("customer_id"))
+		return ui.ArInvoicesFor(q)
 	}},
 	"listDisputeCases": {i18n.CollectionDisputesTitle, permReadDisputes, func(in agentAdminAsked) string {
 		return ui.DisputesFor(in.query(map[string]string{ui.FieldStatus: "status"}))
