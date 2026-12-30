@@ -105,11 +105,9 @@ func (s *Server) agentAdminRecDocument(w http.ResponseWriter, r *http.Request, p
 		Content: v.Content, ObjectType: agentAdminObjectType(v.ObjectType), Kind: labelOf(recommendationKinds, v.Kind),
 		Outcome: labelOf(recommendationOutcomes, v.Outcome.Or("")), Agent: names[v.AgentID], DecidedBy: names[v.DecidedBy.Value],
 		Decided: v.Outcome.Set, Created: v.CreatedAt, Updated: v.UpdatedAt, Audit: auditLink(m, v.ID)}
-	if o, known := agentAdminObjects[v.ObjectType]; known && m.may(o.needs) {
-		d.Object = o.path(d.ObjectID)
-		if o.decide && !d.Decided && m.may(permDecideRecommendations) {
-			d.Decide = d.Object
-		}
+	d.Object = agentAdminObjectPath(m, v)
+	if agentAdminObjects[v.ObjectType].decide && !d.Decided && m.may(permDecideRecommendations) {
+		d.Decide = d.Object
 	}
 	s.render(w, r, http.StatusOK, ui.RecommendationDocument(s.page(i18n.AgentAdminRecTitle, ui.RecommendationsPath, p, m), d))
 }

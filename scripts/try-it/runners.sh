@@ -17,8 +17,11 @@
 # later, 10 by default). How an operator keeps a long-lived runner's pass
 # current in a pilot is still the product owner's question.
 #
-# In live mode no runner is started: each run would be a real, paid call
-# that nobody watches. live_runners says how to start one by hand.
+# In live mode no runner is started unless the person who starts the
+# try-out names its agent in TRY_IT_LIVE_RUNNERS (ap-agent and collections-agent
+# for docs/demo-script.md, Journeys 1 and 3): each run is a real, paid call. The
+# model answers it, no canned script. live_runners says how to name one and
+# how to start one by hand.
 #
 # Needs DIR, ROOT, API and ADMIN of scripts/try-it.sh.
 #
@@ -27,41 +30,67 @@
 # The agents the canned scripts answer for, by the subject of the agent
 # that runs them: risk (risk), access (access-roles, access-sod and
 # access-review, one type), integration (integration-monitor), count
-# (count-plan) and the invoice exceptions agent (invoices, on the one held
-# invoice a person asks about from its page: docs/demo-script.md, Journey 1).
-RUNNER_AGENTS='risk-agent access-agent integration-agent count-agent ap-agent'
+# (count-plan), the invoice exceptions agent (invoices, on the one held
+# invoice a person asks about from its page: docs/demo-script.md, Journey 1)
+# and the collections agent (collections; Journey 3 there).
+RUNNER_AGENTS='risk-agent access-agent integration-agent count-agent ap-agent collections-agent'
 RUNNERS_PID="$DIR/runners.pid"
+
+# live_runners_named refuses a TRY_IT_LIVE_RUNNERS that names an agent
+# without a runner in the try-out; start asks it before the story, not half
+# an hour later.
+live_runners_named() {
+  local subject
+  [[ "${TRY_IT_LIVE_RUNNERS:-}" =~ ^[a-z\ -]*$ ]] || die "TRY_IT_LIVE_RUNNERS must name agents among: $RUNNER_AGENTS"
+  for subject in ${TRY_IT_LIVE_RUNNERS:-}; do
+    case " $RUNNER_AGENTS " in
+      *" $subject "*) ;;
+      *) die "TRY_IT_LIVE_RUNNERS must name agents among: $RUNNER_AGENTS (not $subject)" ;;
+    esac
+  done
+}
 
 # start_runners TENANT installs the agent scripts for the model stand-in
 # and starts the runners of the tenant's agents, each kept by its own
 # process, whose id, start time and agent go to runners.pid; in live mode
-# it starts none and says how to.
+# it installs no script and starts those of TRY_IT_LIVE_RUNNERS alone.
 start_runners() {
-  local tenant=$1 subject renew=${TRY_IT_RUNNER_RENEW:-3000} retry=${TRY_IT_RUNNER_RETRY:-10} pid
+  local tenant=$1 renew=${TRY_IT_RUNNER_RENEW:-3000} retry=${TRY_IT_RUNNER_RETRY:-10} live=${TRY_IT_LIVE_RUNNERS:-}
   [[ "$renew" =~ ^[0-9]+$ ]] && [ "$renew" -ge 1 ] || die "TRY_IT_RUNNER_RENEW must be a whole number of seconds, not $renew"
   [[ "$retry" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "TRY_IT_RUNNER_RETRY must be a number of seconds, not $retry"
+  live_runners_named
   stop_runners # a workspace stopped outright may have left its own
   if [ -n "${WALKTHROUGH_MODEL_LIVE:-}" ]; then
-    live_runners "$tenant"
+    keep_runners "$tenant" "$renew" "$retry" "$live"
+    live_runners "$tenant" "$live"
     return 0
   fi
   rm -rf "$DIR/work/model-agents.new" "$DIR/work/model-agents"
   cp -R "$ROOT/scripts/try-it/agents" "$DIR/work/model-agents.new"
   mv "$DIR/work/model-agents.new" "$DIR/work/model-agents" # whole, at once: the stand-in reads it at each request
-  mkdir -p "$DIR/runners"
-  : >"$RUNNERS_PID"
-  for subject in $RUNNER_AGENTS; do
-    keep_runner "$tenant" "$subject" "$renew" "$retry" &
-    pid=$!
-    printf '%s\t%s\t%s\n' "$pid" "$(started "$pid")" "$subject" >>"$RUNNERS_PID"
-  done
+  keep_runners "$tenant" "$renew" "$retry" "$RUNNER_AGENTS"
   cat <<EOF
 ━━ Agents answer on the stand-in: their runners pick up the runs people ask for (Ask an agent)
    The risk, access (roles, segregation of duties, access review), integration monitoring, count planning and
    supplier invoice exceptions agents answer with the try-out's canned recommendation, not a model's; the others'
    runs wait for a runner (docs/try-it.md). The runners' logs are in $DIR/runners.
+   The collections agent answers with the worklist's own figures and canned advice (docs/demo-script.md, Journey 3).
 
 EOF
+}
+
+# keep_runners TENANT RENEW RETRY SUBJECTS starts a keeper for each of the
+# agents, none for an empty list.
+keep_runners() {
+  local tenant=$1 renew=$2 retry=$3 subject pid
+  [ -n "${4// /}" ] || return 0
+  mkdir -p "$DIR/runners"
+  : >"$RUNNERS_PID"
+  for subject in $4; do
+    keep_runner "$tenant" "$subject" "$renew" "$retry" &
+    pid=$!
+    printf '%s\t%s\t%s\n' "$pid" "$(started "$pid")" "$subject" >>"$RUNNERS_PID"
+  done
 }
 
 # started PID is the process's start time, which tells it from a later
@@ -135,15 +164,27 @@ runners_status() {
   done <"$RUNNERS_PID"
 }
 
-# live_runners says, in live mode, that no runner was started and how an
+# live_runners TENANT SUBJECTS says, in live mode, which runners were
+# started and that they cost, or that none was, how to name one, and how an
 # operator starts one by hand.
 live_runners() {
+  if [ -n "${2// /}" ]; then
+    cat <<EOF
+━━ LIVE agent runners: $2
+   Each run a person asks one of them for (Ask an agent) is answered by the real model and spends real model money
+   on the key's account, up to the agent's own monthly budget. Their logs are in $DIR/runners.
+EOF
+  else
+    cat <<EOF
+━━ No agent runner is started in live mode: each run it picked up would be a real call at the real price.
+   A run asked for in the browser (Ask an agent, or Ask the agent on a held invoice's page) waits for its agent's
+   runner. To have the try-out start one, name its agent when you start it, for example
+   TRY_IT_LIVE_RUNNERS='ap-agent collections-agent' (docs/demo-script.md, Journeys 1 and 3).
+EOF
+  fi
   cat <<EOF
-━━ No agent runner is started in live mode: each run it picked up would be a real call at the real price
-   that nobody watches. A run asked for in the browser (Ask an agent, or Ask the agent on a held invoice's page)
-   waits until an operator starts the agent's runner by hand, for example the invoice exceptions agent's
-   (docs/demo-script.md, Journey 1; risk-agent for the risk agent's), from $DIR/work:
-     ERP_AGENT_TOKEN=\$(ERP_ADMIN_URL=http://$ADMIN ../bin/erp token -tenant $1 -subject ap-agent) \\
+   To start another agent's by hand, for example the risk agent's, from $DIR/work:
+     ERP_AGENT_TOKEN=\$(ERP_ADMIN_URL=http://$ADMIN ../bin/erp token -tenant $1 -subject risk-agent) \\
        ERP_API_URL=http://$API ../bin/erp agent serve
    Each run it takes spends real model money on the key's account. Stop it with Ctrl-C (after its run in hand).
 

@@ -148,6 +148,7 @@ func agentAdminCalls(p AgentAdminSessionPage) templ.Component {
 		Columns: columns([]i18n.Key{i18n.AgentAdminSeq, i18n.AgentAdminTool, i18n.AgentAdminInput, i18n.AgentAdminResult, i18n.AgentAdminCallFailed,
 			i18n.AgentAdminCalledAt}, i18n.AgentAdminSeq),
 		Empty: ds.Empty{Icon: "wrench", Title: ds.M(i18n.AgentAdminCallsEmpty)}, Pagination: ds.Pagination{Next: p.CallsMore}}
+	linked := false
 	for _, c := range p.Calls {
 		failed := ds.Tag{Label: ds.M(i18n.AgentAdminCallOK), Tone: ds.Success}
 		if c.Failed {
@@ -157,7 +158,14 @@ func agentAdminCalls(p AgentAdminSessionPage) templ.Component {
 		if c.Result != "" {
 			result = ds.Data(c.Result)
 		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(c.Seq), code(c.Tool), code(c.Input), result, failed, ds.DateTime(c.At)}})
+		tool := code(c.Tool)
+		if c.Source != nil {
+			linked, tool = true, ds.Group(ds.Link{Label: ds.M(c.Source.Label), Href: c.Source.Path}, ds.Note{Body: code(c.Tool), Muted: true})
+		}
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{number(c.Seq), tool, code(c.Input), result, failed, ds.DateTime(c.At)}})
+	}
+	if linked {
+		return ds.Group(ds.Note{Body: ds.M(i18n.AgentAdminCallsHint), Muted: true}, t)
 	}
 	return t
 }

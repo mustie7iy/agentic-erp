@@ -929,7 +929,7 @@ job_roles() {
     sales.billing.read sales.billing.write \
     sales.billing.post sales.credit_memo_request.read einvoicing.outgoing.read einvoicing.outgoing.render einvoicing.outgoing.send \
     integration.connector.read partner.supplier.create partner.supplier.change payments.statement.read ledger.entry.read \
-    ledger.entry.post ledger.clearing.post audit.event.read agents.session.read agents.recommendation.decide
+    ledger.entry.post ledger.clearing.post audit.event.read agents.session.read agents.recommendation.decide agents.run.request
   job treasurer "Treasurer" payments.run.read payments.run.propose payments.statement.read payments.statement.import \
     payments.statement.match payments.statement.post payments.statement.gap.accept cash.position.read cash.forecast.read \
     cash.memo.read cash.memo.write cash.snapshot.take cash.variance.comment cash.export.read cash.export.send ledger.entry.read \
@@ -28964,7 +28964,46 @@ step_close() {
   close_month_open
   close_payables_due
   close_journey_invoice
+  close_next_year
   passed
+}
+
+# close_next_year has, in December only, Ada take on next fiscal year's
+# number ranges of the company, one for each this year has and next year
+# has not (next_year_open gave it its general journal's alone), and Carla
+# open its first period in every ledger: people who go on in the try-out
+# after New Year's Eve post in the new year. A range starts again at 1
+# with the year in its prefix, the journal entries', numbered per fiscal
+# year, excepted, as next_year_ranges tried it.
+close_next_year() {
+  local next=$((YEAR + 1)) base cr ledger missing
+  [ "${TODAY:5:2}" = 12 ] || return 0
+  as ada
+  say "The year ends this month. Ada takes on the number ranges of $next for $CC, as she tried them in step 3, and"
+  say "Carla opens January in each ledger, so the first documents of $next can be posted:"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  base=$(field '.items[0].number')
+  jq "{title: \"Number ranges of $next\", rationale: \"The company posts in $next from 1 January\", base_version: $base,
+    proposed: (.items[0].document | .number_ranges as \$all | .number_ranges += [\$all[] | select(.company == \"$CC\" and .fiscal_year == $YEAR)
+      | . as \$r | select(any(\$all[]; .company == \$r.company and .document_type == \$r.document_type and .fiscal_year == $next) | not)
+      | .fiscal_year = $next
+      | if (.document_type | startswith(\"journal_\")) then . else .prefix = (.prefix // \"\") + \"$next-\" end])}" \
+    "$WORK/last.json" >"$WORK/next-year-ranges.json"
+  api 201 '"change request \(.number), \(.status): \(.title)"' createChangeRequest -body @next-year-ranges.json
+  cr=$(field .id)
+  api 200 '"\(.status), tier \(.tier): \(.items | length) number ranges"' submitChangeRequest -p "id=$cr" -if-match "$ETAG"
+  QUIET=1 api 200 '' getChangeRequest -p "id=$cr"
+  api 200 '"\(.status): configuration version \(.activated_version)"' activateChangeRequest -p "id=$cr" -if-match "$ETAG"
+  QUIET=1 api 200 '' listConfigVersions -p is_active=true
+  missing=$(field "[.items[0].document.number_ranges[] | select(.company == \"$CC\")] | ([.[] | select(.fiscal_year == $YEAR) | .document_type] - [.[] | select(.fiscal_year == $next) | .document_type]) | join(\" \")")
+  expect "the document types of $YEAR without a range of $next" "$missing" ""
+  QUIET=1 api 200 '' listLedgers
+  for ledger in $(field '.items[].id'); do
+    period_open "$ledger" "$next" 1 "the first business of $next" >/dev/null
+  done
+  as carla
+  QUIET=1 api 200 '' listFiscalPeriods -p "legal_entity_id=$LE" -p "fiscal_year=$next" -p page_size=100
+  expect "January $next in each ledger" "$(field '[.items[] | select(.period == 1) | .status] | unique | join(" ")')" open
 }
 
 # close_payables_due adds two supplier invoices due and unpaid in Maple,

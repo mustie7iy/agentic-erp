@@ -60,6 +60,13 @@ from about 15:00 Toronto time, a UAE document carries the next day's
 date. Show UAE documents in the morning. *(This is the only time-of-day
 effect found so far.)*
 
+**Over New Year.** A story told in December ends with Maple's number
+ranges of the next year taken on and its January opened in each ledger,
+so a demonstration on or after 1 January posts in the new year; the new
+year's documents carry it in their number (CI2027-1). Only Maple is set
+up so: show the UAE sister company's and Acme's documents, and post none
+of theirs, until the story is told again in January.
+
 **Amounts that keep a demonstration on one approval step.** The story's
 configuration sends:
 
@@ -76,7 +83,7 @@ configuration sends:
 **What you cannot show in the try-out today.**
 
 - **Most agents answering requests.** Only the risk, access, integration,
-  count and supplier invoice exceptions agents answer **Ask an agent** in
+  count, supplier invoice exceptions and collections agents answer **Ask an agent** in
   the try-out, with canned recommendations (docs/try-it.md); a run of another agent waits for a
   runner (it can be cancelled).
 - **Sending UAE e-invoices** to a real provider: the try-out has no
@@ -658,7 +665,8 @@ open it once: it is a page anyone can read.
    the button gone until a person has decided. On the stand-in the answer
    is canned and says so ("This is the try-out's canned answer"); with the
    real Claude API it is the model's own, in its own words, and costs real
-   money, and the agent's runner is started by hand (docs/try-it.md,
+   money, and the agent's runner is started only when it was named at the
+   start (`TRY_IT_LIVE_RUNNERS=ap-agent`) or by hand (docs/try-it.md,
    **Asking an agent in live mode**).
 
 **Part B: what the agent did, and what people decide (Alex, Priya).**
@@ -795,3 +803,81 @@ try-out (Ctrl-C) and `make try-it` tells the story anew. To rehearse
 without using it up, stop before each last button: opening pages and
 reading proposals changes nothing; steps 2, 3, 5, 6, 9 and 10 can each be
 done once.
+
+## Journey 3: ask an agent who owes us, and check its answer
+
+**Person:** Ruth Receivables, Maple's collections specialist (Ada Admin
+to show the agent's limits). **Time:** about six minutes.
+Every step is in the browser.
+
+**Already there.** The story leaves Maple's customers with overdue and
+disputed invoices. Two weeks after the day the story ran, two customers
+are overdue: Northwind Traders with CAD 3,050.00 (240.00 disputed in two
+cases) and Harbour Tools with CAD 200.00. Use that day as the key date.
+(A key date a month after the story brings seven customers, one of them,
+Northwind Holdings, with nothing open after its credit: a longer answer,
+and a dearer one on the real model.)
+
+**Ask (Ruth).**
+
+1. Sign in as **Ruth Receivables**. **Administration** → **Agent
+   sessions**, the **Agent runs** tab
+   (`https://127.0.0.1:39192/agent-runs`), then **Ask an agent**
+   (`/agent-runs/new`). Each agent says what it does and what it needs.
+2. **Collections worklist** (`/agent-runs/new?agent=collections`).
+   Company **3000 Maple Industries Canada**, key date: two weeks after
+   the story's day (empty is today). **Ask the agent**.
+3. The run's page opens (`/agent-runs/{id}`): **Waiting for a runner**.
+   After some seconds **Show where it stands now**: **Picked up** or
+   **Running**, with who picked it up, then **Completed**. The page does
+   not change by itself. The stand-in takes about ten seconds; the
+   real model takes longer, and nobody can promise how long.
+
+**The answer.**
+
+4. **What the agent recommended**: one line per customer, each with the
+   next step in words, its overdue amount and the reasons.
+5. Open Northwind Traders' (3050.00 CAD, written as the tool returned
+   it), by its time (`/recommendations/{id}`): the figures, the reasons and the draft
+   of a message. Nothing was sent. **Open the object** leads to the
+   customer's page (`/customers/{id}`).
+
+**What the answer rests on.**
+
+6. Back on the run, **See what the agent read**
+   (`/agent-sessions/{id}`): every call the agent made, in order, with
+   what it asked for.
+7. **Collection worklist**, among the first calls: the worklist (`/collections`)
+   opens on the same company and key date. Compare the overdue amount and
+   the disputed amount with the recommendation's: they are the same.
+8. Back, **Customer account statement**: the invoices behind the amount
+   (`/receivables/statement`). **Dispute cases** (`/disputes`): the open
+   cases it took into account.
+
+**What the person decides.** Ruth reads the draft and writes to the
+customer herself, calls, or leaves it. The recommendation stays **Open**:
+the workspace has no button yet to record what she did with it, except on
+a supplier invoice. Say so if asked.
+
+9. Optional, as **Ada Admin**: **Administration** → **AI policy**
+   (`/ai-policy`), the monthly cap and what each agent used.
+
+**What a controller should notice.** The agent reads the same records,
+through the same permissions, as Ruth's screens; she may ask it only
+because her job may read all of it. It has no tool that writes to a
+customer, starts a dunning run or closes a dispute. A number no tool
+returned is refused before it is recorded. A customer whose every
+overdue invoice is disputed is never recommended a reminder.
+
+**On the stand-in** the figures are really read from the worklist, and the advice
+is one fixed rule, not judgement; each answer says "This is the try-out's
+canned answer". **On the real Claude API** the words, and
+which step it recommends, are the model's own: compare the figures, do
+not promise a sentence. The try-out then starts this agent's runner only
+when it was started with its name
+(`TRY_IT_LIVE_RUNNERS=collections-agent make try-it`); otherwise the run
+waits (docs/try-it.md, **Asking an agent in live mode**). Each question
+is a paid call.
+
+**To play it again.** Ask again: nothing was changed, and each run adds
+its own recommendations. No reset is needed.

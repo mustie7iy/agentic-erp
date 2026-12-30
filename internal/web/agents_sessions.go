@@ -116,7 +116,8 @@ func (s *Server) agentAdminSessionDocument(w http.ResponseWriter, r *http.Reques
 		OutputTokens: v.OutputTokens, Cost: agentAdminMoney(v.Cost), Started: v.StartedAt, Updated: v.UpdatedAt, Ended: instantOf(v.EndedAt),
 		AgentSessions: ui.AgentSessionsFor(url.Values{ui.FieldAgentAdminAgent: {v.AgentID.String()}}), Audit: auditLink(m, v.ID),
 		RecsAll: ui.RecommendationsFor(url.Values{ui.FieldAgentAdminSession: {v.ID.String()}, ui.FieldAgentAdminOutcome: {ui.AgentAdminAll}})}
-	if !s.agentAdminCalls(w, r, p, m, v.ID, &d) {
+	calls, ok := s.agentAdminCalls(w, r, p, m, v.ID, &d)
+	if !ok {
 		return
 	}
 	recs, ok := s.agentAdminSessionRecs(w, r, p, m, v.ID, &d)
@@ -124,14 +125,15 @@ func (s *Server) agentAdminSessionDocument(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	names := s.names(ctx, p, agentAdminAgents(recs, v.AgentID))
-	d.Agent, d.Recs = names[v.AgentID], agentAdminRecRows(recs, names)
+	d.Agent, d.Recs, d.Calls = names[v.AgentID], agentAdminRecRows(recs, names), agentAdminCallRows(m, calls, agentAdminCustomers(recs))
 	s.render(w, r, http.StatusOK, ui.AgentSessionDocument(s.page(i18n.AgentAdminSessionTitle, ui.AgentSessionsPath, p, m), d))
 }
 
 // agentAdminCalls reads a page of the session's tool calls, the first or
 // the one the address names; ok is false when the answer is already
 // written, a refusal shown in their place.
-func (s *Server) agentAdminCalls(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID, d *ui.AgentAdminSessionPage) bool {
+func (s *Server) agentAdminCalls(w http.ResponseWriter, r *http.Request, p *person, m me, id uuid.UUID,
+	d *ui.AgentAdminSessionPage) ([]gen.AgentToolCall, bool) {
 	q := r.URL.Query()
 	params := gen.ListAgentToolCallsParams{ID: id, PageSize: gen.NewOptInt32(agentAdminPageSize)}
 	setString(&params.PageToken, q.Get(ui.FieldAgentAdminCalls))
@@ -140,16 +142,23 @@ func (s *Server) agentAdminCalls(w http.ResponseWriter, r *http.Request, p *pers
 	if !ok {
 		d.CallsRefusal, ok = s.inPlace(w, r, p, m, i18n.AgentAdminProblems, "listAgentToolCalls", res, err, i18n.AgentAdminCallsRefused,
 			"calls-refusal")
-		return ok
-	}
-	for _, c := range page.Items {
-		d.Calls = append(d.Calls, ui.AgentAdminToolCall{Seq: c.Seq, Tool: c.Tool, Input: agentAdminInput(c.Input), Result: c.ResultSummary.Or(""),
-			Failed: c.IsError, At: c.CalledAt})
+		return nil, ok
 	}
 	if next := page.NextPageToken.Or(""); next != "" {
 		d.CallsMore = ui.AgentSessionPath(id.String()) + "?" + url.Values{ui.FieldAgentAdminCalls: {next}}.Encode()
 	}
-	return true
+	return page.Items, true
+}
+
+// agentAdminCallRows are a page of tool calls as the session's page shows
+// them, each read the person may open linked to its page.
+func agentAdminCallRows(m me, calls []gen.AgentToolCall, customers []uuid.UUID) []ui.AgentAdminToolCall {
+	out := make([]ui.AgentAdminToolCall, 0, len(calls))
+	for _, c := range calls {
+		out = append(out, ui.AgentAdminToolCall{Seq: c.Seq, Tool: c.Tool, Source: agentAdminSource(m, c, customers), Input: agentAdminInput(c.Input),
+			Result: c.ResultSummary.Or(""), Failed: c.IsError, At: c.CalledAt})
+	}
+	return out
 }
 
 // agentAdminSessionRecs reads the first page of the session's

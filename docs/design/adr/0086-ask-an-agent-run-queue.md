@@ -528,7 +528,7 @@ problem code or migration is added.
    may ask for agents' runs, Alex asks about TY-7001, and the runner of
    the invoice exceptions agent serves it. After the story the try-out
    keeps a runner of that agent (`scripts/try-it/runners.sh`) beside the
-   other four; in live mode none is started, as decided before.
+   others; in live mode it is started only when it is named (the next section).
 
 The posture is unchanged: the same request permission, the requester's
 need of the agent's read permissions, one run of an agent queued or under
@@ -543,3 +543,54 @@ about an invoice but not read agents' sessions that a recommendation on it
 is open, and nothing more of it; on **Ask an agent** the invoice is given by its
 id, as other documents are, since no list of held invoices to choose from
 is served there.
+
+## As built (2026-12-30: the collections agent answers in the try-out, and a person finds what it read)
+
+Journey 3 of the demonstration (docs/demo-script.md): a collections
+specialist asks the collections agent about a company's overdue customers
+and follows the run to its answer and to what the answer rests on.
+
+1. **The stand-in's scripts read what the tools returned.** A script's
+   call takes values from the session's tool results (`read`: per name an
+   expression, whose placeholders are matched as written), beside those of
+   the prompt. So a canned answer states a figure the agent read, never one
+   of the script's own, and the agent's check (every number is one a tool
+   returned) holds. A turn's calls are built when the turn is played.
+2. **Collections is scripted** (`scripts/try-it/agents/collections.json`),
+   which revises item 2 above for this agent alone: it reads the worklist and the
+   dunning runs, then each customer's open items and open cases, and
+   recommends per customer with the worklist's overdue amount, oldest due
+   date, dunning level and disputed amount, by one fixed rule: wait for the
+   dispute where the run found every overdue item disputed, else a
+   reminder with its draft. The content says that it is canned advice.
+   `collections-agent` has its runner like the others.
+3. **A live runner is started when it is asked for.** Live mode still
+   starts no runner by itself. `TRY_IT_LIVE_RUNNERS` names the agents whose
+   runners it starts, kept as the stand-in's are, no script installed: each
+   run a person asks for is then a paid call, within the agent's monthly
+   budget. This is for the person who starts the try-out to choose.
+4. **From the answer to its sources.** A run's page leads from the
+   recommendations to its session ("See what the agent read"), and a run a
+   runner holds has the way to see where it stands now, as a queued one had.
+   The session's page names the collections agent's reads in the workspace's
+   words and links each to the page where its records are found, with the
+   company, key date, customer and status the call asked for where that page
+   has the filter, for a person who may open it (open items: the customer's
+   account statement, from the start of the year before). The page shows the
+   records as they are now and may show more than was read; the session's
+   page says so. The
+   words and the link come from the recorded call, never from the model's
+   text; an id is parsed before it is put in an address. A read the
+   workspace has no page for, and a call that failed, keep the operation's
+   name alone. A recommendation on a business partner leads to the
+   customer, or to the supplier for the savings agent's kinds.
+5. **Who asks.** The story's accounts receivable accountant (Ruth) may ask
+   agents for runs: her job already holds every read the agent makes.
+
+Not built: no screen decides a recommendation that is not on a supplier
+invoice, though `decideRecommendation` takes any (its page shows it, and
+the person acts on the customer's own screens).
+
+Defaults taken (for the product owner's digest): the collections script's
+one rule, the live runner by name alone, and the permission of the story's
+Ruth.

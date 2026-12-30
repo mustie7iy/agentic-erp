@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/chromedp/chromedp"
@@ -43,11 +44,14 @@ func withCollections(doc *config.Config) {
 	}
 }
 
+// collectionPerms are what a collector's work asks for.
+var collectionPerms = []string{"tenancy.org.read", "collections.worklist.read", "collections.dunning.read", "collections.dunning.run",
+	"collections.dispute.read", "collections.dispute.resolve", "collections.dispute.write", "receivables.invoice.read", "receivables.invoice.write",
+	"receivables.invoice.post", "ledger.entry.read"}
+
 func newCollections(t *testing.T, more ...string) collections {
 	t.Helper()
-	f := fixture.NewWith(t, nil, withCollections, append([]string{"tenancy.org.read", "collections.worklist.read", "collections.dunning.read",
-		"collections.dunning.run", "collections.dispute.read", "collections.dispute.resolve", "collections.dispute.write", "receivables.invoice.read",
-		"receivables.invoice.write", "receivables.invoice.post", "ledger.entry.read"}, more...)...)
+	f := fixture.NewWith(t, nil, withCollections, append(slices.Clone(collectionPerms), more...)...)
 	s := collections{f: f}
 	customer := f.Customer(t, "BP70000001", "Southwind")
 	s.customer = customer

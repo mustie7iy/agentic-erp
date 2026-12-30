@@ -398,7 +398,7 @@ Sign in as **Ada Admin** and open **Administration**.
   **Agent runs** lists the runs people asked agents for, newest first,
   and **Ask an agent** (there, for a person whose role may request agent
   runs) asks one of the seventeen recommending agents for a run with its
-  parameters as plain fields. Seven of them answer in the try-out (see
+  parameters as plain fields. Eight of them answer in the try-out (see
   **Asking an agent in the try-out** below): their runner picks the run
   up within seconds, and its page names the agent that picked it up and
   shows the recommendation it made, a canned answer of the try-out, not
@@ -540,14 +540,14 @@ person per job (ADR-0052, the crawl).
 Once the story has ended, the try-out starts a runner (`erp agent serve`,
 ADR-0086) for each agent below, with the agent's own pass, so a run a
 person asks for on **Administration**, **Agent runs**, **Ask an agent**
-(Ada may ask for any of them), or Alex on a held supplier invoice's page
-(**Ask the agent**), is picked up within seconds and ends with a
+(Ada may ask for any of them, Ruth Receivables for the collections agent),
+or Alex on a held supplier invoice's page (**Ask the agent**), is picked up within seconds and ends with a
 recommendation. The answers are **canned**: the model stand-in answers
 each of these agents from a script of the try-out
 (`scripts/try-it/agents`), never a model, and every answer says so. They
 are honest whatever you ask about, because they repeat only what the
-agent's own code computed before asking the model, or recommend nothing
-beyond "a person reviews it":
+agent's own code computed before asking the model or what a tool returned
+to the run, or recommend nothing beyond "a person reviews it":
 
 | Agent | What it answers |
 |---|---|
@@ -558,13 +558,13 @@ beyond "a person reviews it":
 | Integration monitoring (`integration-monitor`) | investigate each failing connector, subscription or bank file the run found; when nothing is failing, the run fails saying so |
 | Supplier invoice exceptions (`invoices`) | on the one held invoice asked about: the reason the match held it, for a person to review; an invoice not on hold, or with a recommendation still open, is refused before a run starts |
 | Count planning (`count-plan`) | count every material the run listed as due at the plant, in its order; when nothing is due, the run fails saying so |
+| Collections (`collections`) | reads the company's worklist on the key date and each customer's open items, then per customer: its overdue amount, oldest due date, dunning level and disputed amount as the worklist returned them, and one fixed rule: wait for the dispute when every overdue item is disputed, else a reminder with a draft message; when nothing is overdue, the run fails saying so (docs/demo-script.md, **Journey 3**) |
 
-The other ten agents get no runner in the try-out, so their runs stay
+The other nine agents get no runner in the try-out, so their runs stay
 **Waiting for a runner** (cancel them on their page): their answer is
 the model's own judgement on figures it reads with its tools, which a
 canned answer cannot honestly give. They are credit scoring
-(`credit-score`), bid comparison (`bid-compare`), collections
-(`collections`), support diagnosis (`support-diagnose`), savings
+(`credit-score`), bid comparison (`bid-compare`), support diagnosis (`support-diagnose`), savings
 (`savings`), control monitoring (`control-monitor`: its "no exception"
 says the audit trail was checked, which the stand-in cannot do), planning
 (`plan`), replenishment (`replenish`), demand forecasting
@@ -574,7 +574,7 @@ The runners' logs are in the try-out's `runners` folder;
 `scripts/try-it.sh status` says whether each runs, and `stop` stops them
 with everything else. A runner's pass lasts an hour, so the try-out mints
 a new one and starts the runner again before it ends (after the run in
-hand). With the real Claude API switched on, no runner is started (see
+hand). With the real Claude API switched on, no runner is started unless you name its agent (see
 **Asking an agent in live mode** below).
 
 ## What is different from the real thing
@@ -643,11 +643,16 @@ tokens/support-agent`. **Usage**, under the AI policy, shows the real cost.
 The other outside systems stay stand-ins.
 
 **Asking an agent in live mode.** In live mode the try-out starts no
-agent runner: each run a runner picks up would be a real, paid call that
-nobody watches. A run asked for on **Ask an agent**, or with **Ask the
-agent** on a held invoice's page, waits, **Waiting for a runner**, until you start the agent's runner yourself; the window that
-says **The try-out is now LIVE** prints the command. For the risk agent
-(for the invoice exceptions agent put `ap-agent` for both `risk-agent`),
+agent runner of its own accord: each run a runner picks up is a real, paid
+call. Name the agents whose runner it shall start when you start it, for
+example `TRY_IT_LIVE_RUNNERS=collections-agent make try-it` (several with
+spaces between, in quotes; those whose runner the stand-in has:
+`risk-agent`, `access-agent`, `integration-agent`, `count-agent`, `ap-agent`
+(the invoice exceptions agent) and `collections-agent`): a run asked of them on
+**Ask an agent**, or with **Ask the agent** on a held invoice's page, is then
+picked up and answered by the model. A run of any other agent waits, **Waiting for a
+runner**, until you start the agent's runner yourself; the window that
+says **The try-out is now LIVE** prints the command. For the risk agent,
 from the try-out's `work` folder:
 `ERP_AGENT_TOKEN=$(ERP_ADMIN_URL=http://127.0.0.1:39190 ../bin/erp token -tenant $(cat tokens/risk-agent.tenant) -subject risk-agent) ERP_API_URL=http://127.0.0.1:39180 ../bin/erp agent serve`.
 It claims the oldest run asked for of its agent, runs the agent as

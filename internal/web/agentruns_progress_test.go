@@ -90,11 +90,12 @@ func TestAgentRunProgressStubbed(t *testing.T) {
 			"Failed", "Refused"}},
 		"a tab": {"/agent-runs?status=completed", http.StatusOK, nil},
 		"claimed": {pr.pages["claimed"], http.StatusOK, []string{"Who is running it", "Risk Runner", "Held until",
-			"The runner keeps renewing its hold"}},
+			"The runner keeps renewing its hold", "Show where it stands now"}},
 		"running": {pr.pages["running"], http.StatusOK, []string{"Hold passed", "The runner stopped renewing its hold", "The agent's session",
 			`href="/agent-sessions/`}},
 		"completed": {pr.pages["completed"], http.StatusOK, []string{"What the agent recommended", "Release the hold: the price list says so.",
-			`href="/recommendations/`, "Risk Runner", `href="/recommendations?outcome=all&amp;session_id=`, "Ended"}},
+			`href="/recommendations/`, "Risk Runner", `href="/recommendations?outcome=all&amp;session_id=`, "Ended",
+			"See what the agent read"}},
 		"lost": {pr.pages["lost"], http.StatusOK, []string{"Why the run failed", "stopped before it finished", "agents.runner_lost",
 			"Its runner stopped before it renewed the lease.", "The run's recommendations cannot be shown"}},
 		"refused": {pr.pages["refused"], http.StatusOK, []string{"Why the run was refused", "A reason only the API knows.", "agents.something_new",
@@ -108,6 +109,9 @@ func TestAgentRunProgressStubbed(t *testing.T) {
 	}
 	if p := b.get(pr.pages["no words"]).page(t); strings.Contains(p.raw, "Who is running it") {
 		t.Error("no words: got who runs a run nobody picked up, want none")
+	}
+	if p := b.get(pr.pages["completed"]).page(t); strings.Contains(p.raw, "Show where it stands now") {
+		t.Error("completed: got the way to see where it stands now, want none: the run has ended")
 	}
 	if !as.queried("session_id", pr.lost.String()) {
 		t.Error("lost: got no recommendations asked for the run's session, want them")
