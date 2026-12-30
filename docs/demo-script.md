@@ -795,3 +795,86 @@ try-out (Ctrl-C) and `make try-it` tells the story anew. To rehearse
 without using it up, stop before each last button: opening pages and
 reading proposals changes nothing; steps 2, 3, 5, 6, 9 and 10 can each be
 done once.
+
+## Journey 5: the agent proposes what to count, the controller decides
+
+**Person:** Ines Inventory, Maple's inventory controller (Carla Controller
+only if a difference is above CAD 50.00; Ada Admin to show the agent's
+record). **Time:** about eight minutes. Every step is in the browser.
+
+**Already there.** The story leaves about ten materials due for a count at
+the plant **P100**: received, issued or sold and never counted since, in
+both storage locations. Ines accepted one earlier proposal in the story and counted
+what it named.
+
+**Ask (Ines).**
+
+1. Sign in as **Ines Inventory**. **Stock** → **Counts due**
+   (`https://127.0.0.1:39192/counts/due`), plant **P100**. The list shows
+   the materials with a counting interval of their own: the M10 washers.
+   Say that most of the stock has no interval, so this list is not the
+   whole answer.
+2. **Ask the agent what to count**. The form (`/agent-runs/new`) opens with
+   the agent **Count planning**, company **3000** and plant **P100**
+   filled in. **Ask the agent**.
+3. The run's page (`/agent-runs/{id}`): **Waiting for a runner**. After a
+   few seconds **Show where it stands now**: **Completed**, with its
+   recommendation. The page does not change by itself.
+
+**What the agent proposes.**
+
+4. Open the recommendation (`/recommendations/{id}`). **Materials to
+   count**: each material by number and description, where it lies, and why it is
+   due: its class (A the materials that make up most of the year's
+   consumption), its movements over the year, and when it was last
+   counted. A number opens the material. Under it **The agent's reasons**,
+   marked as an agent's words.
+5. Nothing has been counted, blocked or created: **Stock** →
+   **Count documents** (`/counts`) is as it was.
+
+**What the person decides.**
+
+6. Under **Decision**: **I followed it**, a comment if you like, **Record
+   the decision**. (**I did something else** and **I set it aside** end
+   here: no count is offered.)
+7. The page now shows **Count them**, with one button for each storage
+   location. **Count the materials at P100/SL01**: the new count's form
+   (`/counts/new`) with the materials filled in. Take out all but two or
+   three, so that the audience does not watch ten be counted: a material
+   on an open count document cannot move until it is posted. Keep
+   **Hinge H20** or **Washer M10**, which take a quantity alone; a
+   material kept in batches takes its count batch by batch. **Create the count
+   document**.
+8. On the count document (`/counts/{id}`) enter the quantities. To show a
+   difference type one less than the book and choose a reason code.
+   **Enter the counts**, then **Post the differences**. Above CAD 50.00
+   "The differences wait for approval": **Carla Controller** approves in
+   **Approvals inbox** (`/approvals`).
+9. Optional, as **Ada Admin**: from the recommendation, **Open the
+   session** (`/agent-sessions/{id}`): what the agent was asked, each call it made, and that its
+   only write is the recommendation.
+
+**What a controller should notice.** The run, not the model, works out
+what is due and ranks it; the agent chooses among those and gives its
+reasons. A line it changes, invents or puts out of order is refused, and so
+is a number no tool returned. It has no
+tool that creates a count, enters a quantity or posts a difference.
+Ines may ask it because her job may read all that it reads, and only a
+person with her job's permission can record the decision. The decision,
+who made it and the count document all stay.
+
+**On the stand-in** the materials, classes, movements and dates are the
+company's real ones, and the proposal is all of them in the run's order;
+the reasons are canned and say so. **On the real Claude API** the agent may
+leave some out and says why in its own words, and reads what earlier
+counts found: do not promise a sentence. In live mode the try-out starts no
+runner for it by itself (docs/try-it.md, **Asking an agent in live
+mode**), and each question is a paid call.
+
+**Not shown.** A material with serial numbers (the torque wrench) is named
+in the proposal and left out of the count's form, with that said beside
+it: the workspace cannot take serial numbers in a count yet.
+
+**To play it again.** Ask again: what was counted and posted is no longer
+due, the rest is. Live A of section 5 counts the M10 washers: leave them
+for whichever is shown second. To start afresh, `make try-it`.

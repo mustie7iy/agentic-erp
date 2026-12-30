@@ -541,7 +541,8 @@ Once the story has ended, the try-out starts a runner (`erp agent serve`,
 ADR-0086) for each agent below, with the agent's own pass, so a run a
 person asks for on **Administration**, **Agent runs**, **Ask an agent**
 (Ada may ask for any of them), or Alex on a held supplier invoice's page
-(**Ask the agent**), is picked up within seconds and ends with a
+(**Ask the agent**), or Ines on **Counts due** (**Ask the agent what to
+count**), is picked up within seconds and ends with a
 recommendation. The answers are **canned**: the model stand-in answers
 each of these agents from a script of the try-out
 (`scripts/try-it/agents`), never a model, and every answer says so. They
@@ -557,7 +558,7 @@ beyond "a person reviews it":
 | Access: access review (`access-review`) | for each principal the kind and first line the run computed |
 | Integration monitoring (`integration-monitor`) | investigate each failing connector, subscription or bank file the run found; when nothing is failing, the run fails saying so |
 | Supplier invoice exceptions (`invoices`) | on the one held invoice asked about: the reason the match held it, for a person to review; an invoice not on hold, or with a recommendation still open, is refused before a run starts |
-| Count planning (`count-plan`) | count every material the run listed as due at the plant, in its order; when nothing is due, the run fails saying so |
+| Count planning (`count-plan`) | count every material the run listed as due at the plant, in its order; the inventory controller decides on the recommendation's page and counts from there (docs/demo-script.md, **Journey 5**); when nothing is due, the run fails saying so |
 
 The other ten agents get no runner in the try-out, so their runs stay
 **Waiting for a runner** (cancel them on their page): their answer is
