@@ -847,13 +847,14 @@ counted what it named and Ines posted it.
    material kept in batches takes its count batch by batch. **Create the count
    document**.
 8. On the count document (`/counts/{id}`) enter the quantities. To show a
-   difference type one less than the book and choose a reason code.
+   difference type one hinge less than its book and choose the reason
+   **Missing on the shelf** (CAD 1.50, which posts at once).
    **Enter the counts**, then **Post the differences**. Above CAD 50.00
    "The differences wait for approval": **Carla Controller** approves in
    **Approvals inbox** (`/approvals`).
 9. Optional, as **Ada Admin**: from the recommendation, **Open the
-   session** (`/agent-sessions/{id}`): what the agent was asked, each call it made, and that its
-   only write is the recommendation.
+   session** (`/agent-sessions/{id}`): what the agent was asked and each call its
+   model made. On the stand-in that is one, the recommendation itself.
 
 **What a controller should notice.** The run, not the model, works out
 what is due and ranks it; the agent chooses among those and gives its
