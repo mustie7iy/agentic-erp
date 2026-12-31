@@ -279,6 +279,7 @@ func NewTenant(tb testing.TB, permissions ...string) Tenant {
 		must(`INSERT INTO identity.principal_role (tenant_id, id, principal_id, role_id, valid_from, created_by) VALUES ($1, gen_random_uuid(), $2, $3, current_date - 1, $4)`,
 			ten.ID, a.ID, machine, ten.Human.ID)
 	}
+	must(`SELECT partner.seed_tax_number_schemes($1, $2)`, ten.ID, ten.Human.ID) // as provisioning does (ADR-0088)
 	return ten
 }
 

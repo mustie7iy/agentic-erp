@@ -74,7 +74,7 @@ func TestSuppliersStubbed(t *testing.T) {
 			"payment_methods":["T"],"withholding_tax_codes":["W1"],"planning_group":"DOMESTIC"}],
 		"addresses":[{"purpose":"legal","line1":"1 Main St","line2":"Floor 2","city":"Dubai","postal_code":"00000","region":"Dubai","country_code":"AE",
 			"valid_from":"2026-01-01","valid_to":"2026-12-31"},{"purpose":"billing","line1":"2 Side St","city":"Sharjah","country_code":"AE","valid_from":"2027-01-01"}],
-		"tax_identifiers":[{"scheme":"AE_TRN","value_last4":"0003"}],
+		"tax_identifiers":[{"scheme":"AE_VAT_TRN","value_last4":"0003"}],
 		"legal_registration":{"type":"TL","identifier_last4":"7890","authority":"DED","passport_country":"AE"},
 		"group_company_id":%q,"group_company":{"id":%q,"code":"2000","name":"Acme Holding"},
 		"personal_data_blocked_at":"2026-11-01T00:00:00Z"`, company, uuid.New(), company, company)
@@ -128,7 +128,7 @@ func TestSuppliersStubbed(t *testing.T) {
 	holds(t, "the supplier", p.mainText(), "Supplier S0001 Active", "Name Tyrell", "Legal name Tyrell Corp. FZE", "Language en", "Supplier carrier",
 		"Company of the group 2000 Acme Holding", "The supplier is blocked.", "Personal data blocked", "2026-11-01",
 		company.String()+" NT30 T W1 DOMESTIC Yes No", "Legal address 1 Main St Floor 2 Dubai 00000 Dubai AE 2026-01-01 2026-12-31",
-		"billing 2 Side St Sharjah – – AE 2027-01-01 –", "AE_TRN •••• 0003", "Trade licence", "•••• 7890", "DED",
+		"billing 2 Side St Sharjah – – AE 2027-01-01 –", "AE_VAT_TRN •••• 0003", "Trade licence", "•••• 7890", "DED",
 		"•••• 4321 IBAN COBADEFFXXX DE Tyrell Payments 2026-01-01 2026-12-31", "•••• 0007 Canadian account 003 12345", "•••• 9 upi – DE Tyrell escrow",
 		"PC-2 New partner Waiting for approval New supplier addresses name Unknown 2026-10-22 – Open the approval request",
 		"PC-1 merge expired Old – Unknown 2026-10-22 2026-10-23 –", "Change PC-2: raised when it was requested",
@@ -267,7 +267,7 @@ func supplierValues(token string, company uuid.UUID) url.Values {
 		ui.FieldCompany: {company.String()}, ui.FieldSupplierAccount: {"211000"}, ui.FieldSupplierTerm: {"nt30"},
 		ui.FieldSupplierLine1: {"1 Main St"}, ui.FieldSupplierLine2: {"Floor 2"}, ui.FieldSupplierCity: {"Dubai"}, ui.FieldSupplierPostalCode: {"00000"},
 		ui.FieldSupplierRegion: {"Dubai"}, ui.FieldSupplierAddressFrom: {"2026-01-01"},
-		ui.FieldSupplierTaxScheme: {"ae_trn"}, ui.FieldSupplierTaxValue: {"100234567890003"},
+		ui.FieldSupplierTaxCountry: {"AE"}, ui.FieldSupplierTaxScheme: {"ae_vat_trn"}, ui.FieldSupplierTaxValue: {"100234567890003"},
 		ui.FieldSupplierBankScheme: {"iban"}, ui.FieldSupplierBankNumber: {"DE89 3704 0044 0532 0130 00"}, ui.FieldSupplierBankBIC: {"cobadeffxxx"},
 		ui.FieldSupplierBankInst: {"003"}, ui.FieldSupplierBankTransit: {"12345"}, ui.FieldSupplierBankCountry: {"de"},
 		ui.FieldSupplierBankHolder: {"Tyrell"}, ui.FieldSupplierBankFrom: {"2026-02-01"}}
@@ -323,7 +323,7 @@ func TestNewSupplierStubbed(t *testing.T) {
 	want := fmt.Sprintf(`{"kind":"organization","name":"Tyrell","legal_name":"Tyrell Corp. FZE","country_code":"AE","language":"en","roles":["supplier"],`+
 		`"supplier_companies":[{"legal_entity_id":%q,"reconciliation_account_id":%q,"payment_term_code":"NT30"}],`+
 		`"addresses":[{"purpose":"legal","line1":"1 Main St","line2":"Floor 2","city":"Dubai","postal_code":"00000","region":"Dubai","country_code":"AE","valid_from":"2026-01-01"}],`+
-		`"tax_identifiers":[{"scheme":"AE_TRN","value":"100234567890003"}],`+
+		`"tax_identifiers":[{"scheme":"AE_VAT_TRN","value":"100234567890003"}],`+
 		`"bank_accounts":[{"account_number":"DE89370400440532013000","account_scheme":"iban","institution_number":"003","transit_number":"12345",`+
 		`"bic":"COBADEFFXXX","bank_country_code":"DE","holder_name":"Tyrell","valid_from":"2026-02-01"}],"reason":"Onboarding"}`, company, account)
 	if len(bodies) != 1 || bodies[0] != want {
@@ -407,7 +407,7 @@ func TestNewSupplierRefusedBeforeTheAPI(t *testing.T) {
 			ui.FieldCompany, "x"), []string{"This value does not have the form described under the field."}},
 		"too long": {with(ui.FieldSupplierFullName, strings.Repeat("é", 201)), []string{"This value does not have the form"}},
 		"dates":    {with(ui.FieldSupplierAddressFrom, "1 Jan", ui.FieldSupplierBankFrom, "2026-02-30"), []string{"Enter a date as year-month-day"}},
-		"a group half filled": {with(ui.FieldSupplierLine1, "", ui.FieldSupplierTaxValue, "", ui.FieldSupplierBankHolder, "", ui.FieldSupplierTerm, ""),
+		"a group half filled": {with(ui.FieldSupplierLine1, "", ui.FieldSupplierTaxScheme, "", ui.FieldSupplierBankHolder, "", ui.FieldSupplierTerm, ""),
 			[]string{"Enter this value."}},
 		"an account the chart does not hold": {with(), []string{"No account of the company's chart has this number."}},
 	} {

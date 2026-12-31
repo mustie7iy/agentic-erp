@@ -1206,7 +1206,7 @@ default:
   start to its last period's end, opened by tax filing's
   `InvoiceNumbers`); the
   buyer the customer (partner's `InvoiceParties`: its legal name or name,
-  its legal address on the invoice date with its region, its `AE_TRN` tax
+  its legal address on the invoice date with its region, its `AE_VAT_TRN` tax
   identifier, opened); the endpoints (IBT-034, IBT-049) scheme `0235` and
   the TRN's first ten digits (C6); each item a line with its tax code's
   UN/CEFACT category and rate on the invoice date (ledger's `TaxCode`),

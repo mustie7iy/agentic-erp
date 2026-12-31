@@ -45,6 +45,16 @@ func grouped(t *testing.T, permissions ...string) fixture.Env {
 	}, permissions...)
 }
 
+// fieldsOf are an entry's fields: a tax number scheme's say besides which
+// country and region give the number and which is offered first (ADR-0088).
+func fieldsOf(kind string) []string {
+	fields := []string{"id", "code", "name", "inactive"}
+	if kind == "tax_number_scheme" {
+		fields = append(fields, "country_code", "region", "is_default")
+	}
+	return fields
+}
+
 // ofGroup is the query naming the tenant's consolidation group, which a
 // kind of another scope ignores.
 const ofGroup = "&group_code=ACME"
@@ -81,8 +91,8 @@ func TestEveryKindIsServed(t *testing.T) {
 					t.Errorf("an entry: got %v, want a code and a name", it)
 				}
 				for field := range it {
-					if !slices.Contains([]string{"id", "code", "name", "inactive"}, field) {
-						t.Errorf("an entry shows %s, want nothing but id, code, name and inactive", field)
+					if !slices.Contains(fieldsOf(kind), field) {
+						t.Errorf("an entry shows %s, want nothing but %v", field, fieldsOf(kind))
 					}
 				}
 			}

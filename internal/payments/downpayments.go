@@ -58,10 +58,11 @@ func heldRequests(ctx context.Context, tx pgx.Tx, legalEntity uuid.UUID) ([]uuid
 // of a supplier that cannot be paid (exclusion: blocked, no bank account,
 // a bank change) is left out with that reason, and one whose tax code is
 // not valid on the run date or whose tax no longer matches the run date's
-// rate (invalid) with tax_code_invalid, naming the code and the rates,
-// each in an exclusion row of its own, apart from the supplier's items (a
-// debit balance of those does not stop its requests); one no ranked house
-// bank can pay with NoHouseBank. It goes through the bank and method its
+// rate (invalid) with tax_code_invalid, naming the code and the rates, or
+// whose tax waits for a review with input_tax_review_required, each in an
+// exclusion row of its own, apart from the supplier's items (a debit
+// balance of those does not stop its requests); one no ranked house bank
+// can pay with NoHouseBank. It goes through the bank and method its
 // supplier's items would (router).
 func (pr *proposal) payRequests(requests []DownPayment, invalid map[uuid.UUID]taxCheck, payees map[uuid.UUID]partner.Payee, r Run, entityCode string,
 	holdDays int) error {
@@ -71,14 +72,14 @@ func (pr *proposal) payRequests(requests []DownPayment, invalid map[uuid.UUID]ta
 		reason := exclusion(payee, found, r.RunDate, holdDays)
 		check, bad := invalid[d.ID]
 		if reason == "" && bad {
-			reason = TaxCodeInvalid
+			reason = check.reason
 		}
 		v, routed := pr.route.route(payee)
 		if reason == "" && !routed {
 			reason = NoHouseBank
 		}
 		if reason != "" {
-			if reason != TaxCodeInvalid {
+			if reason != check.reason {
 				check = taxCheck{}
 			}
 			pr.exclude(d.SupplierID, &request, reason, d.Amount, check)
@@ -145,11 +146,13 @@ func (e *Endpoints) requestRemittance(ctx context.Context, p Payment) (string, e
 	return strings.Join(parts, " "), nil
 }
 
-// taxCheck is why a request's tax cannot be paid on the run date: its
+// taxCheck is why a request's tax cannot be paid on the run date: the
+// exclusion's reason ("": it can) and, for tax_code_invalid, its
 // code, the code's rate on the request's due date, at which its tax was
 // calculated, and on the run date (nil where the code has no rate a down
 // payment can post that day).
 type taxCheck struct {
+	reason               string
 	code                 *string
 	requestRate, runRate *string
 }
@@ -189,10 +192,21 @@ func (e *Endpoints) invalidTaxCodes(ctx context.Context, r Run, requests []DownP
 // can post (one component on an account of its own), and its stated tax
 // the tax its amount includes at that day's rate (tax.Included); a request
 // without tax, or whose code is no longer valid but states none, posts
-// none. Otherwise it returns the check naming the code and rates.
+// none. Nor can the tax be paid of a supplier that holds a non-resident
+// simplified registration, one recorded after the request included: paying
+// it claims the tax, which nobody has reviewed and a request has no hold
+// for; requested again without a tax code it is paid (ADR-0088 §3).
+// Otherwise it returns the check with the reason, naming the code and
+// rates for tax_code_invalid.
 func (e *Endpoints) checkTax(ctx context.Context, r Run, d DownPayment) (taxCheck, bool, error) {
 	if d.TaxCode == nil {
 		return taxCheck{}, true, nil
+	}
+	if d.Tax > 0 {
+		scheme, err := e.Payees.NonResidentRegistration(ctx, d.SupplierID)
+		if err != nil || scheme != "" {
+			return taxCheck{reason: InputTaxReviewRequired}, false, err
+		}
 	}
 	run, err := e.inputRate(ctx, r.LegalEntityID, *d.TaxCode, r.RunDate)
 	if err != nil {
@@ -208,7 +222,7 @@ func (e *Endpoints) checkTax(ctx context.Context, r Run, d DownPayment) (taxChec
 		}
 	}
 	requested, err := e.inputRate(ctx, r.LegalEntityID, *d.TaxCode, d.DueDate)
-	return taxCheck{code: d.TaxCode, requestRate: requested, runRate: run}, false, err
+	return taxCheck{reason: TaxCodeInvalid, code: d.TaxCode, requestRate: requested, runRate: run}, false, err
 }
 
 // inputRate is an input tax code's rate in percent on a date, nil unless
@@ -241,7 +255,11 @@ func (e *Endpoints) recheckRequests(ctx context.Context, r Run, pays []Payment) 
 		if err != nil {
 			return err
 		}
-		if check.code != nil {
+		if check.reason == InputTaxReviewRequired {
+			return problem.Conflict("payments.proposal_outdated", "Down payment request "+d.DocumentNumber+" claims input tax of a supplier whose tax number is a "+
+				"non-resident simplified registration, which is not claimed without a review; reject the run, cancel the request, and request the down payment again without a tax code.")
+		}
+		if check.reason != "" {
 			return problem.Conflict("payments.proposal_outdated", "Down payment request "+d.DocumentNumber+" has tax code "+*d.TaxCode+" ("+check.rates()+
 				"), whose tax can no longer be paid on the run date; reject the run, and propose again, which leaves the request out.")
 		}
@@ -250,7 +268,7 @@ func (e *Endpoints) recheckRequests(ctx context.Context, r Run, pays []Payment) 
 }
 
 // requestTax is the request a down payment's payment p pays and why its
-// tax cannot be paid on the run date (checkTax): check.code is nil when
+// tax cannot be paid on the run date (checkTax): check.reason is "" when
 // it can.
 func (e *Endpoints) requestTax(ctx context.Context, r Run, p Payment) (DownPayment, taxCheck, error) {
 	d, err := e.DownPayments.Request(ctx, *p.RequestID)

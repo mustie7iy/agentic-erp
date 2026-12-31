@@ -109,10 +109,15 @@ type Suppliers interface {
 
 // TaxNumbers says whether a business partner holds a tax identifier of
 // the value, and which partners hold one, by its keyed fingerprint, never
-// opening one (partner context, ADR-0061 §6, As built batch 89).
+// opening one (partner context, ADR-0061 §6, As built batch 89), and
+// whether its registration is a non-resident simplified one.
 type TaxNumbers interface {
 	HasTaxNumber(ctx context.Context, partnerID uuid.UUID, value string) (bool, error)
 	HoldersOfTaxNumber(ctx context.Context, value string) ([]partner.Found, error)
+	// NonResidentRegistration is the scheme of a tax number of the
+	// partner's that is a non-resident simplified registration, "" for
+	// none (ADR-0088).
+	NonResidentRegistration(ctx context.Context, partnerID uuid.UUID) (string, error)
 }
 
 // Orders is what payables reads about purchase orders (procurement context).
@@ -225,7 +230,7 @@ type Endpoints struct {
 	Partners      PartnerNames         // the numbers and names of expense reports' employees
 	People        People               // the names of the people expense employees name (ADR-0074 As built V111a)
 	Stock         Stock                // an invoice's price differences on stock items' stock (S1e)
-	TaxNumbers    TaxNumbers           // whether a supplier holds an e-invoice's seller TRN (ADR-0061 §6)
+	TaxNumbers    TaxNumbers           // whether a supplier holds an e-invoice's seller TRN (ADR-0061 §6) or a non-resident registration (ADR-0088)
 	Billings      IntercompanyBillings // the supplying companies' intercompany billings, entered as invoices (S2i3)
 	// Now is the clock a posting date the caller leaves out is read from,
 	// as the company's date in its time zone (companyDay); nil is the

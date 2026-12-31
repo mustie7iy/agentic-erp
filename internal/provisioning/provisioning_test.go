@@ -97,6 +97,11 @@ func TestProvisionedTenantIsManagedThroughTheAPI(t *testing.T) {
 			t.Errorf("role %s: got roles %v, want it among them", want, codes)
 		}
 	}
+	// It starts with the product owner's ten tax number schemes, added by the administrator (ADR-0088).
+	schemes, _ := c.Must(200, "GET", "/v1/tax-number-schemes", "", "")
+	if got := schemes["items"].([]any); len(got) != 10 || got[0].(map[string]any)["created_by"] != res.AdministratorID.String() {
+		t.Errorf("tax number schemes: got %v, want ten added by the administrator", got)
+	}
 	// The tenant has its own field-encryption key, and its house banks are sealed with it.
 	var keyed, format int
 	if err := pgtest.Admin(t).QueryRow(ctx, `SELECT count(*) FROM tenancy.tenant_key WHERE tenant_id = $1 AND status = 'active'`, res.TenantID).Scan(&keyed); err != nil {

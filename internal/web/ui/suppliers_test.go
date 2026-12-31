@@ -58,7 +58,7 @@ func supplierPage(full bool) SupplierPage {
 		Withholding: []string{"W1"}}, {Company: "01929a1e-4c2b-7a10-9b3e-1f2a3b4c5d41"}}
 	sp.Addresses = []SupplierAddress{{Purpose: Label{Key: i18n.SupplierAddressLegal}, Line1: "1 Main St", Line2: "Floor 2", City: "Dubai", Country: "AE", From: day,
 		To: &day}, {Purpose: Label{Raw: "billing"}, Line1: "2 Side St", City: "Dubai", Country: "AE", From: day}}
-	sp.TaxIDs = []SupplierTaxID{{Scheme: "AE_TRN", Last4: "6789"}}
+	sp.TaxIDs = []SupplierTaxID{{Scheme: "AE_VAT_TRN", Last4: "6789"}, {Scheme: "CA_QST", Last4: "5678", NonResident: true}}
 	sp.Accounts = []SupplierAccount{{Purpose: Label{Key: i18n.SupplierAccountPayments}, Scheme: Label{Key: i18n.SupplierSchemeIBAN}, Last4: "4321",
 		BIC: "COBADEFFXXX", Country: "DE", Holder: "Tyrell", From: day, To: &day}, {Scheme: Label{Key: i18n.SupplierSchemeCA}, Last4: "0001", Institution: "003",
 		Transit: "12345", Country: "CA", Holder: "Tyrell", From: day}, {Last4: "9", From: day}}
@@ -84,7 +84,7 @@ func supplierFormView(full bool) SupplierForm {
 	if !full {
 		return SupplierForm{CSRF: "c", Key: "k"}
 	}
-	return SupplierForm{PartnerLists: partnerLists(), CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Confirm: true, Confirmed: true,
+	return SupplierForm{PartnerLists: partnerLists(), TaxNumbers: taxNumbersView(), CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}}, Confirm: true, Confirmed: true,
 		Values:  map[string]string{FieldSupplierFullName: "Tyrell", FieldSupplierKind: "person", FieldSupplierTaxValue: "100234567890003", FieldSupplierBankNumber: "DE89370400440532013000"},
 		Errors:  map[string]i18n.Key{FieldSupplierCountry: i18n.SupplierFieldNeeded, FieldSupplierBankNumber: i18n.SupplierFieldInvalid},
 		Refusal: new(refusal())}
@@ -100,10 +100,8 @@ func TestSupplierForms(t *testing.T) {
 		for _, in := range sec.fields {
 			create += " " + in.name
 		}
-		if sec.title == i18n.SupplierFormTax {
-			create += " " + FieldSupplierConfirm
-		}
 	}
+	create += strings.Repeat(" tax_country tax_scheme tax_value", len(taxNumbersView().shown())) + " " + FieldSupplierConfirm
 	for name, tc := range map[string]struct {
 		form   templ.Component
 		action string
@@ -167,9 +165,10 @@ func TestSupplierSecretsStayOut(t *testing.T) {
 			t.Errorf("%s: the form's field holds %q, want it empty", name, values[name])
 		}
 	}
-	// Besides the secrets, the reconciliation account's search: its list
-	// is the lookup's, not the browser's memory of what was typed.
-	if got, want := strings.Count(page, `autocomplete="off"`), len(SupplierSecret)+1; got != want {
+	// Besides the bank account's number and each line's tax number, the
+	// reconciliation account's search and each line's scheme: their lists
+	// are the lookup's, not the browser's memory of what was typed.
+	if got, want := strings.Count(page, `autocomplete="off"`), 2+2*len(taxNumbersView().shown()); got != want {
 		t.Errorf("fields the browser is asked not to keep: got %d, want %d", got, want)
 	}
 }

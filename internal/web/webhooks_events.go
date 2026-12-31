@@ -60,6 +60,7 @@ var hookEventTypes = []string{
 	"com.example.erp.partner.partner_change_rejected.v1",
 	"com.example.erp.partner.partner_unblocked.v1",
 	"com.example.erp.partner.supplier_approved.v1",
+	"com.example.erp.partner.tax_number_scheme_changed.v1",
 	"com.example.erp.payables.down_payment_request_cancelled.v1",
 	"com.example.erp.payables.down_payment_request_paid.v1",
 	"com.example.erp.payables.down_payment_requested.v1",

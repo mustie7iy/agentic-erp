@@ -19,7 +19,7 @@ func TestResolveReverseCharge(t *testing.T) {
 		de := doc.Company("2000")
 		de.TaxCodes = append(de.TaxCodes, fixture.ReverseChargeSupply("230000"))
 	})
-	apitest.TaxIdentifier(t, e.Tenant.ID, e.north, e.Tenant.Human.ID, "AE_TRN", "100000000000103") // a registered recipient
+	apitest.TaxIdentifier(t, e.Tenant.ID, e.north, e.Tenant.Human.ID, "AE_VAT_TRN", "100000000000103") // a registered recipient
 	draft, tag := e.Must(201, "POST", "/v1/customer-invoices", fmt.Sprintf(`{"legal_entity_id": %q, "customer_id": %q, "invoice_date": "2026-03-10",
 		"currency": "EUR", "items": [{"account_id": %q, "net_amount": {"amount": "400.00", "currency": "EUR"}, "tax_code": "DRS",
 		"goods_type": "DL8.48.8.2", "gtin": "4006381333931"}]}`, e.DE, e.north, e.revenue), "")

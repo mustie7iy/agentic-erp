@@ -654,7 +654,7 @@ reads these.
 | `asset_class` | the tenant | `asset_classes` of the active configuration | `configuration.CodeLists` |
 | `analytics_metric` | the tenant, the caller | the governed model of the active configuration | `analytics/endpoint.Endpoints.LookupMetrics` |
 | `number_range_document_type` | the tenant, narrowed by a company | `config.number_range` | `configuration.LookupNumberRangeTypes` |
-| `tax_number_scheme` | the tenant | `partner.tax_identifier`, and `AE_TRN` | `partner.LookupTaxNumberSchemes` |
+| `tax_number_scheme` | the tenant | `partner.tax_number_scheme` since ADR-0088 (before: `partner.tax_identifier`, and `AE_TRN`) | `partner.LookupTaxNumberSchemes` |
 | `language_tag` | the tenant | the shipped languages and the tags of the tenant's materials | `materials.LookupLanguageTags` |
 | `model_alias` | every tenant | `modelalias.Aliases` | `identity.LookupModelAliases` |
 
@@ -709,7 +709,8 @@ reads these.
   `listNumberRanges` does, for the companies the caller may act in, so
   the list is what that filter finds. A type the filter's pattern cannot
   name (the table allows a digit) is left out.
-- **Tax number schemes: none invented.** Nothing in the backend defines
+- **Tax number schemes: none invented** (superseded by ADR-0088, the
+  product owner's list of 2026-12-30). Nothing in the backend defines
   the schemes of a country: `TaxIdentifier.scheme` is any text of the
   form `CC_NAME`, and neither the configuration nor a country pack lists
   them (no pack is read or changed). The list is the distinct schemes
@@ -850,7 +851,8 @@ On the ten kinds, in the workspace alone.
   the API in a form the CLDR does not list, is sent back as it is. For
   the product owner to overrule: the kind `language_tag` stays in the
   contract for API consumers though no screen reads it.
-- **A partner's tax number scheme (2) stays typed**, the guard's two
+- **A partner's tax number scheme (2) stays typed** (a list since
+  ADR-0088), the guard's two
   lines (coordinator, 2026-12-29): a closed list would stop the first number of a scheme
   from being entered, and the schemes of a country are tax content the
   product owner and the tax adviser give. The field suggests the schemes
@@ -936,8 +938,8 @@ in one text field are a line a code, each a search picker.
 
 ### Still typed, and why
 
-- **The guard's list (2):** the customer's and the supplier's tax number
-  scheme. The list waits for a defined set of schemes per country, tax
+- **The guard's list (2; none since ADR-0088):** the customer's and the
+  supplier's tax number scheme. The list waits for a defined set of schemes per country, tax
   content the product owner and the tax adviser give; none is invented.
 - **Out of the guard (`otherMeaning`), 5 of the 30:** typed by nature, a
   new catalog item's and a new sales price's item key (they bring the

@@ -440,8 +440,8 @@ func TestMigratedCustomerWarnings(t *testing.T) {
 		}
 	}
 	gulf := e.partnerByName(t, "Gulf Trading LLC")
-	if x := fmt.Sprint(gulf["tax_identifiers"]); !strings.Contains(x, "AE_TRN") {
-		t.Errorf("the UAE customer's tax numbers: got %s, want its TRN under AE_TRN", x)
+	if x := fmt.Sprint(gulf["tax_identifiers"]); !strings.Contains(x, "AE_VAT_TRN") {
+		t.Errorf("the UAE customer's tax numbers: got %s, want its TRN under AE_VAT_TRN", x)
 	}
 	if gc := e.partnerByName(t, "Acme Corp US")["group_company_id"]; gc != e.US.String() {
 		t.Errorf("group company: got %v, want %s", gc, e.US)

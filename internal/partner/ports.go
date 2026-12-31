@@ -199,7 +199,7 @@ type Supplier struct {
 	// "" for none (ADR-0051 §4).
 	PlanningGroup string
 	// TaxSchemes are the schemes of the tax identifiers the partner holds
-	// (CA_GST, AE_TRN, ...): the registration number a document's input tax
+	// (CA_GST_HST, AE_VAT_TRN, ...): the registration number a document's input tax
 	// recovery may require is one of the company's country (ADR-0049 §6).
 	TaxSchemes []string
 	// GroupCompanyID is the company of the group the partner is (ADR-0059
@@ -283,7 +283,7 @@ type Customer struct {
 	// the receiving company's (S2i2).
 	GroupCompanyID *uuid.UUID
 	// TaxSchemes are the schemes of the tax identifiers the partner holds
-	// (CA_GST, AE_TRN, ...), as a supplier's are: a supply under the
+	// (CA_GST_HST, AE_VAT_TRN, ...), as a supplier's are: a supply under the
 	// reverse charge needs a recipient holding a UAETaxRegistration
 	// (ADR-0049 As built A004).
 	TaxSchemes []string
@@ -293,7 +293,7 @@ type Customer struct {
 // (TRN): the buyer's TRN a UAE e-invoice names (IBT-048), and so the one
 // identifier that makes a customer the registered recipient of a supply
 // under the reverse charge (ADR-0049, ADR-0061 As built A004).
-const UAETaxRegistration = "AE_TRN"
+const UAETaxRegistration = "AE_VAT_TRN"
 
 // Usable reports why a receivables document cannot name the customer in
 // the legal entity, or "" when it can: such a document needs the company

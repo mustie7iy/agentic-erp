@@ -29,7 +29,7 @@ const typedFieldsFile = "testdata/typed_fields.txt"
 
 // typedFieldsCeiling is how many exceptions the list holds, exactly.
 // Lower it with the list; it is never raised.
-const typedFieldsCeiling = 2
+const typedFieldsCeiling = 0
 
 // otherMeaning are the fields whose name is a known kind's on other
 // forms and means something else on theirs, so they are no typed field
@@ -83,7 +83,7 @@ var pickKinds = map[string]string{
 	"to_location": LookupStorageLocation, "issue_location": LookupStorageLocation, "item_from_location": LookupStorageLocation,
 	"item_to_location": LookupStorageLocation, "item_location": LookupStorageLocation, "default_item_storage_location": LookupStorageLocation,
 	"item_storage_location": LookupStorageLocation,
-	"country":               LookupCountry, "country_code": LookupCountry, "bank_country_code": LookupCountry,
+	"country":               LookupCountry, "country_code": LookupCountry, "bank_country_code": LookupCountry, "tax_country": LookupCountry,
 	"language": LookupLanguage, "description_language": LookupLanguage, "text_language": LookupLanguage,
 	"exp_type":          LookupExpenseType,
 	"payment_term_code": "payment-term", "payment_method": "payment-method",

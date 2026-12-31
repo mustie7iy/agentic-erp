@@ -26285,7 +26285,9 @@ func (s *Server) handleCreateDisputeCaseRequest(args [0]string, argsEscaped bool
 // Requests a down payment to a supplier (SAP F-47, special G/L F): a payables document, not a ledger
 // posting (ADR-0037). It moves no value until a payment run pays it, which posts the down payment on
 // the legal entity's down payment account. Created `open`. With an input tax code, the tax the amount
-// includes is computed and claimed when it is paid.
+// includes is computed and claimed when it is paid; a supplier whose tax number is a non-resident
+// simplified registration is paid one without a tax code (409 `payables.input_tax_review_required`;
+// ADR-0088), its tax being claimed with the invoice once a person has reviewed it.
 //
 // POST /v1/down-payment-requests
 func (s *Server) handleCreateDownPaymentRequestRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -33590,13 +33592,13 @@ func (s *Server) handleCreateOutboundDeliveryRequest(args [0]string, argsEscaped
 // `companies[].legal_registration`: the identifier IBT-030 with its type, TL, EID, PAS or CD, and a
 // trade licence's authority or a passport's issuing country; without it the document is kept invalid,
 // `einvoicing.pint_ae.seller_legal_registration`, IBR-150-AE; ADR-0061 As built A001) and the buyer
-// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme `AE_TRN`,
-// and the endpoint from it; a customer whose legal address is outside the UAE is an export (ADR-0061
-// As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on Peppol, its address's
-// subdivision required, and the goods' deliver-to address, the customer's, checked by
-// `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with its tax
-// code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E and O,
-// ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
+// (the customer: its legal address on the invoice date with its emirate, its UAE TRN, scheme
+// `AE_VAT_TRN`, and the endpoint from it; a customer whose legal address is outside the UAE is an
+// export (ADR-0061 As built V022): no buyer TRN, the endpoint `0235:9900000099` of a buyer not on
+// Peppol, its address's subdivision required, and the goods' deliver-to address, the customer's,
+// checked by `einvoicing.pint_ae.delivery`), each item as a line of quantity 1 at its net amount with
+// its tax code's category (S, Z, E, O or AE) and rate on the invoice date (its tax date; no rate for E
+// and O, ALIGNED-IBRP-E-05, -O-05), an exempt line with the exemption reason code its tax code's
 // configuration names (`exemption_reason`, IBT-186, one of PINT AE's DL8.46.1-DL8.46.4; IBR-167-AE),
 // the VAT per category (one subtotal per category and rate, E and O without a rate) and the totals,
 // the VAT total in AED as the posting converted it when the document is not in AED, and the
@@ -41486,7 +41488,11 @@ func (s *Server) handleCreateStockTransportOrderRequest(args [0]string, argsEsca
 // handleCreateSupplierInvoiceRequest handles createSupplierInvoice operation.
 //
 // Creates a parked supplier invoice. The same supplier reference for the same supplier is refused with
-// 409 `payables.duplicate_invoice` (normalized: case, spaces and punctuation ignored).
+// 409 `payables.duplicate_invoice` (normalized: case, spaces and punctuation ignored). An invoice with
+// tax of a supplier whose tax number is a non-resident simplified registration
+// (`non_resident_registration`; ADR-0088, unsigned) is created `on_hold`, as is one that is captured
+// or received: a person reviews whether its input tax may be claimed and releases it
+// (`releaseSupplierInvoice`).
 //
 // POST /v1/supplier-invoices
 func (s *Server) handleCreateSupplierInvoiceRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -41901,6 +41907,214 @@ func (s *Server) handleCreateSupplierQuotationRequest(args [1]string, argsEscape
 	}
 
 	if err := encodeCreateSupplierQuotationResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleCreateTaxNumberSchemeRequest handles createTaxNumberScheme operation.
+//
+// Adds a scheme to the tenant's list (ADR-0088): a `code` that starts with its country's code and an
+// underscore and that no scheme of the tenant's has (409 `partner.tax_scheme_taken`), a `name`, the
+// `region` that issues the number, absent for the country itself, whether a form offers it first in
+// its country (`is_default`, one active scheme a country: 409 `partner.tax_scheme_default_taken`), the
+// `pattern` a number is checked against (422 `partner.invalid_tax_scheme_pattern` for one that is no
+// regular expression), absent for none, and what a number that does not match is (`on_mismatch`).
+// Audited, and published as TaxNumberSchemeChanged. Human-only (`x-agent: false`).
+//
+// POST /v1/tax-number-schemes
+func (s *Server) handleCreateTaxNumberSchemeRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createTaxNumberScheme"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.HTTPRouteKey.String("/v1/tax-number-schemes"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), CreateTaxNumberSchemeOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: CreateTaxNumberSchemeOperation,
+			ID:   "createTaxNumberScheme",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, CreateTaxNumberSchemeOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeCreateTaxNumberSchemeParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeCreateTaxNumberSchemeRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response CreateTaxNumberSchemeRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    CreateTaxNumberSchemeOperation,
+			OperationSummary: "Add a tax number scheme",
+			OperationID:      "createTaxNumberScheme",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *TaxNumberSchemeCreate
+			Params   = CreateTaxNumberSchemeParams
+			Response = CreateTaxNumberSchemeRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackCreateTaxNumberSchemeParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.CreateTaxNumberScheme(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.CreateTaxNumberScheme(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeCreateTaxNumberSchemeResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -86701,6 +86915,193 @@ func (s *Server) handleGetTaxAuditFileContentRequest(args [1]string, argsEscaped
 	}
 }
 
+// handleGetTaxNumberSchemeRequest handles getTaxNumberScheme operation.
+//
+// One tax number scheme of the tenant's list (ADR-0088), active or not, with its version (`ETag`).
+//
+// GET /v1/tax-number-schemes/{id}
+func (s *Server) handleGetTaxNumberSchemeRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("getTaxNumberScheme"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/tax-number-schemes/{id}"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), GetTaxNumberSchemeOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: GetTaxNumberSchemeOperation,
+			ID:   "getTaxNumberScheme",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, GetTaxNumberSchemeOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeGetTaxNumberSchemeParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response GetTaxNumberSchemeRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    GetTaxNumberSchemeOperation,
+			OperationSummary: "Get a tax number scheme",
+			OperationID:      "getTaxNumberScheme",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = GetTaxNumberSchemeParams
+			Response = GetTaxNumberSchemeRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackGetTaxNumberSchemeParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.GetTaxNumberScheme(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.GetTaxNumberScheme(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeGetTaxNumberSchemeResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleGetTaxReturnRequest handles getTaxReturn operation.
 //
 // Returns one tax return (ADR-0049 §11, T61i), the object of a `tax_return` approval request (its
@@ -88442,7 +88843,9 @@ func (s *Server) handleGrantRolePermissionRequest(args [1]string, argsEscaped bo
 
 // handleHoldSupplierInvoiceRequest handles holdSupplierInvoice operation.
 //
-// Puts a parked invoice on hold with a reason. Requires status `parked`.
+// Puts a parked invoice on hold with a reason. Requires status `parked`. When its supplier's tax
+// number is a non-resident simplified registration and nobody has reviewed the input tax it claims
+// (ADR-0088), `hold_reason` says that too.
 //
 // POST /v1/supplier-invoices/{id}:hold
 func (s *Server) handleHoldSupplierInvoiceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -115452,16 +115855,16 @@ func (s *Server) handleListLiquidityForecastFlowsRequest(args [0]string, argsEsc
 // by its description and flagged inactive when the material is blocked, another key is named by
 // itself, and no entry has an id. `number_range_document_type` is the document types number ranges
 // exist for, of the companies the caller may act in or of the one given, as `listNumberRanges` filters
-// by them, named by their code. `tax_number_scheme` is the schemes of the tax numbers the tenant's
-// business partners hold, each once, and the one scheme the API itself checks for (`AE_TRN`); the API
-// keeps no list of a country's schemes, so a scheme no partner holds yet is not listed, and an entry's
-// name is its code. `language_tag` is the language tags a material's descriptions are chosen from: the
-// languages the product ships in (`en`, `fr-CA`) and the tags the tenant's materials carry, named by
-// their code (a material takes any well-formed tag). `model_alias` is the model aliases an agent's
-// profile may name, the same for every tenant, named by their code. Two kinds are a consolidation
-// group's and need `group_code` (422 `lookup.group_required` naming `group_code`; a group the active
-// configuration does not have, or one whose parent and members the caller may not all act in, is
-// answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
+// by them, named by their code. `tax_number_scheme` is the active schemes of the tenant's list of tax
+// number schemes (`listTaxNumberSchemes`, ADR-0088), of one country with `country_code`: an entry
+// carries its country, the region that issues the number when it is not the whole country, and whether
+// a form offers it first (`is_default`). `language_tag` is the language tags a material's descriptions
+// are chosen from: the languages the product ships in (`en`, `fr-CA`) and the tags the tenant's
+// materials carry, named by their code (a material takes any well-formed tag). `model_alias` is the
+// model aliases an agent's profile may name, the same for every tenant, named by their code. Two kinds
+// are a consolidation group's and need `group_code` (422 `lookup.group_required` naming `group_code`;
+// a group the active configuration does not have, or one whose parent and members the caller may not
+// all act in, is answered as missing, 422 `request.reference_not_found`): `group_fiscal_year` and
 // `group_fiscal_period`, the fiscal years and the regular periods (no special period) the group's
 // parent has in the leading ledger, which a consolidation run is checked against, coded and named as
 // `fiscal_year` and `fiscal_period` are and never flagged inactive, since a run consolidates a closed
@@ -115629,6 +116032,10 @@ func (s *Server) handleListLookupEntriesRequest(args [1]string, argsEscaped bool
 					Name: "group_code",
 					In:   "query",
 				}: params.GroupCode,
+				{
+					Name: "country_code",
+					In:   "query",
+				}: params.CountryCode,
 				{
 					Name: "q",
 					In:   "query",
@@ -132981,6 +133388,214 @@ func (s *Server) handleListTaxAuditFilesRequest(args [0]string, argsEscaped bool
 	}
 }
 
+// handleListTaxNumberSchemesRequest handles listTaxNumberSchemes operation.
+//
+// The tenant's tax number schemes (ADR-0088; product owner 2026-12-30): what a partner's tax number
+// may be given under, each of the country that issues it, by code. The list is the tenant's own
+// reference data: every tenant starts with the ten schemes of the United Arab Emirates and Canada the
+// product owner gave, which no tax adviser has confirmed (unsigned), and its administrators add,
+// change and deactivate them. A form reads the active ones through the pick list `tax_number_scheme`
+// (`listLookupEntries`). Sortable by: `code`.
+//
+// GET /v1/tax-number-schemes
+func (s *Server) handleListTaxNumberSchemesRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listTaxNumberSchemes"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/tax-number-schemes"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ListTaxNumberSchemesOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ListTaxNumberSchemesOperation,
+			ID:   "listTaxNumberSchemes",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ListTaxNumberSchemesOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeListTaxNumberSchemesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ListTaxNumberSchemesRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ListTaxNumberSchemesOperation,
+			OperationSummary: "List the tax number schemes",
+			OperationID:      "listTaxNumberSchemes",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "country_code",
+					In:   "query",
+				}: params.CountryCode,
+				{
+					Name: "is_active",
+					In:   "query",
+				}: params.IsActive,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+				{
+					Name: "order_by",
+					In:   "query",
+				}: params.OrderBy,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ListTaxNumberSchemesParams
+			Response = ListTaxNumberSchemesRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackListTaxNumberSchemesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ListTaxNumberSchemes(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ListTaxNumberSchemes(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeListTaxNumberSchemesResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleListTaxPeriodsRequest handles listTaxPeriods operation.
 //
 // The registration's filing periods (ADR-0049 §10, T61g), by start date: the first starts on its
@@ -134206,6 +134821,207 @@ func (s *Server) handleListUnitsOfMeasureRequest(args [0]string, argsEscaped boo
 	}
 
 	if err := encodeListUnitsOfMeasureResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleListUnlistedTaxNumbersRequest handles listUnlistedTaxNumbers operation.
+//
+// The business partners holding a tax number under a scheme that is not in the tenant's list of tax
+// number schemes, active or not (ADR-0088; product owner 2026-12-30: existing values that do not match
+// are listed for a person to review, not guessed or deleted), by the partner's number, each with those
+// numbers, masked. They were typed before the list existed or came with a migration run. Each stays on
+// its partner as it was recorded; adding its scheme to the list takes it off this one. The name and
+// the numbers of a partner whose personal data is blocked are masked as on the partner itself; a
+// partner whose personal data is deleted is left out, its number being gone.
+//
+// GET /v1/unlisted-tax-numbers
+func (s *Server) handleListUnlistedTaxNumbersRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listUnlistedTaxNumbers"),
+		semconv.HTTPRequestMethodKey.String("GET"),
+		semconv.HTTPRouteKey.String("/v1/unlisted-tax-numbers"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), ListUnlistedTaxNumbersOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ListUnlistedTaxNumbersOperation,
+			ID:   "listUnlistedTaxNumbers",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, ListUnlistedTaxNumbersOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeListUnlistedTaxNumbersParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ListUnlistedTaxNumbersRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ListUnlistedTaxNumbersOperation,
+			OperationSummary: "List the partners' tax numbers whose scheme is not in the list",
+			OperationID:      "listUnlistedTaxNumbers",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "scheme",
+					In:   "query",
+				}: params.Scheme,
+				{
+					Name: "page_size",
+					In:   "query",
+				}: params.PageSize,
+				{
+					Name: "page_token",
+					In:   "query",
+				}: params.PageToken,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ListUnlistedTaxNumbersParams
+			Response = ListUnlistedTaxNumbersRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackListUnlistedTaxNumbersParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ListUnlistedTaxNumbers(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ListUnlistedTaxNumbers(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeListUnlistedTaxNumbersResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -140559,7 +141375,7 @@ func (s *Server) handlePostCreditMemoRequestRequest(args [1]string, argsEscaped 
 // there is refused (422 `receivables.customer_not_usable`). An item under a reverse-charge supply code
 // (an output code of kind `reverse_charge`, such as the UAE pack's `DRS` since 2026.13, unsigned: the
 // recipient accounts for the tax; ADR-0049 As built A004) posts only to a customer holding a UAE tax
-// registration number (a tax identifier of scheme `AE_TRN`, the buyer's TRN its e-invoice names;
+// registration number (a tax identifier of scheme `AE_VAT_TRN`, the buyer's TRN its e-invoice names;
 // another scheme does not count): otherwise 422 `receivables.reverse_charge_recipient_unregistered`,
 // naming the item and the customer. The tax is calculated again on the invoice date: when the codes no
 // longer give the tax the invoice was entered with, it is refused (409 `receivables.tax_changed`) and
@@ -143636,22 +144452,24 @@ func (s *Server) handlePostStockTransportGoodsReceiptRequest(args [1]string, arg
 // handlePostSupplierInvoiceRequest handles postSupplierInvoice operation.
 //
 // Posts the invoice to the ledger (supplier reconciliation, expense or GR/IR, input tax). Requires
-// status `parked`, a clean latest match of the invoice as it now stands for PO-based invoices (or an
-// exception approved at the invoice's current version; 409 `payables.match_required` otherwise: an
-// invoice changed after its match, including a hold and release by hand, is matched again, and an edit
-// unlinks an approved exception), an open period and an unblocked supplier. The invoice is matched
-// again under its order items' locks: 409 `payables.match_outdated`, the invoice left parked, when
-// documents posted on the order since (another invoice past the received quantity, a credit memo past
-// the invoiced one), a change of the order or of the tolerances leave it with an issue its clean
-// match, or the match its exception was approved on, did not have; the problem's `match_issues` are
-// those issues. A credit memo or subsequent credit naming an invoice (`reference_invoice_id`), on a
-// purchase order or not, posts only while the gross amounts of the posted credit memos and subsequent
-// credits naming that invoice, with its own `gross_amount`, do not exceed that invoice's
-// `gross_amount`: 422 `payables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving
-// the invoice, its gross amount, the amount already credited and the amount refused. The limit is the
-// invoice's gross amount, not what is still open of it, so a paid invoice is credited too; a reversed
-// credit frees its amount; a credit naming no invoice has no such limit. It is checked under a lock on
-// the named invoice, so of two credits posted at once that together exceed it one is refused.
+// status `parked`, a person's review of input tax charged by a non-resident simplified registration
+// (409 `payables.input_tax_review_required`; ADR-0088), a clean latest match of the invoice as it now
+// stands for PO-based invoices (or an exception approved at the invoice's current version; 409
+// `payables.match_required` otherwise: an invoice changed after its match, including a hold and
+// release by hand, is matched again, and an edit unlinks an approved exception), an open period and an
+// unblocked supplier. The invoice is matched again under its order items' locks: 409
+// `payables.match_outdated`, the invoice left parked, when documents posted on the order since
+// (another invoice past the received quantity, a credit memo past the invoiced one), a change of the
+// order or of the tolerances leave it with an issue its clean match, or the match its exception was
+// approved on, did not have; the problem's `match_issues` are those issues. A credit memo or
+// subsequent credit naming an invoice (`reference_invoice_id`), on a purchase order or not, posts only
+// while the gross amounts of the posted credit memos and subsequent credits naming that invoice, with
+// its own `gross_amount`, do not exceed that invoice's `gross_amount`: 422
+// `payables.credit_exceeds_invoice` otherwise, the problem's `credit_limit` giving the invoice, its
+// gross amount, the amount already credited and the amount refused. The limit is the invoice's gross
+// amount, not what is still open of it, so a paid invoice is credited too; a reversed credit frees its
+// amount; a credit naming no invoice has no such limit. It is checked under a lock on the named
+// invoice, so of two credits posted at once that together exceed it one is refused.
 //
 // POST /v1/supplier-invoices/{id}:post
 func (s *Server) handlePostSupplierInvoiceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -153361,7 +154179,9 @@ func (s *Server) handleReleaseSalesOrderCreditBlockRequest(args [1]string, argsE
 
 // handleReleaseSupplierInvoiceRequest handles releaseSupplierInvoice operation.
 //
-// Returns an invoice on hold to `parked`. Requires status `on_hold`.
+// Returns an invoice on hold to `parked`. Requires status `on_hold`. When the invoice is on hold for
+// the review of its input tax (`hold_reason` says so; ADR-0088), a person's release is that review; an
+// agent's or a service's is not, and the invoice then does not post.
 //
 // POST /v1/supplier-invoices/{id}:release
 func (s *Server) handleReleaseSupplierInvoiceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -180594,6 +181414,222 @@ func (s *Server) handleUpdateSupplierInvoiceRequest(args [1]string, argsEscaped 
 	}
 
 	if err := encodeUpdateSupplierInvoiceResponse(response, w, span); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleUpdateTaxNumberSchemeRequest handles updateTaxNumberScheme operation.
+//
+// Changes a scheme of the tenant's list at the caller's version of it (`If-Match`; 412 when another
+// change came first; ADR-0088): its `name`, `region`, `is_default`, `pattern`, `on_mismatch` and
+// whether it `is_active`. A deactivated scheme is offered and accepted for no new number; the numbers
+// partners hold under it stay, and `is_active` true takes it back into use. Its code and country never
+// change, since partners' numbers name the code, and a scheme is never deleted. A new pattern is
+// checked of the numbers entered from then on, not of those recorded. Audited with what it was and
+// what it became, and published as TaxNumberSchemeChanged. Human-only (`x-agent: false`).
+//
+// PATCH /v1/tax-number-schemes/{id}
+func (s *Server) handleUpdateTaxNumberSchemeRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("updateTaxNumberScheme"),
+		semconv.HTTPRequestMethodKey.String("PATCH"),
+		semconv.HTTPRouteKey.String("/v1/tax-number-schemes/{id}"),
+	}
+	// Add attributes from config.
+	otelAttrs = append(otelAttrs, s.cfg.Attributes...)
+
+	// Start a span for this request.
+	ctx, span := s.cfg.Tracer.Start(r.Context(), UpdateTaxNumberSchemeOperation,
+		trace.WithAttributes(otelAttrs...),
+		serverSpanKind,
+	)
+	defer span.End()
+
+	// Add Labeler to context.
+	labeler := &Labeler{attrs: otelAttrs}
+	ctx = contextWithLabeler(ctx, labeler)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		elapsedDuration := time.Since(startTime)
+
+		attrSet := labeler.AttributeSet()
+		attrs := attrSet.ToSlice()
+		code := statusWriter.status
+		if code != 0 {
+			codeAttr := semconv.HTTPResponseStatusCode(code)
+			attrs = append(attrs, codeAttr)
+			span.SetAttributes(attrs...)
+		}
+		attrOpt := metric.WithAttributes(attrs...)
+
+		// Increment request counter.
+		s.requests.Add(ctx, 1, attrOpt)
+
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		s.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), attrOpt)
+	}()
+
+	var (
+		recordError = func(stage string, err error) {
+			span.RecordError(err)
+
+			// https://opentelemetry.io/docs/specs/semconv/http/http-spans/#status
+			// Span Status MUST be left unset if HTTP status code was in the 1xx, 2xx or 3xx ranges,
+			// unless there was another error (e.g., network error receiving the response body; or 3xx codes with
+			// max redirects exceeded), in which case status MUST be set to Error.
+			code := statusWriter.status
+			if code < 100 || code >= 500 {
+				span.SetStatus(codes.Error, stage)
+			}
+
+			attrSet := labeler.AttributeSet()
+			attrs := attrSet.ToSlice()
+			if code != 0 {
+				attrs = append(attrs, semconv.HTTPResponseStatusCode(code))
+			}
+
+			s.errors.Add(ctx, 1, metric.WithAttributes(attrs...))
+		}
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: UpdateTaxNumberSchemeOperation,
+			ID:   "updateTaxNumberScheme",
+		}
+	)
+	{
+		type bitset = [1]uint8
+		var satisfied bitset
+		{
+			sctx, ok, err := s.securityOidc(ctx, UpdateTaxNumberSchemeOperation, r)
+			if err != nil {
+				err = &ogenerrors.SecurityError{
+					OperationContext: opErrContext,
+					Security:         "Oidc",
+					Err:              err,
+				}
+				defer recordError("Security:Oidc", err)
+				s.cfg.ErrorHandler(ctx, w, r, err)
+				return
+			}
+			if ok {
+				satisfied[0] |= 1 << 0
+				ctx = sctx
+			}
+		}
+
+		if ok := func() bool {
+		nextRequirement:
+			for _, requirement := range []bitset{
+				{0b00000001},
+			} {
+				for i, mask := range requirement {
+					if satisfied[i]&mask != mask {
+						continue nextRequirement
+					}
+				}
+				return true
+			}
+			return false
+		}(); !ok {
+			err = &ogenerrors.SecurityError{
+				OperationContext: opErrContext,
+				Err:              ogenerrors.ErrSecurityRequirementIsNotSatisfied,
+			}
+			defer recordError("Security", err)
+			s.cfg.ErrorHandler(ctx, w, r, err)
+			return
+		}
+	}
+	params, err := decodeUpdateTaxNumberSchemeParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeUpdateTaxNumberSchemeRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response UpdateTaxNumberSchemeRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    UpdateTaxNumberSchemeOperation,
+			OperationSummary: "Change or deactivate a tax number scheme",
+			OperationID:      "updateTaxNumberScheme",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+				{
+					Name: "If-Match",
+					In:   "header",
+				}: params.IfMatch,
+				{
+					Name: "Idempotency-Key",
+					In:   "header",
+				}: params.IdempotencyKey,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *TaxNumberSchemeUpdate
+			Params   = UpdateTaxNumberSchemeParams
+			Response = UpdateTaxNumberSchemeRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackUpdateTaxNumberSchemeParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.UpdateTaxNumberScheme(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.UpdateTaxNumberScheme(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeUpdateTaxNumberSchemeResponse(response, w, span); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

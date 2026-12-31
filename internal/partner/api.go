@@ -45,7 +45,7 @@ func partnerToAPI(p Partner) gen.BusinessPartner {
 		out.Addresses = append(out.Addresses, ga)
 	}
 	for _, t := range p.TaxIdentifiers {
-		out.TaxIdentifiers = append(out.TaxIdentifiers, gen.TaxIdentifier(t))
+		out.TaxIdentifiers = append(out.TaxIdentifiers, taxIdentifierAPI(t))
 	}
 	if p.GroupCompanyID != nil {
 		out.GroupCompanyID = gen.NewOptUUID(*p.GroupCompanyID)
@@ -143,7 +143,10 @@ func (e *Endpoints) partnerOut(ctx context.Context, p Partner) (gen.BusinessPart
 	if err := nameGroupCompanies(ctx, e.LegalEntities, access, &out); err != nil {
 		return out, err
 	}
-	return out, nameAccounts(ctx, e.Accounts, &out)
+	if err := nameAccounts(ctx, e.Accounts, &out); err != nil {
+		return out, err
+	}
+	return out, flagNonResidents(ctx, e.Keys, &out)
 }
 
 func changeToAPI(c Change) gen.PartnerChange {
@@ -368,17 +371,27 @@ func (e *Endpoints) ListBusinessPartners(ctx context.Context, params gen.ListBus
 		}
 		return partnerToAPI(visible(p, access))
 	})
+	if err := e.nameListed(ctx, access, items); err != nil {
+		return nil, err
+	}
+	return &gen.BusinessPartnerPage{Items: items, NextPageToken: next}, nil
+}
+
+// nameListed completes a page of partners: their companies and accounts
+// named, each once for the page, and their non-resident registrations
+// flagged (ADR-0088).
+func (e *Endpoints) nameListed(ctx context.Context, access authz.Access, items []gen.BusinessPartner) error {
 	reps := make([]*gen.BusinessPartner, len(items))
 	for i := range items {
 		reps[i] = &items[i]
 	}
-	if err := nameGroupCompanies(ctx, e.LegalEntities, access, reps...); err != nil { // each company once for the page
-		return nil, err
+	if err := nameGroupCompanies(ctx, e.LegalEntities, access, reps...); err != nil {
+		return err
 	}
 	if err := nameAccounts(ctx, e.Accounts, reps...); err != nil {
-		return nil, err
+		return err
 	}
-	return &gen.BusinessPartnerPage{Items: items, NextPageToken: next}, nil
+	return flagNonResidents(ctx, e.Keys, reps...)
 }
 
 // pageReadsBlocked reports whether the caller reads the page's blocked

@@ -188,15 +188,7 @@ func supplierAddresses(as []SupplierAddress, empty i18n.Key) ds.Table {
 // registration, each by its last characters as the API answers them;
 // empty says it has no identifier.
 func supplierTaxIDs(sp SupplierPage, empty i18n.Key) templ.Component {
-	t := ds.Table{
-		Caption: ds.M(i18n.SupplierTaxTitle),
-		Columns: []ds.Column{{Label: ds.M(i18n.SupplierTaxScheme)}, {Label: ds.M(i18n.SupplierTaxValue)}},
-		Empty:   ds.Empty{Icon: "contact-card", Title: ds.M(empty)},
-		Density: "compact",
-	}
-	for _, id := range sp.TaxIDs {
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{ds.Code(id.Scheme), ds.Code(Masked(id.Last4))}})
-	}
+	t := ds.Group(supplierTaxTable(sp.TaxIDs, empty), nonResidentNote(sp.TaxIDs))
 	if sp.Registration == nil {
 		return t
 	}

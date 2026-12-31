@@ -59,7 +59,7 @@ func newEInvScene(t *testing.T) einvScene {
 	s.retry = s.held(t, "GOI-BAD", []byte("not XML"))
 	s.dismiss = s.held(t, "GOI-TWICE", einvoicing.RenderPINTAE(gulfInvoice("GOI-TWICE")))
 	pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
-		VALUES ($1, $2, 'AE_TRN', $3, $4, '0003', $5, $5)`, f.Tenant.ID, f.Supplier, apitest.Seal(t, f.Tenant.ID, gulfTRN),
+		VALUES ($1, $2, 'AE_VAT_TRN', $3, $4, '0003', $5, $5)`, f.Tenant.ID, f.Supplier, apitest.Seal(t, f.Tenant.ID, gulfTRN),
 		apitest.Fingerprint(t, f.Tenant.ID, gulfTRN), f.Tenant.Human.ID)
 	pgtest.Exec(t, `INSERT INTO ledger.exchange_rate (tenant_id, id, rate_type, from_currency, to_currency, valid_from, rate, source, created_by)
 		VALUES ($1, gen_random_uuid(), 'average', 'AED', 'EUR', '2026-01-01', 0.25, 'ECB', $2)`, f.Tenant.ID, f.Tenant.Human.ID)

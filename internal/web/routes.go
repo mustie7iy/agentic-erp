@@ -122,6 +122,8 @@ func (s *Server) laterScreenRoutes(route func(string, http.HandlerFunc)) {
 		s.scrpurRoutes,
 		// The forms' pick lists (lane lk0, lookups.go; ADR-0087).
 		s.lookupRoutes,
+		// The tax number schemes (lane tns, taxschemes.go; ADR-0088).
+		s.taxSchemeRoutes,
 	} {
 		routes(route)
 	}

@@ -41,7 +41,7 @@ func einvoiceEnv(t *testing.T) discountEnv {
 	pgtest.Exec(t, `INSERT INTO partner.address (tenant_id, id, partner_id, purpose, line1, city, region, country_code, valid_from, created_by)
 		VALUES ($1, gen_random_uuid(), $2, 'legal', 'Shop 4, Al Wasl Road', 'Dubai', 'AE-DU', 'AE', '2026-01-01', $3)`, ten, e.customer, by)
 	pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
-		VALUES ($1, $2, 'AE_TRN', $3, $4, right($5, 4), $6, $6)`, ten, e.customer, apitest.Seal(t, ten, buyerTRN), apitest.Fingerprint(t, ten, buyerTRN),
+		VALUES ($1, $2, 'AE_VAT_TRN', $3, $4, right($5, 4), $6, $6)`, ten, e.customer, apitest.Seal(t, ten, buyerTRN), apitest.Fingerprint(t, ten, buyerTRN),
 		buyerTRN, by)
 	return e
 }

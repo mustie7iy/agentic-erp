@@ -473,6 +473,8 @@ var Screens = func() map[string][]Operation {
 	maps.Copy(screens, scrpayScreens)
 	// And the screens' search (lane shellnav, screens_search.go).
 	maps.Copy(screens, screenSearchScreens)
+	// And the tax number schemes (lane tns, taxschemes.go).
+	maps.Copy(screens, taxSchemeScreens)
 	// And the person's preferences: the fragment every page asks for once
 	// loaded, and their forms (lane shellnav, preferences.go).
 	maps.Copy(screens, prefScreens)

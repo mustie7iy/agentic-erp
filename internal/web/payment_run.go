@@ -35,7 +35,8 @@ var (
 	exclusionReasons = map[string]i18n.Key{"supplier_blocked": i18n.ExclusionSupplierBlocked, "payment_blocked": i18n.ExclusionPaymentBlocked,
 		"no_bank_account": i18n.ExclusionNoBankAccount, "bank_change_pending": i18n.ExclusionBankChangePending,
 		"bank_change_hold": i18n.ExclusionBankChangeHold, "debit_balance": i18n.ExclusionDebitBalance, "item_reversed": i18n.ExclusionItemReversed,
-		"item_not_open": i18n.ExclusionItemNotOpen, "tax_code_invalid": i18n.ExclusionTaxCodeInvalid, "no_house_bank": i18n.ExclusionNoHouseBank}
+		"item_not_open": i18n.ExclusionItemNotOpen, "tax_code_invalid": i18n.ExclusionTaxCodeInvalid,
+		"input_tax_review_required": i18n.ExclusionInputTaxReview, "no_house_bank": i18n.ExclusionNoHouseBank}
 	fileStatuses = map[string]i18n.Key{"created": i18n.FileStatusCreated, "to_send": i18n.FileStatusToSend, "sending": i18n.FileStatusSending,
 		"transmitted": i18n.FileStatusTransmitted, "failed": i18n.FileStatusFailed, "acknowledged": i18n.FileStatusAcknowledged,
 		"rejected": i18n.FileStatusRejected}

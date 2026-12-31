@@ -122,7 +122,7 @@ func TestReverseChargeToTheSoldToParty(t *testing.T) {
 	}
 	post := func(soldTo uuid.UUID) error { return e.inRequest(t, posting(soldTo)) }
 	unregistered := e.partner(t, "BP70000010", "Oasis Traders", "active", "customer")
-	apitest.TaxIdentifier(t, e.Tenant.ID, payer, e.Tenant.Human.ID, "AE_TRN", "100000000000204")
+	apitest.TaxIdentifier(t, e.Tenant.ID, payer, e.Tenant.Human.ID, "AE_VAT_TRN", "100000000000204")
 	t.Run("an unregistered party sold to, a registered payer", func(t *testing.T) {
 		err := post(unregistered)
 		p := problem.From(err)
@@ -130,7 +130,7 @@ func TestReverseChargeToTheSoldToParty(t *testing.T) {
 			t.Errorf("got %v, want 422 receivables.reverse_charge_recipient_unregistered naming BP70000010", err)
 		}
 	})
-	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "AE_TRN", "100000000000103")
+	apitest.TaxIdentifier(t, e.Tenant.ID, e.customer, e.Tenant.Human.ID, "AE_VAT_TRN", "100000000000103")
 	t.Run("a registered party sold to", func(t *testing.T) {
 		if err := post(e.customer); err != nil {
 			t.Errorf("got %v, want it posted", err)

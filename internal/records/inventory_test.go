@@ -66,6 +66,8 @@ var notPersonal = map[string]string{
 	"ledger.profit_center.name":                               "a profit center's name",
 	"ledger.segment.name":                                     "a segment's name",
 	"materials.unit_of_measure.name":                          "a unit of measure's name, such as Carton of 12",
+	"partner.tax_number_scheme.name":                          "a tax number scheme's name, such as GST/HST number",
+	"partner.tax_number_scheme.region":                        "the province or emirate a tax number scheme is of, a code",
 	"payments.house_bank.bic":                                 "the company's own bank account",
 	"payments.house_bank.iban_cipher":                         "the company's own bank account",
 	"payments.house_bank.iban_last4":                          "the company's own bank account",

@@ -2351,7 +2351,7 @@ the FTA's VATP034, VATP043 and VATP047.
 - **The recipient registered.** A customer document with an item under a
   reverse-charge supply code (`ledger.TaxCode.ReverseChargeSupply`) posts
   only to a customer holding a UAE TRN (`partner.UAETaxRegistration`,
-  scheme `AE_TRN`), the one identifier the e-invoice names as the buyer's
+  scheme `AE_VAT_TRN`, `AE_TRN` before ADR-0088), the one identifier the e-invoice names as the buyer's
   (IBT-048): another scheme, of the UAE or not, does not count. 422
   `receivables.reverse_charge_recipient_unregistered` otherwise, checked
   on the codes the posting's tax calculation read. A supply to anyone else

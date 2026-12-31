@@ -17,7 +17,7 @@ const (
 	LookupMetric          = "analytics-metric"    // the metrics of the analytics model whose data the person may read
 	LookupAssetClass      = "asset-class"         // the tenant's asset classes
 	LookupNumberRangeType = "number-range-type"   // the document types number ranges exist for
-	LookupTaxScheme       = "tax-number-scheme"   // the tax number schemes the tenant's partners hold: suggestions, never a closed list
+	LookupTaxScheme       = "tax-number-scheme"   // the tax number schemes a new number may be given under, of a country when one is named (ADR-0088)
 	LookupLanguageTag     = "language-tag"        // the language tags a material's texts take, the workspace's own list, named in the person's language
 	LookupModelAlias      = "model-alias"         // the model aliases an agent may run on
 )

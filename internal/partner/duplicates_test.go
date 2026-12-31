@@ -26,7 +26,7 @@ import (
 func named(kind, name, country, vat, roles, extra string) string {
 	taxes := ""
 	if vat != "" {
-		taxes = fmt.Sprintf(`, "tax_identifiers": [{"scheme": "EU_VAT", "value": %q}]`, vat)
+		taxes = fmt.Sprintf(`, "tax_identifiers": [{"scheme": "CA_GST_HST", "value": %q}]`, vat)
 	}
 	return fmt.Sprintf(`{"kind": %q, "name": %q, "country_code": %q, "roles": [%s]%s%s, "reason": "New partner"}`, kind, name, country, roles, taxes, extra)
 }
@@ -49,13 +49,13 @@ func duplicates(c map[string]any) string {
 // rejected is no duplicate; another tenant's partners are never seen.
 func TestDuplicateCheck(t *testing.T) {
 	e := setup(t)
-	first, c := e.create(t, named("organization", "Muster Industrie GmbH", "DE", "DE111111111", `"supplier"`, ""))
+	first, c := e.create(t, named("organization", "Muster Industrie GmbH", "DE", "111111111RT6789", `"supplier"`, ""))
 	if got := duplicates(c); got != "" {
 		t.Errorf("the first partner's duplicates: got %s, want none", got)
 	}
 	e.mustApply(t, id(c))
 	number := first["number"].(string)
-	customer := named("person", "Erika Muster", "DE", "de 111111111", `"customer"`, "")
+	customer := named("person", "Erika Muster", "DE", "111 111-111 rt6789", `"customer"`, "")
 	p := e.Problem(409, "partner.duplicate_tax_number", "POST", "/v1/business-partners", customer, "")
 	if !strings.Contains(p["detail"].(string), number+" Muster Industrie GmbH") {
 		t.Errorf("refusal: got %v, want it to name %s", p["detail"], number)
@@ -71,10 +71,10 @@ func TestDuplicateCheck(t *testing.T) {
 	// A pending partner counts: the customer's create change is not decided yet.
 	// In order: each case's partner is one the next may duplicate.
 	for _, c := range []struct{ name, body, want string }{
-		{"the name, white space and case aside", named("organization", "  muster   INDUSTRIE\tgmbh ", "DE", "DE222222222", `"supplier"`, ""),
+		{"the name, white space and case aside", named("organization", "  muster   INDUSTRIE\tgmbh ", "DE", "222222222RT6789", `"supplier"`, ""),
 			number + " Muster Industrie GmbH [name_and_country]"},
 		{"the name in another country", named("organization", "Muster Industrie GmbH", "US", "", `"supplier"`, ""), ""},
-		{"the name and the number", named("organization", "MUSTER INDUSTRIE GMBH", "DE", "DE111111111", `"supplier"`, `, "confirm_duplicate": true`),
+		{"the name and the number", named("organization", "MUSTER INDUSTRIE GMBH", "DE", "111111111RT6789", `"supplier"`, `, "confirm_duplicate": true`),
 			number + " Muster Industrie GmbH [tax_registration_number name_and_country], BP00000002 Erika Muster [tax_registration_number], " +
 				"BP00000003   muster   INDUSTRIE\tgmbh  [name_and_country]"},
 	} {
@@ -92,25 +92,25 @@ func TestDuplicateCheck(t *testing.T) {
 			t.Fatalf("first partner: got %v, want active", got["status"])
 		}
 		e.Must(200, "POST", "/v1/business-partners/"+id(first)+":block", `{"reason": "Fraud suspected"}`, tag)
-		e.Problem(409, "partner.duplicate_tax_number", "POST", "/v1/business-partners", named("organization", "Other", "US", "DE111111111", `"supplier"`, ""), "")
+		e.Problem(409, "partner.duplicate_tax_number", "POST", "/v1/business-partners", named("organization", "Other", "US", "111111111RT6789", `"supplier"`, ""), "")
 	})
 	t.Run("a rejected creation is no duplicate", func(t *testing.T) {
 		e := e.in(t)
-		_, c := e.create(t, named("organization", "Gone", "DE", "DE333333333", `"supplier"`, ""))
+		_, c := e.create(t, named("organization", "Gone", "DE", "333333333RT6789", `"supplier"`, ""))
 		if err := apitest.Committed(t, e.ten, e.ten.Human, func(ctx context.Context) error {
 			_, err := partner.RejectChange(ctx, uuid.MustParse(id(c)))
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
-		_, c = e.create(t, named("organization", "Gone", "DE", "DE333333333", `"supplier"`, ""))
+		_, c = e.create(t, named("organization", "Gone", "DE", "333333333RT6789", `"supplier"`, ""))
 		if got := duplicates(c); got != "" {
 			t.Errorf("possible duplicates: got %s, want none", got)
 		}
 	})
 	t.Run("another tenant's partners are not seen", func(t *testing.T) {
 		other := setup(t)
-		_, c := other.create(t, named("organization", "Muster Industrie GmbH", "DE", "DE111111111", `"supplier"`, ""))
+		_, c := other.create(t, named("organization", "Muster Industrie GmbH", "DE", "111111111RT6789", `"supplier"`, ""))
 		if got := duplicates(c); got != "" {
 			t.Errorf("possible duplicates in another tenant: got %s, want none", got)
 		}
@@ -118,7 +118,7 @@ func TestDuplicateCheck(t *testing.T) {
 	t.Run("a migration run loads a duplicate and lists it", func(t *testing.T) {
 		e := e.in(t)
 		in := e.migrated("Muster Industrie GmbH", 0)
-		in.TaxIdentifiers = []partner.TaxInput{{Scheme: "EU_VAT", Value: "DE111111111"}}
+		in.TaxIdentifiers = []partner.TaxInput{{Scheme: "CA_GST_HST", Value: "111111111RT6789"}}
 		pid, err := e.migrate(t, in)
 		if err != nil {
 			t.Fatalf("migrate: %v", err)
@@ -136,7 +136,7 @@ func TestDuplicateCheck(t *testing.T) {
 func TestDuplicateTaxNumberAtOnce(t *testing.T) {
 	e := setup(t)
 	in := partner.NewPartner{Kind: "organization", Name: "Twin", CountryCode: "DE", Roles: []string{"customer"}, Reason: "r",
-		TaxIdentifiers: []partner.TaxInput{{Scheme: "EU_VAT", Value: "DE444444444"}}}
+		TaxIdentifiers: []partner.TaxInput{{Scheme: "CA_GST_HST", Value: "444444444RT6789"}}}
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
 	for i := range errs {

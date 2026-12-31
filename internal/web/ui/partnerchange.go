@@ -11,7 +11,7 @@ import (
 
 // A partner's master data changes that wait for approval (ADR-0040,
 // T73k; lane scrsales): the request of a new bank account, of the end of
-// one, and of a change of its name, legal name or language. Each opens a
+// one, and of a change of its name, legal name, language or tax numbers. Each opens a
 // pending partner change whose approval request decides it; the
 // supplier's page lists them. An account number typed goes to the API
 // and nowhere else: a form shown again asks for it again.
@@ -69,7 +69,7 @@ func NewBankAccount(s Shell, f PartnerChangeForm) templ.Component {
 // MasterDataChange is the master data change's form.
 func MasterDataChange(s Shell, f PartnerChangeForm) templ.Component {
 	return Screen(s, partnerChangePage(f, i18n.PartnerChangeTitle, i18n.PartnerChangeLead, partnerForm{id: "partner-change-form",
-		action: PartnerChangePath(f.Partner), back: SupplierPagePath(f.Partner), submit: i18n.PartnerChangeSubmit, sections: partnerChangeSections}))
+		action: PartnerChangePath(f.Partner), back: SupplierPagePath(f.Partner), submit: i18n.PartnerChangeSubmit, sections: partnerChangeSections, taxes: true}))
 }
 
 // bankChangeSections are the new account's: the account, then why.

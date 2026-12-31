@@ -170,8 +170,12 @@ type SupplierAddress struct {
 }
 
 // SupplierTaxID is a supplier's tax identifier as the API answers it:
-// its scheme and its last characters.
-type SupplierTaxID struct{ Scheme, Last4 string }
+// its scheme, its last characters and whether it is a non-resident
+// simplified registration (ADR-0088).
+type SupplierTaxID struct {
+	Scheme, Last4 string
+	NonResident   bool
+}
 
 // SupplierRegistration is a supplier's legal registration as the API
 // answers it: its type, its identifier's last characters, and who issued

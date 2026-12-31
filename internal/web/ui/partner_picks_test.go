@@ -77,15 +77,15 @@ func TestProposeCurrencyPick(t *testing.T) {
 // TestNewPartnerPicks: a new supplier's and a new customer's form list
 // the countries (the partner's a must, the bank's none by default), the
 // languages and the payment terms, what was sent chosen, and search the
-// reconciliation account in the company chosen; the tax number's scheme,
-// which no list is behind, is typed. A partner's change, which holds no
+// reconciliation account in the company chosen; each tax
+// number's line lists the countries and the schemes of its own. A partner's change, which holds no
 // lists, types its codes as before, and so does a person who may not
 // read a list, the field saying so.
 func TestNewPartnerPicks(t *testing.T) {
 	t.Parallel()
 	f := SupplierForm{PartnerLists: partnerLists(), CSRF: "c", Key: "k", Companies: []Option{{Value: "c1", Text: "Acme FZE", Selected: true}},
-		Values: map[string]string{FieldSupplierCountry: "CA", FieldSupplierLanguage: "fr", FieldSupplierTerm: "N60", FieldSupplierAccount: "160000",
-			FieldSupplierTaxScheme: "CA_BN"}}
+		TaxNumbers: taxNumbersView(),
+		Values:     map[string]string{FieldSupplierCountry: "CA", FieldSupplierLanguage: "fr", FieldSupplierTerm: "N60", FieldSupplierAccount: "160000"}}
 	pages := map[string]string{"the supplier's": drawn(t, newSupplierPage(f)), "the customer's": drawn(t, newCustomerPage(CustomerForm{SupplierForm: f}))}
 	for name, page := range pages {
 		wantControls(t, name, page, map[string][]string{
@@ -93,16 +93,14 @@ func TestNewPartnerPicks(t *testing.T) {
 			"supplier-language":               {`<select`, `data-erp-pick="list"`},
 			"supplier-payment_term_code":      {`<select`, `data-erp-pick="list"`},
 			"supplier-reconciliation_account": {`<input`, `data-erp-pick="search"`, `hx-get="/lookups/account"`, `hx-include="#supplier-legal_entity_id"`, `value="160000"`},
-			"supplier-tax_scheme":             {`<input`, `value="CA_BN"`},
+			"supplier-tax_country-1":          {`<select`, `data-erp-pick="list"`},
+			"supplier-tax_scheme-1":           {`<select`, `data-erp-pick="list"`, `hx-get="/lookups/tax-number-scheme`, `#supplier-tax_country-1`},
 		})
 		for _, want := range []string{`<option selected value="CA">CA Canada</option>`, `<option selected value="fr">fr French</option>`,
-			`<option selected value="N60">N60 60 days net</option>`} {
+			`<option selected value="N60">N60 60 days net</option>`, `<option selected value="CA_QST">CA_QST QST number</option>`} {
 			if !strings.Contains(page, want) {
 				t.Errorf("%s: got no %s", name, want)
 			}
-		}
-		if got := field(t, page, "supplier-tax_scheme"); strings.Contains(got, ds.PickAttr) {
-			t.Errorf("%s, the tax number's scheme: got %s, want it typed: no list is behind it", name, got)
 		}
 	}
 	if got := field(t, pages["the supplier's"], "supplier-bank_country_code"); !strings.Contains(got, `<select`) || !strings.Contains(got, `data-erp-pick="list"`) {

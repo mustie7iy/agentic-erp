@@ -249,3 +249,15 @@ func (s *SupplierQuotationItemInput) setDefaults() {
 		s.PriceUnit.SetTo(val)
 	}
 }
+
+// setDefaults set default value of fields.
+func (s *TaxNumberSchemeCreate) setDefaults() {
+	{
+		val := bool(false)
+		s.IsDefault.SetTo(val)
+	}
+	{
+		val := string("error")
+		s.OnMismatch.SetTo(val)
+	}
+}

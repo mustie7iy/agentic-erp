@@ -35,7 +35,7 @@ An operation without a screen is in one of four categories:
 | ledger | 80 | 79 | 1 | 0 | 0 | 0 |
 | materials | 15 | 11 | 1 | 0 | 0 | 3 |
 | mrp | 13 | 13 | 0 | 0 | 0 | 0 |
-| partner | 18 | 14 | 0 | 0 | 4 | 0 |
+| partner | 23 | 19 | 0 | 0 | 4 | 0 |
 | payables | 31 | 30 | 1 | 0 | 0 | 0 |
 | payments | 30 | 28 | 2 | 0 | 0 | 0 |
 | platform | 4 | 4 | 0 | 0 | 0 | 0 |
@@ -49,7 +49,7 @@ An operation without a screen is in one of four categories:
 | tax | 13 | 13 | 0 | 0 | 0 | 0 |
 | tenancy | 15 | 15 | 0 | 0 | 0 | 0 |
 | workflow | 5 | 5 | 0 | 0 | 0 | 0 |
-| **All** | 860 | 801 | 22 | 5 | 6 | 26 |
+| **All** | 865 | 806 | 22 | 5 | 6 | 26 |
 
 ## agents
 
@@ -487,7 +487,7 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 915 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 921 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/recent/remove`, and 1 more |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/recent/remove`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
@@ -775,7 +775,7 @@ An operation without a screen is in one of four categories:
 
 ## partner
 
-### With a screen (14)
+### With a screen (19)
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
@@ -790,9 +790,14 @@ An operation without a screen is in one of four categories:
 | `blockPersonalData` | Block a business partner's personal data | `POST /customers/{id}/personal-data/block`, `POST /suppliers/{id}/personal-data/block` |
 | `unblockBusinessPartner` | Request to unblock a business partner | `POST /suppliers/{id}/unblock` |
 | `unblockPersonalData` | Unblock a business partner's personal data | `POST /customers/{id}/personal-data/unblock`, `POST /suppliers/{id}/personal-data/unblock` |
-| `listPartnerChanges` | List partner changes | `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, `POST /suppliers/{id}/unblock` |
+| `listPartnerChanges` | List partner changes | `POST /customers/new`, `GET /suppliers/{id}`, `POST /suppliers/{id}/block`, and 1 more |
 | `createPartnerChange` | Request a partner master data change | `POST /suppliers/{id}/change` |
 | `getPartnerChange` | Get a partner change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
+| `listTaxNumberSchemes` | List the tax number schemes | `GET /tax-number-schemes` |
+| `createTaxNumberScheme` | Add a tax number scheme | `POST /tax-number-schemes/new` |
+| `getTaxNumberScheme` | Get a tax number scheme | `GET /tax-number-schemes/{id}`, `POST /tax-number-schemes/{id}` |
+| `updateTaxNumberScheme` | Change or deactivate a tax number scheme | `POST /tax-number-schemes/{id}` |
+| `listUnlistedTaxNumbers` | List the partners' tax numbers whose scheme is not in the list | `GET /tax-number-schemes/unlisted` |
 
 ### Without a screen (4)
 
@@ -894,7 +899,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLookupEntries` | List the entries of a pick list | `GET /accounts/{id}`, `GET /agent-runs/new`, `POST /agent-runs/new`, and 272 more |
+| `listLookupEntries` | List the entries of a pick list | `GET /accounts/{id}`, `GET /agent-runs/new`, `POST /agent-runs/new`, and 274 more |
 | `listOperations` | List operations | `GET /operations` |
 | `getOperation` | Get an operation | `GET /change-requests/{id}/simulations/{operation}`, `GET /invoices/capture`, `GET /operations/{id}`, and 3 more |
 | `cancelOperation` | Cancel an operation | `POST /operations/{id}/cancel`, `POST /payments/{id}/cancel` |
