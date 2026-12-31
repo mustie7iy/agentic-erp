@@ -227,7 +227,7 @@ func TestNewCustomerStubbed(t *testing.T) {
 	want := fmt.Sprintf(`{"kind":"organization","name":"Tyrell","legal_name":"Tyrell Corp. FZE","country_code":"AE","language":"en","roles":["customer"],`+
 		`"customer_companies":[{"legal_entity_id":%q,"reconciliation_account_id":%q,"payment_term_code":"NT30"}],`+
 		`"addresses":[{"purpose":"legal","line1":"1 Main St","line2":"Floor 2","city":"Dubai","postal_code":"00000","region":"Dubai","country_code":"AE","valid_from":"2026-01-01"}],`+
-		`"tax_identifiers":[{"scheme":"AE_TRN","value":"100234567890003"}],"reason":"Onboarding"}`, company, account)
+		`"tax_identifiers":[{"scheme":"AE_VAT_TRN","value":"100234567890003"}],"reason":"Onboarding"}`, company, account)
 	if len(bodies) != 1 || bodies[0] != want {
 		t.Errorf("the request: got %v, want %s", bodies, want)
 	}

@@ -363,7 +363,7 @@ func (e *Endpoints) PostSupplierInvoice(ctx context.Context, req gen.OptSupplier
 
 // HoldSupplierInvoice implements POST /v1/supplier-invoices/{id}:hold.
 func (e *Endpoints) HoldSupplierInvoice(ctx context.Context, req *gen.ReasonInput, params gen.HoldSupplierInvoiceParams) (gen.HoldSupplierInvoiceRes, error) {
-	v, err := HoldInvoice(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
+	v, err := e.HoldInvoice(ctx, params.ID, etag.IfMatch(params.IfMatch), req.Reason)
 	if err != nil {
 		return nil, err
 	}

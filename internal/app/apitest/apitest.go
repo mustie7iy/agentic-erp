@@ -117,7 +117,7 @@ func Fingerprint(tb testing.TB, tenant uuid.UUID, value string) string {
 }
 
 // TaxIdentifier gives the partner a tax identifier of the scheme
-// (AE_TRN, DE_VAT, ...), sealed and fingerprinted with the test ring as
+// (AE_VAT_TRN, CA_GST_HST, ...), sealed and fingerprinted with the test ring as
 // the partner context writes one, recorded by the user by.
 func TaxIdentifier(tb testing.TB, tenant, partner, by uuid.UUID, scheme, value string) {
 	tb.Helper()

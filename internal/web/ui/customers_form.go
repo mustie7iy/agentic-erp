@@ -8,8 +8,8 @@ import (
 )
 
 // The new customer's form (ADR-0085's form template): the customer, and,
-// each or none, its data in one company, its legal address and a tax
-// identifier, as createBusinessPartner takes them with the customer role.
+// each or none, its data in one company, its legal address and its
+// tax numbers, as createBusinessPartner takes them with the customer role.
 // Its fields are the new supplier's (suppliers_form.go) but the bank
 // account, under the customers' words; the tax identifier's value is
 // never written back into the page.
@@ -29,7 +29,7 @@ var customerSections = partnerSections(partnerKeys{main: i18n.CustomerFormMain, 
 
 // customerFormOf is the new customer's form.
 var customerFormOf = partnerForm{id: "customer-form", action: NewCustomerPath, back: CustomersPath, sections: customerSections,
-	submit: i18n.CustomerNewSubmit, confirm: i18n.SupplierFormTax}
+	submit: i18n.CustomerNewSubmit, taxes: true}
 
 // NewCustomer is the form that requests a new customer, under the
 // customers' list.

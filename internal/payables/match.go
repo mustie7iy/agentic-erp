@@ -334,6 +334,9 @@ func (e *Endpoints) MatchInvoice(ctx context.Context, id uuid.UUID, ifMatch func
 	if err != nil {
 		return Match{}, err
 	}
+	if j.decision, err = e.withTaxReview(ctx, tx, v, j.decision); err != nil {
+		return Match{}, err
+	}
 	// The hold or release the match causes comes first, so the result
 	// records the version the invoice is left at: the one it lets post.
 	after, followUp, err := e.applyMatch(ctx, tx, p, v, j.issues)
@@ -446,10 +449,13 @@ func (e *Endpoints) holdForException(ctx context.Context, tx pgx.Tx, p reqctx.Pr
 	if err != nil {
 		return Invoice{}, err
 	}
-	reason := fmt.Sprintf("%s%d issue(s)", matchHold, issueCount)
+	reason, err := e.heldFor(ctx, tx, v, fmt.Sprintf("%s%d issue(s)", matchHold, issueCount)) // still for the input tax review too
+	if err != nil {
+		return Invoice{}, err
+	}
 	var r *uuid.UUID
 	if needed {
 		r = &request
 	}
-	return transition(ctx, tx, p, v, OnHold, &reason, r)
+	return transition(ctx, tx, p, v, OnHold, reason, r)
 }

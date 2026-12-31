@@ -31,6 +31,7 @@ func TestRequestExclusionNamesTheTax(t *testing.T) {
 	mustApp(t, f.tenant, exclude("tax_code_invalid", "V1", "19", "16"))
 	mustApp(t, f.tenant, exclude("tax_code_invalid", "V1", "19", nil))
 	mustApp(t, f.tenant, exclude("tax_code_invalid", nil, nil, nil))
+	mustApp(t, f.tenant, exclude("input_tax_review_required", nil, nil, nil)) // 000716, ADR-0088
 	mustApp(t, f.tenant, exclude("supplier_blocked", nil, nil, nil))
 	for _, c := range []struct {
 		name   string

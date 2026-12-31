@@ -173,7 +173,7 @@ func (s *ae) address(t *testing.T, partner uuid.UUID, country, region string) {
 func (s *ae) taxID(t *testing.T, partner uuid.UUID, trn string) {
 	t.Helper()
 	pgtest.Exec(t, `INSERT INTO partner.tax_identifier (tenant_id, partner_id, scheme, value_cipher, value_fingerprint, value_last4, created_by, updated_by)
-		VALUES ($1, $2, 'AE_TRN', $3, $4, right($5, 4), $6, $6)`, s.f.Tenant.ID, partner, apitest.Seal(t, s.f.Tenant.ID, trn),
+		VALUES ($1, $2, 'AE_VAT_TRN', $3, $4, right($5, 4), $6, $6)`, s.f.Tenant.ID, partner, apitest.Seal(t, s.f.Tenant.ID, trn),
 		apitest.Fingerprint(t, s.f.Tenant.ID, trn), trn, s.f.Tenant.Human.ID)
 }
 

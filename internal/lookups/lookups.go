@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/mustie7iy/agentic-erp/api/gen"
+	"github.com/mustie7iy/agentic-erp/internal/platform/apitypes"
 	"github.com/mustie7iy/agentic-erp/internal/platform/authz"
 	"github.com/mustie7iy/agentic-erp/internal/platform/lookup"
 	"github.com/mustie7iy/agentic-erp/internal/platform/pagination"
@@ -161,8 +162,9 @@ func (e *Endpoints) ListLookupEntries(ctx context.Context, params gen.ListLookup
 		return nil, err
 	}
 	// The group's code holds no "|" (the contract's pattern), so the
-	// scope of a page token stays unambiguous with it at the end.
-	scope := "listLookupEntries|" + params.Kind + "|" + company + "|" + params.Q.Value
+	// scope of a page token stays unambiguous with it at the end; the
+	// country's code is two capital letters, or empty, before the text.
+	scope := "listLookupEntries|" + params.Kind + "|" + company + "|" + params.CountryCode.Value + "|" + params.Q.Value
 	if kind.NeedsGroup {
 		scope += "|" + params.GroupCode.Value
 	}
@@ -173,7 +175,7 @@ func (e *Endpoints) ListLookupEntries(ctx context.Context, params gen.ListLookup
 		}
 	}
 	// One entry past the page says whether another page follows.
-	entries, err := kind.Provider(ctx, lookup.Query{Company: company, Group: params.GroupCode.Value, Prefix: params.Q.Value, After: c.After, Limit: size + 1})
+	entries, err := kind.Provider(ctx, lookup.Query{Company: company, Group: params.GroupCode.Value, Country: params.CountryCode.Value, Prefix: params.Q.Value, After: c.After, Limit: size + 1})
 	if err != nil {
 		return nil, fmt.Errorf("lookups: kind %s: %w", params.Kind, err)
 	}
@@ -220,7 +222,7 @@ func (e *Endpoints) page(scope, kind string, entries []lookup.Entry, size int) (
 		if n := utf8.RuneCountInString(en.Code); n == 0 || n > codeMax {
 			return nil, fmt.Errorf("lookups: kind %s: an entry's code has %d characters, want 1 to %d", kind, n, codeMax)
 		}
-		item := gen.LookupEntry{Code: en.Code, Name: shownName(en)}
+		item := gen.LookupEntry{Code: en.Code, Name: shownName(en), CountryCode: apitypes.OptText(en.Country), Region: apitypes.OptText(en.Region)}
 		if en.ID != "" {
 			id, err := uuid.Parse(en.ID)
 			if err != nil {
@@ -230,6 +232,9 @@ func (e *Endpoints) page(scope, kind string, entries []lookup.Entry, size int) (
 		}
 		if en.Inactive {
 			item.Inactive.SetTo(true)
+		}
+		if en.Default {
+			item.IsDefault.SetTo(true)
 		}
 		out.Items = append(out.Items, item)
 	}

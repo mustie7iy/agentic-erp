@@ -699,7 +699,7 @@ erDiagram
     date valid_from
     date valid_to }
   tax_identifier { uuid partner_id PK
-    text scheme PK "e.g. EU_VAT, US_EIN"
+    text scheme PK "a code of tax_number_scheme, or an older one (ADR-0088)"
     bytea value_cipher
     text value_fingerprint }
   legal_registration { uuid partner_id PK
@@ -909,12 +909,26 @@ collation is not C, so neither the key on the number nor
 `business_partner_name` answers a prefix. A partner whose personal data
 is blocked or deleted is not in the list.
 
-**Pick list of tax number schemes (ADR-0087 As built, lane lkk).** The
-schemes the tenant's partners hold are read from `partner.tax_identifier`,
-each once, by one probe a scheme of `tax_identifier_fingerprint` (tenant,
-`scheme`, the fingerprint); no value is read. A scheme stays listed when
-a partner's personal data is deleted, as its row does: it names no
-person. No table of schemes exists.
+**Tax number schemes (ADR-0088, migrations 000712 and 000713; as built;
+content unsigned).** `partner.tax_number_scheme` (tenant, `code`) is what
+a partner's tax number is given under: the country that issues it (the
+code starts with it, `tax_number_scheme_country_check`), a region, a
+name, `is_default` (one active a country, `tax_number_scheme_one_default`),
+`pattern`, `on_mismatch` (`error` or `warning`) and `is_active`. The
+application may not delete a scheme nor change its code or country. Every
+tenant is seeded with the product owner's ten by
+`partner.seed_tax_number_schemes`, run by the migration and by
+provisioning. `tax_identifier.scheme` has no foreign key: numbers
+recorded before the list keep their scheme and are reported, not changed,
+but `AE_TRN`, which 000713 renamed `AE_VAT_TRN`. The pick list
+`tax_number_scheme` reads this table.
+
+**Input tax review (ADR-0088, migrations 000714 and 000715; as built).**
+`payables.supplier_invoice.input_tax_reviewed_at` and
+`input_tax_reviewed_by` (both or neither,
+`supplier_invoice_input_tax_review_check`) say who reviewed the input tax
+of an invoice whose supplier's tax number is a non-resident simplified
+registration; without them it does not post.
 
 **Duplicate check when a partner is created (T89a, migration 000330; as
 built).** Creating a business partner, of any role, checks the existing
@@ -3507,6 +3521,9 @@ through a port of its own (`payments.DownPayments`), adapted from
 `payables.DownPaymentRequests` in `internal/app`; a request a live run pays
 is not cancelled (409 `payables.request_in_payment_run`), which asks
 through `payments.Reservations.RequestRunOf` under the proposals lock.
+A request that claims input tax of a supplier holding a non-resident
+simplified registration is left out with `input_tax_review_required` and
+refused at release likewise (ADR-0088 §3).
 
 A partial unique index on active `payment_item (tenant_id, item_fiscal_year,
 item_entry_id, item_line_no)` guarantees an open item is in at most one live run; rejecting a run

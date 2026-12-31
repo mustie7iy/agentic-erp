@@ -84,7 +84,7 @@ func returnsComponents() map[string]templ.Component {
 		"bank account barred": partnerChangePage(PartnerChangeForm{Number: "BP7", Partner: "p1", SupplierForm: SupplierForm{Barred: true}},
 			i18n.BankChangeTitle, i18n.BankChangeLead, partnerForm{back: "/s"}),
 		"MasterDataChange": MasterDataChange(signedIn(), PartnerChangeForm{Number: "BP7", Partner: "p1", Nothing: true,
-			SupplierForm: SupplierForm{Values: map[string]string{FieldSupplierFullName: "Northwind"},
+			SupplierForm: SupplierForm{TaxNumbers: heldTaxNumbersView(), Values: map[string]string{FieldSupplierFullName: "Northwind"},
 				PartnerLists: PartnerLists{Language: Lookup{Kind: LookupLanguage, Listed: true, Entries: []ds.Entry{{Code: "en", Name: "English"}}}}}}),
 		"BankAccount": BankAccount(signedIn(), BankAccountPage{Number: "BP7", Partner: "p1", Account: SupplierAccount{Purpose: Label{Key: i18n.SupplierAccountPayments},
 			Scheme: Label{Key: i18n.SupplierSchemeIBAN}, Last4: "1234", Country: "DE", Holder: "Northwind", From: day, To: &day}, EndDate: "x",

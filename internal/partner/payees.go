@@ -235,18 +235,14 @@ func (p Payees) FindCustomers(ctx context.Context, number, taxNumber string) ([]
 	if err != nil {
 		return nil, err
 	}
-	var print *string
-	if taxNumber != "" {
-		f, err := p.Keys.Fingerprint(ctx, pr.TenantID, taxNumber)
-		if err != nil {
-			return nil, fmt.Errorf("partner: fingerprint of a tax registration number: %w", err)
-		}
-		print = &f
+	prints, err := p.taxPrints(ctx, pr.TenantID, taxNumber)
+	if err != nil {
+		return nil, err
 	}
 	rows, _ := tx.Query(ctx, `SELECT p.id, p.number, p.name FROM partner.business_partner p
 		WHERE p.status <> 'pending' AND (($1 <> '' AND p.number = $1)
-			OR p.id IN (SELECT t.partner_id FROM partner.tax_identifier t WHERE $2::text IS NOT NULL AND t.value_fingerprint = $2))
-		ORDER BY p.number, p.id`, number, print)
+			OR p.id IN (SELECT t.partner_id FROM partner.tax_identifier t WHERE t.value_fingerprint = ANY($2)))
+		ORDER BY p.number, p.id`, number, prints)
 	found, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Found])
 	if err != nil {
 		return nil, fmt.Errorf("partner: customers named %q, %q: %w", number, taxNumber, err)
@@ -264,6 +260,24 @@ func (p Payees) HoldersOfTaxNumber(ctx context.Context, value string) ([]Found, 
 	return p.FindCustomers(ctx, "", value)
 }
 
+// taxPrints are the fingerprints a tax number of the value may be held by,
+// none for "": of the number as it is stored since ADR-0088, without
+// hyphens, and of the number as given, as one recorded before may be.
+func (p Payees) taxPrints(ctx context.Context, tenant uuid.UUID, value string) ([]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	prints := make([]string, 0, 2)
+	for _, v := range []string{normaliseTaxNumber(value), value} {
+		f, err := p.Keys.Fingerprint(ctx, tenant, v)
+		if err != nil {
+			return nil, fmt.Errorf("partner: fingerprint of a tax registration number: %w", err)
+		}
+		prints = append(prints, f)
+	}
+	return prints, nil
+}
+
 // HasTaxNumber says whether the business partner holds a tax identifier
 // of the value, whatever its scheme, found through the identifiers' keyed
 // hash without opening one (ADR-0061 §6: an e-invoice's seller TRN held
@@ -276,13 +290,13 @@ func (p Payees) HasTaxNumber(ctx context.Context, partnerID uuid.UUID, value str
 	if value == "" {
 		return false, nil
 	}
-	print, err := p.Keys.Fingerprint(ctx, pr.TenantID, value)
+	prints, err := p.taxPrints(ctx, pr.TenantID, value)
 	if err != nil {
-		return false, fmt.Errorf("partner: fingerprint of a tax registration number: %w", err)
+		return false, err
 	}
 	var held bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM partner.tax_identifier WHERE partner_id = $1 AND value_fingerprint = $2)`,
-		partnerID, print).Scan(&held); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM partner.tax_identifier WHERE partner_id = $1 AND value_fingerprint = ANY($2))`,
+		partnerID, prints).Scan(&held); err != nil {
 		return false, fmt.Errorf("partner: tax identifiers of partner %s: %w", partnerID, err)
 	}
 	return held, nil

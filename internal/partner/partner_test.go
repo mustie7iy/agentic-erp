@@ -75,7 +75,7 @@ func (e env) supplier(name string, bankFrom int) string {
 	return fmt.Sprintf(`{"kind": "organization", "name": %q, "country_code": "DE", "roles": ["supplier"],
 		"supplier_companies": [{"legal_entity_id": %q, "reconciliation_account_id": %q, "payment_term_code": "NT30"}],
 		"addresses": [{"purpose": "legal", "line1": "Hauptstrasse 1", "city": "Berlin", "country_code": "DE", "valid_from": %q}],
-		"tax_identifiers": [{"scheme": "EU_VAT", "value": "DE123456789"}],
+		"tax_identifiers": [{"scheme": "CA_GST_HST", "value": "123456789RT6789"}],
 		"bank_accounts": [{"account_number": "de89 3704 0044 0532 0130 00", "account_scheme": "iban", "bic": "COBADEFFXXX",
 			"bank_country_code": "DE", "holder_name": %q, "valid_from": %q}],
 		"extensions": {"cost_object_hint": "MKT"}, "confirm_duplicate": true, "reason": "New supplier"}`, name, e.le, e.recon, e.date(-30), name, e.date(bankFrom))
@@ -175,8 +175,8 @@ func (s *createAndRead) createSupplier(t *testing.T) {
 		t.Fatalf("tax identifiers: got none, want one")
 	}
 	tax, _ := taxes[0].(map[string]any) // a nil map fails the scheme check below
-	if tax["scheme"] != "EU_VAT" {
-		t.Errorf("tax identifier scheme: got %v, want EU_VAT", tax["scheme"])
+	if tax["scheme"] != "CA_GST_HST" {
+		t.Errorf("tax identifier scheme: got %v, want CA_GST_HST", tax["scheme"])
 	}
 	if tax["value_last4"] != "6789" {
 		t.Errorf("tax identifier last 4: got %v, want 6789", tax["value_last4"])
@@ -212,7 +212,7 @@ func (s *createAndRead) createSupplier(t *testing.T) {
 			t.Errorf("bank account in payload not masked: got %s %v, want none", field, bank[field])
 		}
 	}
-	for _, secret := range []string{"DE123456789", iban} {
+	for _, secret := range []string{"123456789RT6789", iban} {
 		if strings.Contains(fmt.Sprint(payload), secret) {
 			t.Errorf("payload leaks %s: %v", secret, payload)
 		}
@@ -264,7 +264,7 @@ func (s *createAndRead) createCustomerWithTheSameIdentifiers(t *testing.T) {
 	// once the first partner's bank account exists.
 	e.mustApply(t, id(c))
 	_, c2 := e.create(t, `{"kind": "person", "name": "Erika Mustermann", "legal_name": "Erika Mustermann", "language": "de", "country_code": "DE",
-		"roles": ["customer"], "tax_identifiers": [{"scheme": "EU_VAT", "value": "de 123456789"}],
+		"roles": ["customer"], "tax_identifiers": [{"scheme": "CA_GST_HST", "value": "123 456-789 rt6789"}],
 		"bank_accounts": [{"purpose": "collections", "account_number": "`+iban+`", "account_scheme": "iban", "bank_country_code": "DE",
 			"holder_name": "E", "valid_from": "`+e.date(1)+`"}], "confirm_duplicate": true, "reason": "Customer"}`)
 	codes := []string{}
@@ -442,7 +442,7 @@ func TestCreateRefusals(t *testing.T) {
 		{"address purpose", base(`, "addresses": [` + address("home", "DE", e.date(0), "") + `]`), 422, "partner.unknown_address_purpose"},
 		{"address validity", base(`, "addresses": [` + address("legal", "DE", e.date(0), e.date(0)) + `]`), 422, "partner.invalid_validity"},
 		{"address overlap", base(`, "addresses": [` + address("legal", "DE", e.date(-5), "") + `, ` + address("legal", "DE", e.date(-1), e.date(3)) + `]`), 409, "partner.address_overlap"},
-		{"tax scheme twice", base(`, "tax_identifiers": [{"scheme": "EU_VAT", "value": "1"}, {"scheme": "EU_VAT", "value": "2"}]`), 422, "partner.duplicate_tax_scheme"},
+		{"tax scheme twice", base(`, "tax_identifiers": [{"scheme": "AE_EXCISE_TRN", "value": "1"}, {"scheme": "AE_EXCISE_TRN", "value": "2"}]`), 422, "partner.duplicate_tax_scheme"},
 		{"bank purpose", base(`, "bank_accounts": [` + bank("savings", iban, "iban", e.date(0)) + `]`), 422, "partner.unknown_bank_purpose"},
 		{"bank purpose twice", base(`, "bank_accounts": [` + bank("payments", iban, "iban", e.date(0)) + `, ` + bank("payments", "12345678", "domestic", e.date(0)) + `]`), 422, "partner.duplicate_bank_purpose"},
 		{"scheme", base(`, "bank_accounts": [` + bank("payments", iban, "swift", e.date(0)) + `]`), 422, "partner.unknown_account_scheme"},

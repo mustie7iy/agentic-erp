@@ -562,7 +562,9 @@ contact persons (KNVK) and the e-mail addresses of its central address
   marks a natural person (KNA1-STKZN); NAME1 its name, NAME1 and NAME2 its
   legal name; its language from SPRAS as a material description's;
   STCD1 under `<country>_TAX` as a vendor's, STCEG under `<country>_VAT`
-  (a UAE customer's under `AE_TRN`, which UAE tax invoices read); its
+  (a UAE customer's under `AE_VAT_TRN`, which UAE tax invoices read; a
+  scheme that is not in the tenant's list, ADR-0088, loads as it is and is
+  reported by `listUnlistedTaxNumbers`); its
   central address (ADRNR) as a vendor's; its bank details with the lowest
   bank details ID as its collections account, dated as a supplier's
   payments account; KNA1-VBUND its group company, as LFA1-VBUND.

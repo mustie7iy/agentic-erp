@@ -177,3 +177,7 @@ func (f failingPayees) Names(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 func (f failingPayees) BankAccounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]partner.BankAccount, error) {
 	return f.inner.BankAccounts(ctx, ids)
 }
+
+func (f failingPayees) NonResidentRegistration(ctx context.Context, supplier uuid.UUID) (string, error) {
+	return f.inner.NonResidentRegistration(ctx, supplier)
+}

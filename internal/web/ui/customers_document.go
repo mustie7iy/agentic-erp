@@ -131,14 +131,14 @@ func customerHeader(sp SupplierPage) ds.PageHeader {
 
 // customerLinks are the ways to the customer's documents the person may
 // read: its orders, its invoices, its account statement and the form of
-// its credit limit; each list is narrowed to the customer.
+// its credit limit, of its master data's change and its personal data; each list is narrowed to the customer.
 func customerLinks(cp CustomerPage) []templ.Component {
 	var out []templ.Component
 	for _, l := range []struct {
 		path string
 		text i18n.Key
 	}{{cp.Orders, i18n.CustomerOrders}, {cp.Invoices, i18n.CustomerInvoices}, {cp.Statement, i18n.CustomerStatement},
-		{cp.NewLimit, i18n.CustomerCreditLimit}, {cp.Partner.Privacy, i18n.PrivacyTitle}} {
+		{cp.NewLimit, i18n.CustomerCreditLimit}, {cp.Partner.Change, i18n.PartnerChangeLink}, {cp.Partner.Privacy, i18n.PrivacyTitle}} {
 		if l.path != "" {
 			out = append(out, ds.Button{Label: ds.M(l.text), Href: l.path})
 		}

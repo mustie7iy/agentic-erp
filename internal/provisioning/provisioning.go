@@ -19,6 +19,7 @@ import (
 	"github.com/mustie7iy/agentic-erp/internal/config"
 	"github.com/mustie7iy/agentic-erp/internal/configuration"
 	"github.com/mustie7iy/agentic-erp/internal/identity"
+	"github.com/mustie7iy/agentic-erp/internal/partner"
 	"github.com/mustie7iy/agentic-erp/internal/platform/audit"
 	"github.com/mustie7iy/agentic-erp/internal/platform/clock"
 	"github.com/mustie7iy/agentic-erp/internal/platform/database"
@@ -252,6 +253,9 @@ func (p *Provisioner) populate(ctx context.Context, tx pgx.Tx, issuer string, re
 		return err
 	}
 	if err := p.registerProvider(ctx, tx, req, res); err != nil {
+		return err
+	}
+	if err := partner.SeedTaxNumberSchemes(ctx, tx, res.TenantID, res.AdministratorID); err != nil {
 		return err
 	}
 	if err := createRolesAndEntities(ctx, req, res); err != nil {

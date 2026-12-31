@@ -26,7 +26,7 @@ func (e env) invoiceParty(t *testing.T, pid string) partner.InvoiceParty {
 	t.Helper()
 	var out partner.InvoiceParty
 	if err := apitest.InRequest(t, e.ten, e.ten.Human, func(ctx context.Context) (err error) {
-		out, _, err = partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, uuid.MustParse(pid), "AE_TRN", e.day)
+		out, _, err = partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, uuid.MustParse(pid), "AE_VAT_TRN", e.day)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestLegalRegistrationUnreadable(t *testing.T) {
 	pgtest.Exec(t, `INSERT INTO partner.legal_registration (tenant_id, partner_id, type, identifier_cipher, identifier_last4, authority, created_by, updated_by)
 		VALUES ($1, $2, 'TL', '\x00', '4567', 'Dubai DET', $3, $3)`, ten.ID, id, ten.Human.ID)
 	err := apitest.InRequest(t, ten, ten.Human, func(ctx context.Context) error {
-		_, _, err := partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, id, "AE_TRN", time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC))
+		_, _, err := partner.InvoiceParties{Keys: apitest.FieldKeys()}.Party(ctx, id, "AE_VAT_TRN", time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC))
 		return err
 	})
 	if want := "open the legal registration of business partner " + id.String(); err == nil || !strings.Contains(err.Error(), want) {

@@ -165,7 +165,7 @@ func (e *Endpoints) validateRequest(ctx context.Context, tx pgx.Tx, in DownPayme
 	if c.tax, err = e.requestTax(ctx, in, c.amount, exp); err != nil {
 		return requestCheck{}, err
 	}
-	return c, nil
+	return c, e.requireNoTaxClaim(ctx, in.SupplierID, c.tax)
 }
 
 // requestTax is the input tax a request's amount includes, amount × rate

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -18,7 +20,7 @@ import (
 // the bank account: the customer itself and, each or none, its data in
 // one company (the receivables reconciliation account by its number,
 // looked up in the company's chart before the write, and the payment
-// terms), its legal address and one tax identifier. A person who may
+// terms), its legal address and its tax numbers. A person who may
 // not request partners is told so with no form, and nothing is read.
 
 // customerFields are the form's fields: the supplier's, but the bank
@@ -69,7 +71,8 @@ func (s *Server) showNewCustomer(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	f := ui.SupplierForm{PartnerLists: s.partnerLists(r.Context(), m), CSRF: p.CSRF, Key: uuid.NewString(),
 		Companies: companyOptions(s.companies(r.Context(), m), d.values[ui.FieldCompany]),
-		Values:    d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal}
+		Values:    d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal,
+		TaxNumbers: s.taxNumbers(r.Context(), m, d, d.values[ui.FieldSupplierCountry], askedMore(r))}
 	s.render(w, r, status, ui.NewCustomer(shell, ui.CustomerForm{SupplierForm: f}))
 }
 
@@ -91,6 +94,10 @@ func (s *Server) createCustomer(w http.ResponseWriter, r *http.Request, p *perso
 		s.showNewCustomer(w, r, p, m, http.StatusForbidden, d)
 		return
 	}
+	if askedMore(r) {
+		s.showNewCustomer(w, r, p, m, http.StatusOK, d)
+		return
+	}
 	d.check()
 	var account uuid.UUID
 	if d.valid() && d.sent()[groupCompanyData] {
@@ -105,7 +112,7 @@ func (s *Server) createCustomer(w http.ResponseWriter, r *http.Request, p *perso
 	if created, ok := res.(*gen.BusinessPartnerHeaders); ok {
 		// The address is the workspace's own path with the id the API gave
 		// the customer, a UUID: nothing the form sent is in it.
-		http.Redirect(w, r, customerPath(created.Response.ID)+"?done=created", http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
+		http.Redirect(w, r, customerPath(created.Response.ID)+"?done="+s.customerCreated(r.Context(), created.Response), http.StatusSeeOther) // #nosec G710 -- a fixed path and a UUID
 		return
 	}
 	if prob, show := s.refusal(w, r, p, "createBusinessPartner", res, err); show {
@@ -113,4 +120,26 @@ func (s *Server) createCustomer(w http.ResponseWriter, r *http.Request, p *perso
 		d.refusal = explainIn(i18n.CustomerProblems, i18n.CustomerNewRefusedTitle, prob, m)
 		s.showNewCustomer(w, r, p, m, int(prob.Status), d)
 	}
+}
+
+// customerCreated is what the new customer's page says was done:
+// "created_warned" when the API recorded a tax number with a warning,
+// which the customer's page has no list of changes to show (a supplier's
+// has). A change that could not be read is "created" alone.
+func (s *Server) customerCreated(ctx context.Context, bp gen.BusinessPartner) string {
+	if len(bp.TaxIdentifiers) == 0 {
+		return "created"
+	}
+	res, err := s.API.ListPartnerChanges(ctx, gen.ListPartnerChangesParams{PartnerID: gen.NewOptUUID(bp.ID), Kind: gen.NewOptString("create")})
+	page, ok := res.(*gen.PartnerChangePage)
+	if !ok {
+		s.warnUnread(ctx, "web: a new customer's change could not be read", "listPartnerChanges", res, err)
+		return "created"
+	}
+	for _, c := range page.Items {
+		if slices.ContainsFunc(c.Warnings, func(w gen.PartnerChangeWarning) bool { return w.Code == "partner.tax_number_mismatch" }) {
+			return "created_warned"
+		}
+	}
+	return "created"
 }

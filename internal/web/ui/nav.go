@@ -231,6 +231,7 @@ var Navigation = []ds.NavRow{
 	{Module: i18n.ModuleAdministration, Group: navAccess, Path: SodRulesPath, Under: RolesPath, Label: i18n.AccessRoleNavSod, Icon: "scales", Any: []string{"identity.access.read"}},
 	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: OrgUnitsPath, Label: i18n.OrgUnitNav, Icon: "organization", Any: []string{"tenancy.org.read"}},
 	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: NumberRangesPath, Label: i18n.NumberingNav, Icon: "number-symbol", Any: []string{"config.version.read"}},
+	{Module: i18n.ModuleAdministration, Group: navOrganisation, Path: TaxSchemesPath, Label: i18n.TaxSchemesTitle, Icon: "contact-card", Any: []string{"config.version.read"}},
 	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: ChangeRequestsPath, Label: i18n.ChangeReqNav, Icon: "wrench", Any: []string{"config.change.read"}},
 	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: RegressionSuitesPath, Under: ChangeRequestsPath, Label: i18n.ChangeReqNavSuites, Icon: "beaker", Any: []string{"config.change.read"}},
 	{Module: i18n.ModuleAdministration, Group: navConfiguration, Path: ConfigVersionsPath, Label: i18n.NumberingNavVersions, Icon: "code", Any: []string{"config.version.read"}},

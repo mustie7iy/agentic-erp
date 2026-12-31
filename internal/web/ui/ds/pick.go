@@ -81,10 +81,15 @@ type Pick struct {
 // shown beside it. Both are data, never translated. Inactive is an entry
 // no longer chosen anew (a retired unit or reason), which what exists
 // may still name.
+//
+// Country is the country an entry is of, for a list narrowed by one, and
+// Default the entry a form offers first in it (a tax number's scheme).
 type Entry struct {
 	Code     string
 	Name     string
 	Inactive bool
+	Country  string
+	Default  bool
 }
 
 // Current are the entries a form offers: those still chosen anew, and

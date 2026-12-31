@@ -50,6 +50,9 @@ func (e *Endpoints) insert(ctx context.Context, tx pgx.Tx, p reqctx.Principal, i
 	if err := e.insertRules(ctx, &in, id, c); err != nil {
 		return Invoice{}, err
 	}
+	if err := e.holdForTaxReview(ctx, tx, &in, c); err != nil {
+		return Invoice{}, err
+	}
 	year, err := e.Calendar.FiscalYear(ctx, in.LegalEntityID, in.InvoiceDate)
 	if err != nil {
 		return Invoice{}, err
@@ -177,7 +180,9 @@ func amountInput(minor money.Minor, currency string, exp int) Amount {
 // the latest match was recorded at, and it unlinks an approved exception
 // request, which was decided on the invoice as it was. A change of its
 // currency or tax drops the local tax its e-invoice stated (ADR-0061 As
-// built batch 88): the tax then posts converted, as any other invoice's.
+// built batch 88): the tax then posts converted, as any other invoice's. It
+// drops a review of its input tax too, which was of the tax as it was
+// (ADR-0088).
 func (e *Endpoints) UpdateInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, ch Change) (Invoice, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -205,7 +210,9 @@ func (e *Endpoints) UpdateInvoice(ctx context.Context, id uuid.UUID, ifMatch fun
 			gross_amount = $6, tax_amount = $7, purchase_order_id = $8, extensions = $9, workflow_request_id = NULL, version = version + 1, updated_by = $10,
 			reference_invoice_id = $11, extensions_schema = $12, tax_date = $13, payment_method = $14,
 			stated_local_tax = CASE WHEN currency = $5 AND tax_amount = $7 THEN stated_local_tax END,
-			stated_local_currency = CASE WHEN currency = $5 AND tax_amount = $7 THEN stated_local_currency END
+			stated_local_currency = CASE WHEN currency = $5 AND tax_amount = $7 THEN stated_local_currency END,
+			input_tax_reviewed_at = CASE WHEN currency = $5 AND tax_amount = $7 THEN input_tax_reviewed_at END,
+			input_tax_reviewed_by = CASE WHEN currency = $5 AND tax_amount = $7 THEN input_tax_reviewed_by END
 		WHERE id = $1`,
 		id, in.SupplierReference, in.InvoiceDate, in.PostingDate, c.currency, c.gross, c.tax, c.purchaseOrder, in.Extensions, p.ID, in.ReferenceInvoiceID,
 		c.extensionsSchema, in.TaxDate, in.PaymentMethod); err != nil {
@@ -304,8 +311,9 @@ func transition(ctx context.Context, tx pgx.Tx, p reqctx.Principal, v Invoice, s
 	return load(ctx, tx, v.ID, false)
 }
 
-// HoldInvoice puts a parked invoice on hold.
-func HoldInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (Invoice, error) {
+// HoldInvoice puts a parked invoice on hold, saying too when its input tax
+// waits for a review (heldFor).
+func (e *Endpoints) HoldInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, reason string) (Invoice, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
 		return Invoice{}, err
@@ -320,11 +328,15 @@ func HoldInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, r
 	if err := requireStatus(v, "hold", Parked); err != nil {
 		return Invoice{}, err
 	}
-	held, err := transition(ctx, tx, p, v, OnHold, &reason, v.WorkflowRequestID)
+	kept, err := e.heldFor(ctx, tx, v, reason)
 	if err != nil {
 		return Invoice{}, err
 	}
-	return held, record(ctx, "payables.supplier_invoice.hold", id, map[string]any{"reason": reason}, heldEvent(held))
+	held, err := transition(ctx, tx, p, v, OnHold, kept, v.WorkflowRequestID)
+	if err != nil {
+		return Invoice{}, err
+	}
+	return held, record(ctx, "payables.supplier_invoice.hold", id, map[string]any{"reason": *kept}, heldEvent(held))
 }
 
 func heldEvent(v Invoice) outbox.Event {
@@ -332,7 +344,8 @@ func heldEvent(v Invoice) outbox.Event {
 }
 
 // ReleaseInvoice returns an invoice on hold to parked; a pending exception
-// request is withdrawn.
+// request is withdrawn. A person's release is also the review of input tax
+// the supplier's non-resident registration asks for (reviewInputTax).
 func (e *Endpoints) ReleaseInvoice(ctx context.Context, id uuid.UUID, ifMatch func(int32) error, comment string) (Invoice, error) {
 	tx, p, err := reqctx.Request(ctx)
 	if err != nil {
@@ -351,11 +364,19 @@ func (e *Endpoints) ReleaseInvoice(ctx context.Context, id uuid.UUID, ifMatch fu
 	if err := e.Approvals.Withdraw(ctx, approvals.InvoiceException, id, "Released by hand: "+comment); err != nil {
 		return Invoice{}, err
 	}
+	reviewed, err := reviewInputTax(ctx, tx, p, v)
+	if err != nil {
+		return Invoice{}, err
+	}
 	released, err := transition(ctx, tx, p, v, Parked, nil, nil)
 	if err != nil {
 		return Invoice{}, err
 	}
-	return released, record(ctx, "payables.supplier_invoice.release", id, map[string]any{"comment": comment}, releasedEvent(released, nil))
+	detail := map[string]any{"comment": comment}
+	if reviewed {
+		detail["input_tax_reviewed"] = true
+	}
+	return released, record(ctx, "payables.supplier_invoice.release", id, detail, releasedEvent(released, nil))
 }
 
 func releasedEvent(v Invoice, request *uuid.UUID) outbox.Event {

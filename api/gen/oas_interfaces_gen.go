@@ -757,6 +757,10 @@ type CreateSupplierQuotationRes interface {
 	createSupplierQuotationRes()
 }
 
+type CreateTaxNumberSchemeRes interface {
+	createTaxNumberSchemeRes()
+}
+
 type CreateUnitOfMeasureRes interface {
 	createUnitOfMeasureRes()
 }
@@ -1653,6 +1657,10 @@ type GetTaxAuditFileRes interface {
 	getTaxAuditFileRes()
 }
 
+type GetTaxNumberSchemeRes interface {
+	getTaxNumberSchemeRes()
+}
+
 type GetTaxReturnDraftRes interface {
 	getTaxReturnDraftRes()
 }
@@ -2517,6 +2525,10 @@ type ListTaxAuditFilesRes interface {
 	listTaxAuditFilesRes()
 }
 
+type ListTaxNumberSchemesRes interface {
+	listTaxNumberSchemesRes()
+}
+
 type ListTaxPeriodsRes interface {
 	listTaxPeriodsRes()
 }
@@ -2539,6 +2551,10 @@ type ListUnappliedReceiptsRes interface {
 
 type ListUnitsOfMeasureRes interface {
 	listUnitsOfMeasureRes()
+}
+
+type ListUnlistedTaxNumbersRes interface {
+	listUnlistedTaxNumbersRes()
 }
 
 type ListVarianceCommentsRes interface {
@@ -3387,6 +3403,10 @@ type UpdateSopPlanRes interface {
 
 type UpdateSupplierInvoiceRes interface {
 	updateSupplierInvoiceRes()
+}
+
+type UpdateTaxNumberSchemeRes interface {
+	updateTaxNumberSchemeRes()
 }
 
 type UpdateUnitOfMeasureRes interface {

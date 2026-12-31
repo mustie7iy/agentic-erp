@@ -44,6 +44,11 @@ const (
 	// still be paid. A resumed release drops such a request's payment
 	// (dropUnpayable).
 	TaxCodeInvalid = "tax_code_invalid"
+	// InputTaxReviewRequired leaves out a down payment request that claims
+	// input tax of a supplier holding a non-resident simplified
+	// registration (ADR-0088 §3), and a resumed release drops it likewise:
+	// paying it would claim the tax before a person reviewed it.
+	InputTaxReviewRequired = "input_tax_review_required"
 	// NoHouseBank leaves out, in a run proposed without a house bank, a
 	// supplier's items or request when none of its payment methods has a
 	// house bank ranked for the run currency (T45c, ADR-0038).
@@ -485,8 +490,8 @@ func (e *Endpoints) build(ctx context.Context, tx pgx.Tx, p reqctx.Principal, r 
 }
 
 // paymentsFor computes a run's payments and exclusions: of the suppliers'
-// due items, of the due down payment requests, those whose tax code is
-// not valid on the run date left out (invalidTaxCodes), and of the
+// due items, of the due down payment requests, those whose tax
+// cannot be paid on the run date left out (invalidTaxCodes), and of the
 // customer refunds requested (V011, payRefunds), each paid through
 // the house bank and method its router chooses, refused when the legal
 // entity lacks an account the payments post to.

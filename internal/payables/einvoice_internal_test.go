@@ -19,9 +19,10 @@ import (
 // taxNumbers answers HasTaxNumber with held or err, HoldersOfTaxNumber
 // with holders or err.
 type taxNumbers struct {
-	held    bool
-	holders []partner.Found
-	err     error
+	nonResident string
+	held        bool
+	holders     []partner.Found
+	err         error
 }
 
 func (n taxNumbers) HasTaxNumber(context.Context, uuid.UUID, string) (bool, error) {
@@ -30,6 +31,10 @@ func (n taxNumbers) HasTaxNumber(context.Context, uuid.UUID, string) (bool, erro
 
 func (n taxNumbers) HoldersOfTaxNumber(context.Context, string) ([]partner.Found, error) {
 	return n.holders, n.err
+}
+
+func (n taxNumbers) NonResidentRegistration(context.Context, uuid.UUID) (string, error) {
+	return n.nonResident, n.err
 }
 
 // TestSellerOf: the seller's TRN not held by the order's supplier is

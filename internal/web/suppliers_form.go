@@ -21,8 +21,8 @@ import (
 // business partner with the role supplier (createBusinessPartner), which
 // the API creates pending together with the change whose approval makes
 // it active. The form takes the supplier itself and, each or none, its
-// data in one company, its legal address, one tax identifier and one
-// bank account. Its shapes are the contract's, checked before the API is
+// data in one company, its legal address, its tax numbers and one bank
+// account. Its shapes are the contract's, checked before the API is
 // called so a typed value stays on the page; everything else is the
 // API's to refuse. The reconciliation account is typed by its number and
 // looked up in the company's chart before the write (a lookup, not one
@@ -37,7 +37,6 @@ import (
 const (
 	groupCompanyData = "company"
 	groupAddress     = "address"
-	groupTax         = "tax"
 	groupBank        = "bank"
 )
 
@@ -88,8 +87,6 @@ var supplierFields = []supplierField{
 	{name: ui.FieldSupplierPostalCode, api: "addresses[0].postal_code", group: groupAddress, max: 20},
 	{name: ui.FieldSupplierRegion, api: "addresses[0].region", group: groupAddress, max: 100},
 	{name: ui.FieldSupplierAddressFrom, api: "addresses[0].valid_from", group: groupAddress, required: true, date: true},
-	{name: ui.FieldSupplierTaxScheme, api: "tax_identifiers[0].scheme", group: groupTax, required: true, max: 50, shape: taxScheme, fold: strings.ToUpper},
-	{name: ui.FieldSupplierTaxValue, api: "tax_identifiers[0].value", group: groupTax, required: true, max: 50},
 	{name: ui.FieldSupplierBankScheme, api: "bank_accounts[0].account_scheme", group: groupBank, required: true, max: 40, quiet: true},
 	{name: ui.FieldSupplierBankNumber, api: "bank_accounts[0].account_number", group: groupBank, required: true, max: 34,
 		shape: regexp.MustCompile(`^.{4,}$`), fold: unspaced},
@@ -109,20 +106,23 @@ func unspaced(v string) string { return strings.Join(strings.Fields(v), "") }
 
 // supplierDraft is the form as the person sent it: its fields (the
 // suppliers' or the customers', customers_form.go), their values,
-// trimmed and folded, what is wrong with each, whether they confirmed a
+// trimmed and folded, what is wrong with each, its tax numbers
+// (taxnumbers.go), whether they confirmed a
 // possible duplicate and whether the page asks them to, and the API's
 // refusal.
 type supplierDraft struct {
 	fields             []supplierField
 	values             map[string]string
 	errs               map[string]i18n.Key
+	taxes              []taxNumberTyped
 	confirm, confirmed bool
 	refusal            *ui.Refusal
 }
 
 // readPartnerDraft reads the posted form of the fields.
 func readPartnerDraft(f url.Values, fields []supplierField) supplierDraft {
-	d := supplierDraft{fields: fields, values: map[string]string{}, errs: map[string]i18n.Key{}, confirmed: f.Get(ui.FieldSupplierConfirm) != ""}
+	d := supplierDraft{fields: fields, values: map[string]string{}, errs: map[string]i18n.Key{}, taxes: readTaxNumbers(f),
+		confirmed: f.Get(ui.FieldSupplierConfirm) != ""}
 	d.confirm = d.confirmed
 	for _, sf := range fields {
 		v := strings.TrimSpace(f.Get(sf.name))
@@ -150,6 +150,7 @@ func (d supplierDraft) sent() map[string]bool {
 // a field its group needs that is empty, a date that is none, a value
 // longer than the API takes or not of its shape.
 func (d *supplierDraft) check() {
+	d.checkTaxNumbers()
 	sent := d.sent()
 	for _, sf := range d.fields {
 		v := d.values[sf.name]
@@ -169,12 +170,13 @@ func (d *supplierDraft) check() {
 }
 
 // valid reports whether the draft has nothing wrong with it.
-func (d supplierDraft) valid() bool { return len(d.errs) == 0 }
+func (d supplierDraft) valid() bool { return len(d.errs) == 0 && !d.taxesWrong() }
 
 // refused marks the fields the API's refusal names, and asks for the
 // confirmation of a possible duplicate when that is what it refused.
 func (d *supplierDraft) refused(prob gen.Problem) {
 	for _, fe := range prob.Errors {
+		d.taxRefused(fe, prob.Code)
 		for _, sf := range d.fields {
 			if sf.api == fe.Field {
 				d.errs[sf.name] = i18n.SupplierFieldRefused
@@ -218,12 +220,12 @@ func (d supplierDraft) body(account uuid.UUID) gen.BusinessPartnerCreate {
 
 // partner is the part of the request every role's form makes alike: the
 // partner itself in the role, its legal address in its own country and
-// its tax identifier, each when it is sent.
+// its tax numbers, each when it is sent.
 func (d supplierDraft) partner(role string) gen.BusinessPartnerCreate {
 	v, sent := d.values, d.sent()
 	b := gen.BusinessPartnerCreate{Kind: v[ui.FieldSupplierKind], Name: v[ui.FieldSupplierFullName], LegalName: optText(v[ui.FieldSupplierLegalName]),
 		CountryCode: v[ui.FieldSupplierCountry], Language: optText(v[ui.FieldSupplierLanguage]), Roles: []string{role},
-		Reason: v[ui.FieldSupplierReason]}
+		Reason: v[ui.FieldSupplierReason], TaxIdentifiers: d.taxInputs()}
 	if d.confirmed {
 		b.ConfirmDuplicate = gen.NewOptBool(true)
 	}
@@ -231,9 +233,6 @@ func (d supplierDraft) partner(role string) gen.BusinessPartnerCreate {
 		b.Addresses = []gen.Address{{Purpose: "legal", Line1: v[ui.FieldSupplierLine1], Line2: optText(v[ui.FieldSupplierLine2]),
 			City: v[ui.FieldSupplierCity], PostalCode: optText(v[ui.FieldSupplierPostalCode]), Region: optText(v[ui.FieldSupplierRegion]),
 			CountryCode: v[ui.FieldSupplierCountry], ValidFrom: dayOf(v[ui.FieldSupplierAddressFrom]).Value}}
-	}
-	if sent[groupTax] {
-		b.TaxIdentifiers = []gen.TaxIdentifierInput{{Scheme: v[ui.FieldSupplierTaxScheme], Value: v[ui.FieldSupplierTaxValue]}}
 	}
 	return b
 }
@@ -258,20 +257,19 @@ func (s *Server) showNewSupplier(w http.ResponseWriter, r *http.Request, p *pers
 	}
 	f := ui.SupplierForm{PartnerLists: s.partnerLists(r.Context(), m), CSRF: p.CSRF, Key: uuid.NewString(),
 		Companies: companyOptions(s.companies(r.Context(), m), d.values[ui.FieldCompany]),
-		Values:    d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal}
+		Values:    d.values, Errors: d.errs, Confirm: d.confirm, Confirmed: d.confirmed, Refusal: d.refusal,
+		TaxNumbers: s.taxNumbers(r.Context(), m, d, d.values[ui.FieldSupplierCountry], askedMore(r))}
 	s.render(w, r, status, ui.NewSupplier(s.page(i18n.SupplierNewTitle, ui.SuppliersPath, p, m), f))
 }
 
 // partnerLists are the pick lists of a new partner's form (ADR-0087):
 // the countries and the languages the workspace ships, the languages
 // those of two letters, which is what a partner's language is; the
-// tenant's payment terms; the accounts, asked for as the person types;
-// and the tax number schemes the tenant's partners hold, which the
-// scheme's typed field suggests (any scheme is still sent).
+// tenant's payment terms; and the accounts, asked for as the person
+// types. Its tax numbers' schemes are read by taxNumbers.
 func (s *Server) partnerLists(ctx context.Context, m me) ui.PartnerLists {
 	l := s.shippedLists(ctx, m)
 	l.Terms, l.Accounts = s.lookupList(ctx, m, ui.LookupPaymentTerm, uuid.Nil), s.lookupOf(m, ui.LookupAccount)
-	l.TaxSchemes = s.lookupList(ctx, m, ui.LookupTaxScheme, uuid.Nil)
 	return l
 }
 
@@ -317,6 +315,10 @@ func (s *Server) createSupplier(w http.ResponseWriter, r *http.Request, p *perso
 	if !m.may(permCreateSuppliers) {
 		// Nothing is looked up or sent for a person the API would refuse.
 		s.showNewSupplier(w, r, p, m, http.StatusForbidden, d)
+		return
+	}
+	if askedMore(r) {
+		s.showNewSupplier(w, r, p, m, http.StatusOK, d)
 		return
 	}
 	d.check()

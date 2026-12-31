@@ -64,7 +64,8 @@ var opPickList = Operation{ID: "listLookupEntries", HiddenBy: permLookupCodes, L
 // holds a period's number alone (3), which the API's list codes with
 // its year (2026-03): its entries are the numbers, each once, so that a
 // drop-down asked for again with another group is answered what its
-// field holds (periodNumbers).
+// field holds (periodNumbers). country is a kind whose entries are of a
+// country each, narrowed to the one a form's line names (ADR-0088).
 type lookupSource struct {
 	kind    string
 	party   bool
@@ -72,6 +73,7 @@ type lookupSource struct {
 	closed  bool
 	group   bool
 	numbers bool
+	country bool
 	shipped func(context.Context) []ds.Entry
 }
 
@@ -163,7 +165,7 @@ var lookupSources = map[string]lookupSource{
 	ui.LookupMetric:          {kind: "analytics_metric"},
 	ui.LookupAssetClass:      {kind: "asset_class"},
 	ui.LookupNumberRangeType: {kind: "number_range_document_type"},
-	ui.LookupTaxScheme:       {kind: "tax_number_scheme"},
+	ui.LookupTaxScheme:       {kind: "tax_number_scheme", country: true},
 	ui.LookupModelAlias:      {kind: "model_alias"},
 	// A material's language tags are the workspace's own list, as its
 	// countries and languages are (lookups_static.go): the API takes any
@@ -190,6 +192,9 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	if src.group {
 		params.GroupCode = gen.NewOptString(asked.group)
 	}
+	if src.country {
+		setString(&params.CountryCode, asked.country)
+	}
 	if asked.prefix != "" {
 		params.Q = gen.NewOptString(asked.prefix)
 	}
@@ -204,7 +209,8 @@ func (s *Server) lookupRead(ctx context.Context, src lookupSource, asked lookupQ
 	}
 	entries = make([]ds.Entry, 0, len(page.Items))
 	for _, e := range page.Items {
-		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name, Inactive: e.Inactive.Or(false) && !src.closed})
+		entries = append(entries, ds.Entry{Code: e.Code, Name: e.Name, Inactive: e.Inactive.Or(false) && !src.closed,
+			Country: e.CountryCode.Or(""), Default: e.IsDefault.Or(false)})
 	}
 	if src.numbers {
 		entries = periodNumbers(entries, "")

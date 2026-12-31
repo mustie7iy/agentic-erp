@@ -128,7 +128,7 @@ func supplierPage(bp gen.BusinessPartner, companies map[uuid.UUID]string) ui.Sup
 		sp.Addresses = append(sp.Addresses, v)
 	}
 	for _, id := range bp.TaxIdentifiers {
-		sp.TaxIDs = append(sp.TaxIDs, ui.SupplierTaxID{Scheme: id.Scheme, Last4: id.ValueLast4})
+		sp.TaxIDs = append(sp.TaxIDs, ui.SupplierTaxID{Scheme: id.Scheme, Last4: id.ValueLast4, NonResident: id.NonResidentRegistration.Or(false)})
 	}
 	return sp
 }
