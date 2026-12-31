@@ -66,6 +66,8 @@ so a demonstration on or after 1 January posts in the new year; the new
 year's documents carry it in their number (CI2027-1). Only Maple is set
 up so: show the UAE sister company's and Acme's documents, and post none
 of theirs, until the story is told again in January.
+Journey 4 is the exception: its close is that of the story's month,
+December, still open, and its accrual posts on 31 December.
 
 **Amounts that keep a demonstration on one approval step.** The story's
 configuration sends:
@@ -906,7 +908,8 @@ started by a command. Say so if asked.
 **The variance.**
 
 1. Sign in as **Carla Controller**. **Finance** → **Close cockpit**
-   (`/closing`), choose Maple, open this month's close (`/closing/{id}`):
+   (`/closing`), choose Maple, open the close of the story's month
+   (`/closing/{id}`; in January, last year's December):
    it is open again.
 2. **Variances** (`/closing/{id}/variances`). **Compare with** Previous
    period, **Rows** Not explained, apply. The thresholds are Maple's

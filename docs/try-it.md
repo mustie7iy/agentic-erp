@@ -123,7 +123,8 @@ first.
 ### 3. Approvals inbox
 
 Click **Approvals inbox**. **To decide** is empty for Carla: what the
-story left waiting is for others (stop 11). Click **All requests**. **What it shows:** every approval
+story left waiting there is for others (stop 11); the close agent's two
+proposals wait for her in the **Close cockpit**, not here. Click **All requests**. **What it shows:** every approval
 request of the story, newest first: what was asked (a purchase order's
 release, a configuration change, a payment run), by whom, for how much,
 and its status. Open one to see its steps and who decided each.
@@ -682,7 +683,8 @@ story's calls keep the 0.00 USD they were recorded at. The prices are in
 `scripts/try-it/model-prices.json`.
 
 **The agents' budgets.** The story gives each agent a monthly budget of
-2.00 USD (the forecast and the close agent 5.00). Before each call the product holds
+2.00 USD (the forecast, the close and the receipt matching
+agent 5.00). Before each call the product holds
 what the call could cost at most (all 16,000 output tokens it may ask
 for, about 0.32 USD, plus its input), and settles it at the real cost
 after; so an agent is refused once its month's real spending leaves less
