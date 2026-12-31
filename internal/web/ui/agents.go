@@ -172,6 +172,7 @@ type AgentAdminRecPage struct {
 	Decided                                        bool
 	Created, Updated                               time.Time
 	Audit                                          string
+	Count                                          *CountProposal // nil: not a count proposal
 }
 
 // AgentAdminRoute is where one of the platform's model aliases routes

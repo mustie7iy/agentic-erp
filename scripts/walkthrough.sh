@@ -991,7 +991,8 @@ job_roles() {
     agents.session.read agents.recommendation.decide
   job inventory_accountant "Inventory accountant" inventory.stock.read inventory.valuation.read inventory.valuation.write \
     inventory.count.write inventory.count.post inventory.count_plan.write inventory.movement.post materials.material.read \
-    procurement.stock_transport.read ledger.entry.read analytics.query.run agents.session.read agents.recommendation.decide
+    procurement.stock_transport.read ledger.entry.read analytics.query.run agents.session.read agents.recommendation.decide \
+    agents.run.request
   job warehouse_clerk "Warehouse clerk" inventory.stock.read inventory.valuation.read inventory.movement.post inventory.batch.write \
     inventory.count.write procurement.order.read procurement.receipt.read procurement.stock_transport.read \
     procurement.stock_transport.write procurement.stock_transport.post shipping.delivery.read shipping.delivery.write \

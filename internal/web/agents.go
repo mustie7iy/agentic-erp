@@ -15,7 +15,8 @@ import (
 // recommendations' list and page, and the tenant's AI policy with its usage
 // of the month (batch 123, lane agents; ADR-0036, ADR-0072, ADR-0085).
 // getAiPolicy, getAiUsage and updateAiPolicy are x-agent:false: human-only.
-// decideRecommendation stays on the invoice's page. Its names begin with
+// decideRecommendation is on the invoice's page and, for a count proposal,
+// on the recommendation's own (countproposal.go). Its names begin with
 // AgentAdmin: ui's Agent and AgentMade fields and the keys agent. exist.
 // This file is the lane's: its routes, its inventory and what its pages
 // share; the sessions are in agents_sessions.go, the recommendations in
@@ -60,6 +61,7 @@ func (s *Server) agentRoutes(route func(string, http.HandlerFunc)) {
 	route("GET "+ui.AgentSessionsPath+"/{id}", s.signedIn(s.agentAdminSessionDocument))
 	route("GET "+ui.RecommendationsPath, s.signedIn(s.agentAdminRecList))
 	route("GET "+ui.RecommendationsPath+"/{id}", s.signedIn(s.agentAdminRecDocument))
+	route("POST "+ui.RecommendationsPath+"/{id}/decide", s.signedIn(s.csrf(s.countProposalDecide)))
 	route("GET "+ui.AIPolicyPath, s.signedIn(s.agentAdminPolicy))
 	route("GET "+ui.AIPolicyEditPath, s.signedIn(s.agentAdminPolicyEdit))
 	route("POST "+ui.AIPolicyEditPath, s.signedIn(s.csrf(s.agentAdminPolicySave)))
@@ -74,22 +76,26 @@ var agentAdminScreens = map[string][]Operation{
 	"GET /agent-sessions":       {opMe, {ID: "listAgentSessions", HiddenBy: permReadRecommendations}, opNames},
 	"GET /agent-sessions/{id}":  {opMe, opAgentAdminSession, opAgentAdminCalls, opAgentAdminRecs, opNames},
 	"GET /recommendations":      {opMe, opAgentAdminRecs, opNames},
-	"GET /recommendations/{id}": {opMe, opAgentAdminRec, opNames},
-	"GET /ai-policy":            {opMe, opAgentAdminPolicy, opAgentAdminUsage, opNames},
-	"GET /ai-policy/edit":       {opMe, opAgentAdminPolicy},
-	"POST /ai-policy/edit":      {opAgentAdminUpdate, opMe, opAgentAdminPolicy},
+	"GET /recommendations/{id}": {opMe, opAgentAdminRec, opNames, opCountMaterials},
+	"POST /recommendations/{id}/decide": {{ID: "decideRecommendation", HiddenBy: permDecideRecommendations, HumanOnly: true}, opMe, opAgentAdminRec,
+		opNames, opCountMaterials},
+	"GET /ai-policy":       {opMe, opAgentAdminPolicy, opAgentAdminUsage, opNames},
+	"GET /ai-policy/edit":  {opMe, opAgentAdminPolicy},
+	"POST /ai-policy/edit": {opAgentAdminUpdate, opMe, opAgentAdminPolicy},
 }
 
 // agentAdminObjects are the kinds of object agents recommend on whose
 // page the workspace has: its words, its page by the object's id, the
 // permission that page asks for, and whether a recommendation on it is
-// decided there (decideRecommendation, on the invoice's page alone).
+// decided there (decideRecommendation, on the invoice's page alone; a
+// count proposal is decided on its own page, countproposal.go).
 var agentAdminObjects = map[string]struct {
 	label  i18n.Key
 	path   func(string) string
 	needs  string
 	decide bool
 }{
+	countPlantObject:   {i18n.InvCountPlant, ui.OrgUnitPath, permReadCompanies, false},
 	"supplier_invoice": {i18n.AgentAdminObjectInvoice, func(id string) string { return ui.InvoicesPath + "/" + id }, permReadInvoices, true},
 	"change_request":   {i18n.AgentAdminObjectChange, ui.ChangeRequestPath, permReadConfig, false},
 	"purchase_order":   {i18n.AgentAdminObjectOrder, ui.PurchaseOrderPath, permReadOrders, false},
@@ -126,7 +132,7 @@ func agentAdminRecRows(items []gen.Recommendation, names map[uuid.UUID]ui.Name) 
 	out := make([]ui.AgentAdminRecRow, 0, len(items))
 	for _, rc := range items {
 		out = append(out, ui.AgentAdminRecRow{Path: ui.RecommendationPath(rc.ID.String()), ObjectType: agentAdminObjectType(rc.ObjectType),
-			Kind: labelOf(recommendationKinds, rc.Kind), Outcome: labelOf(recommendationOutcomes, rc.Outcome.Or("")), Content: rc.Content,
+			Kind: labelOf(recommendationKinds, rc.Kind), Outcome: labelOf(recommendationOutcomes, rc.Outcome.Or("")), Content: recommendationText(rc),
 			Agent: names[rc.AgentID], Created: rc.CreatedAt})
 	}
 	return out

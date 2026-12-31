@@ -18,8 +18,8 @@
 # current in a pilot is still the product owner's question.
 #
 # In live mode no runner is started unless the person who starts the
-# try-out names its agent in TRY_IT_LIVE_RUNNERS (ap-agent and collections-agent
-# for docs/demo-script.md, Journeys 1 and 3): each run is a real, paid call. The
+# try-out names its agent in TRY_IT_LIVE_RUNNERS (ap-agent, collections-agent
+# and count-agent for docs/demo-script.md, Journeys 1, 3 and 5): each run is a real, paid call. The
 # model answers it, no canned script. live_runners says how to name one and
 # how to start one by hand.
 #
@@ -30,7 +30,7 @@
 # The agents the canned scripts answer for, by the subject of the agent
 # that runs them: risk (risk), access (access-roles, access-sod and
 # access-review, one type), integration (integration-monitor), count
-# (count-plan), the invoice exceptions agent (invoices, on the one held
+# (count-plan; docs/demo-script.md, Journey 5), the invoice exceptions agent (invoices, on the one held
 # invoice a person asks about from its page: docs/demo-script.md, Journey 1)
 # and the collections agent (collections; Journey 3 there).
 RUNNER_AGENTS='risk-agent access-agent integration-agent count-agent ap-agent collections-agent'
@@ -179,7 +179,7 @@ EOF
 ━━ No agent runner is started in live mode: each run it picked up would be a real call at the real price.
    A run asked for in the browser (Ask an agent, or Ask the agent on a held invoice's page) waits for its agent's
    runner. To have the try-out start one, name its agent when you start it, for example
-   TRY_IT_LIVE_RUNNERS='ap-agent collections-agent' (docs/demo-script.md, Journeys 1 and 3).
+   TRY_IT_LIVE_RUNNERS='ap-agent collections-agent count-agent' (docs/demo-script.md, Journeys 1, 3 and 5).
 EOF
   fi
   cat <<EOF

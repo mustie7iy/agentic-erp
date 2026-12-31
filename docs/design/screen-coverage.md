@@ -68,8 +68,8 @@ An operation without a screen is in one of four categories:
 | `updateAiPolicy` | Update the tenant's AI policy | `POST /ai-policy/edit` |
 | `getAiUsage` | Get the tenant's model usage in a month | `GET /ai-policy` |
 | `listRecommendations` | List recommendations | `GET /agent-runs/{id}`, `POST /agent-runs/{id}/cancel`, `GET /agent-sessions/{id}`, and 9 more |
-| `getRecommendation` | Get a recommendation | `GET /recommendations/{id}` |
-| `decideRecommendation` | Decide a recommendation | `POST /invoices/{id}/recommendations/{rec}/decide` |
+| `getRecommendation` | Get a recommendation | `GET /recommendations/{id}`, `POST /recommendations/{id}/decide` |
+| `decideRecommendation` | Decide a recommendation | `POST /invoices/{id}/recommendations/{rec}/decide`, `POST /recommendations/{id}/decide` |
 
 ### Without a screen (7)
 
@@ -487,11 +487,11 @@ An operation without a screen is in one of four categories:
 | `getCompanyAccess` | Get a company access grant | `GET /company-access/{id}/end`, `POST /company-access/{id}/end` |
 | `endCompanyAccess` | End a company access grant | `POST /company-access/{id}/end` |
 | `listIdentityProviders` | List the tenant's active identity providers | `GET /users/{id}/binding`, `POST /users/{id}/binding` |
-| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 914 more |
+| `getCurrentPrincipal` | Who the caller is and what they may do | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 915 more |
 | `getMyPreferences` | The caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/quick`, `POST /preferences/recent/remove`, and 1 more |
 | `updateMyPreferences` | Change the caller's own workspace preferences | `POST /preferences/pin`, `POST /preferences/recent/remove`, `POST /preferences/sidebar` |
 | `recordScreenVisit` | Record that the caller opened a screen | `POST /preferences/quick` |
-| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 181 more |
+| `listPrincipalNames` | Names of principals by id | `GET /agent-sessions`, `GET /agent-sessions/{id}`, `GET /ai-policy`, and 182 more |
 | `listPrincipals` | List principals | `GET /closing/{id}`, `POST /closing/{id}/assign`, `POST /closing/{id}/check`, and 30 more |
 | `createPrincipal` | Create a principal | `POST /users/new` |
 | `getPrincipal` | Get a principal | `GET /company-access/{id}/end`, `POST /company-access/{id}/end`, `GET /role-assignments/{id}/end`, and 12 more |
@@ -738,7 +738,7 @@ An operation without a screen is in one of four categories:
 | `listMaterialMassChanges` | List material mass changes | `GET /material-mass-changes` |
 | `createMaterialMassChange` | Change many materials at once | `POST /material-mass-changes/new` |
 | `getMaterialMassChange` | Get a material mass change | `GET /approvals/{id}`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/cancel`, and 1 more |
-| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 20 more |
+| `listMaterials` | List materials | `GET /counts`, `POST /counts/new`, `POST /material-mass-changes/new`, and 22 more |
 | `createMaterial` | Create a material | `POST /materials/new` |
 | `getMaterial` | Get a material | `GET /materials/{id}`, `GET /materials/{id}/edit`, `POST /materials/{id}/edit` |
 | `updateMaterial` | Request a change of a material | `POST /materials/{id}/edit` |
@@ -1201,7 +1201,7 @@ An operation without a screen is in one of four categories:
 
 | Operation | What it does | Screens calling it |
 |---|---|---|
-| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 376 more |
+| `listLegalEntities` | List legal entities | `GET /accounts`, `GET /accounts/{id}`, `GET /accruals`, and 377 more |
 | `createLegalEntity` | Create a legal entity | `POST /companies/new` |
 | `getLegalEntity` | Get a legal entity | `GET /companies/{id}`, `POST /companies/{id}/activate`, `POST /companies/{id}/block`, and 3 more |
 | `updateLegalEntity` | Update a legal entity | `POST /companies/{id}/edit` |

@@ -1371,6 +1371,43 @@ A later slice adds its row here and its section under "As built".
   hinge, Ines posting no difference, which closes the count.
 - No migration, no new operation, permission, event or problem code.
 
+**Decided and counted in the workspace (2026-12-30; agent journey 5 of
+docs/demo-script.md).** Until then a count proposal could be read and
+not decided on a screen, and led nowhere.
+
+- The **counts due** lead to **Ask an agent** with this agent, the
+  plant's company and the plant filled in, for a person who holds
+  `agents.run.request`, the agent's read permissions
+  (`TestCountAgentReadsAreTheAPIs` holds the screen's list to the
+  agent's) and `agents.session.read`, which the run's page needs.
+- The **recommendation's page** of a `count_proposal` names each
+  material by number and description with why it is due, the ids of the
+  lines left out, and sets the model's reasons apart as an agent's
+  words. A line's form is held by this agent's own run alone; the API
+  stores what any agent records under the kind. So the page takes a line
+  as a claim: it looks its ids up among the plant's materials and shows
+  the material and place the API gives, and a line whose material, number
+  or storage location is not what it says, or could not be read, is
+  shown as text, said to be unconfirmed, and never offered for a count.
+- The person decides there (`POST /recommendations/{id}/decide`,
+  `decideRecommendation`, people's alone). The page decides this kind
+  only: a kind whose acceptance does something (a replenishment order,
+  V466) needs a page that says so, so any other id is answered not
+  found.
+- **Accepted, it leads to the new count document's form**, one for each
+  storage location, its materials filled in, for a person who may create
+  one. Nothing happens on acceptance, as before: the count document is
+  the person's own act. A material with serial numbers is left out and
+  that is said beside it: its document would be created and block its
+  stock, and then take no count, since the workspace enters a quantity
+  alone, which the API refuses for it (`inventory.serial_required`).
+- In the story the inventory controller's job may ask agents for runs:
+  it already held every read of this agent.
+
+Defaults taken (for the product owner's digest): only a proposal
+followed ("I followed it") offers the count; the count's form is filled
+with every material proposed, and the person takes some out.
+
 ### T109a, the enablement agent: a process described from the configuration
 
 - `internal/enablementagent`; agent type `enablement` (`autonomy.Types`,
