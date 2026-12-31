@@ -42,13 +42,15 @@
 #                   machine (http://127.0.0.1:PORT) in place of https://api.anthropic.com in live mode
 #   TRY_IT_RUNNER_RENEW, TRY_IT_RUNNER_RETRY   the agents' runners' pass renewal and restart waits, in
 #                   seconds (scripts/try-it/runners.sh; default 3000 and 10)
+#   TRY_IT_LIVE_RUNNERS   the agents, by their subjects, whose runner live mode starts (default none): each run
+#                   a person asks them for is then a real, paid call
 #
 # Once the story has ended, the agents whose answers the try-out has canned
 # (scripts/try-it/agents: risk, access, integration monitoring, count
-# planning) get a runner each (erp agent serve, ADR-0086 S3), so a run a
+# planning, supplier invoice exceptions, collections) get a runner each (erp agent serve, ADR-0086 S3), so a run a
 # person asks for on the Ask an agent screen ends with a canned
 # recommendation of the model stand-in; stop stops them, and live mode
-# starts none (scripts/try-it/runners.sh, docs/try-it.md).
+# starts those of TRY_IT_LIVE_RUNNERS alone (scripts/try-it/runners.sh, docs/try-it.md).
 #
 # Live mode (product owner 2026-12-16; ADR-0036 As built, the try-out on the
 # real API) is off unless the key file exists. The story still runs on the
@@ -276,6 +278,7 @@ start() {
     *) die "TRY_IT_PAUSE must be none, tour or all" ;;
   esac
   if [ ! -t 0 ]; then pause_all=0 pause_at=''; fi
+  live_runners_named
   live_key
   if [ -n "$LIVE_KEY" ]; then
     cat <<EOF

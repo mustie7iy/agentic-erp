@@ -134,9 +134,19 @@ func agentRunCards(d AgentRunPage) []templ.Component {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.AgentRunRecsTitle), Body: agentRunRecs(d)})
 	}
 	if d.Runner != nil {
-		cards = append(cards, ds.Card{Title: ds.M(i18n.AgentRunRunnerTitle), Body: ds.Facts{Rows: true, Items: agentRunRunnerFacts(d)}})
+		cards = append(cards, ds.Card{Title: ds.M(i18n.AgentRunRunnerTitle), Body: ds.Facts{Rows: true, Items: agentRunRunnerFacts(d)}, Foot: agentRunUnderWay(d)})
 	}
 	return append(cards, agentRunAskedCards(d)...)
+}
+
+// agentRunUnderWay is the way to see where a run a runner holds stands now,
+// as a queued run has: the page does not change by itself. An ended run
+// has none.
+func agentRunUnderWay(d AgentRunPage) templ.Component {
+	if d.Lease == nil {
+		return nil
+	}
+	return ds.Link{Label: ds.M(i18n.AgentRunRefresh), Href: AgentRunPath(d.ID), Standalone: true}
 }
 
 // agentRunAskedCards are what was asked and the run's record.
@@ -221,7 +231,9 @@ func agentRunRecs(d AgentRunPage) templ.Component {
 	if d.RecsRefusal != nil {
 		return RefusalMessage(*d.RecsRefusal)
 	}
-	return ds.Group(agentAdminRecTable(AgentAdminRecList{Rows: d.Recs}), ds.Link{Label: ds.M(i18n.AgentAdminRecsAll), Href: d.RecsAll})
+	return ds.Group(agentAdminRecTable(AgentAdminRecList{Rows: d.Recs}),
+		ds.Facts{Rows: true, Items: []ds.Fact{{Label: ds.M(i18n.AgentRunSources), Value: ds.Link{Label: ds.M(i18n.AgentRunSourcesOpen), Href: d.SessionPath}}}},
+		ds.Link{Label: ds.M(i18n.AgentAdminRecsAll), Href: d.RecsAll})
 }
 
 // agentRunRunnerFacts are who picked the run up and when, its hold on the

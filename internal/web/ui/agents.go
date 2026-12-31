@@ -92,14 +92,23 @@ type AgentAdminSessionList struct {
 }
 
 // AgentAdminToolCall is one tool call of a session: its place, the
-// operation called, its input as the API recorded it (minimized by the
-// gateway; cut short when long), the result's summary, whether it failed
-// and when it was recorded.
+// operation called, the page that shows what it read (nil where there is
+// none), its input as the API recorded it (minimized by the gateway; cut
+// short when long), the result's summary, whether it failed and when it
+// was recorded.
 type AgentAdminToolCall struct {
 	Seq                 int32
 	Tool, Input, Result string
+	Source              *AgentAdminSource
 	Failed              bool
 	At                  time.Time
+}
+
+// AgentAdminSource is the workspace's page of what a call read, by its words
+// and address.
+type AgentAdminSource struct {
+	Label i18n.Key
+	Path  string
 }
 
 // AgentAdminRecRow is a recommendation as a list shows it: what kind of
@@ -163,6 +172,7 @@ type AgentAdminRecPage struct {
 	Decided                                        bool
 	Created, Updated                               time.Time
 	Audit                                          string
+	Count                                          *CountProposal // nil: not a count proposal
 }
 
 // AgentAdminRoute is where one of the platform's model aliases routes

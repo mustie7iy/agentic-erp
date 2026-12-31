@@ -18,7 +18,8 @@ import (
 // session's order by the number of turns the session's messages already
 // hold, so two sessions at once never share a turn. Every value an answer
 // names (the session, the objects, the lines the agent's run computed) is
-// read from the request's prompt, never written in the script.
+// read from the request's prompt, or from what the session's tools
+// returned (Call.Read), never written in the script.
 type AgentScript struct {
 	// Agent names the agent, for the stand-in's errors.
 	Agent string `json:"agent"`
@@ -45,11 +46,16 @@ type AgentTurn struct {
 // expression of When and none of Unless, and, with Each, once per match of
 // Each, whose named groups are values beside the script's.
 type Call struct {
-	When   []string        `json:"when,omitempty"`
-	Unless []string        `json:"unless,omitempty"`
-	Each   string          `json:"each,omitempty"`
-	Tool   string          `json:"tool"`
-	Input  json.RawMessage `json:"input"`
+	When   []string `json:"when,omitempty"`
+	Unless []string `json:"unless,omitempty"`
+	Each   string   `json:"each,omitempty"`
+	// Read are values read from the tool results the session holds: the
+	// first group of the expression's first match, a {{name}} in it the
+	// value of that name, matched as it is written. A figure an answer
+	// states is so one a tool returned.
+	Read  map[string]string `json:"read,omitempty"`
+	Tool  string            `json:"tool"`
+	Input json.RawMessage   `json:"input"`
 }
 
 // MaxCallsPerTurn is the most tool calls one turn makes: a turn's calls
@@ -87,6 +93,23 @@ func texts(raw json.RawMessage) string {
 	for _, b := range blocks {
 		if b.Type == "text" {
 			out = append(out, b.Text)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// results is the text of a content's tool results, one after another, each
+// a string's or its text blocks'; nothing for a content without any.
+func results(raw json.RawMessage) string {
+	var blocks []struct {
+		Type    string          `json:"type"`
+		Content json.RawMessage `json:"content"`
+	}
+	_ = json.Unmarshal(raw, &blocks) // no blocks: no tool result
+	var out []string
+	for _, b := range blocks {
+		if b.Type == "tool_result" {
+			out = append(out, texts(b.Content))
 		}
 	}
 	return strings.Join(out, "\n")
@@ -144,15 +167,18 @@ func agentReply(dir string, body []byte) (content []map[string]any, stop string,
 }
 
 // play is the script's turn for the session: the number of the model's
-// turns its messages hold, among the turns the prompt leaves.
+// turns its messages hold, among the turns the prompt leaves. The turns
+// after it are not built: what their calls read is not there yet.
 func (s AgentScript) play(m message) ([]map[string]any, string, error) {
-	prompt, played := "", 0
+	prompt, read, played := "", "", 0
 	for i, msg := range m.Messages {
 		switch {
 		case i == 0:
 			prompt = texts(msg.Content)
 		case msg.Role == "assistant":
 			played++
+		default:
+			read += results(msg.Content) + "\n"
 		}
 	}
 	values, err := s.values(prompt)
@@ -161,11 +187,14 @@ func (s AgentScript) play(m message) ([]map[string]any, string, error) {
 	}
 	var turns [][]map[string]any
 	for i, t := range s.Turns {
+		if len(turns) > played {
+			break
+		}
 		if t.Final != "" {
 			turns = append(turns, []map[string]any{{"type": "text", "text": t.Final}})
 			continue
 		}
-		calls, err := t.calls(prompt, values)
+		calls, err := t.calls(prompt, read, values)
 		if err != nil {
 			return nil, "", fmt.Errorf("agent script %s, turn %d: %w", s.Agent, i+1, err)
 		}
@@ -217,8 +246,9 @@ func (s AgentScript) values(prompt string) (map[string]string, error) {
 	return values, nil
 }
 
-// calls are the turn's tool calls the prompt leaves, each input filled.
-func (t AgentTurn) calls(prompt string, values map[string]string) ([]map[string]any, error) {
+// calls are the turn's tool calls the prompt leaves, each input filled from
+// the prompt and from read, what the session's tools returned.
+func (t AgentTurn) calls(prompt, read string, values map[string]string) ([]map[string]any, error) {
 	var out []map[string]any
 	for _, c := range t.Calls {
 		applies, err := c.applies(prompt)
@@ -233,6 +263,9 @@ func (t AgentTurn) calls(prompt string, values map[string]string) ([]map[string]
 			return nil, err
 		}
 		for _, v := range each {
+			if err := c.reads(read, v); err != nil {
+				return nil, err
+			}
 			input, err := fillValues(string(c.Input), v)
 			if err != nil {
 				return nil, err
@@ -262,11 +295,30 @@ func (c Call) applies(prompt string) (bool, error) {
 	return true, nil
 }
 
-// matches are the values of each call: the script's alone without Each,
-// else beside them each match's named groups.
+// reads adds the values of Read to v, in the order of their names; one
+// the tool results do not give stays without a value, which an input
+// naming it is refused for.
+func (c Call) reads(results string, v map[string]string) error {
+	for _, name := range slices.Sorted(maps.Keys(c.Read)) {
+		expr := placeholder.ReplaceAllStringFunc(c.Read[name], func(m string) string {
+			return regexp.QuoteMeta(v[placeholder.FindStringSubmatch(m)[1]])
+		})
+		re, err := regexp.Compile(expr)
+		if err != nil {
+			return fmt.Errorf("read %s is no expression: %w", name, err)
+		}
+		if found := re.FindStringSubmatch(results); len(found) > 1 {
+			v[name] = found[1]
+		}
+	}
+	return nil
+}
+
+// matches are the values of each call, its own to add to: the script's
+// alone without Each, else beside them each match's named groups.
 func (c Call) matches(prompt string, values map[string]string) ([]map[string]string, error) {
 	if c.Each == "" {
-		return []map[string]string{values}, nil
+		return []map[string]string{maps.Clone(values)}, nil
 	}
 	re, err := regexp.Compile(c.Each)
 	if err != nil {
@@ -288,8 +340,8 @@ func (c Call) matches(prompt string, values map[string]string) ([]map[string]str
 	return out, nil
 }
 
-// errNoValue refuses an input naming a value the prompt did not give.
-var errNoValue = errors.New("the prompt gives no value for")
+// errNoValue refuses an input naming a value nothing gave.
+var errNoValue = errors.New("neither the prompt nor the tools' answers give a value for")
 
 // fillValues replaces each {{name}} of input with its value, as JSON
 // string content. The input is a script's JSON, in which a {{name}} can

@@ -7029,8 +7029,8 @@
      },
      {
       "s": "D",
-      "t": "The count planning agent recommends the materials to count this period for an inventory controller to decide; it never creates a count document",
-      "r": "S2e · docs/design/plan-supply-chain.md §S2e · ADR-0082 As built S2e · ADR-0072 §7 and As built S2e · internal/countagent (countagent.Agent.Plan, survey.check, due.go: ABC class by the year's consumption value, movements, last count; intervals 90/180/365) · agent type count_planning · erp agent count-plan -company -plant (cmd/erp/countplan.go) · evals/count_planning · TestPlan, TestPlanMaxLines, TestPlanNothingDue, TestPlanRefusals, TestNever, TestAgentCountPlan · walkthrough step_count_agent (step 154) · 04-api-design · ADR-0039",
+      "t": "The count planning agent recommends the materials to count this period for an inventory controller to decide, on the recommendation's page, which then leads to the count document's form; it never creates a count document",
+      "r": "S2e · docs/design/plan-supply-chain.md §S2e · ADR-0082 As built S2e · ADR-0072 §7 and As built S2e · internal/countagent (countagent.Agent.Plan, survey.check, due.go: ABC class by the year's consumption value, movements, last count; intervals 90/180/365) · agent type count_planning · erp agent count-plan -company -plant (cmd/erp/countplan.go) · evals/count_planning · TestPlan, TestPlanMaxLines, TestPlanNothingDue, TestPlanRefusals, TestNever, TestAgentCountPlan · walkthrough step_count_agent (step 154) · internal/web countproposal.go, e2e TestCountJourneyInTheBrowser · docs/demo-script.md Journey 5 · 04-api-design · ADR-0039",
       "src": "po:2026-11-17",
       "c": []
      },
@@ -10298,8 +10298,8 @@
        },
        {
         "s": "D",
-        "t": "Ask an agent (try-out runners): in the try-out, after the story, a run a person asks for of the risk, access (roles, segregation of duties, access review), integration monitoring or count planning agent is picked up by a stand-in runner and ends with the try-out's canned recommendation, repeating only what the agent's run computed; the model stand-in answers each agent's request from its own script, each session by its own turns; the other agents' runs stay waiting for a runner; live mode starts no runner",
-        "r": "ADR-0086 As built 2026-12-19 · internal/llm/llmtest/modelstub agents.go (-agents) · scripts/try-it/agents · scripts/try-it/runners.sh · scripts/try-it.sh workspace, stop, status · scripts/test-try-it.sh · docs/try-it.md Asking an agent in the try-out",
+        "t": "Ask an agent (try-out runners): in the try-out, after the story, a run a person asks for of the risk, access (roles, segregation of duties, access review), integration monitoring, count planning, supplier invoice exceptions (one held invoice) or collections agent is picked up by a stand-in runner and ends with the try-out's canned recommendation, repeating only what the agent's run computed or its tools returned; the model stand-in answers each agent's request from its own script, each session by its own turns; the other agents' runs stay waiting for a runner; live mode starts a runner only for an agent named in TRY_IT_LIVE_RUNNERS",
+        "r": "ADR-0086 As built 2026-12-19, 2026-12-30 · internal/llm/llmtest/modelstub agents.go (-agents) · scripts/try-it/agents · scripts/try-it/runners.sh · scripts/try-it.sh workspace, stop, status · scripts/test-try-it.sh · docs/try-it.md Asking an agent in the try-out",
         "src": "po:2026-12-17",
         "c": []
        },

@@ -18,7 +18,9 @@ import (
 // plant (defaultPlant: the one, or a plant of the company, the page the
 // person came from named, else the first the person may choose). Once a
 // storage location is chosen, the page's materials there lead to a new count document of them, where the
-// person may leave some out before it is created.
+// person may leave some out before it is created. The page leads to the
+// count planning agent's form too (countproposal.go), which finds what is
+// due without an indicator as well.
 
 // invCountDue is the counts due of the plant the address names, or of
 // the default plant.
@@ -47,6 +49,7 @@ func (s *Server) invCountDue(w http.ResponseWriter, r *http.Request, p *person) 
 		s.render(w, r, http.StatusBadRequest, ui.InvCountsDue(shell, d))
 		return
 	}
+	d.Ask = s.askCountAgent(ctx, m, units.plants, plant)
 	params := gen.ListCycleCountsDueParams{PlantID: plant, StorageLocationID: location, PageSize: gen.NewOptInt32(invCountPageSize),
 		PageToken: optional(q.Get(ui.FieldPage))}
 	res, err := s.API.ListCycleCountsDue(ctx, params)

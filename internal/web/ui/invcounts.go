@@ -140,7 +140,8 @@ type InvCountDueRow struct {
 // locations to choose, the plant and location chosen, a page of counts
 // due, the next page's path, and the new count document's form for the
 // page's materials of the chosen storage location (for a person who may
-// create one). NoPlant: there is no plant to choose.
+// create one). Ask: the count planning agent's form for the plant, "" for
+// a person who may not ask it. NoPlant: there is no plant to choose.
 type InvCountDue struct {
 	Plants, Locations []Option
 	Plant, Location   string
@@ -148,6 +149,7 @@ type InvCountDue struct {
 	Rows              []InvCountDueRow
 	More              string
 	Count             string
+	Ask               string
 	Invalid           bool
 	Refusal           *Refusal
 }

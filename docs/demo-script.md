@@ -60,6 +60,15 @@ from about 15:00 Toronto time, a UAE document carries the next day's
 date. Show UAE documents in the morning. *(This is the only time-of-day
 effect found so far.)*
 
+**Over New Year.** A story told in December ends with Maple's number
+ranges of the next year taken on and its January opened in each ledger,
+so a demonstration on or after 1 January posts in the new year; the new
+year's documents carry it in their number (CI2027-1). Only Maple is set
+up so: show the UAE sister company's and Acme's documents, and post none
+of theirs, until the story is told again in January.
+Journey 4 is the exception: its close is that of the story's month,
+December, still open, and its accrual posts on 31 December.
+
 **Amounts that keep a demonstration on one approval step.** The story's
 configuration sends:
 
@@ -76,7 +85,7 @@ configuration sends:
 **What you cannot show in the try-out today.**
 
 - **Most agents answering requests.** Only the risk, access, integration,
-  count and supplier invoice exceptions agents answer **Ask an agent** in
+  count, supplier invoice exceptions and collections agents answer **Ask an agent** in
   the try-out, with canned recommendations (docs/try-it.md); a run of another agent waits for a
   runner (it can be cancelled).
 - **Sending UAE e-invoices** to a real provider: the try-out has no
@@ -136,8 +145,9 @@ Treasury Manager, Fiona Finance Director.
    Industries Canada**, apply: each account by period, in the transaction
    currency and in CAD; click an account for the entries behind it;
    **Download as CSV**.
-3. **Finance** → **Close cockpit**: this month's close, its checklist,
-   signed off by Fiona. **Period close**: this month open again (the
+3. **Finance** → **Close cockpit**: this month's close and its checklist.
+   Fiona signed it off; it is open again, because late invoices and the
+   close agent's proposals came after (Journey 4). **Period close**: this month open again (the
    story unlocked it so the try-out can post), the previous month closed
    and locked.
 4. Sign in as **Alex Payables**. **Finance** → **Supplier invoices**:
@@ -178,8 +188,9 @@ decision is recorded with its comment.
   Tara released.
 - **Live, if time allows (Tom, Tara, Fiona, Tara).** The story ends with
   supplier invoices due and unpaid in Maple: the close's monthly invoices
-  of Rideau IT Services and Laurentian Paper, and two posted last for
-  this, Tyrell Office Products' TY-6001, CAD 2,730.00, and Cabot
+  of Rideau IT Services and Laurentian Paper, small older ones of Prairie
+  Freight and Fundy Chemicals (Journey 4), and two posted for this,
+  Tyrell Office Products' TY-6001, CAD 2,730.00, and Cabot
   Components' CC-4410, CAD 1,942.50. As **Tom Treasurer**,
   **Propose a payment run** for Maple, house bank RBC, CAD; then as
   **Tara Treasury Manager**, **Release the run**: "The run is above its
@@ -467,8 +478,8 @@ Treasury Manager, Tom Treasurer.
    picks it up within seconds, so **Show where it stands now**: **Completed**,
    with what the agent recommended, canned and saying so (it advises on
    the open risks it found clear alone, and none is an answer too). In
-   live mode no runner is started: the run waits, and **Cancel the run**
-   withdraws it.
+   live mode no runner is started unless it was named at the start: the
+   run waits, and **Cancel the run** withdraws it.
 2. **Recommendations**: what the agents recommended in the story and
    what people decided. An agent never posts, approves or signs: the
    story shows each refusal.
@@ -650,7 +661,9 @@ open it once: it is a page anyone can read.
    differs from the order beyond the tolerance", with both prices and the
    tolerance. **Purchase order and goods receipts** shows that all ten
    tables came. An approval request was opened for the exception.
-5. **Ask the agent**, on the same page. The run's page opens: "The run is
+5. **Ask the agent**, on the same page. (On Maple Industries Canada's
+   invoices only: the story lets this agent read no other company's, and a
+   run on another's, such as SI8, ends **Failed**.) The run's page opens: "The run is
    asked for", **Waiting for a runner**. After a few seconds **Show
    where it stands now**: **Completed**, picked up by the invoice exceptions agent, with
    its recommendation under **What the agent recommended**. Open it, and
@@ -658,7 +671,8 @@ open it once: it is a page anyone can read.
    the button gone until a person has decided. On the stand-in the answer
    is canned and says so ("This is the try-out's canned answer"); with the
    real Claude API it is the model's own, in its own words, and costs real
-   money, and the agent's runner is started by hand (docs/try-it.md,
+   money, and the agent's runner is started only when it was named at the
+   start (`TRY_IT_LIVE_RUNNERS=ap-agent`) or by hand (docs/try-it.md,
    **Asking an agent in live mode**).
 
 **Part B: what the agent did, and what people decide (Alex, Priya).**
@@ -700,7 +714,6 @@ recommendation on TY-7001 was scripted, not a model's: say so.
 **To reset.** TY-7001 can be decided once, and `TY-7002.pdf` captured once
 (a second time: "This document has already been captured."). For a second
 showing run `make try-it` again.
-
 
 ## Journey 2: bank statement lines matched to customer invoices
 
@@ -795,3 +808,261 @@ try-out (Ctrl-C) and `make try-it` tells the story anew. To rehearse
 without using it up, stop before each last button: opening pages and
 reading proposals changes nothing; steps 2, 3, 5, 6, 9 and 10 can each be
 done once.
+
+## Journey 3: ask an agent who owes us, and check its answer
+
+**Person:** Ruth Receivables, Maple's collections specialist (Ada Admin
+to show the agent's limits). **Time:** about six minutes.
+Every step is in the browser.
+
+**Already there.** The story leaves Maple's customers with overdue and
+disputed invoices. Two weeks after the day the story ran, two customers
+are overdue: Northwind Traders with CAD 3,050.00 (240.00 disputed in two
+cases) and Harbour Tools with CAD 200.00. Use that day as the key date.
+(A key date a month after the story brings seven customers, one of them,
+Northwind Holdings, with nothing open after its credit: a longer answer,
+and a dearer one on the real model.)
+
+**Ask (Ruth).**
+
+1. Sign in as **Ruth Receivables**. **Administration** → **Agent
+   sessions**, the **Agent runs** tab
+   (`https://127.0.0.1:39192/agent-runs`), then **Ask an agent**
+   (`/agent-runs/new`). Each agent says what it does and what it needs.
+2. **Collections worklist** (`/agent-runs/new?agent=collections`).
+   Company **3000 Maple Industries Canada**, key date: two weeks after
+   the story's day (empty is today). **Ask the agent**.
+3. The run's page opens (`/agent-runs/{id}`): **Waiting for a runner**.
+   After some seconds **Show where it stands now**: **Picked up** or
+   **Running**, with who picked it up, then **Completed**. The page does
+   not change by itself. The stand-in takes about ten seconds; the
+   real model takes longer, and nobody can promise how long.
+
+**The answer.**
+
+4. **What the agent recommended**: one line per customer, each with the
+   next step in words, its overdue amount and the reasons.
+5. Open Northwind Traders' (3050.00 CAD, written as the tool returned
+   it), by its time (`/recommendations/{id}`): the figures, the reasons and the draft
+   of a message. Nothing was sent. **Open the object** leads to the
+   customer's page (`/customers/{id}`).
+
+**What the answer rests on.**
+
+6. Back on the run, **See what the agent read**
+   (`/agent-sessions/{id}`): every call the agent made, in order, with
+   what it asked for.
+7. **Collection worklist**, among the first calls: the worklist (`/collections`)
+   opens on the same company and key date. Compare the overdue amount and
+   the disputed amount with the recommendation's: they are the same.
+8. Back, **Customer account statement**: the invoices behind the amount
+   (`/receivables/statement`). **Dispute cases** (`/disputes`): the open
+   cases it took into account.
+
+**What the person decides.** Ruth reads the draft and writes to the
+customer herself, calls, or leaves it. The recommendation stays **Open**:
+the workspace has no button yet to record what she did with it, except on
+a supplier invoice and on a count proposal (Journey 5). Say so if asked.
+
+9. Optional, as **Ada Admin**: **Administration** → **AI policy**
+   (`/ai-policy`), the monthly cap and what each agent used.
+
+**What a controller should notice.** The agent reads the same records,
+through the same permissions, as Ruth's screens; she may ask it only
+because her job may read all of it. It has no tool that writes to a
+customer, starts a dunning run or closes a dispute. A number no tool
+returned is refused before it is recorded. A customer whose every
+overdue invoice is disputed is never recommended a reminder.
+
+**On the stand-in** the figures are really read from the worklist, and the advice
+is one fixed rule, not judgement; each answer says "This is the try-out's
+canned answer". **On the real Claude API** the words, and
+which step it recommends, are the model's own: compare the figures, do
+not promise a sentence. The try-out then starts this agent's runner only
+when it was started with its name
+(`TRY_IT_LIVE_RUNNERS=collections-agent make try-it`); otherwise the run
+waits (docs/try-it.md, **Asking an agent in live mode**). Each question
+is a paid call.
+
+**To play it again.** Ask again: nothing was changed, and each run adds
+its own recommendations. No reset is needed.
+
+## Journey 4: the close assistant explains a variance and proposes an accrual
+
+About ten minutes. **Person:** Carla Controller, alone. **The point for a
+controller:** the agent does the reading a month-end asks for and shows
+what it read; nothing it writes is in the ledger or in the report until a
+person accepts it. Everything is Maple Industries Canada's, in CAD.
+
+**Already there** (the story made it on its own day). This month's close
+was signed off, then late invoices came. The close agent ran twice, and
+left two things to decide:
+
+| What waits | The figure | What it rests on |
+|---|---|---|
+| A comment on **530000 IT Services** against the previous period | 4,200.00, against 0.00 | one journal entry: Rideau IT Services' invoice for a replaced server |
+| An accrual on **6200 Rent** for Prairie Freight's pallet storage | 120.00 | its invoices of the three months before, 120.00 each; none for this month |
+
+Both were made with the stand-in for the model, so the words are scripted:
+say so. The agent's run cannot be started from a screen today; it was
+started by a command. Say so if asked.
+
+**The variance.**
+
+1. Sign in as **Carla Controller**. **Finance** → **Close cockpit**
+   (`/closing`), choose Maple, open the close of the story's month
+   (`/closing/{id}`; in January, last year's December):
+   it is open again.
+2. **Variances** (`/closing/{id}/variances`). **Compare with** Previous
+   period, **Rows** Not explained, apply. The thresholds are Maple's
+   configuration: 500.00 and 10 %. Point at 530000 IT Services: 4,200.00
+   against nothing, one agent proposal waiting.
+3. Open the row's **Comments** (`/closing/{id}/comments`), then the
+   proposed comment (`/variance-comments/{id}`). Read the text: the
+   figure, and the one invoice that makes it.
+4. **Entries cited**: open the entry (`/journal/entries/{id}`). The
+   4,200.00 is there. Go back.
+5. **What the agent read and did** (`/agent-sessions/{id}`): the close, the
+   variance report, the account's entries, then one proposal. Go back.
+6. **Accept the comment**, as it is or with words of your own under **Text
+   in its place**: "The comment is accepted: it explains the row." The
+   comment keeps who proposed it and who accepted it.
+
+**The accrual.**
+
+7. **Finance** → **Accruals** (`/accruals`), **Proposed**: one line,
+   pallet storage, 120.00. Open it (`/accruals/{id}`). Read the reason.
+8. Under **What it rests on**, open one of the three invoices (`/invoices/{id}`),
+   and go back. **What the agent read and did** is here too.
+9. **Open its parked entry** (`/journal/parked/{id}`): expense against
+   accrued liabilities, not in the ledger. **Post the entry**: "The entry
+   is posted."
+10. **Open the journal entry it was posted as** (`/journal/entries/{id}`):
+    this is the accrual in the ledger, posted by Carla. The proposal's
+    page now reads **Posted**.
+
+**Or say no.** In place of steps 9 and 10, on the proposal's page give a
+reason, "We gave the storage up last month.", and reject it: its parked
+entry is cancelled, nothing is posted, and the page keeps the reason and
+who gave it. One proposal waits, so choose one of the two endings.
+
+**What a controller should notice.** The agent holds no permission to
+post, to accept a comment or to sign off a close. The accrual rests on
+invoices one can open, the explanation on an entry one can open. The
+person may change the entry before posting it, and the proposal then says
+so. If the row's figures change after a comment was accepted, the report
+says **Comment out of date**: 6000 Office and administrative expenses is
+such a row in the same report, and the agent left it to a person. The
+close cannot be signed off again until its checks pass.
+
+**The agent run by hand, on the real model.** Only in a try-out started on
+the real model (docs/try-it.md), and only when the product owner has said
+yes to the cost. Fundy Chemicals' waste collection, 95.00 a month, was
+invoiced for the last three months and not for this one, after the agent
+had run; and 530000 has no current comment against the same period last year.
+In a second Terminal window:
+
+```
+D=${TMPDIR:-/tmp}/erp-try-it; . "$D/work/close-journey.env"
+export ERP_API_URL=http://127.0.0.1:39180 ERP_ADMIN_URL=http://127.0.0.1:39190
+export ERP_AGENT_TOKEN=$("$D/bin/erp" token -tenant "$(jq -r .tenant_id "$D/people.json")" -subject close-agent)
+"$D/bin/erp" agent close-accruals -close "$CLOSE"
+"$D/bin/erp" agent close-variances -close "$CLOSE" -basis prior_year
+```
+
+Run the accruals first and decide them before the second command: an
+accrual posted afterwards changes its account's row, and a comment on that
+row is then out of date. The agent may propose more than this, or nothing
+and say why. Its words are its own: do not promise the audience a
+sentence.
+
+**To play it again.** The decisions stay. Stop the try-out (Ctrl-C) and
+`make try-it` tells the story anew. To rehearse without using it up, stop
+before the last button of steps 6 and 9: opening pages changes nothing.
+
+## Journey 5: the agent proposes what to count, the controller decides
+
+**Person:** Ines Inventory, Maple's inventory controller (Carla Controller
+only if a difference is above CAD 50.00; Ada Admin to show the agent's
+record). **Time:** about eight minutes. Every step is in the browser.
+
+**Already there.** The story leaves about ten materials due for a count at
+the main store (**SL01**) of the plant **P100**, moved this year and never
+counted there, from cutting oil and hinges to desk lamps. In the story Ines accepted one earlier proposal, Wade
+counted what it named and Ines posted it.
+
+**Ask (Ines).**
+
+1. Sign in as **Ines Inventory**. **Stock** → **Counts due**
+   (`https://127.0.0.1:39192/counts/due`). Choose the plant **P100 Toronto
+   plant** and **Show results**: the page opens on another plant. The list
+   shows what has a counting interval of its own and is due: the M10 washers.
+   Say that most of the stock has no interval, so this list is not the
+   whole answer.
+2. **Ask the agent what to count**. The form (`/agent-runs/new`) opens with
+   the agent **Count planning**, company **3000** and plant **P100**
+   filled in. **Ask the agent**.
+3. The run's page (`/agent-runs/{id}`): **Waiting for a runner**. After a
+   few seconds **Show where it stands now**: **Completed**, with its
+   recommendation. The page does not change by itself.
+
+**What the agent proposes.**
+
+4. Open the recommendation (`/recommendations/{id}`). **Materials to
+   count**: each material by number and description, where it lies, and why it is
+   due: its class (A the materials that make up most of the year's
+   consumption), its movements over the year, and when it was last
+   counted. A number opens the material. Under it **The agent's reasons**.
+   The page says that an agent wrote both.
+5. Nothing has been counted, blocked or created: **Stock** →
+   **Counts** (`/counts`) is as it was.
+
+**What the person decides.**
+
+6. Under **Decision**: **I followed it**, a comment if you like, **Record
+   the decision**. (**I did something else** and **I set it aside** end
+   here: no count is offered.)
+7. The page now shows **Count them**, with one button for each storage
+   location. **Count the materials at P100/SL01**: the new count's form
+   (`/counts/new`) with the materials filled in. Take out all but two or
+   three, so that the audience does not watch ten be counted: a material
+   on an open count document cannot move until it is posted. Keep
+   **Hinge H20** or **Washer M10**, which take a quantity alone; a
+   material kept in batches takes its count batch by batch. **Create the count
+   document**.
+8. On the count document (`/counts/{id}`) enter the quantities. To show a
+   difference type one hinge less than its book and choose the reason
+   **Missing on the shelf** (CAD 1.50, which posts at once).
+   **Enter the counts**, then **Post the differences**. Above CAD 50.00
+   "The differences wait for approval": **Carla Controller** approves in
+   **Approvals inbox** (`/approvals`).
+9. Optional, as **Ada Admin**: from the recommendation, **Open the
+   session** (`/agent-sessions/{id}`): what the agent was asked and each call its
+   model made. On the stand-in that is one, the recommendation itself.
+
+**What a controller should notice.** The run, not the model, works out
+what is due and ranks it; the agent chooses among those and gives its
+reasons. A line it changes, invents or puts out of order is refused, and so
+is a number no tool returned. It has no
+tool that creates a count, enters a quantity or posts a difference.
+Ines may ask it because her job may read all that it reads, and only a
+person with her job's permission can record the decision. The decision,
+who made it and the count document all stay.
+
+**On the stand-in** the materials, classes, movements and dates are the
+company's real ones, and the proposal is all of them in the run's order;
+the reasons are canned and say so. **On the real Claude API** the agent may
+leave some out and says why in its own words, and reads what earlier
+counts found: do not promise a sentence. The try-out then starts this
+agent's runner only when it was started with its name
+(`TRY_IT_LIVE_RUNNERS=count-agent make try-it`); otherwise the run waits
+(docs/try-it.md, **Asking an agent in live mode**). Each question is a
+paid call.
+
+**Not shown.** A material with serial numbers (the torque wrench) is named
+in the proposal and left out of the count's form, with that said beside
+it: the workspace cannot take serial numbers in a count yet.
+
+**To play it again.** Ask again: what was counted and posted is no longer
+due, the rest is. Live A of section 5 counts the M10 washers: leave them
+for whichever is shown second. To start afresh, `make try-it`.

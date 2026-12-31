@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -164,7 +165,9 @@ func TestAgentScriptRefusals(t *testing.T) {
 		{"a list that is no expression", `{"agent": "a", "system": "^You", "lists": {"l": "("}, "turns": [{"final": "x"}]}`, "list l is no expression"},
 		{"a condition that is no expression", `{"agent": "a", "system": "^You", "turns": [{"calls": [{"when": ["("], "tool": "x", "input": {}}]}]}`, "agent script a, turn 1: \"(\" is no expression"},
 		{"an each that is no expression", `{"agent": "a", "system": "^You", "turns": [{"calls": [{"each": "(", "tool": "x", "input": {}}]}]}`, "each \"(\" is no expression"},
-		{"a value the prompt does not give", `{"agent": "a", "system": "^You", "turns": [{"calls": [{"tool": "x", "input": {"id": "{{close}}"}}]}]}`, "the prompt gives no value for {{close}}"},
+		{"a value the prompt does not give", `{"agent": "a", "system": "^You", "turns": [{"calls": [{"tool": "x", "input": {"id": "{{close}}"}}]}]}`, "give a value for {{close}}"},
+		{"a read that is no expression", `{"agent": "a", "system": "^You", "turns": [{"calls": [{"read": {"r": "("}, "tool": "x", "input": {}}]}]}`, "read r is no expression"},
+		{"a read the tools did not answer", `{"agent": "a", "system": "^You", "turns": [{"calls": [{"read": {"r": "amount ([0-9]+)"}, "tool": "x", "input": {"a": "{{r}}"}}]}]}`, "give a value for {{r}}"},
 		{"a script that is no script", `[`, "the agent script a.json is no script"},
 	}
 	for _, c := range cases {
@@ -338,6 +341,101 @@ func TestShippedScripts(t *testing.T) {
 			}
 		})
 	}
+}
+
+// turn is a request whose session holds one turn per result, each result
+// the text its tools returned, as the agents' tool loop sends it.
+func turn(t *testing.T, system, prompt string, results ...string) string {
+	t.Helper()
+	msgs := []map[string]any{{"role": "user", "content": prompt}}
+	for _, r := range results {
+		msgs = append(msgs, map[string]any{"role": "assistant", "content": []map[string]any{{"type": "tool_use", "id": "x", "name": "y", "input": map[string]any{}}}},
+			map[string]any{"role": "user", "content": []map[string]any{{"type": "text", "text": "not a result"},
+				{"type": "tool_result", "tool_use_id": "x", "content": []map[string]any{{"type": "text", "text": r}}}}})
+	}
+	b, err := json.Marshal(map[string]any{"model": "erp-agent", "system": system, "messages": msgs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestShippedCollections plays the collections agent's script as a session
+// does: it reads the worklist, then each customer's open items and cases,
+// and recommends with the figures the worklist's answer gave, each
+// customer's its own.
+func TestShippedCollections(t *testing.T) {
+	const (
+		company = "0192a000-0000-7000-8000-00000000000c"
+		o1      = "0192a000-0000-7000-8000-00000000000a"
+		o2      = "0192a000-0000-7000-8000-00000000000b"
+		system  = "You prepare a company's collections for a collections specialist to decide: x"
+		prompt  = "Company 3000 (legal entity " + company + "), whose currency is CAD; the key date is 2026-12-30. The worklist's customers:\n" +
+			"Customer BP1 Northwind (Canada) Ltd (business partner " + o1 + "): some of its items are disputed in open cases, not every overdue one.\n" +
+			"Customer BP2 Bayview (business partner " + o2 + "): every overdue item of it is disputed in an open case.\n" +
+			"Your session id is 0192a000-0000-7000-8000-000000000d01."
+		worklist = `{"body":{"items":[{"customer_id":"` + o1 + `","open_amount":{"amount":"9.00","currency":"CAD"},"overdue_amount":{"amount":"3050.00","currency":"CAD"},` +
+			`"oldest_due_date":"2026-12-10","dunning_level":2,"disputed_amount":{"amount":"240.00","currency":"CAD"}},` +
+			`{"customer_id":"` + o2 + `","open_amount":{"amount":"400.00","currency":"CAD"},"overdue_amount":{"amount":"400.00","currency":"CAD"},` +
+			`"oldest_due_date":"2026-12-15","dunning_level":0,"disputed_amount":{"amount":"400.00","currency":"CAD"}}]},"status":200}`
+	)
+	srv := httptest.NewServer(handler(filepath.Join(t.TempDir(), "none"), "", filepath.Join("..", "..", "..", "..", "scripts", "try-it", "agents")))
+	t.Cleanup(srv.Close)
+	play := func(t *testing.T, results ...string) answer {
+		t.Helper()
+		status, got := post(t, srv.URL, turn(t, system, prompt, results...))
+		if status != 200 {
+			t.Fatalf("got %d %s, want 200", status, got)
+		}
+		return decode(t, got)
+	}
+	for played, want := range [][]string{{"getCollectionWorklist", "listDunningRuns"}, {"listOpenItems", "listOpenItems", "listDisputeCases", "listDisputeCases"}} {
+		t.Run(fmt.Sprintf("the reads of turn %d", played+1), func(t *testing.T) {
+			var got []string
+			for _, c := range play(t, []string{worklist}[:played]...).Content {
+				got = append(got, c.Name)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
+	t.Run("the recommendations", func(t *testing.T) {
+		a := play(t, worklist, "{}")
+		if len(a.Content) != 2 {
+			t.Fatalf("got %+v, want two recommendations", a.Content)
+		}
+		wants := []struct{ kind, object, figures, last string }{
+			{"wait_for_dispute", o2, "Overdue 400.00 CAD, the oldest item due 2026-12-15, at dunning level 0; 400.00 CAD disputed in open cases. Customer BP2 Bayview.", "This is the try-out's canned answer"},
+			{"send_reminder", o1, "Overdue 3050.00 CAD, the oldest item due 2026-12-10, at dunning level 2; 240.00 CAD disputed in open cases. Customer BP1 Northwind (Canada) Ltd.",
+				"Draft message: Dear Northwind (Canada) Ltd, 3050.00 CAD of your account is overdue."},
+		}
+		for i, w := range wants {
+			var in struct {
+				Body struct {
+					ObjectID      string `json:"object_id"`
+					Kind, Content string
+				}
+			}
+			if err := json.Unmarshal(a.Content[i].Input, &in); err != nil {
+				t.Fatal(err)
+			}
+			if in.Body.Kind != w.kind || in.Body.ObjectID != w.object {
+				t.Errorf("recommendation %d: got %s on %s, want %s on %s", i+1, in.Body.Kind, in.Body.ObjectID, w.kind, w.object)
+			}
+			if first := strings.Split(in.Body.Content, "\n")[0]; first != w.figures {
+				t.Errorf("recommendation %d: got %q, want %q", i+1, first, w.figures)
+			}
+			if last := lastLine(in.Body.Content); !strings.HasPrefix(last, w.last) {
+				t.Errorf("recommendation %d: got its last line %q, want it to start with %q", i+1, last, w.last)
+			}
+		}
+	})
+	t.Run("the end", func(t *testing.T) {
+		if a := play(t, worklist, "{}", "{}"); a.Stop != "end_turn" {
+			t.Errorf("got %+v, want the final text", a)
+		}
+	})
 }
 
 func lastLine(s string) string { return s[strings.LastIndex(s, "\n")+1:] }
