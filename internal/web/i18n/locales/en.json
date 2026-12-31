@@ -5480,6 +5480,7 @@
   "invcount.due.ask": "Ask the agent what to count",
   "countproposal.title": "Materials to count",
   "countproposal.reasons": "The agent's reasons",
+  "countproposal.unconfirmed": "Some lines could not be confirmed: their material or storage location is not what they say, or could not be read. They stand below as the agent wrote them and are left out of the count.",
   "countproposal.why": "Why it is due",
   "countproposal.serial": "Counted by serial number. The new count document leaves it out: serial numbers cannot be entered here yet.",
   "countproposal.decide.hint": "Your decision is recorded and creates nothing. Once you have followed the proposal, this page leads to the count document of its materials.",

@@ -11,10 +11,9 @@ import (
 func RecommendationDecidePath(id string) string { return RecommendationPath(id) + "/decide" }
 
 // CountProposalRow is a material the count planning agent proposes to
-// count: its number, its description and page ("" when it could not be
-// read), its plant and storage location by code and the storage
-// location's id, why it is due as the agent's run found it, and whether it
-// is counted by serial number.
+// count, as the API has it: its number, description and page, its plant
+// and storage location by code and the storage location's id, and whether
+// it is counted by serial number; Why is the agent's own words.
 type CountProposalRow struct {
 	Material, Description, Path, Place, Location, Why string
 	Serial                                            bool
@@ -25,18 +24,21 @@ type CountProposalRow struct {
 type CountProposalPlace struct{ Place, Path string }
 
 // CountProposal is what a count proposal's page adds to a
-// recommendation's: its materials, the agent's reasons, the decision (nil
+// recommendation's: its materials, the agent's reasons (Unconfirmed: with
+// lines whose material or place is not what they say, or could not be
+// read, which no count is offered for), the decision (nil
 // once decided or for a person who may not decide, Why then saying so),
 // the counts an accepted one leads to, what was just done and the API's
 // refusal of it.
 type CountProposal struct {
-	Rows    []CountProposalRow
-	Reasons string
-	Decide  *RecommendationForm
-	Why     i18n.Key
-	Counts  []CountProposalPlace
-	Done    i18n.Key
-	Refusal *Refusal
+	Rows        []CountProposalRow
+	Reasons     string
+	Unconfirmed bool
+	Decide      *RecommendationForm
+	Why         i18n.Key
+	Counts      []CountProposalPlace
+	Done        i18n.Key
+	Refusal     *Refusal
 }
 
 // countProposalNotices are what was just done, or why it was refused; nil
@@ -59,11 +61,18 @@ func countProposalCards(c CountProposal) []templ.Component {
 		cards = append(cards, countProposalNext(c.Counts))
 	}
 	if len(c.Rows) > 0 {
-		cards = append(cards, ds.Card{Title: ds.M(i18n.CountProposalTitle), Body: countProposalTable(c.Rows)})
+		cards = append(cards, ds.Card{Title: ds.M(i18n.CountProposalTitle), Body: ds.Group(ds.Message{Tone: ds.Warning, Body: ds.M(i18n.AgentText)},
+			countProposalTable(c.Rows))})
 	}
 	if c.Reasons != "" {
-		cards = append(cards, ds.Card{Title: ds.M(i18n.CountProposalReasons), Body: ds.Group(ds.Message{Tone: ds.Warning, Body: ds.M(i18n.AgentText)},
-			ds.Note{Body: ds.Data(c.Reasons), Data: true})})
+		said := []templ.Component{ds.Note{Body: ds.Data(c.Reasons), Data: true}}
+		if c.Unconfirmed {
+			said = append([]templ.Component{ds.Message{Tone: ds.Warning, Body: ds.M(i18n.CountProposalUnconfirmed)}}, said...)
+		}
+		if len(c.Rows) == 0 {
+			said = append([]templ.Component{ds.Message{Tone: ds.Warning, Body: ds.M(i18n.AgentText)}}, said...)
+		}
+		cards = append(cards, ds.Card{Title: ds.M(i18n.CountProposalReasons), Body: ds.Group(said...)})
 	}
 	switch {
 	case c.Decide != nil:
@@ -88,8 +97,7 @@ func countProposalNext(counts []CountProposalPlace) ds.Card {
 	return ds.Card{Title: ds.M(i18n.CountProposalNext), Body: ds.Group(body...)}
 }
 
-// countProposalTable are the materials proposed, in the agent's order. The
-// reason is the agent's run's own words.
+// countProposalTable are the materials proposed, in the agent's order.
 func countProposalTable(rows []CountProposalRow) ds.Table {
 	t := ds.Table{Caption: ds.M(i18n.CountProposalTitle),
 		Columns: columns([]i18n.Key{i18n.InvCountMaterial, i18n.InvCountDescription, i18n.InvCountLocation, i18n.CountProposalWhy})}
@@ -98,11 +106,7 @@ func countProposalTable(rows []CountProposalRow) ds.Table {
 		if r.Serial {
 			why = ds.Group(why, ds.Note{Body: ds.M(i18n.CountProposalSerial), Muted: true})
 		}
-		description := templ.Component(none)
-		if r.Description != "" {
-			description = ds.Data(r.Description)
-		}
-		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(r.Material, r.Path), description, ds.Code(r.Place), why}})
+		t.Rows = append(t.Rows, ds.Row{Cells: []templ.Component{codeLink(r.Material, r.Path), ds.Data(r.Description), ds.Code(r.Place), why}})
 	}
 	return t
 }

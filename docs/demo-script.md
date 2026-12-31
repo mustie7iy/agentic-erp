@@ -803,15 +803,16 @@ only if a difference is above CAD 50.00; Ada Admin to show the agent's
 record). **Time:** about eight minutes. Every step is in the browser.
 
 **Already there.** The story leaves about ten materials due for a count at
-the plant **P100**: received, issued or sold and never counted since, in
-both storage locations. Ines accepted one earlier proposal in the story and counted
-what it named.
+the main store (**SL01**) of the plant **P100**, moved this year and never
+counted there, from cutting oil and hinges to desk lamps. In the story Ines accepted one earlier proposal, Wade
+counted what it named and Ines posted it.
 
 **Ask (Ines).**
 
 1. Sign in as **Ines Inventory**. **Stock** → **Counts due**
-   (`https://127.0.0.1:39192/counts/due`), plant **P100**. The list shows
-   the materials with a counting interval of their own: the M10 washers.
+   (`https://127.0.0.1:39192/counts/due`). Choose the plant **P100 Toronto
+   plant** and **Show results**: the page opens on another plant. The list
+   shows what has a counting interval of its own and is due: the M10 washers.
    Say that most of the stock has no interval, so this list is not the
    whole answer.
 2. **Ask the agent what to count**. The form (`/agent-runs/new`) opens with
@@ -827,10 +828,10 @@ what it named.
    count**: each material by number and description, where it lies, and why it is
    due: its class (A the materials that make up most of the year's
    consumption), its movements over the year, and when it was last
-   counted. A number opens the material. Under it **The agent's reasons**,
-   marked as an agent's words.
+   counted. A number opens the material. Under it **The agent's reasons**.
+   The page says that an agent wrote both.
 5. Nothing has been counted, blocked or created: **Stock** →
-   **Count documents** (`/counts`) is as it was.
+   **Counts** (`/counts`) is as it was.
 
 **What the person decides.**
 

@@ -1383,9 +1383,12 @@ not decided on a screen, and led nowhere.
 - The **recommendation's page** of a `count_proposal` names each
   material by number and description with why it is due, the ids of the
   lines left out, and sets the model's reasons apart as an agent's
-  words. It reads the lines by the form this agent's check enforces, so
-  the model's wording cannot break it; a line of another form is shown
-  as text.
+  words. A line's form is held by this agent's own run alone; the API
+  stores what any agent records under the kind. So the page takes a line
+  as a claim: it looks its ids up among the plant's materials and shows
+  the material and place the API gives, and a line whose material, number
+  or storage location is not what it says, or could not be read, is
+  shown as text, said to be unconfirmed, and never offered for a count.
 - The person decides there (`POST /recommendations/{id}/decide`,
   `decideRecommendation`, people's alone). The page decides this kind
   only: a kind whose acceptance does something (a replenishment order,
@@ -1395,8 +1398,9 @@ not decided on a screen, and led nowhere.
   storage location, its materials filled in, for a person who may create
   one. Nothing happens on acceptance, as before: the count document is
   the person's own act. A material with serial numbers is left out and
-  that is said beside it, since the workspace's count takes a quantity
-  alone and the API refuses that for it (`inventory.serial_required`).
+  that is said beside it: its document would be created and block its
+  stock, and then take no count, since the workspace enters a quantity
+  alone, which the API refuses for it (`inventory.serial_required`).
 - In the story the inventory controller's job may ask agents for runs:
   it already held every read of this agent.
 

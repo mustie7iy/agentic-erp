@@ -42,15 +42,20 @@ var countAgentReads = []string{permReadStock, permReadMaterials}
 // opCountMaterials names a proposal's materials.
 var opCountMaterials = Operation{ID: "listMaterials", HiddenBy: permReadMaterials}
 
-// countMaterialsMax is the page of the plant's materials a proposal's are
-// named from, the API's largest: one beyond it keeps the number its line
-// gives.
-const countMaterialsMax = 500
+// countMaterialsMax is the page of the plant's materials read, the API's
+// largest, and countMaterialsPages how many of them at most a proposal's
+// materials are looked for in; one not found is not offered for a count.
+const (
+	countMaterialsMax   = 500
+	countMaterialsPages = 20
+)
 
-// countLine is the line a proposal names a material by, which the agent's
-// run holds the model to, word for word (countagent's candidate.text):
-// the material's number, its plant and storage location, their ids, and
-// why it is due. A line of another form is text like any other.
+// countLine is the line a proposal names a material by (countagent's
+// candidate.text): the material's number, its plant and storage location,
+// their ids, and why it is due. The agent's own run holds its model to it,
+// but the API stores what any agent records, so a line is only a claim:
+// its ids are looked up and what they are is the API's to say
+// (countRow). A line of another form is text like any other.
 var countLine = regexp.MustCompile(`^Count (.+) at (\S+/\S+) \(material ([0-9a-f-]{36}), storage location ([0-9a-f-]{36})\): (.+)$`)
 
 // isCountProposal says whether the recommendation is the count planning
@@ -67,11 +72,17 @@ func recommendationText(rc gen.Recommendation) string {
 	}
 	lines := strings.Split(rc.Content, "\n")
 	for i, l := range lines {
-		if c := countLine.FindStringSubmatch(strings.TrimSpace(l)); c != nil {
-			lines[i] = c[1] + " (" + c[2] + "): " + c[5]
-		}
+		lines[i] = countLineText(l)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// countLineText is a proposal's line without the ids it carries.
+func countLineText(l string) string {
+	if c := countLine.FindStringSubmatch(strings.TrimSpace(l)); c != nil {
+		return c[1] + " (" + c[2] + "): " + c[5]
+	}
+	return l
 }
 
 // askCountAgent is the form that asks the count planning agent about the
@@ -92,31 +103,34 @@ func (s *Server) askCountAgent(ctx context.Context, m me, plants []gen.OrgUnit, 
 }
 
 // countProposal is the count proposal as its page shows it, nil for any
-// other recommendation: the materials its lines name, each by the number
-// and description the API gives its id, the agent's reasons, the decision
-// while it is open and, once accepted, the count of its materials.
+// other recommendation: the materials its lines name, each as the API has
+// it, the agent's reasons with the lines that could not be confirmed, the
+// decision while it is open and, once accepted, the count of its
+// materials.
 func (s *Server) countProposal(r *http.Request, p *person, m me, got *gen.GetRecommendationOKHeaders, t typed, refused *ui.Refusal) *ui.CountProposal {
 	v := got.Response
 	if !isCountProposal(v) {
 		return nil
 	}
 	c := &ui.CountProposal{Refusal: refused}
-	if r.URL.Query().Get("done") == "decided" {
+	if v.Outcome.Set && r.URL.Query().Get("done") == "decided" {
 		c.Done = i18n.InvoiceDoneDecided
 	}
-	materials := s.countMaterials(r.Context(), m, v.ObjectID)
+	lines := strings.Split(v.Content, "\n")
+	materials := s.countMaterials(r.Context(), m, v.ObjectID, lines)
 	var reasons []string
-	for _, l := range strings.Split(v.Content, "\n") {
+	for _, l := range lines {
 		found := countLine.FindStringSubmatch(strings.TrimSpace(l))
 		if found == nil {
 			reasons = append(reasons, l)
 			continue
 		}
-		row := ui.CountProposalRow{Material: found[1], Place: found[2], Location: found[4], Why: found[5]}
-		if mt, known := materials[found[3]]; known {
-			row.Material, row.Description, row.Path, row.Serial = mt.Number, mt.Description, ui.MaterialPath(found[3]), mt.SerialManaged
+		if row, ok := countRow(materials[found[3]], v.ObjectID, found); ok {
+			c.Rows = append(c.Rows, row)
+			continue
 		}
-		c.Rows = append(c.Rows, row)
+		c.Unconfirmed = true
+		reasons = append(reasons, countLineText(l))
 	}
 	c.Reasons = strings.TrimSpace(strings.Join(reasons, "\n"))
 	switch {
@@ -132,10 +146,28 @@ func (s *Server) countProposal(r *http.Request, p *person, m me, got *gen.GetRec
 	return c
 }
 
+// countRow is a line's material (the zero one when it was not read) at the
+// storage location the line's id is, both by the API's codes; false when
+// the material is not kept there under the proposal's plant or the line
+// says another number or place than its ids are.
+func countRow(mt gen.Material, plant uuid.UUID, line []string) (ui.CountProposalRow, bool) {
+	for _, pl := range mt.Plants {
+		for _, l := range pl.StorageLocations {
+			place := pl.PlantCode + "/" + l.Code
+			if pl.PlantID == plant && l.StorageLocationID.String() == line[4] && mt.Number == line[1] && place == line[2] {
+				return ui.CountProposalRow{Material: mt.Number, Description: mt.Description, Path: ui.MaterialPath(mt.ID.String()), Place: place,
+					Location: line[4], Why: line[5], Serial: mt.SerialManaged}, true
+			}
+		}
+	}
+	return ui.CountProposalRow{}, false
+}
+
 // countProposalCounts are the new count document's forms for the
 // proposal's materials, one for each storage location in the proposal's
-// order. A material with serial numbers is left out: the workspace's
-// count takes a quantity alone, which the API refuses for it.
+// order. A material with serial numbers is left out: the document would be
+// created and block its stock, and then take no count, since the
+// workspace enters a quantity alone, which the API refuses for it.
 func countProposalCounts(plant string, rows []ui.CountProposalRow) []ui.CountProposalPlace {
 	var out []ui.CountProposalPlace
 	numbers := map[string][]string{}
@@ -154,19 +186,36 @@ func countProposalCounts(plant string, rows []ui.CountProposalRow) []ui.CountPro
 	return out
 }
 
-// countMaterials are the plant's materials by id, a page of them, none
-// for a person who may not read materials or when they could not be read:
-// the proposal then names them by the numbers its lines give.
-func (s *Server) countMaterials(ctx context.Context, m me, plant uuid.UUID) map[string]gen.Material {
-	page, ok := listed[*gen.MaterialPage](ctx, s, m, permReadMaterials, "listMaterials", func() (any, error) {
-		return s.API.ListMaterials(ctx, gen.ListMaterialsParams{PlantID: gen.NewOptUUID(plant), PageSize: gen.NewOptInt32(countMaterialsMax)})
-	})
-	if !ok {
-		return nil
+// countMaterials are the materials the lines name, by id, looked for in
+// the plant's, page by page until all are found; fewer when one is not
+// the plant's, a page could not be read or the person may not read
+// materials.
+func (s *Server) countMaterials(ctx context.Context, m me, plant uuid.UUID, lines []string) map[string]gen.Material {
+	wanted := map[string]bool{}
+	for _, l := range lines {
+		if c := countLine.FindStringSubmatch(strings.TrimSpace(l)); c != nil {
+			wanted[c[3]] = true
+		}
 	}
-	out := make(map[string]gen.Material, len(page.Items))
-	for _, mt := range page.Items {
-		out[mt.ID.String()] = mt
+	out := make(map[string]gen.Material, len(wanted))
+	params := gen.ListMaterialsParams{PlantID: gen.NewOptUUID(plant), PageSize: gen.NewOptInt32(countMaterialsMax)}
+	for range countMaterialsPages {
+		if len(out) == len(wanted) {
+			break
+		}
+		page, ok := listed[*gen.MaterialPage](ctx, s, m, permReadMaterials, "listMaterials", func() (any, error) { return s.API.ListMaterials(ctx, params) })
+		if !ok {
+			break
+		}
+		for _, mt := range page.Items {
+			if id := mt.ID.String(); wanted[id] {
+				out[id] = mt
+			}
+		}
+		if !page.NextPageToken.Set {
+			break
+		}
+		params.PageToken = page.NextPageToken
 	}
 	return out
 }

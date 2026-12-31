@@ -5480,6 +5480,7 @@
   "invcount.due.ask": "Demander à l'agent quoi compter",
   "countproposal.title": "Articles à compter",
   "countproposal.reasons": "Les motifs de l'agent",
+  "countproposal.unconfirmed": "Certaines lignes n'ont pas pu être confirmées : leur article ou leur magasin n'est pas celui qu'elles indiquent, ou n'a pas pu être lu. Elles figurent ci-dessous telles que l'agent les a écrites et sont exclues du comptage.",
   "countproposal.why": "Pourquoi le comptage est dû",
   "countproposal.serial": "Compté par numéro de série. Le nouveau document d'inventaire le laisse de côté : les numéros de série ne peuvent pas encore être saisis ici.",
   "countproposal.decide.hint": "Votre décision est consignée et ne crée rien. Une fois la proposition suivie, cette page mène au document d'inventaire de ses articles.",

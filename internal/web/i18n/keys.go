@@ -5641,6 +5641,7 @@ const (
 	InvCountDueAsk                    Key = "invcount.due.ask"
 	CountProposalTitle                Key = "countproposal.title"
 	CountProposalReasons              Key = "countproposal.reasons"
+	CountProposalUnconfirmed          Key = "countproposal.unconfirmed"
 	CountProposalWhy                  Key = "countproposal.why"
 	CountProposalSerial               Key = "countproposal.serial"
 	CountProposalDecideHint           Key = "countproposal.decide.hint"
