@@ -156,7 +156,8 @@ func accrualCards(ap AccrualPage) []templ.Component {
 		cards = append(cards, ds.Card{Title: ds.M(i18n.ClosingAccrualRejectTitle), Body: ds.Note{Body: ds.M(ap.Why)}})
 	}
 	return append(cards, journalLinks(journalLink{ap.Parked, i18n.ClosingAccrualParkedLink}, journalLink{ap.Entry, i18n.ClosingAccrualEntryLink},
-		journalLink{ap.Reversal, i18n.ClosingAccrualReversalLink}, journalLink{ap.Close, i18n.ClosingAccrualClose}, journalLink{ap.Audit, i18n.AuditLink})...)
+		journalLink{ap.Reversal, i18n.ClosingAccrualReversalLink}, journalLink{ap.Close, i18n.ClosingAccrualClose}, journalLink{ap.Session, i18n.ClosingAgentSessionLink},
+		journalLink{ap.Audit, i18n.AuditLink})...)
 }
 
 // accrualFacts are what the agent proposes: its description and reason

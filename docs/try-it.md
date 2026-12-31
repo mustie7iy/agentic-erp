@@ -190,13 +190,12 @@ runs**. **What it shows:** the story's runs for Maple Industries Canada:
 two released (one of CAD 180,108.81, which needed two approvals besides
 Tom's) and two rejected. Open a run to see its payments by supplier, bank
 accounts shown by their last four characters only, and the bank file it
-produced. The story ends with supplier invoices due and unpaid: most
-of the close's monthly invoices of Rideau IT Services and Laurentian
-Paper, and
-two it posts last for this, Tyrell's TY-6001 (CAD 2,730.00) and Cabot
-Components' CC-4410 (CAD 1,942.50), so Tom can propose a run for Maple
-from RBC in CAD; above CAD 4,000.00 its release needs a second person's
-approval first.
+produced. The story ends with supplier invoices due and unpaid: most of
+the close's monthly invoices of Rideau IT Services and Laurentian Paper,
+small older ones of Prairie Freight and Fundy Chemicals, and two it posts
+for this, Tyrell's TY-6001 (CAD 2,730.00) and Cabot Components' CC-4410
+(CAD 1,942.50), so Tom can propose a run for Maple from RBC in CAD; above
+CAD 4,000.00 its release needs a second person's approval first.
 
 ### 10. The bank
 
@@ -261,8 +260,10 @@ today's month for Maple Industries Canada, as a real close does, then
 unlocks it again through an approved unlock request and closes and locks
 the previous month instead. So you can post today in Maple (goods
 receipts, billing, invoices), while **Period close** still shows a closed,
-locked month. Period close still shows today's close as signed off while
-its periods are open (it reopens on its next change), the group MAPLE's
+locked month. The **Close cockpit** shows today's close open again: after
+its sign-off late invoices arrived, and the close agent proposed an
+accrual and a comment on a variance that wait for **Carla Controller**
+(docs/demo-script.md, **Journey 4**). The group MAPLE's
 final run for this month reads as stale, and in January the locked month
 is last year's December. Everything the story made can be looked at.
 
@@ -681,7 +682,7 @@ story's calls keep the 0.00 USD they were recorded at. The prices are in
 `scripts/try-it/model-prices.json`.
 
 **The agents' budgets.** The story gives each agent a monthly budget of
-2.00 USD (the forecast agent 5.00). Before each call the product holds
+2.00 USD (the forecast and the close agent 5.00). Before each call the product holds
 what the call could cost at most (all 16,000 output tokens it may ask
 for, about 0.32 USD, plus its input), and settles it at the real cost
 after; so an agent is refused once its month's real spending leaves less

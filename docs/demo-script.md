@@ -143,8 +143,9 @@ Treasury Manager, Fiona Finance Director.
    Industries Canada**, apply: each account by period, in the transaction
    currency and in CAD; click an account for the entries behind it;
    **Download as CSV**.
-3. **Finance** → **Close cockpit**: this month's close, its checklist,
-   signed off by Fiona. **Period close**: this month open again (the
+3. **Finance** → **Close cockpit**: this month's close and its checklist.
+   Fiona signed it off; it is open again, because late invoices and the
+   close agent's proposals came after (Journey 4). **Period close**: this month open again (the
    story unlocked it so the try-out can post), the previous month closed
    and locked.
 4. Sign in as **Alex Payables**. **Finance** → **Supplier invoices**:
@@ -185,8 +186,9 @@ decision is recorded with its comment.
   Tara released.
 - **Live, if time allows (Tom, Tara, Fiona, Tara).** The story ends with
   supplier invoices due and unpaid in Maple: the close's monthly invoices
-  of Rideau IT Services and Laurentian Paper, and two posted last for
-  this, Tyrell Office Products' TY-6001, CAD 2,730.00, and Cabot
+  of Rideau IT Services and Laurentian Paper, small older ones of Prairie
+  Freight and Fundy Chemicals (Journey 4), and two posted for this,
+  Tyrell Office Products' TY-6001, CAD 2,730.00, and Cabot
   Components' CC-4410, CAD 1,942.50. As **Tom Treasurer**,
   **Propose a payment run** for Maple, house bank RBC, CAD; then as
   **Tara Treasury Manager**, **Release the run**: "The run is above its
@@ -709,7 +711,6 @@ recommendation on TY-7001 was scripted, not a model's: say so.
 (a second time: "This document has already been captured."). For a second
 showing run `make try-it` again.
 
-
 ## Journey 2: bank statement lines matched to customer invoices
 
 About ten minutes. **People:** Tom Treasurer, then Ruth Receivables; two
@@ -881,3 +882,95 @@ is a paid call.
 
 **To play it again.** Ask again: nothing was changed, and each run adds
 its own recommendations. No reset is needed.
+
+## Journey 4: the close assistant explains a variance and proposes an accrual
+
+About ten minutes. **Person:** Carla Controller, alone. **The point for a
+controller:** the agent does the reading a month-end asks for and shows
+what it read; nothing it writes is in the ledger or in the report until a
+person accepts it. Everything is Maple Industries Canada's, in CAD.
+
+**Already there** (the story made it on its own day). This month's close
+was signed off, then late invoices came. The close agent ran twice, and
+left two things to decide:
+
+| What waits | The figure | What it rests on |
+|---|---|---|
+| A comment on **530000 IT Services** against the previous period | 4,200.00, against 0.00 | one journal entry: Rideau IT Services' invoice for a replaced server |
+| An accrual on **6200 Rent** for Prairie Freight's pallet storage | 120.00 | its invoices of the three months before, 120.00 each; none for this month |
+
+Both were made with the stand-in for the model, so the words are scripted:
+say so. The agent's run cannot be started from a screen today; it was
+started by a command. Say so if asked.
+
+**The variance.**
+
+1. Sign in as **Carla Controller**. **Finance** → **Close cockpit**
+   (`/closing`), choose Maple, open this month's close (`/closing/{id}`):
+   it is open again.
+2. **Variances** (`/closing/{id}/variances`). **Compare with** Previous
+   period, **Rows** Not explained, apply. The thresholds are Maple's
+   configuration: 500.00 and 10 %. Point at 530000 IT Services: 4,200.00
+   against nothing, one agent proposal waiting.
+3. Open the row's **Comments** (`/closing/{id}/comments`), then the
+   proposed comment (`/variance-comments/{id}`). Read the text: the
+   figure, and the one invoice that makes it.
+4. **Entries cited**: open the entry (`/journal/entries/{id}`). The
+   4,200.00 is there. Go back.
+5. **What the agent read and did** (`/agent-sessions/{id}`): the close, the
+   variance report, the account's entries, then one proposal. Go back.
+6. **Accept the comment**, as it is or with words of your own under **Text
+   in its place**: "The comment is accepted: it explains the row." The
+   comment keeps who proposed it and who accepted it.
+
+**The accrual.**
+
+7. **Finance** → **Accruals** (`/accruals`), **Proposed**: one line,
+   pallet storage, 120.00. Open it (`/accruals/{id}`). Read the reason.
+8. Under **What it rests on**, open one of the three invoices (`/invoices/{id}`),
+   and go back. **What the agent read and did** is here too.
+9. **Open its parked entry** (`/journal/parked/{id}`): expense against
+   accrued liabilities, not in the ledger. **Post the entry**: "The entry
+   is posted."
+10. **Open the journal entry it was posted as** (`/journal/entries/{id}`):
+    this is the accrual in the ledger, posted by Carla. The proposal's
+    page now reads **Posted**.
+
+**Or say no.** In place of steps 9 and 10, on the proposal's page give a
+reason, "We gave the storage up last month.", and reject it: its parked
+entry is cancelled, nothing is posted, and the page keeps the reason and
+who gave it. One proposal waits, so choose one of the two endings.
+
+**What a controller should notice.** The agent holds no permission to
+post, to accept a comment or to sign off a close. The accrual rests on
+invoices one can open, the explanation on an entry one can open. The
+person may change the entry before posting it, and the proposal then says
+so. If the row's figures change after a comment was accepted, the report
+says **Comment out of date**: 6000 Office and administrative expenses is
+such a row in the same report, and the agent left it to a person. The
+close cannot be signed off again until its checks pass.
+
+**The agent run by hand, on the real model.** Only in a try-out started on
+the real model (docs/try-it.md), and only when the product owner has said
+yes to the cost. Fundy Chemicals' waste collection, 95.00 a month, was
+invoiced for the last three months and not for this one, after the agent
+had run; and 530000 has no current comment against the same period last year.
+In a second Terminal window:
+
+```
+D=${TMPDIR:-/tmp}/erp-try-it; . "$D/work/close-journey.env"
+export ERP_API_URL=http://127.0.0.1:39180 ERP_ADMIN_URL=http://127.0.0.1:39190
+export ERP_AGENT_TOKEN=$("$D/bin/erp" token -tenant "$(jq -r .tenant_id "$D/people.json")" -subject close-agent)
+"$D/bin/erp" agent close-accruals -close "$CLOSE"
+"$D/bin/erp" agent close-variances -close "$CLOSE" -basis prior_year
+```
+
+Run the accruals first and decide them before the second command: an
+accrual posted afterwards changes its account's row, and a comment on that
+row is then out of date. The agent may propose more than this, or nothing
+and say why. Its words are its own: do not promise the audience a
+sentence.
+
+**To play it again.** The decisions stay. Stop the try-out (Ctrl-C) and
+`make try-it` tells the story anew. To rehearse without using it up, stop
+before the last button of steps 6 and 9: opening pages changes nothing.
