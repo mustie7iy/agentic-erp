@@ -197,8 +197,9 @@ is kept under Administration, with the report of unlisted numbers.
    Unchanged here; which schemes count is his decision.
 3. Tax a company accounts for itself on a non-resident's supply (reverse
    charge) is not stopped for the review, as the invoice states no tax.
-4. A down payment to such a supplier with a tax code is refused outright.
-   Whether it needs a review step of its own is open.
+4. A down payment to such a supplier with a tax code is refused outright,
+   and one open before stays unpaid (kept, section 4). Whether a review
+   step of its own should one day let it through is open.
 
 Not open: the pattern of `AE_EXCISE_TRN`. The product owner put it in the
 backlog on 30 December 2026; until then the scheme has none and any
