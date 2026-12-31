@@ -41,6 +41,7 @@ func scrfinComponents() map[string]templ.Component {
 		"receipt proposal accepted":     receiptProposalDocument(receiptProposalDocOf("accepted")),
 		"receipt proposal rejected":     receiptProposalDocument(receiptProposalDocOf("rejected")),
 		"receipt proposal superseded":   receiptProposalDocument(receiptProposalDocOf("superseded")),
+		"receipt proposal assistant":    receiptProposalDocument(receiptProposalDocOf("assistant")),
 		"ar unapplied proposals":        arUnappliedPage(ArUnappliedList{Rows: []ArUnappliedRow{waiting, proposed, arUnappliedRow(false)}, Proposals: "/receipt-proposals?legal_entity_id=c1", Run: &run}),
 		"ar unapplied proposals refuse": arUnappliedPage(ArUnappliedList{Refusal: &r, Run: &run}),
 		"new ar receipt proposed":       arReceiptFormPage(ArReceiptForm{Receipt: &waiting}),
@@ -59,13 +60,14 @@ func receiptProposalList() ReceiptProposalList {
 		Rows: []ReceiptProposalRow{{Path: "/receipt-proposals/1", Company: "2000 Acme GmbH", Receipt: "100000007", Created: day,
 			Status: Label{Key: i18n.RcptPropStatusOpen, Raw: "open"}, Rule: Label{Key: i18n.RcptPropRuleReference, Raw: "invoice_reference"},
 			Confidence: Label{Key: i18n.RcptPropConfidenceHigh, Raw: "high"}, Payer: PartyName{Number: "C4711", Name: "Northwind"}, Amount: Money{"40.00", "EUR"}},
-			{Path: "/receipt-proposals/2", Receipt: "100000008", Created: day, Status: Label{Raw: "parked"}, Rule: Label{Raw: "assistant"},
+			{Path: "/receipt-proposals/2", Receipt: "100000008", Created: day, Status: Label{Raw: "parked"}, Rule: Label{Raw: "robot"},
 				Confidence: Label{Raw: "certain"}, Amount: Money{"5.00", "EUR"}}}}
 }
 
 // receiptProposalDocOf is a proposal in the status: open, with both
 // decisions and what is wrong with each; accepted, naming its payment and
-// who decided; rejected, with its reason; superseded.
+// who decided; rejected, with its reason; superseded; or, of the
+// assistant, naming its agent and session.
 func receiptProposalDocOf(status string) ReceiptProposalDoc {
 	d := ReceiptProposalDoc{Company: "2000 Acme GmbH", Reason: "The remittance text names document DR000014.", Status: Label{Raw: status},
 		Rule: Label{Key: i18n.RcptPropRuleReference, Raw: "invoice_reference"}, Confidence: Label{Key: i18n.RcptPropConfidenceHigh, Raw: "high"},
@@ -82,6 +84,9 @@ func receiptProposalDocOf(status string) ReceiptProposalDoc {
 			RejectKey: "k2", Date: "x", DateError: i18n.FilterDateInvalid, Reason: "", ReasonError: i18n.ActionReasonNeeded}
 	case "accepted":
 		d.Payment, d.PaymentPath, d.DecidedAt, d.DecidedBy = "IP100000", "/receipts/9", &at, &Name{Text: "Alex"}
+	case "assistant":
+		d.Status, d.Rule = Label{Key: i18n.RcptPropStatusOpen, Raw: "open"}, Label{Key: i18n.RcptPropRuleAssistant, Raw: "assistant"}
+		d.Agent, d.SessionPath = &Name{Text: "Receipt matching agent", Agent: true}, "/agent-sessions/5"
 	case "rejected":
 		d.DecisionReason, d.DecidedAt = "Another customer's payment.", &at
 	}
@@ -100,12 +105,15 @@ func TestScrfinViews(t *testing.T) {
 		"NewExpense said": {[]string{`name="exp_currency"`, `value="SEK"`, "No average rate from SEK.", "Paid in", `maxlength="3"`}, nil},
 		"ReceiptProposals": {[]string{"Receipt proposals", `action="/receipt-proposals/propose"`, "Propose matches", `name="legal_entity_id"`, "Choose the company.",
 			"Receipts looked at: 3. Proposals made: 2. Proposals superseded because they no longer held: 1.", `href="/receipt-proposals/1"`,
-			"Rule: invoice named in the payment&#39;s text", "High", "40.00", "EUR", "parked", "assistant", "certain", `href="/receipts/unapplied?legal_entity_id=c1"`,
+			"Rule: invoice named in the payment&#39;s text", "High", "40.00", "EUR", "parked", "robot", "certain", `href="/receipts/unapplied?legal_entity_id=c1"`,
 			`href="/receipt-proposals?status=all"`, `href="/receipt-proposals?page=t2"`}, nil},
 		"receipt proposals empty": {[]string{"No receipt proposals here."}, []string{`action="/receipt-proposals/propose"`}},
 		"ReceiptProposal": {[]string{`action="/receipt-proposals/1/accept"`, `action="/receipt-proposals/1/reject"`, `name="if_match"`, `value="k1"`, `value="k2"`,
 			"Accepting applies the receipt", "Accept and apply the receipt", "Reject the proposal", `href="/journal/entries/14"`, `href="/customers/1"`,
-			`href="/journal/entries/7"`, `href="/bank/statements/1"`, "The remittance text names document DR000014.", "Open amount", "40.00"}, nil},
+			`href="/journal/entries/7"`, `href="/bank/statements/1"`, "The remittance text names document DR000014.", "Open amount", "40.00"},
+			[]string{"Proposed by", "What the agent read and did"}},
+		"receipt proposal assistant": {[]string{"Assistant: an agent, not a rule", "Proposed by", "Receipt matching agent", `href="/agent-sessions/5"`,
+			"What the agent read and did"}, nil},
 		"receipt proposal accepted":   {[]string{`href="/receipts/9"`, "IP100000", "Alex", "Decided by"}, []string{`action="/receipt-proposals/1/accept"`}},
 		"receipt proposal rejected":   {[]string{"Another customer&#39;s payment.", "Reason for the rejection"}, []string{"Decided by"}},
 		"receipt proposal superseded": {[]string{"This proposal no longer holds"}, nil},

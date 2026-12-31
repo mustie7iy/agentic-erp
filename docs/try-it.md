@@ -167,15 +167,21 @@ ten received, so it was refused, held and cancelled) and reversed.
 Open one to see its lines, its match with the order and the goods
 receipt, and, for the scanned one, the scan beside it. **Capture an
 invoice from its document** is where Alex uploads the next one. The
-try-out has no sample scan of a Maple invoice to upload: the story's own,
-`TY-5002.pdf` in the try-out's `work` folder, is a file the story makes
-(a line naming Tyrell's invoice and order, then blank space, 6 MB),
-captured already, so uploading it again is refused as captured before.
-The stand-in model does not read a document: it answers with the last
-canned answer the story gave it (a customer's order, step 99), so a
-capture on the stand-in reads nothing of the upload. A real reading needs
-the real Claude API (below) and a PDF of an invoice from a Maple supplier
-that prints one of Maple's open purchase orders.
+story leaves him one: `TY-7002.pdf` in the try-out's `work` folder (the
+window that says **The web workspace is open** prints its path), Tyrell's
+invoice of ten side tables, priced above their order, so its match holds
+it. The stand-in model does not read a document: it answers every capture
+with what that page prints, so capture no other file on the stand-in, and no customer's order (it is
+refused: the answer is no order). A
+real reading needs the real Claude API (below). The same document is
+captured once; again it is refused as captured before.
+
+**TY-7001**, under **On hold**, is the same case one step further: the
+invoice exceptions agent has recommended what to do, and the exception
+waits for Priya. docs/demo-script.md, **Journey 1**, plays both. That
+agent is started by **Ask the agent** on a held invoice's page, for that
+invoice alone; on the stand-in it answers with a canned text that says so
+(`scripts/try-it/agents/invoices.json`).
 
 ### 9. Payment runs, as Tom Treasurer
 
@@ -391,8 +397,8 @@ Sign in as **Ada Admin** and open **Administration**.
   after the story shows here at its real cost.
   **Agent runs** lists the runs people asked agents for, newest first,
   and **Ask an agent** (there, for a person whose role may request agent
-  runs) asks one of the sixteen recommending agents for a run with its
-  parameters as plain fields. Six of them answer in the try-out (see
+  runs) asks one of the seventeen recommending agents for a run with its
+  parameters as plain fields. Seven of them answer in the try-out (see
   **Asking an agent in the try-out** below): their runner picks the run
   up within seconds, and its page names the agent that picked it up and
   shows the recommendation it made, a canned answer of the try-out, not
@@ -534,7 +540,8 @@ person per job (ADR-0052, the crawl).
 Once the story has ended, the try-out starts a runner (`erp agent serve`,
 ADR-0086) for each agent below, with the agent's own pass, so a run a
 person asks for on **Administration**, **Agent runs**, **Ask an agent**
-(Ada may ask for any of them) is picked up within seconds and ends with a
+(Ada may ask for any of them), or Alex on a held supplier invoice's page
+(**Ask the agent**), is picked up within seconds and ends with a
 recommendation. The answers are **canned**: the model stand-in answers
 each of these agents from a script of the try-out
 (`scripts/try-it/agents`), never a model, and every answer says so. They
@@ -549,6 +556,7 @@ beyond "a person reviews it":
 | Access: segregation of duties (`access-sod`) | the conflicts the run computed, or none |
 | Access: access review (`access-review`) | for each principal the kind and first line the run computed |
 | Integration monitoring (`integration-monitor`) | investigate each failing connector, subscription or bank file the run found; when nothing is failing, the run fails saying so |
+| Supplier invoice exceptions (`invoices`) | on the one held invoice asked about: the reason the match held it, for a person to review; an invoice not on hold, or with a recommendation still open, is refused before a run starts |
 | Count planning (`count-plan`) | count every material the run listed as due at the plant, in its order; when nothing is due, the run fails saying so |
 
 The other ten agents get no runner in the try-out, so their runs stay
@@ -636,9 +644,10 @@ The other outside systems stay stand-ins.
 
 **Asking an agent in live mode.** In live mode the try-out starts no
 agent runner: each run a runner picks up would be a real, paid call that
-nobody watches. A run asked for on **Ask an agent** waits, **Waiting for a
-runner**, until you start the agent's runner yourself; the window that
-says **The try-out is now LIVE** prints the command. For the risk agent,
+nobody watches. A run asked for on **Ask an agent**, or with **Ask the
+agent** on a held invoice's page, waits, **Waiting for a runner**, until you start the agent's runner yourself; the window that
+says **The try-out is now LIVE** prints the command. For the risk agent
+(for the invoice exceptions agent put `ap-agent` for both `risk-agent`),
 from the try-out's `work` folder:
 `ERP_AGENT_TOKEN=$(ERP_ADMIN_URL=http://127.0.0.1:39190 ../bin/erp token -tenant $(cat tokens/risk-agent.tenant) -subject risk-agent) ERP_API_URL=http://127.0.0.1:39180 ../bin/erp agent serve`.
 It claims the oldest run asked for of its agent, runs the agent as

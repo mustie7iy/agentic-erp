@@ -3248,9 +3248,18 @@ and gains no receivables access." Built so, on the agents' pattern
   certification report under `evals/results`, and by ADR-0039 a profile
   of this type is certified for no level until a live run is committed
   (or waived by the tenant's administrator, as ADR-0039 allows).
-- **Not built.** A screen (the proposals' list and their accept and
-  reject are API-only, as slice A's); a way to start the run from the
-  portal; a scheduled run over all unmatched receipts; counting the
+- **The screens** (batch scr149 and agent journey 2). The proposals'
+  list and page show the assistant's proposals with the rules', found by
+  "Assistant: an agent, not a rule", and the page names the agent and,
+  for a person who may read agents' sessions (`agents.session.read`),
+  links the session. A bank statement's line shows the payer's name and
+  what each payment says, the first five of a batch booking. The journey
+  from a bank line to a decided proposal is played in the browser suite
+  (`TestJourneyBankLinesToInvoices`), its story data is made at the end
+  of walkthrough step 222 (`receipt_journey`) and its demonstration is
+  `docs/demo-script.md`, Journey 2.
+- **Not built.** A way to start the run from the portal; a scheduled run
+  over all unmatched receipts; counting the
   assistant's decided proposals in
   `erp_agent_proposals_decided_total`; proposals with a difference or
   for several customers.

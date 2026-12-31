@@ -143,6 +143,7 @@ func (s *Server) agentRunRefused(w http.ResponseWriter, r *http.Request, p *pers
 	switch prob.Code {
 	case "agents.invalid_parameters":
 		f.Errors = a.errorsOf(prob.Errors)
+		agentRunInvoiceRefused(prob, &f)
 	case "identity.permission_missing":
 		f.Detail = prob.Detail.Or("")
 	case "agents.run_in_progress":
@@ -153,6 +154,21 @@ func (s *Server) agentRunRefused(w http.ResponseWriter, r *http.Request, p *pers
 		}
 	}
 	s.showAgentRunForm(w, r, p, m, int(prob.Status), a, f)
+}
+
+// agentRunInvoiceRefused says why the exceptions agent does not look into
+// the invoice as the refusal itself, a person having come from the
+// invoice's page rather than typed its id, with the way back to it.
+func agentRunInvoiceRefused(prob gen.Problem, f *ui.AgentRunForm) {
+	field := ui.FieldAgentRunParam + runInvoice
+	for _, fe := range prob.Errors {
+		if why, ok := agentRunInvoiceSaid[fe.Code]; ok && fe.Field == field {
+			f.Refusal.Message = why
+			if fe.Code != "unknown" {
+				f.Invoice = ui.InvoicesPath + "/" + url.PathEscape(f.Values[field])
+			}
+		}
+	}
 }
 
 // agentRunAsked is where a run asked for is shown: its page, by the

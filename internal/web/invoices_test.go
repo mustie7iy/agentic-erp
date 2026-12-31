@@ -453,6 +453,14 @@ func TestExceptionDecidedElsewhere(t *testing.T) {
 	if got := invoiceStatus(t, d.variance); got != "posted" {
 		t.Errorf("status: got %s, want posted", got)
 	}
+	var entry uuid.UUID
+	pgtest.Scan(t, `SELECT journal_entry_id FROM payables.supplier_invoice WHERE id = $1`, []any{d.variance}, &entry)
+	if body := b.get(invoicePath(d.variance)).body; !strings.Contains(body, `href="`+entryPath(entry)+`"`) {
+		t.Errorf("the posted invoice's page: got no link to its journal entry %s, want one", entry)
+	}
+	if body := s.as(d.viewer).get(invoicePath(d.variance)).body; !strings.Contains(body, "INV-X") || strings.Contains(body, entryPath(entry)) {
+		t.Errorf("the page of a person who may not read entries: got the entry's link or not the invoice, want the invoice without the link")
+	}
 }
 
 // approveElsewhere approves the exception's request as the second

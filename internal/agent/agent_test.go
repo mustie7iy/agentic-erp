@@ -161,3 +161,68 @@ func TestReviewHeldToTheInvoice(t *testing.T) {
 		t.Errorf("recommendations recorded: got %d, want 1, on the run's invoice", got)
 	}
 }
+
+// TestReviewOne: the one held invoice of the id is investigated in one
+// session, another held invoice left alone; an invoice with a
+// recommendation open, one not on hold and an unknown one are refused
+// with why before a session starts; a model that recommends nothing is
+// reported, and one that fails is the review's error.
+func TestReviewOne(t *testing.T) {
+	f := fixture.New(t, perms...)
+	f.Tenant.AllCompanies(t, f.Tenant.Agent)
+	srv := httptest.NewServer(f.API.Handler)
+	defer srv.Close()
+	api := &apitools.Client{BaseURL: srv.URL, Token: f.API.Issuer.Token(t, f.Tenant.ID, f.Tenant.Agent.Subject, nil)}
+	first, second := held(t, f, "H-1"), held(t, f, "H-2")
+	model := llmtest.New(t, llmtest.ToolFn("createRecommendation", recommend), llmtest.Final("Recommended a credit note."), llmtest.Final("Nothing to say."))
+	a := &agent.Agent{LLM: model.Runner(), API: api}
+	res, err := a.ReviewOne(t.Context(), first)
+	if err != nil {
+		t.Fatalf("review: %v", err)
+	}
+	if res.Recommendations != 1 || len(res.Reviewed) != 1 || len(res.Errors) != 0 {
+		t.Errorf("review: got %+v, want one invoice reviewed and one recommendation", res)
+	}
+	if res, err = a.ReviewOne(t.Context(), second); err != nil || len(res.Errors) != 1 || !strings.Contains(res.Errors[0], "no recommendation was made") {
+		t.Errorf("nothing recommended: got %+v (%v), want it reported", res, err)
+	}
+	sessions := func() int {
+		var n int
+		pgtest.Scan(t, `SELECT count(*) FROM agents.session WHERE tenant_id = $1`, []any{f.Tenant.ID}, &n)
+		return n
+	}
+	if got := sessions(); got != 2 {
+		t.Errorf("sessions: got %d, want one per invoice reviewed", got)
+	}
+	parked := f.SupplierInvoice(t, f.Vendor, "P-1", "119.00", "19.00", f.AccountItem(t, "Fees", "100.00")).String()
+	gone := func(n int) *apitools.Client {
+		return &apitools.Client{BaseURL: srv.URL, Token: api.Token, HTTP: &http.Client{Transport: &failAfter{n: n}}}
+	}
+	for name, c := range map[string]struct {
+		api      *apitools.Client
+		id, want string
+	}{
+		"a recommendation open":             {api, first, "is still open"},
+		"not on hold":                       {api, parked, "is parked, not on hold"},
+		"unknown":                           {api, "00000000-0000-4000-8000-000000000001", "404"},
+		"no server":                         {gone(0), second, "connection reset"},
+		"the recommendations not answered":  {gone(1), second, "connection reset"},
+		"the recommendations not permitted": {api, second, "agents.session.read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if name == "the recommendations not permitted" {
+				f.Tenant.Revoke(t, "agents.session.read", f.Tenant.Agent)
+				defer f.Tenant.Grant(t, "agents.session.read", f.Tenant.Agent)
+			}
+			if _, err := (&agent.Agent{LLM: model.Runner(), API: c.api}).ReviewOne(t.Context(), c.id); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want an error saying %q", err, c.want)
+			}
+		})
+	}
+	if got := sessions(); got != 2 {
+		t.Errorf("sessions after the refusals: got %d, want no more than 2", got)
+	}
+	if _, err := (&agent.Agent{LLM: llmtest.New(t).Runner(), API: api}).ReviewOne(t.Context(), second); err == nil {
+		t.Error("the model's failure: got no error, want one")
+	}
+}

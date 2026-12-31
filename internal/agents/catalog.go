@@ -47,6 +47,11 @@ const (
 	// the person asking may act in, when they ask and when the run is
 	// claimed (ADR-0086 S2).
 	Company
+	// HeldInvoice is a supplier invoice's id, an ID that must name an
+	// invoice on hold, of a company the person asking may act in, with no
+	// open recommendation, when they ask and when the run is claimed
+	// (ADR-0086 As built 2026-12-30).
+	HeldInvoice
 )
 
 // Param is a parameter an agent takes.
@@ -155,7 +160,7 @@ var code = regexp.MustCompile(`^[A-Za-z0-9._-]{1,40}$`)
 // invalid says what a value of the kind must be, or "" when it is one.
 func (k ParamKind) invalid(v string) string {
 	switch k {
-	case ID:
+	case ID, HeldInvoice:
 		if _, err := uuid.Parse(v); err != nil || len(v) != 36 {
 			return "a UUID"
 		}

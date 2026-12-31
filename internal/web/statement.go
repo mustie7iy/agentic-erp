@@ -194,6 +194,7 @@ func lineViews(lines []gen.BankStatementLine, matches []gen.StatementMatch, c li
 		v := ui.LineView{No: l.LineNo, Anchor: lineAnchor(l.LineNo), Amount: moneyOf(l.Amount), Reversal: l.IsReversal, BookingDay: l.BookingDate,
 			ValueDay: l.ValueDate, Code: l.TransactionCode, BankRef: l.BankReference, OwnerRef: l.OwnerReference, Text: l.Text,
 			Status: labelOf(lineStatuses, l.Status)}
+		v.Payments, v.More = linePayments(l.Transactions)
 		live, outcome := lineMatches(matches, l.LineNo)
 		if live != nil {
 			v.Match = matchInfo(*live, c)
@@ -208,6 +209,21 @@ func lineViews(lines []gen.BankStatementLine, matches []gen.StatementMatch, c li
 		out = append(out, v)
 	}
 	return out
+}
+
+// linePaymentsShown is how many of a batch booking's payments its line
+// names, so that a batch of hundreds does not outgrow the page.
+const linePaymentsShown = 5
+
+// linePayments are the first payments of a booking, by the other side's
+// name and what the payment says, and how many more it holds.
+func linePayments(txs []gen.BankStatementTransaction) ([]ui.LinePayment, int) {
+	shown := txs[:min(len(txs), linePaymentsShown)]
+	out := make([]ui.LinePayment, 0, len(shown))
+	for _, t := range shown {
+		out = append(out, ui.LinePayment{Party: t.CounterpartyName.Or(""), Remittance: t.Remittance.Or("")})
+	}
+	return out, len(txs) - len(shown)
 }
 
 // lineAnchor is a line's element id, the fragment a decision returns to.

@@ -184,7 +184,11 @@ func agentRunParams(params []AgentRunParam) templ.Component {
 	}
 	facts := ds.Facts{Rows: true}
 	for _, p := range params {
-		facts.Items = append(facts.Items, ds.Fact{Label: labelMsg(p.Label), Value: ds.Data(p.Value)})
+		value := templ.Component(ds.Data(p.Value))
+		if p.Invoice != "" {
+			value = ds.Link{Label: ds.M(i18n.AgentRunOpenInvoice), Href: p.Invoice, Standalone: true}
+		}
+		facts.Items = append(facts.Items, ds.Fact{Label: labelMsg(p.Label), Value: value})
 	}
 	return facts
 }

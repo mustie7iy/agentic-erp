@@ -1,0 +1,30 @@
+{
+  "agent": "invoices",
+  "system": "^You investigate supplier invoices that failed the three-way match",
+  "vars": {
+    "session": "Your session id is ([0-9a-f-]{36})\\.",
+    "invoice": "Invoice ([0-9a-f-]{36}) \\(document ",
+    "reason": "(?m)is on hold: ([^\\n]+)$"
+  },
+  "turns": [
+    {
+      "calls": [
+        {
+          "tool": "createRecommendation",
+          "input": {
+            "body": {
+              "session_id": "{{session}}",
+              "object_type": "supplier_invoice",
+              "object_id": "{{invoice}}",
+              "kind": "other",
+              "content": "On hold: {{reason}}\nThe match on this page says what differs. This is the try-out's canned answer: the model stand-in read neither the order nor the receipts and added no judgement of its own. A person decides."
+            }
+          }
+        }
+      ]
+    },
+    {
+      "final": "The held invoice is recommended to a person: the try-out's canned answer, not a model's judgement."
+    }
+  ]
+}

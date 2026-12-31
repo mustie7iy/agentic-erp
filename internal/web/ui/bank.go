@@ -277,6 +277,8 @@ type LineView struct {
 	BankRef     string
 	OwnerRef    string
 	Text        string // the bank's text: data
+	Payments    []LinePayment
+	More        int // how many more payments the booking holds
 	Status      Label
 	Match       *MatchInfo
 	LastOutcome *Label // the outcome of the agent's latest proposal a person decided
@@ -285,6 +287,12 @@ type LineView struct {
 	Manual      *MatchForm
 	Exclude     *LineForm
 	Post        *LineForm
+}
+
+// LinePayment is a payment a booking holds, as the bank gave it: the
+// other side's name and what the payment says. Both are data.
+type LinePayment struct {
+	Party, Remittance string
 }
 
 // StatementPage is one statement: its summary and lines, the bank's

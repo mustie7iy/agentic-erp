@@ -85,12 +85,15 @@ func (s *Server) showInvoice(w http.ResponseWriter, r *http.Request, p *person, 
 	if m.may(permReadSuppliers) {
 		ip.Header.Supplier.Path = supplierPath(inv.SupplierID)
 	}
+	if entry, ok := inv.JournalEntryID.Get(); ok {
+		ip.Header.Entry = entryIf(m, entry)
+	}
 	ip.AgentMade = ip.Header.EnteredBy.Agent
 	if match != nil {
 		ip.Match = matchOf(*match, names)
 	}
 	ip.Recs = recommendationViews(recs, names, p, m, id, t)
-	if !m.may(permDecideRecommendations) && slices.ContainsFunc(recs, func(rc gen.Recommendation) bool { return !rc.Outcome.Set }) {
+	if !m.may(permDecideRecommendations) && openRecommendation(recs) {
 		ip.RecsWhy = i18n.RecNotYours
 	}
 	if inv.PurchaseOrderID.Set && m.may(permReadOrders) && m.may(permReadReceipts) {
@@ -103,10 +106,21 @@ func (s *Server) showInvoice(w http.ResponseWriter, r *http.Request, p *person, 
 	if inv.Status == "parked" && m.may(permCaptureInvoices) {
 		ip.Edit = invoicePath(id) + "/edit"
 	}
+	// One recommendation at a time: while one is open the page shows it,
+	// and where they were not read none is known to be open.
+	if inv.Status == "on_hold" && m.mayAskAboutInvoice() && ip.RecsShown && ip.RecsError == nil && !openRecommendation(recs) {
+		ip.Ask = &ui.AgentAsk{Agent: exceptionsAgent, Param: runInvoice, Value: id.String(), CSRF: p.CSRF, Key: uuid.NewString()}
+	}
 	if clearable(inv) && mayClear(m) {
 		ip.DownPayments = downPaymentsPath(id)
 	}
 	s.render(w, r, status, ui.Invoice(s.page(i18n.InvoiceTitle, ui.InvoicesPath, p, m), ip))
+}
+
+// openRecommendation says whether a recommendation still waits for a
+// person.
+func openRecommendation(recs []gen.Recommendation) bool {
+	return slices.ContainsFunc(recs, func(rc gen.Recommendation) bool { return !rc.Outcome.Set })
 }
 
 // readInvoice reads the invoice, its supplier expanded, and its ETag. ok

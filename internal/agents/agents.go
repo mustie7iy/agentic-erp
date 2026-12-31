@@ -74,6 +74,8 @@ type Endpoints struct {
 	// Companies finds the legal entity a run's company names
 	// (tenancy.Directory).
 	Companies Companies
+	// HeldInvoices finds the supplier invoice a run is about (payables).
+	HeldInvoices HeldInvoices
 	// RunLease is how long a runner holds a run it claimed without
 	// renewing it (ERP_AGENT_RUN_LEASE, ADR-0086 S3); once it has passed
 	// the agent that claimed the run may fail it as lost.

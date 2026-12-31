@@ -29,7 +29,8 @@ func bankStatementJSON(id uuid.UUID) string {
 		{"line_no":1,"amount":{"amount":"-20.00","currency":"AED"},"is_reversal":false,"booking_date":"2026-10-20","value_date":"2026-10-20",
 		 "transaction_code":"NTRF","bank_reference":"R1","owner_reference":"NONREF","text":"","status":"proposed","transactions":[]},
 		{"line_no":2,"amount":{"amount":"10.00","currency":"AED"},"is_reversal":true,"booking_date":"2026-10-20","value_date":"2026-10-20",
-		 "transaction_code":"RCHG","bank_reference":"R2","owner_reference":"NONREF","text":"","status":"posted","transactions":[]},
+		 "transaction_code":"RCHG","bank_reference":"R2","owner_reference":"NONREF","text":"","status":"posted","transactions":[`+strings.Repeat(`{"amount":{"amount":"1.00","currency":"AED"},
+		 "counterparty_name":"Oasis Office Supplies","remittance":"INV 14"},`, 6)+`{"amount":{"amount":"4.00","currency":"AED"}}]},
 		{"line_no":3,"amount":{"amount":"-10.00","currency":"AED"},"is_reversal":false,"booking_date":"2026-10-20","value_date":"2026-10-20",
 		 "transaction_code":"NMSC","bank_reference":"R3","owner_reference":"NONREF","text":"","status":"on_hold","transactions":[]}]}`,
 		id, u(), u(), u(), strings.Repeat("a", 64), u(), u())
@@ -100,7 +101,8 @@ func TestBankStubbed(t *testing.T) {
 		"Reconciled on 2026-10-21", "Reconciled by Unknown")
 	holds(t, "line 1", lineCard(p, 1), "Matched by a rule", "Matching rule Amount", "Candidate 1: Payment "+pay1.String(),
 		"Candidate 2: Payment "+pay2.String()+" in bank file", "Candidate 3: Posting rule X")
-	holds(t, "line 2", lineCard(p, 2), "new_kind", "Reverses an earlier booking", "Why on that date Booked late.", "/ 2026")
+	holds(t, "line 2", lineCard(p, 2), "new_kind", "Reverses an earlier booking", "Why on that date Booked late.", "/ 2026",
+		"Payer or payee Oasis Office Supplies", "What the payment says INV 14", "More payments in this booking, not shown 2")
 	holds(t, "line 3", lineCard(p, 3), "on_hold")
 	if !strings.Contains(s.logs.String(), "a statement's rules could not be read") {
 		t.Error("the rules' failure is not logged")

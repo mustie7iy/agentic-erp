@@ -109,7 +109,7 @@ func agentRunFields(in []AgentRunField, values map[string]string) []ds.Field {
 
 // agentRunRefusal is the API's refusal of the run asked for, with what
 // it adds: the API's own words naming what the person lacks, the way to
-// the run already queued, when the person may ask again, the AI policy's
+// the run already queued or back to the invoice, when the person may ask again, the AI policy's
 // page.
 func agentRunRefusal(f AgentRunForm) templ.Component {
 	if f.Refusal == nil {
@@ -129,6 +129,8 @@ func agentRunRefusal(f AgentRunForm) templ.Component {
 	switch {
 	case f.Queued != "":
 		m.Actions = ds.Link{Label: ds.M(i18n.AgentRunOpenQueued), Href: f.Queued}
+	case f.Invoice != "":
+		m.Actions = ds.Link{Label: ds.M(i18n.AgentRunOpenInvoice), Href: f.Invoice}
 	case f.Policy != "":
 		m.Actions = ds.Link{Label: ds.M(i18n.AgentRunOpenPolicy), Href: f.Policy}
 	}

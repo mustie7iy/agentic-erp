@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/mustie7iy/agentic-erp/internal/app"
 	"github.com/mustie7iy/agentic-erp/internal/platform/fixture"
+	"github.com/mustie7iy/agentic-erp/internal/platform/pgtest"
 	"github.com/mustie7iy/agentic-erp/internal/web/ui"
 )
 
@@ -46,6 +48,85 @@ func TestAskableAgentsAreTheAPIs(t *testing.T) {
 	slices.Sort(names)
 	if got, want := strings.Join(names, " "), strings.Join(catalog.Names(), " "); got != want {
 		t.Errorf("got agents %s, want %s", got, want)
+	}
+}
+
+// TestExceptionsReadsAreTheAPIs: an invoice's page offers the exceptions
+// agent by the permissions the API requires of a person asking for it.
+func TestExceptionsReadsAreTheAPIs(t *testing.T) {
+	catalog, err := app.Askable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := slices.Sorted(slices.Values(exceptionsReads)), catalog[exceptionsAgent].Requires(); !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// askPage is an invoice's page for its agent's button.
+func askPage(b *browser, id uuid.UUID) url.Values {
+	b.s.t.Helper()
+	return formValues(formTo(b.get(invoicePath(id)).page(b.s.t), ui.NewAgentRunPath))
+}
+
+// TestAskAboutAnInvoice: against the real API, a held invoice's page
+// offers to ask the exceptions agent, to a person who may, and leads to
+// the run, whose page leads back to the invoice; a parked invoice and one
+// with a recommendation open do not offer it. A page left open says why
+// the agent no longer looks into the invoice, with the way back to it.
+func TestAskAboutAnInvoice(t *testing.T) {
+	t.Parallel()
+	s, d := invoicesStack(t)
+	for _, perm := range []string{permAgentRunRequest, permReadSuppliers} {
+		s.f.Tenant.Grant(t, perm, s.f.Approver)
+	}
+	b := s.browser()
+	b.signIn()
+	offered := func(id uuid.UUID) bool { return strings.Contains(b.get(invoicePath(id)).body, "act-ask-agent") }
+	if offered(d.variance) {
+		t.Error("a recommendation open: got the agent offered, want none")
+	}
+	if offered(d.account) {
+		t.Error("a parked invoice: got the agent offered, want none")
+	}
+	pgtest.Exec(t, `UPDATE agents.recommendation SET outcome = 'ignored', decided_by = $2, version = version + 1 WHERE id = $1`, d.rec, s.f.Approver.ID)
+	if strings.Contains(s.as(d.viewer).get(invoicePath(d.variance)).body, "act-ask-agent") {
+		t.Error("a person who may not ask: got the agent offered, want none")
+	}
+	// Asking needs the permissions the agent reads with (one of them here;
+	// TestExceptionsReadsAreTheAPIs holds the list), and following the run
+	// agents.session.read.
+	for _, perm := range []string{permReadSuppliers, permReadRecommendations} {
+		s.f.Tenant.Revoke(t, perm, s.f.Approver)
+		if offered(d.variance) {
+			t.Errorf("a person who may ask, without %s: got the agent offered, want none", perm)
+		}
+		s.f.Tenant.Grant(t, perm, s.f.Approver)
+	}
+	form, late := askPage(b, d.variance), askPage(b, d.variance)
+	asked := b.do(http.MethodPost, ui.NewAgentRunPath, form)
+	if asked.status != http.StatusSeeOther || !strings.HasSuffix(asked.location(), "?done=asked") {
+		t.Fatalf("asked: got %d to %q, want 303 to the run", asked.status, asked.location())
+	}
+	run := b.get(asked.location()).page(t)
+	holds(t, "the run", run.mainText(), "The run is asked for.", "Supplier invoice exceptions", "Supplier invoice Open the invoice")
+	holds(t, "the run", run.raw, `href="`+invoicePath(d.variance)+`"`)
+
+	open := s.f.Recommend(t, d.variance, "other", "Look at the price.")
+	said := b.do(http.MethodPost, ui.NewAgentRunPath, late)
+	status(t, "a recommendation open", said, http.StatusUnprocessableEntity)
+	holds(t, "a recommendation open", said.page(t).mainText(), "The run was not asked for", "An agent's recommendation on this invoice is still open.", "Open the invoice")
+	pgtest.Exec(t, `UPDATE agents.recommendation SET outcome = 'ignored', decided_by = $2, version = version + 1 WHERE id = $1`, open, s.f.Approver.ID)
+	late.Set("parameters.invoice", d.account.String())
+	late.Set("idempotency_key", uuid.NewString())
+	said = b.do(http.MethodPost, ui.NewAgentRunPath, late)
+	holds(t, "not on hold", said.page(t).mainText(), "The invoice is not on hold, so the agent has nothing to look into.", "Open the invoice")
+	late.Set("parameters.invoice", uuid.NewString())
+	late.Set("idempotency_key", uuid.NewString())
+	said = b.do(http.MethodPost, ui.NewAgentRunPath, late)
+	holds(t, "unknown", said.page(t).mainText(), "There is no such supplier invoice in a company you may act in.")
+	if strings.Contains(said.page(t).mainText(), "Open the invoice") {
+		t.Error("unknown: got a way to an invoice, want none")
 	}
 }
 
