@@ -587,8 +587,8 @@ and follows the run to its answer and to what the answer rests on.
 5. **Who asks.** The story's accounts receivable accountant (Ruth) may ask
    agents for runs: her job already holds every read the agent makes.
 
-Not built: no screen decides a recommendation that is not on a supplier
-invoice, though `decideRecommendation` takes any (its page shows it, and
+Not built: no screen decides a recommendation that is neither on a
+supplier invoice nor a count proposal (ADR-0072 As built S2e), though `decideRecommendation` takes any (its page shows it, and
 the person acts on the customer's own screens).
 
 Defaults taken (for the product owner's digest): the collections script's

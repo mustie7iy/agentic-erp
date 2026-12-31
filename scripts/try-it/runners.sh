@@ -177,8 +177,8 @@ EOF
   else
     cat <<EOF
 ━━ No agent runner is started in live mode: each run it picked up would be a real call at the real price.
-   A run asked for in the browser (Ask an agent, or Ask the agent on a held invoice's page) waits for its agent's
-   runner. To have the try-out start one, name its agent when you start it, for example
+   A run asked for in the browser (Ask an agent, Ask the agent on a held invoice's page, or Ask the agent what to
+   count on Counts due) waits for its agent's runner. To have the try-out start one, name its agent when you start it, for example
    TRY_IT_LIVE_RUNNERS='ap-agent collections-agent count-agent' (docs/demo-script.md, Journeys 1, 3 and 5).
 EOF
   fi

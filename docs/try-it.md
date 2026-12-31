@@ -652,8 +652,8 @@ example `TRY_IT_LIVE_RUNNERS=collections-agent make try-it` (several with
 spaces between, in quotes; those whose runner the stand-in has:
 `risk-agent`, `access-agent`, `integration-agent`, `count-agent`, `ap-agent`
 (the invoice exceptions agent) and `collections-agent`): a run asked of them on
-**Ask an agent**, or with **Ask the agent** on a held invoice's page, is then
-picked up and answered by the model. A run of any other agent waits, **Waiting for a
+**Ask an agent**, with **Ask the agent** on a held invoice's page, or with **Ask the agent what
+to count** on **Counts due**, is then picked up and answered by the model. A run of any other agent waits, **Waiting for a
 runner**, until you start the agent's runner yourself; the window that
 says **The try-out is now LIVE** prints the command. For the risk agent,
 from the try-out's `work` folder:
