@@ -661,7 +661,9 @@ open it once: it is a page anyone can read.
    differs from the order beyond the tolerance", with both prices and the
    tolerance. **Purchase order and goods receipts** shows that all ten
    tables came. An approval request was opened for the exception.
-5. **Ask the agent**, on the same page. The run's page opens: "The run is
+5. **Ask the agent**, on the same page. (On Maple Industries Canada's
+   invoices only: the story lets this agent read no other company's, and a
+   run on another's, such as SI8, ends **Failed**.) The run's page opens: "The run is
    asked for", **Waiting for a runner**. After a few seconds **Show
    where it stands now**: **Completed**, picked up by the invoice exceptions agent, with
    its recommendation under **What the agent recommended**. Open it, and
